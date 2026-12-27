@@ -70,6 +70,8 @@ type Service struct {
 
 	mutex sync.Mutex
 	live  map[ID]*liveSession
+	// lanes bring news to those who listen to the sessions of agents.
+	lanes []closableLane
 	// running ends when CloseAll starts, which releases the pending Opens.
 	running context.Context
 	stop    context.CancelFunc
@@ -164,14 +166,15 @@ func (s *Service) Close(id ID) error {
 	return nil
 }
 
-// CloseAll ends every session, aborts the ones being opened and refuses new
-// ones. Call it on shutdown.
+// CloseAll ends every session, aborts the ones being opened, refuses new ones and
+// stops telling the listeners of AgentSessions. Call it on shutdown.
 //
 //	defer sessions.CloseAll()
 func (s *Service) CloseAll() {
 	for _, target := range s.beginShutdown() {
 		target.close()
 	}
+	s.closeLanes()
 }
 
 func (s *Service) connect(ctx context.Context, request OpenRequest) (ssh.Connection, error) {

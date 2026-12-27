@@ -2,13 +2,24 @@ package session
 
 import (
 	"slices"
+	"sync"
 	"time"
 )
 
-// noticeSpacing keeps an agent that runs one silent command after another from
-// flooding the user with notifications. A notice within it comes late, if the
-// command still waits then.
-const noticeSpacing = time.Minute
+// These keep an agent that runs one silent command after another from flooding the
+// user with notifications. A notice beyond them comes late, if the command still
+// waits then.
+const (
+	// noticeSpacing is between two of one session.
+	noticeSpacing = time.Minute
+	// maxNotices is how many come within noticeWindow, all sessions together: an
+	// agent can open one for each command.
+	maxNotices   = 3
+	noticeWindow = 5 * time.Minute
+
+	// noticeLife is when a notification that could not be shown is no news anymore.
+	noticeLife = 30 * time.Second
+)
 
 // CommandClock tells how long a command has been silent. The system clock is the
 // default.
@@ -50,13 +61,28 @@ type CommandWaiting struct {
 
 // OnCommandWaiting calls listener from now on whenever a command that did not end
 // has printed nothing for CommandLimits.Quiet, and when it goes on, ends or is
-// taken over by the user after that. A session waits for listener to return.
+// taken over by the user after that. No terminal waits for listener. When it hangs
+// for a while, what it missed has no Notify anymore.
 //
 //	agentSessions.OnCommandWaiting(func(changed session.CommandWaiting) { showMark(changed) })
 func (a *AgentSessions) OnCommandWaiting(listener func(CommandWaiting)) {
+	clock := a.registry.sessions.commandClock
+	lane := &newsLane[waitingNews]{
+		sessionOf: func(news waitingNews) ID { return news.changed.SessionID },
+		tell: func(news waitingNews) {
+			news.changed.Notify = news.changed.Notify && clock.Now().Sub(news.at) < noticeLife
+			listener(news.changed)
+		},
+	}
+	a.registry.sessions.addLane(lane)
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	a.waitingListeners = append(a.waitingListeners, listener)
+	a.waitingListeners = append(a.waitingListeners, lane)
+}
+
+type waitingNews struct {
+	changed CommandWaiting
+	at      time.Time
 }
 
 // WaitingCommands returns the sessions whose command may wait for input, oldest
@@ -77,12 +103,31 @@ func (a *AgentSessions) WaitingCommands() []CommandWaiting {
 func (a *AgentSessions) announceWaiting(changed CommandWaiting) {
 	entry, _ := a.registry.runningEntry(changed.SessionID)
 	changed.HostName = entry.Label
+	news := waitingNews{changed: changed, at: a.registry.sessions.commandClock.Now()}
 	a.mutex.Lock()
-	listeners := slices.Clone(a.waitingListeners)
+	lanes := slices.Clone(a.waitingListeners)
 	a.mutex.Unlock()
-	for _, listener := range listeners {
-		listener(changed)
+	for _, lane := range lanes {
+		lane.post(news)
 	}
+}
+
+// noticeBudget counts the notifications of all sessions. The zero value is ready.
+type noticeBudget struct {
+	mutex sync.Mutex
+	shown []time.Time
+}
+
+// take spends one, or returns how long to wait for it.
+func (n *noticeBudget) take(now time.Time) (wait time.Duration) {
+	n.mutex.Lock()
+	defer n.mutex.Unlock()
+	n.shown = slices.DeleteFunc(n.shown, func(at time.Time) bool { return now.Sub(at) >= noticeWindow })
+	if len(n.shown) >= maxNotices {
+		return n.shown[0].Add(noticeWindow).Sub(now)
+	}
+	n.shown = append(n.shown, now)
+	return 0
 }
 
 // commandWatch notices when a command of the agent goes silent. serve runs it, so
@@ -91,6 +136,8 @@ type commandWatch struct {
 	clock CommandClock
 	// announce is nil in a session of the user.
 	announce func(CommandWaiting)
+	// notices is shared by all sessions of agents, and nil without announce.
+	notices *noticeBudget
 	// told is whether a command waits, as announced last.
 	told bool
 	// noticed is when the user was notified last.
@@ -148,6 +195,12 @@ func (t *commandTerminal) noticeAt(now time.Time) (isDue bool, wait time.Duratio
 		return false, 0
 	}
 	if remaining := t.watching.noticed.Add(noticeSpacing).Sub(now); remaining > 0 {
+		return false, remaining
+	}
+	if t.watching.notices == nil {
+		return false, 0
+	}
+	if remaining := t.watching.notices.take(now); remaining > 0 {
 		return false, remaining
 	}
 	t.run.isNoticed, t.watching.noticed = true, now

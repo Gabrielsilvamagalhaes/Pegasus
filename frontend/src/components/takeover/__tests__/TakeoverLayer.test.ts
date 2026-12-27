@@ -73,6 +73,8 @@ test('tells what the agent will read before the terminal goes back', async () =>
   expect(bannerText(mounted)).toContain(
     'the agent can read everything the terminal showed since that key, with what you typed',
   )
+  // What Pegasus cannot tell is said where the button works.
+  expect(bannerText(mounted)).toContain('behind a key that enters one by itself, such as a macro')
   await mounted.wrapper.get(button).trigger('click')
   await flushPromises()
   expect(mounted.takeover.handedBack).toEqual(['agents'])

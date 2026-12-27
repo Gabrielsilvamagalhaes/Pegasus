@@ -32,7 +32,7 @@ const (
 	// about its prompt with. They are back since, so the next prompt will do.
 	BlockPromptUnknown HandBackBlock = "prompt_unknown"
 	// BlockPromptOutdated means that the prompt may be older than a key of the
-	// user. The one after Ctrl+C, or Enter on an empty line, will do.
+	// user. The one after Ctrl+C will do.
 	BlockPromptOutdated HandBackBlock = "prompt_outdated"
 )
 

@@ -3,13 +3,15 @@ package session
 import "slices"
 
 // OnControlChanged calls listener whenever a terminal of an agent changes hands
-// from now on. What it is told last is how things are. It must not call back.
+// from now on. What it is told last is how things are. No terminal waits for it.
 //
 //	agentSessions.OnControlChanged(func(changed session.ControlState) { showBanner(changed) })
 func (a *AgentSessions) OnControlChanged(listener func(ControlState)) {
+	lane := &newsLane[ControlState]{sessionOf: func(changed ControlState) ID { return changed.SessionID }, tell: listener}
+	a.registry.sessions.addLane(lane)
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	a.controlListeners = append(a.controlListeners, listener)
+	a.controlListeners = append(a.controlListeners, lane)
 }
 
 // Controls returns who controls each live session that an agent opened, oldest
@@ -44,16 +46,16 @@ func (a *AgentSessions) HandBack(id ID) error {
 
 func (a *AgentSessions) newControl() *terminalControl {
 	control := newTerminalControl(a.announceControl)
-	control.waiting = a.announceWaiting
+	control.waiting, control.notices = a.announceWaiting, &a.notices
 	return control
 }
 
 func (a *AgentSessions) announceControl(changed ControlState) {
 	a.mutex.Lock()
-	listeners := slices.Clone(a.controlListeners)
+	lanes := slices.Clone(a.controlListeners)
 	a.mutex.Unlock()
-	for _, listener := range listeners {
-		listener(changed)
+	for _, lane := range lanes {
+		lane.post(changed)
 	}
 }
 

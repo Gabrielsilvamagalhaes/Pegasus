@@ -52,7 +52,7 @@ func (t *commandTerminal) draw(piece osc133.Piece) []byte {
 // from the integration is output as any other.
 func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
-		t.run.raw = append(t.run.raw, raw...)
+		t.run.raw = append(t.run.raw, t.run.sudo.readable(raw)...)
 		t.noteCommandOutput()
 	}
 	t.noteOtherPrompt(raw)

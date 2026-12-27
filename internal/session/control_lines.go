@@ -17,10 +17,15 @@ const maxPendingLines = 4
 
 // What a key of the user that ends a line can do to a shell that gets it late.
 const (
-	// emptyLine is Enter or Ctrl+C with nothing typed before it. The shell only
-	// shows its prompt again.
+	// emptyLine is Enter with nothing typed before it. The shell only shows its
+	// prompt again.
 	emptyLine byte = 'e'
-	// textLine had keys before it, which can start something.
+	// interrupt is Ctrl+C with nothing typed before it.
+	interrupt byte = 'c'
+	// leftLine is Ctrl+C after keys, which can have started something by themselves.
+	leftLine byte = 'l'
+	// textLine is any other key that ends a line, after keys or by itself, as Ctrl+D
+	// does. It can start something.
 	textLine byte = 't'
 )
 
@@ -30,8 +35,17 @@ const (
 //
 // The proof is a count. The shell takes keys in the order they were sent, and
 // shows no prompt without a reason: the end of a command that Pegasus knows of,
-// or one more line taken. So a prompt after pending lines accounts for the oldest
-// alone, although a program may have taken all of them.
+// or one more key taken. So a prompt after pending lines accounts for the oldest
+// alone, although a program may have taken all of them. It accounts for a line with
+// text only once the shell said that the line started, because a key can bring a
+// prompt all by itself, as Ctrl+G does in zsh. What a program took never starts, so
+// the way out is Ctrl+C: it ends what the lines before it started, and the terminal
+// of the server drops those that nobody read.
+//
+// The limit: a key bound to enter a line by itself, such as "clear" on Ctrl+L, both
+// starts a line and brings a prompt. Pegasus takes them for those of a line that the
+// user types right behind it, and the terminal can go back while that line is still
+// on its way.
 type userLines struct {
 	// pending are the ends of lines nothing accounted for yet, oldest first.
 	pending []byte
@@ -57,24 +71,42 @@ func (l *userLines) send(keys []byte) {
 			l.hasText = true
 			continue
 		}
-		l.end(!l.hasText && bytes.IndexByte([]byte("\r\n"+interruptKey), key) >= 0)
+		l.end(l.lineEndOf(key))
 	}
 	if bytes.ContainsAny(keys, entersLine) {
 		l.isEntered, l.block = true, BlockCommandRunning
 	}
 }
 
-// end keeps the oldest of the empty lines at the end, since only what comes before
-// a line with text matters.
-func (l *userLines) end(isEmpty bool) {
+func (l *userLines) lineEndOf(key byte) byte {
+	switch {
+	case key == interruptKey[0] && l.hasText:
+		return leftLine
+	case key == interruptKey[0]:
+		return interrupt
+	case !l.hasText && (key == '\r' || key == '\n'):
+		return emptyLine
+	default:
+		return textLine
+	}
+}
+
+// end keeps few of the harmless ends that nothing follows, since only those before
+// a line with text matter, and the last Ctrl+C among them.
+func (l *userLines) end(kind byte) {
 	l.hasText = false
-	if !isEmpty {
-		l.pending = append(l.pending, textLine)
+	if kind == textLine || kind == leftLine {
+		l.pending = append(l.pending, kind)
 		l.pending = bytes.Clone(l.pending[max(0, len(l.pending)-maxPendingLines):])
 		return
 	}
-	if !bytes.HasSuffix(l.pending, bytes.Repeat([]byte{emptyLine}, maxPendingLines)) {
-		l.pending = append(l.pending, emptyLine)
+	harmless := len(l.pending) - 1 - bytes.LastIndexAny(l.pending, string([]byte{textLine, leftLine}))
+	if harmless < maxPendingLines {
+		l.pending = append(l.pending, kind)
+		return
+	}
+	if kind == interrupt {
+		l.pending[len(l.pending)-1] = interrupt
 	}
 }
 
@@ -90,16 +122,25 @@ func (l *userLines) take() {
 // pass is a prompt. hasReason says that the end of a command of the agent brought
 // it.
 func (l *userLines) pass(hasReason bool) {
-	if !hasReason && !l.isTaken && len(l.pending) > 0 {
+	if !hasReason && !l.isTaken && l.isOldestOver() {
 		l.pending = l.pending[1:]
 	}
 	l.isTaken, l.hasOtherPrompt, l.recent = false, false, nil
 }
 
+// isOldestOver tells whether a prompt alone accounts for the oldest end. The user
+// left a line with text behind when they pressed Ctrl+C after it.
+func (l *userLines) isOldestOver() bool {
+	if len(l.pending) == 0 {
+		return false
+	}
+	return l.pending[0] != textLine || bytes.IndexByte(l.pending, interrupt) > 0 || bytes.IndexByte(l.pending, leftLine) > 0
+}
+
 // arePast tells whether the shell is past every key of the user that could start
 // something.
 func (l *userLines) arePast() bool {
-	return !l.hasText && bytes.IndexByte(l.pending, textLine) < 0
+	return !l.hasText && !bytes.ContainsAny(l.pending, string([]byte{textLine, leftLine}))
 }
 
 // noteEditor finds a line editor that is not the one of the shell: that shows its

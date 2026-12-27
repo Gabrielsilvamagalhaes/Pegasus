@@ -40,13 +40,11 @@ func (t *commandTerminal) closeTurn() {
 	}
 }
 
-// recordTurn returns what it is given.
-func (t *commandTerminal) recordTurn(drawn []byte) []byte {
+func (t *commandTerminal) recordTurn(readable []byte) {
 	if t.turn != nil && !t.turn.isOver {
-		t.turn.raw = append(t.turn.raw, drawn...)
-		t.turn.shown += len(drawn)
+		t.turn.raw = append(t.turn.raw, readable...)
+		t.turn.shown += len(readable)
 	}
-	return drawn
 }
 
 // readTurn returns the end of what the terminal showed in the turn of the user,

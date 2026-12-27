@@ -48,6 +48,8 @@ type terminalControl struct {
 	listener   func(ControlState)
 	// waiting hears of the commands that may wait for input.
 	waiting func(CommandWaiting)
+	// notices is what all sessions of agents may notify the user of.
+	notices *noticeBudget
 
 	mutex sync.Mutex
 	state ControlState
@@ -193,7 +195,8 @@ func (l *liveSession) useControl(control *terminalControl) {
 	control.state.SessionID, control.announced.SessionID = l.id, l.id
 	l.control = control
 	if l.terminal != nil {
-		l.terminal.control, l.terminal.watching.announce = control, control.waiting
+		l.terminal.control = control
+		l.terminal.watching.announce, l.terminal.watching.notices = control.waiting, control.notices
 	}
 }
 
