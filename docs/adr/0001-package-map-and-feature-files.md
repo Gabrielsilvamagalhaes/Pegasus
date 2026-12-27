@@ -281,7 +281,13 @@ otherwise, returns `running_or_waiting_for_input` right then. Nothing tells work
 Pegasus says that it does not know and types nothing. The goroutine that types for the session looks
 at the clock (`command_watch.go`), so nothing outlives the session. `AgentSessions.OnCommandWaiting`
 tells the interface, which marks the tab, and the user by a notification with the name of the host
-alone: one for each silence, and a minute apart at least in one session.
+alone: one for each silence, a minute apart at least in one session, and three in five minutes over
+all sessions.
+
+No terminal waits for the interface or the desktop. What `AgentSessions` tells its listeners goes
+through a queue and a goroutine for each listener (`command_watch_news.go`), so a desktop that hangs
+holds up its own notifications alone. One older than 30 seconds by then is not shown anymore.
+`CloseAll` ends the queues and waits a second at most.
 
 `session.WithCommandObserver` has somebody hear how one command ends, whatever became of the call and
 of the agent: with its exit code, as not run, or as lost when the session closes first. The audit
@@ -290,9 +296,13 @@ of another command.
 
 `read_screen` returns what the terminal showed, across commands, in pages of the same size as the
 output of a command, and as much of it is kept. It gives nothing out while the user has the terminal.
-All that an agent reads is masked in one place, `commandTerminal.masked`: the secrets of the markers,
-and the signs that sudo can show for the letters of a password. A terminal shows nothing of what is
-typed with the echo off.
+All that an agent reads is masked in one place, `commandTerminal.masked`, which hides the secrets of
+the markers. What comes after the prompt of sudo, up to the end of the line, is not even recorded
+(`command_sudo.go`): sudo can show a sign for each letter of a password and wipe them with blanks.
+A terminal shows nothing of what is typed with the echo off.
+
+An entry of the audit that an earlier run of the application left as running becomes unknown on
+startup.
 
 The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
 session, which `commandTerminal.sudoPrompt` holds for #18. Programs started in the shell can read it
@@ -329,12 +339,16 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
   prompt can cross each other on the network, and a slow prompt is drawn long after its marker. The
   shell takes lines in order and shows no prompt without a reason. So a prompt accounts for one line
   that was sent, the oldest, unless a command of the agent or a line that started (`S`) brought it.
-  A line typed while something ran stays pending, since only the program knows whether it took it,
-  and the user is asked for Ctrl+C or Enter, whose prompt settles it. At most four are held against
-  them. The second prompt of an unfinished line (`PS2`) has no marker, so it is none of this.
+  A line with text needs its own start first, because a key can bring a prompt by itself, as Ctrl+G
+  does in zsh. A line typed while something ran never starts, since a program took it, and the user is
+  asked for Ctrl+C: that ends what was started, drops what nobody read, and its prompt settles the
+  line. At most four are held against them. The second prompt of an unfinished line (`PS2`) has no marker, so it is none of this.
 - A key without a line counts too, because it can start a program through a key binding, as fzf does.
   So half a line must be left with Ctrl+C before the terminal goes back.
-- What is left is a prompt without any of those reasons, for instance after a signal that another
+- A key bound to enter a line by itself, such as `clear` on Ctrl+L, starts a line and brings a prompt.
+  Both are taken for those of a line typed right behind it, and the terminal can go back while that
+  line is on its way. The banner says so.
+- What else is left is a prompt without any of those reasons, for instance after a signal that another
   program sent to the shell, or more than three empty lines on their way together ahead of a line.
 - A line of the user that starts shows with the marker `S`, which bash prints from `PS0` and zsh from
   `preexec`. The line that takes a command of the agent prints none. So an `S` after a hand-back, at any
