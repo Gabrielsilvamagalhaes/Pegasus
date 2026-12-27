@@ -18,6 +18,8 @@ const (
 	codeHostKeyRejected ErrorCode = "terminal.host_key_rejected"
 	codeShellTimeout    ErrorCode = "terminal.shell_timeout"
 	codeTerminalFailure ErrorCode = "terminal.unknown"
+	// codeHostNotFound belongs to package host, whose own failure carries it.
+	codeHostNotFound ErrorCode = "hosts.not_found"
 )
 
 // terminalSessions is the part of session.Service this service drives.
@@ -48,6 +50,12 @@ type sessionRegistry interface {
 	List() []session.Entry
 }
 
+// savedHostOpener opens sessions on saved hosts. *session.HostSessions
+// implements it.
+type savedHostOpener interface {
+	Open(ctx context.Context, id host.ID, opener session.Opener, size ssh.WindowSize) (session.ID, error)
+}
+
 // PasswordLogin is what the connection form submits. The password lives only
 // in this value and in the credential built from it.
 //
@@ -71,6 +79,8 @@ type TerminalService struct {
 	output   outputCreditor
 	// registry is nil when sessions are not registered, as in most tests.
 	registry sessionRegistry
+	// savedHosts is nil in tests that open no saved host.
+	savedHosts savedHostOpener
 }
 
 // NewTerminalService returns the service that drives sessions and paces their
@@ -84,6 +94,12 @@ func NewTerminalService(sessions terminalSessions, output outputCreditor) *Termi
 // withRegistry makes the service register the sessions it opens, and list them.
 func (t *TerminalService) withRegistry(registry sessionRegistry) *TerminalService {
 	t.registry = registry
+	return t
+}
+
+// withSavedHosts lets the service open saved hosts by ID.
+func (t *TerminalService) withSavedHosts(savedHosts savedHostOpener) *TerminalService {
+	t.savedHosts = savedHosts
 	return t
 }
 
@@ -109,6 +125,19 @@ func (t *TerminalService) OpenWithPassword(ctx context.Context, login PasswordLo
 		return "", codeError(err, terminalFailureCode)
 	}
 	return id, nil
+}
+
+// OpenSavedHost connects to a saved host with its saved credential, asking the
+// user through "credentials:asked" when there is none or the server refuses it.
+// Its output is held back as OpenWithPassword does.
+//
+//	id, err := service.OpenSavedHost(ctx, saved.ID, TerminalSize{Columns: 80, Rows: 24})
+func (t *TerminalService) OpenSavedHost(ctx context.Context, id host.ID, size TerminalSize) (session.ID, error) {
+	opened, err := t.savedHosts.Open(ctx, id, session.OpenerUser, ssh.WindowSize(size))
+	if err != nil {
+		return "", codeError(err, terminalFailureCode)
+	}
+	return opened, nil
 }
 
 func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (session.ID, error) {
@@ -185,6 +214,8 @@ func terminalFailureCode(err error) ErrorCode {
 		return codeHostKeyRejected
 	case errors.Is(err, ssh.ErrShellTimeout):
 		return codeShellTimeout
+	case errors.Is(err, host.ErrNotFound):
+		return codeHostNotFound
 	default:
 		return codeTerminalFailure
 	}

@@ -1,5 +1,7 @@
 import type { Component } from 'vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
+import CredentialLayer from '../components/credentials/CredentialLayer.vue'
+import CredentialNotice from '../components/credentials/CredentialNotice.vue'
 import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
@@ -30,4 +32,6 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'tabs', content: CloseWindowDialog },
   { region: 'header', content: ClaudeCodeSection },
   { region: 'workspace', content: HostKeyPrompt },
+  { region: 'workspace', content: CredentialLayer },
+  { region: 'tabs', content: CredentialNotice },
 ]

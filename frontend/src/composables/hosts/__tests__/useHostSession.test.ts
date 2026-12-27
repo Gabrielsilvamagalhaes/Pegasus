@@ -1,9 +1,13 @@
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
-import { DeferredTerminalService } from '../../../components/hosts/__tests__/DeferredTerminalService'
+import {
+  FakeCredentialService,
+  questionFixture,
+} from '../../../services/credentials/__tests__/FakeCredentialService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
+import { useCredentialStore } from '../../../stores/credentials/useCredentialStore'
 import { useHostStore } from '../../../stores/hosts/useHostStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { useHostSession } from '../useHostSession'
@@ -13,80 +17,93 @@ beforeEach(() => setActivePinia(createPinia()))
 function hostPair() {
   const [first, second] = savedHosts()
   if (!first || !second) throw new Error('fixture needs two hosts')
-  return { first, second, store: useHostStore(), tabs: useTabStore() }
+  const service = new FakeCredentialService()
+  const terminal = new FakeTerminalService()
+  const host = useHostSession(terminal, service)
+  return { first, second, service, terminal, host, store: useHostStore(), tabs: useTabStore() }
 }
 
-test('connects to the requested host in a tab and forgets the request', async () => {
-  const { first, store, tabs } = hostPair()
-  const service = new FakeTerminalService()
-  const host = useHostSession(service)
+test('a click connects in a tab, by ID and without a password', async () => {
+  const { first, service, host, store, tabs } = hostPair()
   store.requestConnect(first)
-  await host.connectWith('s3cret')
-  expect(service.logins).toMatchObject([{ address: '10.0.0.1', user: 'root', password: 's3cret' }])
-  expect(tabs.activeTab).toMatchObject({ sessionId: 'fake-session', hostId: first.id })
+  expect(service.opened).toEqual([first.id])
+  expect(host.connecting.value).toBe(true)
+  service.succeed(first.id)
+  await flushPromises()
+  expect(tabs.activeTab).toMatchObject({
+    sessionId: 'fake-session',
+    hostId: first.id,
+    label: 'db-1',
+    address: '10.0.0.1',
+    user: 'root',
+  })
   expect(host.requested.value).toBeNull()
-})
-
-test('does nothing without a requested host', async () => {
-  const service = new FakeTerminalService()
-  await useHostSession(service).connectWith('s3cret')
-  expect(service.logins).toEqual([])
 })
 
 test('connects several hosts at once without stealing the screen', async () => {
-  const { first, second, store, tabs } = hostPair()
-  const service = new DeferredTerminalService()
-  const host = useHostSession(service)
+  const { first, second, service, host, store, tabs } = hostPair()
   store.requestConnect(first)
-  const one = host.connectWith('one')
-  expect(host.connecting.value).toBe(true)
   store.requestConnect(second)
-  expect(host.connecting.value).toBe(false)
-  const two = host.connectWith('two')
-  service.succeed()
-  await one
+  service.succeed(first.id)
+  await flushPromises()
   expect(tabs.tabs).toHaveLength(1)
   expect(tabs.activeTabId).toBeNull()
   expect(host.requested.value).toEqual(second)
-  service.succeed()
-  await two
+  service.succeed(second.id)
+  await flushPromises()
   expect(tabs.activeTab?.hostId).toBe(second.id)
 })
 
-test('does not connect the same request twice', async () => {
-  const { first, store } = hostPair()
-  const service = new DeferredTerminalService()
-  const host = useHostSession(service)
+test('clicking a host that is connecting does not connect it twice', () => {
+  const { first, service, store } = hostPair()
   store.requestConnect(first)
-  void host.connectWith('one')
-  await host.connectWith('one')
-  expect(service.logins).toHaveLength(1)
+  store.requestConnect(first)
+  expect(service.opened).toEqual([first.id])
 })
 
-test('shows a failure only on the host it belongs to', async () => {
-  const { first, second, store } = hostPair()
-  const service = new DeferredTerminalService()
-  const host = useHostSession(service)
+test('a failure is shown on its host only, and a click or a retry connects again', async () => {
+  const { first, second, service, host, store } = hostPair()
   store.requestConnect(first)
-  const pending = host.connectWith('one')
   store.requestConnect(second)
-  service.fail('terminal.unreachable')
-  await pending
+  service.fail(first.id, 'terminal.unreachable')
+  await flushPromises()
   expect(host.failure.value).toBeNull()
-  store.requestConnect(first)
+  service.fail(second.id, 'terminal.unreachable')
   await flushPromises()
   expect(host.failure.value?.code).toBe('terminal.unreachable')
   store.requestConnect(second)
+  expect(host.failure.value).toBeNull()
+  service.fail(second.id, 'terminal.unreachable')
   await flushPromises()
+  host.retry()
+  expect(service.opened).toEqual([first.id, second.id, second.id, second.id])
+})
+
+test('cancelling the password question leaves no failure behind', async () => {
+  const { first, service, host, store } = hostPair()
   store.requestConnect(first)
+  service.fail(first.id, 'credentials.cancelled')
+  await flushPromises()
+  expect(host.requested.value).toBeNull()
   expect(host.failure.value).toBeNull()
 })
 
-test('picking a tab puts the prompt away', async () => {
-  const { first, store, tabs } = hostPair()
-  const host = useHostSession(new FakeTerminalService())
+test('leaving a host gives up on its question, but never on one of the agent', async () => {
+  const { first, second, service, store, tabs } = hostPair()
+  const credentials = useCredentialStore()
   store.requestConnect(first)
+  credentials.ask({ ...questionFixture(), takesFocus: true })
+  await flushPromises()
+  store.requestConnect(second)
+  await flushPromises()
+  expect(service.dismissed).toEqual(['q1'])
+  credentials.settle('q1')
+  credentials.ask({
+    ...questionFixture({ questionId: 'q2', hostId: second.id, opener: 'agent' }),
+    takesFocus: true,
+  })
   tabs.activate('tab-9')
   await flushPromises()
-  expect(host.requested.value).toBeNull()
+  expect(store.requested).toBeNull()
+  expect(service.dismissed).toEqual(['q1'])
 })

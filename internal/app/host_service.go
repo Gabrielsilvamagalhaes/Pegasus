@@ -19,12 +19,26 @@ type hostRepository interface {
 	Delete(ctx context.Context, id host.ID) error
 }
 
+// hostDeletionHook removes what a feature keeps for a host. It runs while the
+// host still exists; an error keeps the host and is shown to the user.
+type hostDeletionHook func(ctx context.Context, id host.ID) error
+
+// hostDeletionHooks lists what goes away with a host, one line per feature.
+func hostDeletionHooks(deps dependencies) []hostDeletionHook {
+	return []hostDeletionHook{
+		// Every kind of saved secret: password, passphrase, sudo password.
+		deps.hostSecrets.ForgetHost,
+	}
+}
+
 // HostService is the frontend's access to the saved hosts. Connecting to one
 // goes through TerminalService.
 //
 //	service := NewHostService(repository)
 type HostService struct {
 	hosts hostRepository
+	// beforeDelete runs in order, and stops at the first error.
+	beforeDelete []hostDeletionHook
 }
 
 // NewHostService returns the service over hosts.
@@ -32,6 +46,12 @@ type HostService struct {
 //	application.NewService(NewHostService(deps.hosts))
 func NewHostService(hosts hostRepository) *HostService {
 	return &HostService{hosts: hosts}
+}
+
+// withDeletionHooks makes DeleteHost run hooks before it removes the host.
+func (h *HostService) withDeletionHooks(hooks []hostDeletionHook) *HostService {
+	h.beforeDelete = hooks
+	return h
 }
 
 // ListHosts returns every saved host, ordered by name.
@@ -69,10 +89,16 @@ func (h *HostService) UpdateHost(ctx context.Context, id host.ID, details host.D
 	return saved, nil
 }
 
-// DeleteHost removes a saved host. The interface confirms with the user first.
+// DeleteHost removes a saved host and what the features keep for it. The
+// interface confirms with the user first.
 //
 //	err := service.DeleteHost(ctx, id)
 func (h *HostService) DeleteHost(ctx context.Context, id host.ID) error {
+	for _, forget := range h.beforeDelete {
+		if err := forget(ctx, id); err != nil {
+			return codeError(err, hostFailureCode)
+		}
+	}
 	if err := h.hosts.Delete(ctx, id); err != nil {
 		return codeError(err, hostFailureCode)
 	}

@@ -44,5 +44,15 @@ func (p *authProgress) classify(err error) error {
 func isAuthFailureAnswer(err error) bool {
 	reason := err.Error()
 	return strings.Contains(reason, "unable to authenticate") ||
-		strings.Contains(reason, "unexpected message type 51")
+		strings.Contains(reason, "unexpected message type 51") ||
+		isTooManyFailures(reason)
+}
+
+// isTooManyFailures recognizes a server that refuses a credential by hanging
+// up, as OpenSSH does when the refusal reaches MaxAuthTries (issue #5). It says
+// so in the disconnect message, which a timeout or a dropped connection lacks.
+// OpenSSH writes the sentence with a capital letter, x/crypto without.
+func isTooManyFailures(reason string) bool {
+	return strings.Contains(reason, "ssh: disconnect, reason 2:") &&
+		strings.Contains(strings.ToLower(reason), "too many authentication failures")
 }

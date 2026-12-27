@@ -12,6 +12,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
 
 // This file is the composition root. A feature adds one line per list below
@@ -28,6 +29,9 @@ type dependencies struct {
 	forwards      *ForwardService
 	knownHosts    *ssh.KnownHostStore
 	hostKeyPrompt *hostKeyPrompt
+	hostSecrets   *vault.HostSecrets
+	prompts       *credentialPrompts
+	hostSessions  *session.HostSessions
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -47,21 +51,34 @@ func composeDependencies(wails *application.App) dependencies {
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
+	composeCredentials(&deps, database, wails.Event.Emit)
 	deps.agentServer = newAgentServer(deps)
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	return deps
 }
 
+// composeCredentials builds where the credentials of saved hosts come from:
+// the keyring first, then a question to the user (issue #5). It needs the
+// hosts and the registry.
+func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
+	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), vault.NewKeyring())
+	deps.prompts = newCredentialPrompts(emit)
+	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
+	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, passwords)
+}
+
 // boundServices lists every service the frontend can call.
 func boundServices(deps dependencies) []application.Service {
 	return []application.Service{
-		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry)),
+		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay).
+			withRegistry(deps.registry).withSavedHosts(deps.hostSessions)),
 		application.NewService(deps.closeGuard),
-		application.NewService(NewHostService(deps.hosts)),
+		application.NewService(NewHostService(deps.hosts).withDeletionHooks(hostDeletionHooks(deps))),
 		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
 		application.NewService(deps.forwards),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
+		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
 	}
 }
 
@@ -75,6 +92,9 @@ func registerEvents() {
 	application.RegisterEvent[forward.Status]("forward:changed")
 	application.RegisterEvent[HostKeyQuestion]("hostkey:asked")
 	application.RegisterEvent[HostKeyQuestionSettled]("hostkey:settled")
+	application.RegisterEvent[CredentialAsked]("credentials:asked")
+	application.RegisterEvent[CredentialSettled]("credentials:settled")
+	application.RegisterEvent[CredentialNotSaved]("credentials:not-saved")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {
