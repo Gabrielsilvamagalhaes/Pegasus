@@ -10,13 +10,15 @@ includes:
 
 tasks:
   build:
-    summary: Builds bin/pegasus with the frontend embedded (DEV=true keeps the web inspector and debug symbols)
+    summary: Builds bin/pegasus, frontend embedded, and bin/pegasus-mcp (DEV=true keeps the web inspector and debug symbols)
     deps:
       - task: build:frontend
         vars:
           DEV: '{{.DEV}}'
     cmds:
       - go build {{.BUILD_FLAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}} ./cmd/pegasus
+      # The relay sits beside the application, where the registration button looks first.
+      - go build {{.BUILD_FLAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}}-mcp ./cmd/pegasus-mcp
     vars:
       EXTRA: '{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}}'
       BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{.EXTRA}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
@@ -24,7 +26,7 @@ tasks:
       CGO_ENABLED: '1'
 
   package:
-    summary: Packages a production build as a .deb
+    summary: Packages a production build as a .deb (PEGASUS_VERSION sets its version)
     cmds:
       - task: linux:package
 
