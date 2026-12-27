@@ -145,3 +145,23 @@ func TestPortForwardEndsWhenTheConnectionDrops(t *testing.T) {
 	forwarded.server.DropConnections(t.Context(), t)
 	forwarded.expectGone(t, open)
 }
+
+// A paused sshd never answers the channel close, so Stop must not wait for it.
+func TestPortForwardStopsWhileTheServerIsSilent(t *testing.T) {
+	forwarded := startForwarding(t)
+	open := forwarded.ping(t)
+	forwarded.server.Pause(t.Context(), t)
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		forwarded.runner.Stop(forwarded.saved.ID)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(waitLimit):
+		t.Error("Stop() still blocked on a silent server")
+	}
+	forwarded.expectGone(t, open)
+	forwarded.server.Resume(t.Context(), t)
+	<-stopped
+}

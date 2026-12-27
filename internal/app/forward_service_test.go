@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -50,14 +52,20 @@ type FakeForwardRunner struct {
 	Started []forward.ID
 	Stopped []forward.ID
 	Closed  bool
+	// Calls lists starts and stops in the order they arrived.
+	Calls []string
 }
 
 func (f *FakeForwardRunner) Start(_ context.Context, saved forward.Forward) error {
 	f.Started = append(f.Started, saved.ID)
+	f.Calls = append(f.Calls, "start "+string(saved.ID))
 	return f.Err
 }
 
-func (f *FakeForwardRunner) Stop(id forward.ID) { f.Stopped = append(f.Stopped, id) }
+func (f *FakeForwardRunner) Stop(id forward.ID) {
+	f.Stopped = append(f.Stopped, id)
+	f.Calls = append(f.Calls, "stop "+string(id))
+}
 
 func (f *FakeForwardRunner) Statuses() []forward.Status {
 	return []forward.Status{{ForwardID: "f1", State: forward.StateActive}}
@@ -125,5 +133,55 @@ func TestComposedForwardsNeedASessionAndAnnounceTheState(t *testing.T) {
 	expectCode(t, service.StartForward(t.Context(), saved.ID), "forward.no_session")
 	if len(events) != 1 || events[0] != "forward:changed" {
 		t.Errorf("events = %v, want one forward:changed", events)
+	}
+}
+
+// PausingForwardRepository holds Get until Resume is closed.
+type PausingForwardRepository struct {
+	FakeForwardRepository
+	Reading chan struct{}
+	Resume  chan struct{}
+}
+
+func (p *PausingForwardRepository) Get(ctx context.Context, id forward.ID) (forward.Forward, error) {
+	close(p.Reading)
+	<-p.Resume
+	return p.FakeForwardRepository.Get(ctx, id)
+}
+
+// startWhile runs change between the read and the start of a StartForward, and
+// returns what the runner was told, in order.
+func startWhile(t *testing.T, change func(*ForwardService) error) []string {
+	t.Helper()
+	repository := &PausingForwardRepository{Reading: make(chan struct{}), Resume: make(chan struct{})}
+	repository.Saved.ID = "f1"
+	runner := &FakeForwardRunner{}
+	service := NewForwardService(repository, runner)
+	started, changed := make(chan error, 1), make(chan error, 1)
+	go func() { started <- service.StartForward(context.Background(), "f1") }()
+	<-repository.Reading
+	go func() { changed <- change(service) }()
+	// Time for a change that does not wait to get ahead of the start.
+	time.Sleep(100 * time.Millisecond)
+	close(repository.Resume)
+	if err := errors.Join(<-started, <-changed); err != nil {
+		t.Fatalf("calls failed: %v", err)
+	}
+	return runner.Calls
+}
+
+func TestForwardChangesWaitForAStartInProgress(t *testing.T) {
+	ctx := context.Background()
+	changes := map[string]func(*ForwardService) error{
+		"delete": func(s *ForwardService) error { return s.DeleteForward(ctx, "f1") },
+		"update": func(s *ForwardService) error {
+			_, err := s.UpdateForward(ctx, "f1", forward.Details{Label: "web"})
+			return err
+		},
+	}
+	for name, change := range changes {
+		if calls := startWhile(t, change); !slices.Equal(calls, []string{"start f1", "stop f1"}) {
+			t.Errorf("%s: runner was told %v, want the start and then the stop", name, calls)
+		}
 	}
 }

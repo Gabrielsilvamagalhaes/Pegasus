@@ -5,10 +5,21 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 )
 
+// stopGrace is how long stopping waits for the SSH side of the connections.
+// Closing a channel only finishes when the server answers, and a silent server
+// never does.
+const stopGrace = 2 * time.Second
+
 // activeForward is one listening forward. The goroutine that runs run owns the
-// listener and every connection: stop ends it and waits for all of them.
+// listener and every goroutine of the forward, and returns after all of them.
+//
+// The listener and the local connections close as soon as the forward ends. A
+// goroutine blocked on the SSH channel cannot be interrupted: it stays owned by
+// run and ends, at the latest, when the session does, because that closes the
+// SSH connection and with it every channel.
 type activeForward struct {
 	runner   *Runner
 	saved    Forward
@@ -16,6 +27,9 @@ type activeForward struct {
 	listener net.Listener
 	ctx      context.Context
 	cancel   context.CancelFunc
+	// released is closed once the local port is free, done once every
+	// goroutine has returned.
+	released chan struct{}
 	done     chan struct{}
 	workers  sync.WaitGroup
 }
@@ -24,7 +38,7 @@ func newActiveForward(runner *Runner, saved Forward, tunnel Tunnel, listener net
 	ctx, cancel := context.WithCancel(context.Background())
 	return &activeForward{
 		runner: runner, saved: saved, tunnel: tunnel, listener: listener,
-		ctx: ctx, cancel: cancel, done: make(chan struct{}),
+		ctx: ctx, cancel: cancel, released: make(chan struct{}), done: make(chan struct{}),
 	}
 }
 
@@ -35,8 +49,10 @@ func (a *activeForward) run() {
 	a.workers.Go(a.watch)
 	failure := a.accept()
 	a.cancel()
-	a.workers.Wait()
+	_ = a.listener.Close()
 	a.runner.ended(a, failure)
+	close(a.released)
+	a.workers.Wait()
 }
 
 // watch closes the listener when the forward has to end.
@@ -64,8 +80,19 @@ func (a *activeForward) accept() *Failure {
 }
 
 func (a *activeForward) stop() {
+	limit, release := context.WithTimeout(context.Background(), stopGrace)
+	defer release()
 	a.cancel()
-	<-a.done
+	a.awaitEnd(limit)
+}
+
+// awaitEnd waits for the local port, and until limit for the SSH side.
+func (a *activeForward) awaitEnd(limit context.Context) {
+	<-a.released
+	select {
+	case <-a.done:
+	case <-limit.Done():
+	}
 }
 
 // carry connects one local connection to the remote service.
@@ -75,12 +102,28 @@ func (a *activeForward) carry(local net.Conn) {
 	if a.ctx.Err() == nil {
 		a.runner.reached(a, unreachable(a.saved, err))
 	}
-	if err != nil {
-		return
+	if err == nil {
+		a.relay(local, remote)
 	}
-	defer func() { _ = remote.Close() }()
-	closeBoth := func() { _, _ = local.Close(), remote.Close() }
-	defer context.AfterFunc(a.ctx, closeBoth)()
+}
+
+// relay copies both ways until both sides end or the forward does.
+func (a *activeForward) relay(local, remote net.Conn) {
+	// Local first: it never blocks, closing the SSH channel may.
+	closeBoth := func() {
+		_ = local.Close()
+		_ = remote.Close()
+	}
+	defer closeBoth()
+	copied := make(chan struct{})
+	defer close(copied)
+	a.workers.Go(func() {
+		select {
+		case <-a.ctx.Done():
+			closeBoth()
+		case <-copied:
+		}
+	})
 	var upload sync.WaitGroup
 	upload.Go(func() { pipe(remote, local, closeBoth) })
 	pipe(local, remote, closeBoth)
