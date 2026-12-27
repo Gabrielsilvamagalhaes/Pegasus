@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest'
-import type { ClaudeCodeRegistration } from '../../../types/claudecode/claudeCode'
 import {
   type ClaudeCodeBindings,
   createWailsClaudeCodeService,
   type IntervalTimers,
+  type SentRegistration,
 } from '../wailsClaudeCodeService'
 import { FakeClaudeCodeService } from './FakeClaudeCodeService'
 
@@ -11,8 +11,15 @@ class FakeClaudeCodeBindings implements ClaudeCodeBindings {
   connected = false
   readonly backend = new FakeClaudeCodeService()
 
-  Registration(): Promise<ClaudeCodeRegistration> {
-    return this.backend.registration()
+  sentState: string | null = null
+
+  async Registration(): Promise<SentRegistration> {
+    const registration = await this.backend.registration()
+    return { ...registration, state: this.sentState ?? registration.state }
+  }
+
+  Replace(seen: string): Promise<void> {
+    return this.backend.replace(seen)
   }
 
   Register(): Promise<void> {
@@ -49,9 +56,11 @@ test('registers and unregisters through the backend', async () => {
     new FakeIntervalTimers(),
   )
   await service.register()
-  expect((await service.registration()).registered).toBe(true)
+  expect((await service.registration()).state).toBe('registered')
   await service.unregister()
-  expect((await service.registration()).registered).toBe(false)
+  expect((await service.registration()).state).toBe('not_registered')
+  await service.replace('/old')
+  expect((await service.registration()).state).toBe('registered')
 })
 
 test('asks about the agent at once and on every tick until stopped', async () => {
@@ -67,4 +76,11 @@ test('asks about the agent at once and on every tick until stopped', async () =>
   stop()
   expect(heard).toEqual([false, true])
   expect(timers.ticks.size).toBe(0)
+})
+
+test('takes a state it does not know for unknown', async () => {
+  const bindings = new FakeClaudeCodeBindings()
+  bindings.sentState = 'something_new'
+  const service = createWailsClaudeCodeService(bindings, new FakeIntervalTimers())
+  expect((await service.registration()).state).toBe('unknown')
 })

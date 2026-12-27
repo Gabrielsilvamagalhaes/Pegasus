@@ -73,3 +73,38 @@ test('a missing relay is said with the places searched, and blocks connecting', 
   expect(toggle().element.disabled).toBe(true)
   expect(wrapper.text()).toContain('Searched: /usr/bin/pegasus-mcp, PATH')
 })
+
+test('another command is replaced only after the user saw it and confirmed', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old/relay' })
+  const { wrapper, click, toggle } = await mountSection(service)
+  expect(toggle().text()).toBe('Replace registration')
+  expect(wrapper.get('[data-conflict]').text()).toContain('/old/relay')
+  await click('claude-code-toggle')
+  await click('claude-code-cancel')
+  expect(service.calls).toEqual([])
+  await click('claude-code-toggle')
+  await click('claude-code-confirm')
+  expect(service.calls).toEqual(['replace /old/relay'])
+})
+
+test('another scope is explained and the button does nothing', async () => {
+  const service = new FakeClaudeCodeService({
+    state: 'other_scope',
+    foundScope: 'Managed settings',
+  })
+  const { wrapper, toggle } = await mountSection(service)
+  expect(toggle().element.disabled).toBe(true)
+  expect(wrapper.get('[data-conflict]').text()).toContain('Managed settings')
+})
+
+test('an unknown state shows the answer and the command to run by hand', async () => {
+  const service = new FakeClaudeCodeService({
+    state: 'unknown',
+    queryCommand: 'claude mcp get pegasus',
+    output: 'bad config',
+  })
+  const { wrapper, toggle } = await mountSection(service)
+  expect(toggle().element.disabled).toBe(true)
+  expect(wrapper.get('[data-query]').text()).toBe('bad config')
+  expect(wrapper.get('[data-command]').text()).toBe(service.state.manualCommand)
+})

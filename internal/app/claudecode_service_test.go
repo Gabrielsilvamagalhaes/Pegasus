@@ -21,31 +21,29 @@ func claudeCodeServiceOver(runner claudecode.CommandRunner) *ClaudeCodeService {
 func TestClaudeCodeServiceRegistersAndUnregisters(t *testing.T) {
 	runner := &claudecodetest.FakeCommandRunner{
 		Paths: map[string]string{"claude": "/bin/claude", "pegasus-mcp": "/bin/pegasus-mcp"},
+		Replies: map[string]claudecodetest.Reply{"mcp get pegasus": {
+			Output: "pegasus:\n  Scope: User config\n  Type: stdio\n  Command: /bin/pegasus-mcp\n  Args:",
+		}},
 	}
 	service, ctx := claudeCodeServiceOver(runner), context.Background()
 	if err := errors.Join(service.Register(ctx), service.Unregister(ctx)); err != nil {
 		t.Fatalf("error = %v", err)
 	}
-	registration, err := service.Registration(ctx)
-	if err != nil || !registration.Registered || len(runner.Ran) != 3 {
-		t.Errorf("Registration() = %+v, %v after %q", registration, err, runner.Ran)
+	if got := service.Registration(ctx); got.State != claudecode.StateRegistered || len(runner.Ran) != 4 {
+		t.Errorf("Registration() = %+v after %q", got, runner.Ran)
 	}
 }
 
 func TestClaudeCodeServiceCodesEveryFailure(t *testing.T) {
 	runner := &claudecodetest.FakeCommandRunner{
-		Paths: map[string]string{"claude": "/bin/claude"},
-		Replies: map[string]claudecodetest.Reply{
-			"mcp get pegasus":                 {Output: "boom", Err: errors.New("exit status 1")},
-			"mcp remove --scope user pegasus": {Output: "boom", Err: errors.New("exit status 1")},
-		},
+		Paths:   map[string]string{"claude": "/bin/claude"},
+		Replies: map[string]claudecodetest.Reply{"mcp get pegasus": {Output: "boom", Err: errors.New("exit status 1")}},
 	}
 	service, ctx := claudeCodeServiceOver(runner), context.Background()
-	_, readErr := service.Registration(ctx)
 	for err, want := range map[error]ErrorCode{
-		readErr:                 "claudecode.command_failed",
-		service.Unregister(ctx): "claudecode.command_failed",
-		service.Register(ctx):   "claudecode.relay_missing",
+		service.Unregister(ctx):      "claudecode.changed",
+		service.Register(ctx):        "claudecode.relay_missing",
+		service.Replace(ctx, "/old"): "claudecode.relay_missing",
 	} {
 		var coded *CodedError
 		if !errors.As(err, &coded) || coded.Code != want {

@@ -1,32 +1,51 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useClaudeCodeRegistration } from '../../composables/claudecode/useClaudeCodeRegistration'
 import { useFailureText } from '../../composables/useFailureText'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import ClaudeCodeNotice from './ClaudeCodeNotice.vue'
+import ClaudeCodeReplace from './ClaudeCodeReplace.vue'
 
 const props = defineProps<{ service: ClaudeCodeService; clipboard: TerminalClipboard }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { registration, agentConnected, busy, failure, toggle, refresh } = useClaudeCodeRegistration(
-  props.service,
-)
+const { registration, agentConnected, busy, failure, toggle, replace, refresh } =
+  useClaudeCodeRegistration(props.service)
+const confirming = ref(false)
 
+const state = computed(() => (registration.value?.cliFound ? registration.value.state : null))
 const buttonText = computed(() => {
   if (busy.value) return t('claudecode.working')
-  return t(registration.value?.registered ? 'claudecode.disconnect' : 'claudecode.connect')
+  if (state.value === 'registered') return t('claudecode.disconnect')
+  return t(state.value === 'other_command' ? 'claudecode.replace' : 'claudecode.connect')
 })
 const canToggle = computed(() => {
-  const known = registration.value
-  return !!known?.cliFound && (known.registered || known.relayPath !== '')
+  if (state.value === 'registered') return true
+  const replaceable = state.value === 'not_registered' || state.value === 'other_command'
+  return replaceable && registration.value?.relayPath !== ''
 })
-const registrationText = computed(() => {
-  if (!registration.value?.cliFound) return ''
-  return t(registration.value.registered ? 'claudecode.registered' : 'claudecode.notRegistered')
-})
+const statusKeys = {
+  registered: 'claudecode.registered',
+  not_registered: 'claudecode.notRegistered',
+  other_command: 'claudecode.otherCommandStatus',
+  other_scope: 'claudecode.otherScopeStatus',
+  unknown: 'claudecode.unknownStatus',
+} as const
+const registrationText = computed(() => (state.value ? t(statusKeys[state.value]) : ''))
+
+// Replacing removes an entry, so the button only asks: the notice confirms.
+function onToggleClick(): void {
+  if (state.value === 'other_command') confirming.value = true
+  else void toggle()
+}
+
+function onReplaceConfirm(seen: string): void {
+  confirming.value = false
+  void replace(seen)
+}
 const agentText = computed(() =>
   t(agentConnected.value ? 'claudecode.agentConnected' : 'claudecode.noAgent'),
 )
@@ -38,7 +57,7 @@ const output = computed(() => failure.value?.params.output ?? '')
   <section class="claude-code">
     <span data-status="registration">{{ registrationText }}</span>
     <span data-status="agent" :class="{ connected: agentConnected }">{{ agentText }}</span>
-    <button type="button" name="claude-code-toggle" :disabled="busy || !canToggle" @click="toggle">
+    <button type="button" name="claude-code-toggle" :disabled="busy || !canToggle" @click="onToggleClick">
       {{ buttonText }}
     </button>
     <ClaudeCodeNotice
@@ -48,7 +67,15 @@ const output = computed(() => failure.value?.params.output ?? '')
       :busy="busy"
       :clipboard="clipboard"
       @check-again="refresh"
-    />
+    >
+      <ClaudeCodeReplace
+        v-if="confirming && registration && state === 'other_command'"
+        :found="registration.foundCommand"
+        :relay="registration.relayPath"
+        @confirm="onReplaceConfirm"
+        @cancel="confirming = false"
+      />
+    </ClaudeCodeNotice>
   </section>
 </template>
 

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -53,4 +55,32 @@ func TestExecRunnerStopsAProgramThatHangs(t *testing.T) {
 	if _, err := (claudecode.ExecRunner{}).Run(ctx, shellScript(t, "exec sleep 30")); err == nil {
 		t.Error("Run() of a hung program succeeded")
 	}
+}
+
+func TestExecRunnerKillsTheChildrenOfAProgramThatHangs(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	script := shellScript(t, `sleep 30 & echo $! > "$1"; wait`)
+	if _, err := (claudecode.ExecRunner{}).Run(ctx, script, pidFile); err == nil {
+		t.Fatal("Run() of a hung program succeeded")
+	}
+	written, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("ReadFile() error = %v", err)
+	}
+	for deadline := time.Now().Add(2 * time.Second); isRunning(strings.TrimSpace(string(written))); {
+		if time.Now().After(deadline) {
+			pid, _ := strconv.Atoi(strings.TrimSpace(string(written)))
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("child %d survived", pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// isRunning counts a zombie, dead and not yet reaped, as gone.
+func isRunning(pid string) bool {
+	stat, err := os.ReadFile("/proc/" + pid + "/stat")
+	return err == nil && !strings.Contains(string(stat), ") Z ")
 }
