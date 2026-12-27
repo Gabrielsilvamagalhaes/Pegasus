@@ -33,7 +33,8 @@ const (
 	// Allowlist asks about every command that is not on the list. It is the
 	// default.
 	Allowlist Level = "allowlist"
-	// Automatic asks about nothing. Only a login that CanBeAutomatic has it.
+	// Automatic asks about nothing but what MayHideCommand holds for. Only a login
+	// that CanBeAutomatic has it.
 	Automatic Level = "automatic"
 )
 
@@ -56,11 +57,23 @@ func (p Policy) Allows(loginUser, command string) bool {
 	switch {
 	case p.Validate() != nil || p.Level == ApproveAll:
 		return false
-	case p.Level == Automatic && CanBeAutomatic(loginUser):
+	case p.isAutomaticFor(loginUser) && !MayHideCommand(command):
 		return true
 	default:
 		return p.lists(command)
 	}
+}
+
+func (p Policy) isAutomaticFor(loginUser string) bool {
+	return p.Level == Automatic && CanBeAutomatic(loginUser)
+}
+
+// AsksForHidden reports whether the user is asked about a command although the host
+// is automatic, because of MayHideCommand. They should read why.
+//
+//	if chosen.AsksForHidden("deploy", "$x id") { explainWhy() }
+func (p Policy) AsksForHidden(loginUser, command string) bool {
+	return p.isAutomaticFor(loginUser) && MayHideCommand(command) && !p.Allows(loginUser, command)
 }
 
 // lists reports whether the command is a line of the list, or whether every

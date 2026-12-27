@@ -1,10 +1,16 @@
-import type { ApprovalPart, ApprovalRequest, ApprovalTimeout } from '../../types/approval/approval'
+import type {
+  ApprovalPart,
+  ApprovalReason,
+  ApprovalRequest,
+  ApprovalTimeout,
+} from '../../types/approval/approval'
 import type { CallFailure } from '../callFailure'
 import type { ApprovalService } from './approvalService'
 
 /** A request as the backend sends it: ApprovalAsked in Go. */
-export type BackendApproval = Omit<ApprovalRequest, 'parts' | 'noAlways'> & {
+export type BackendApproval = Omit<ApprovalRequest, 'parts' | 'reason' | 'noAlways'> & {
   parts: ApprovalPart[] | null
+  reason: string
   noAlways: BackendRefusal | null
 }
 
@@ -42,9 +48,12 @@ function toFailure({ code, detail, params }: BackendRefusal): CallFailure {
   return { code, detail, params: Object.fromEntries(given) }
 }
 
+const reasons: readonly ApprovalReason[] = ['hidden_command']
+
 function toRequest(sent: BackendApproval): ApprovalRequest {
   const noAlways = sent.noAlways && toFailure(sent.noAlways)
-  return { ...sent, parts: sent.parts ?? [], noAlways }
+  const reason = reasons.find((known) => known === sent.reason) ?? ''
+  return { ...sent, parts: sent.parts ?? [], reason, noAlways }
 }
 
 /**

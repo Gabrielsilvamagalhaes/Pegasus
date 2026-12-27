@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
@@ -55,27 +56,51 @@ func NewPolicyGate(sessions OwnedSessions, logins SessionLogins, policies Sessio
 // Pass implements Gate.
 func (g policyGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
 	input, isCommand := call.Input.(RunCommandInput)
-	if isCommand && g.allows(ctx, call.Client, input) {
+	if !isCommand {
+		return next(ctx, call)
+	}
+	chosen, user, isKnown := g.policyFor(ctx, call.Client, input.SessionID)
+	switch {
+	case !isKnown:
+	case chosen.Allows(user, input.Command):
 		call.Decide(AllowedByPolicy)
+	case chosen.AsksForHidden(user, input.Command):
+		ctx = withAskReason(ctx, approval.HiddenCommand)
 	}
 	return next(ctx, call)
 }
 
-func (g policyGate) allows(ctx context.Context, client ClientID, input RunCommandInput) bool {
-	found, err := g.sessions.Find(ctx, session.OwnerID(client), input.SessionID)
+// policyFor returns the policy for a session, and who that is logged in as.
+func (g policyGate) policyFor(
+	ctx context.Context, client ClientID, id session.ID,
+) (chosen policy.Policy, user string, isKnown bool) {
+	found, err := g.sessions.Find(ctx, session.OwnerID(client), id)
 	if err != nil {
-		return false
+		return policy.Policy{}, "", false
 	}
 	login, isLive := loginOf(g.logins, found.ID)
 	if !isLive {
-		return false
+		return policy.Policy{}, "", false
 	}
-	chosen, err := g.policies.SessionPolicy(ctx, found.HostID, login)
+	chosen, err = g.policies.SessionPolicy(ctx, found.HostID, login)
 	if err != nil {
 		logUnreadPolicy(found, err)
-		return false
+		return policy.Policy{}, "", false
 	}
-	return chosen.Allows(login.User, input.Command)
+	return chosen, login.User, true
+}
+
+type askReasonKey struct{}
+
+// withAskReason tells the approval gate why the policy did not allow the command,
+// where the user would not expect to be asked.
+func withAskReason(ctx context.Context, reason approval.Reason) context.Context {
+	return context.WithValue(ctx, askReasonKey{}, reason)
+}
+
+func askReasonOf(ctx context.Context) approval.Reason {
+	reason, _ := ctx.Value(askReasonKey{}).(approval.Reason)
+	return reason
 }
 
 // loginOf returns the login the session was opened with. That of the host may

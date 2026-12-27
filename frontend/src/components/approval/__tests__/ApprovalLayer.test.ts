@@ -106,6 +106,17 @@ test('asks in the tab of the agent, with the exact command', async () => {
   expect(wrapper.get('.approval pre').element.textContent).toBe('rm -rf  build ')
 })
 
+test('says why it asks on a host where it asks about nothing else', async () => {
+  const { wrapper, approvals } = await mountWindow([
+    approvalRequest('$x id', { reason: 'hidden_command' }),
+  ])
+  expect(wrapper.get('.approval').text()).toContain('can build a command that Pegasus does not see')
+  approvals.drop('request-$x id')
+  approvals.ask(approvalRequest('ls'))
+  await flushPromises()
+  expect(wrapper.get('.approval').text()).not.toContain('does not see')
+})
+
 test.each([
   [approve, { choice: 'once' }],
   [always, { choice: 'always' }],

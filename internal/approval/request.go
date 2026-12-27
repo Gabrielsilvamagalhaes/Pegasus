@@ -47,6 +47,12 @@ var (
 //	const TransferKind approval.Kind = "transfer"
 type Kind string
 
+// Reason is why the user is asked although they may not expect it. The interface
+// explains each one under approval.reasons.
+//
+//	approval.Request{Kind: approval.CommandKind, Reason: approval.HiddenCommand, Text: command}
+type Reason string
+
 // Request is one thing the agent wants to do. Two equal requests are the same
 // one to the cooldowns, so Text holds all that makes it what it is.
 //
@@ -56,6 +62,9 @@ type Request struct {
 	SessionID session.ID
 	HostID    host.ID
 	Text      string
+	// Reason follows from the rest and from the policy of the host. It is empty as a
+	// rule.
+	Reason Reason
 }
 
 // ID identifies one request. It is random.

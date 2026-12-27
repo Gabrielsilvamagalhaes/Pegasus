@@ -52,22 +52,23 @@ func (g sudoGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (To
 	})
 }
 
-// isRoot is false for a session that cannot be found, whose call the approval then
-// refuses.
+// isRoot is false for a session that cannot be found, and for one whose login is not
+// known, which loginOf returns as empty: the user is asked.
 func (g sudoGate) isRoot(ctx context.Context, client ClientID, id session.ID) bool {
 	found, err := g.sessions.Find(ctx, session.OwnerID(client), id)
 	if err != nil {
 		return false
 	}
-	login, isLive := loginOf(g.logins, found.ID)
-	return isLive && login.User == rootLogin
+	login, _ := loginOf(g.logins, found.ID)
+	return login.User == rootLogin
 }
 
-// sudoApprover asks what the approval gate asks as the kind of its own.
+// sudoApprover asks what the approval gate asks as the kind of its own, which is the
+// reason too.
 type sudoApprover struct{ approver Approver }
 
 // Ask implements Approver.
 func (s sudoApprover) Ask(ctx context.Context, request approval.Request) (approval.Decision, error) {
-	request.Kind = approval.SudoKind
+	request.Kind, request.Reason = approval.SudoKind, ""
 	return s.approver.Ask(ctx, request)
 }

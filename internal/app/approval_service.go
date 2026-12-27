@@ -33,6 +33,8 @@ type ApprovalAsked struct {
 	Kind      approval.Kind         `json:"kind"`
 	SessionID session.ID            `json:"sessionId"`
 	Parts     []session.CommandPart `json:"parts"`
+	// Reason is why the user is asked where they may not expect it, or empty.
+	Reason approval.Reason `json:"reason"`
 	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
 	NoAlways *CodedError `json:"noAlways"`
 }
@@ -98,7 +100,7 @@ func newAnnouncedApprovals(emit func(name string, data ...any) bool) *approval.Q
 func askedEvent(pending approval.Pending) ApprovalAsked {
 	asked := ApprovalAsked{
 		ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID,
-		Parts: session.VisibleCommand(pending.Text),
+		Parts: session.VisibleCommand(pending.Text), Reason: pending.Reason,
 	}
 	if pending.NoAlways != nil {
 		asked.NoAlways = codeError(pending.NoAlways, noAlwaysCode)

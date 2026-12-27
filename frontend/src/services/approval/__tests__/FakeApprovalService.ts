@@ -9,7 +9,7 @@ export function approvalRequest(
 ): ApprovalRequest {
   const parts = [{ text, escaped: false }]
   const id = `request-${text}`
-  return { id, kind: 'command', sessionId: 'agents', parts, noAlways: null, ...over }
+  return { id, kind: 'command', sessionId: 'agents', parts, reason: '', noAlways: null, ...over }
 }
 
 /** An answer as the user gave it, for one request. */
