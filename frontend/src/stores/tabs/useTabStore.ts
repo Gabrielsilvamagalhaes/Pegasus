@@ -1,0 +1,153 @@
+import { defineStore } from 'pinia'
+import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
+import type { TerminalService, Unsubscribe } from '../../services/terminal/terminalService'
+import type { SessionTab, TabId } from '../../types/tabs/tab'
+import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
+
+/** Which tab is on screen. No active tab means the connection form is. */
+export interface TabSelectionState {
+  activeTabId: Ref<TabId | null>
+  /** Counts the times the user or the screen picked what to show. */
+  selections: Ref<number>
+  /** Whether another layer hides the terminals, which then take no input. */
+  covered: Ref<boolean>
+  activate(tabId: TabId): void
+  showNewConnection(): void
+}
+
+/** The open tabs and what changes them. */
+export interface TabStore extends TabSelectionState {
+  tabs: ShallowRef<SessionTab[]>
+  activeTab: ComputedRef<SessionTab | null>
+  /** Returns the tab of the session, opening one if it has none. Shows nothing new. */
+  adopt(service: TerminalService, session: LiveSession): TabId
+  /** Puts another session in a tab, as a reconnection does. */
+  replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void
+  /** Removes the tab and ends its session. */
+  close(service: TerminalService, tabId: TabId): Promise<void>
+}
+
+type Tabs = ShallowRef<SessionTab[]>
+
+/** Keeps each tab's `endReason` in step with its session. */
+function useEndWatchers(tabs: Tabs) {
+  const watchers = new Map<TerminalSessionId, Unsubscribe>()
+  function stop(id: TerminalSessionId): void {
+    watchers.get(id)?.()
+    watchers.delete(id)
+  }
+  function start(service: TerminalService, id: TerminalSessionId): void {
+    const unsubscribe = service.onEnded(id, (endReason) => {
+      stop(id)
+      tabs.value = tabs.value.map((tab) => (tab.sessionId === id ? { ...tab, endReason } : tab))
+    })
+    watchers.set(id, unsubscribe)
+  }
+  return { start, stop }
+}
+
+function useTabSelection(): TabSelectionState {
+  const activeTabId = ref<TabId | null>(null)
+  const selections = ref(0)
+  function show(tabId: TabId | null): void {
+    activeTabId.value = tabId
+    selections.value++
+  }
+  return {
+    activeTabId,
+    selections,
+    covered: ref(false),
+    activate: show,
+    showNewConnection: () => show(null),
+  }
+}
+
+/** The tab next to a removed one, so closing does not jump to the form. */
+function neighbourOf(tabs: readonly SessionTab[], removed: number): TabId | null {
+  return (tabs[removed] ?? tabs[removed - 1])?.tabId ?? null
+}
+
+function removeTab(tabs: Tabs, selection: TabSelectionState, tabId: TabId): SessionTab | null {
+  const index = tabs.value.findIndex((tab) => tab.tabId === tabId)
+  const removed = tabs.value[index]
+  if (!removed) return null
+  tabs.value = tabs.value.filter((tab) => tab !== removed)
+  if (selection.activeTabId.value === tabId) {
+    selection.activeTabId.value = neighbourOf(tabs.value, index)
+  }
+  return removed
+}
+
+/** Closing a session that already ended is not an error, so this is unexpected. */
+async function endSession(service: TerminalService, id: TerminalSessionId): Promise<void> {
+  try {
+    await service.close(id)
+  } catch (error) {
+    console.info(JSON.stringify({ event: 'session_close_failed', reason: String(error) }))
+  }
+}
+
+function tabActions(tabs: Tabs, selection: TabSelectionState) {
+  const watchers = useEndWatchers(tabs)
+  let created = 0
+
+  function adopt(service: TerminalService, session: LiveSession): TabId {
+    const existing = tabs.value.find((tab) => tab.sessionId === session.sessionId)
+    if (existing) return existing.tabId
+    const tabId = `tab-${++created}`
+    tabs.value = [...tabs.value, { ...session, tabId, endReason: null }]
+    watchers.start(service, session.sessionId)
+    return tabId
+  }
+
+  async function close(service: TerminalService, tabId: TabId): Promise<void> {
+    const removed = removeTab(tabs, selection, tabId)
+    if (!removed) return
+    watchers.stop(removed.sessionId)
+    await endSession(service, removed.sessionId)
+  }
+
+  return { adopt, close, watchers }
+}
+
+/** The new session may already have a tab of its own, from the backend event. */
+function mergeDuplicate(
+  tabs: Tabs,
+  selection: TabSelectionState,
+  tabId: TabId,
+  id: TerminalSessionId,
+): void {
+  const duplicate = tabs.value.find((tab) => tab.sessionId === id && tab.tabId !== tabId)
+  if (!duplicate) return
+  if (selection.activeTabId.value === duplicate.tabId) selection.activeTabId.value = tabId
+  tabs.value = tabs.value.filter((tab) => tab !== duplicate)
+}
+
+/**
+ * The tabs of the window, one per session. Actions take the service, so
+ * nothing here reaches the backend on its own.
+ *
+ * @example const tabs = useTabStore(); tabs.activate(tabs.adopt(service, session))
+ */
+export const useTabStore = defineStore('tabs', (): TabStore => {
+  const tabs = shallowRef<SessionTab[]>([])
+  const selection = useTabSelection()
+  const { adopt, close, watchers } = tabActions(tabs, selection)
+  const activeTab = computed(
+    () => tabs.value.find((tab) => tab.tabId === selection.activeTabId.value) ?? null,
+  )
+
+  function replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void {
+    const old = tabs.value.find((tab) => tab.tabId === tabId)
+    if (!old || old.sessionId === session.sessionId) return
+    const known = tabs.value.find((tab) => tab.sessionId === session.sessionId)
+    mergeDuplicate(tabs, selection, tabId, session.sessionId)
+    const next = { ...session, tabId, endReason: known?.endReason ?? null }
+    tabs.value = tabs.value.map((tab) => (tab.tabId === tabId ? next : tab))
+    watchers.stop(old.sessionId)
+    if (!known) watchers.start(service, session.sessionId)
+    void endSession(service, old.sessionId)
+  }
+
+  return { tabs, activeTab, ...selection, adopt, replaceSession, close }
+})

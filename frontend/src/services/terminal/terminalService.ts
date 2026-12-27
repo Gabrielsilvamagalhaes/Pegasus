@@ -1,5 +1,6 @@
 import type { InjectionKey } from 'vue'
 import type {
+  LiveSession,
   PasswordLogin,
   TerminalEndReason,
   TerminalSessionId,
@@ -16,6 +17,10 @@ export type Unsubscribe = () => void
 export interface TerminalService {
   /** Rejects with an error that `readCallFailure` understands. */
   openWithPassword(login: PasswordLogin): Promise<TerminalSessionId>
+  /** The live sessions, oldest first, including those the screen did not open. */
+  listSessions(): Promise<LiveSession[]>
+  /** Told of every session opened from now on, whoever asked for it. */
+  onOpened(listener: (session: LiveSession) => void): Unsubscribe
   write(id: TerminalSessionId, typed: Uint8Array): Promise<void>
   resize(id: TerminalSessionId, size: TerminalSize): Promise<void>
   /** No output arrives until the first grant, nor beyond the bytes granted. */

@@ -1,9 +1,13 @@
-import { Events } from '@wailsio/runtime'
+import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
+import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { hostServiceKey } from './hosts/hostService'
 import { createWailsHostService } from './hosts/wailsHostService'
+import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
+import { createLocalFontSizeStorage, fontSizeStorageKey } from './terminal/fontSizeStorage'
+import { createWailsTerminalClipboard, terminalClipboardKey } from './terminal/terminalClipboard'
 import { terminalScreenKey } from './terminal/terminalScreen'
 import { terminalServiceKey } from './terminal/terminalService'
 import { createWailsTerminalService } from './terminal/wailsTerminalService'
@@ -20,4 +24,7 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
+  app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
+  app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
 }

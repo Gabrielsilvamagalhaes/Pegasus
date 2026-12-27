@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
@@ -41,6 +42,12 @@ type TerminalSize struct {
 	Rows    int `json:"rows"`
 }
 
+// sessionRegistry is the part of session.Registry this service uses.
+type sessionRegistry interface {
+	Open(ctx context.Context, origin session.Origin, request session.OpenRequest) (session.ID, error)
+	List() []session.Entry
+}
+
 // PasswordLogin is what the connection form submits. The password lives only
 // in this value and in the credential built from it.
 //
@@ -51,6 +58,9 @@ type PasswordLogin struct {
 	User     string       `json:"user"`
 	Password ssh.Password `json:"password"`
 	Size     TerminalSize `json:"size"`
+	// HostID and Label say which saved host this is, and are empty for none.
+	HostID host.ID `json:"hostId,omitempty"`
+	Label  string  `json:"label,omitempty"`
 }
 
 // TerminalService is the frontend's access to interactive sessions.
@@ -59,6 +69,8 @@ type PasswordLogin struct {
 type TerminalService struct {
 	sessions terminalSessions
 	output   outputCreditor
+	// registry is nil when sessions are not registered, as in most tests.
+	registry sessionRegistry
 }
 
 // NewTerminalService returns the service that drives sessions and paces their
@@ -69,24 +81,50 @@ func NewTerminalService(sessions terminalSessions, output outputCreditor) *Termi
 	return &TerminalService{sessions: sessions, output: output}
 }
 
+// withRegistry makes the service register the sessions it opens, and list them.
+func (t *TerminalService) withRegistry(registry sessionRegistry) *TerminalService {
+	t.registry = registry
+	return t
+}
+
+// ListSessions returns the live sessions, oldest first, including those the
+// interface did not open. Later ones arrive as "session:opened" events.
+//
+//	entries := service.ListSessions()
+func (t *TerminalService) ListSessions() []session.Entry {
+	if t.registry == nil {
+		return []session.Entry{}
+	}
+	return t.registry.List()
+}
+
 // OpenWithPassword connects and returns the ID of the new session. Its output
 // is held back until GrantOutputCredit, so none is lost before the terminal is
 // on screen.
 //
 //	id, err := service.OpenWithPassword(ctx, login)
 func (t *TerminalService) OpenWithPassword(ctx context.Context, login PasswordLogin) (session.ID, error) {
-	id, err := t.sessions.Open(ctx, session.OpenRequest{
+	id, err := t.open(ctx, login)
+	if err != nil {
+		return "", codeError(err, terminalFailureCode)
+	}
+	return id, nil
+}
+
+func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (session.ID, error) {
+	request := session.OpenRequest{
 		Target: ssh.Target{
 			Endpoint: ssh.Endpoint{Address: login.Address, Port: login.Port},
 			User:     login.User,
 		},
 		Credentials: session.TypedPassword{Password: login.Password},
 		Size:        ssh.WindowSize(login.Size),
-	})
-	if err != nil {
-		return "", codeError(err, terminalFailureCode)
 	}
-	return id, nil
+	if t.registry == nil {
+		return t.sessions.Open(ctx, request)
+	}
+	origin := session.Origin{HostID: login.HostID, Label: login.Label, Opener: session.OpenerUser}
+	return t.registry.Open(ctx, origin, request)
 }
 
 // Write types raw bytes into the session. Callers must wait for one Write to
@@ -128,6 +166,11 @@ func (t *TerminalService) Close(id session.ID) error {
 func (t *TerminalService) ServiceShutdown() error {
 	t.sessions.CloseAll()
 	return nil
+}
+
+// announceSessions tells the frontend of every session opened, whoever asked.
+func announceSessions(registry *session.Registry, emit func(name string, data ...any) bool) {
+	registry.OnOpened(func(entry session.Entry) { emit("session:opened", entry) })
 }
 
 func terminalFailureCode(err error) ErrorCode {

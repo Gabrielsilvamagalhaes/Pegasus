@@ -8,7 +8,7 @@ export class DeferredTerminalService extends FakeTerminalService {
   override async openWithPassword(login: PasswordLogin): Promise<TerminalSessionId> {
     this.logins.push(login)
     return new Promise((resolve, reject) => {
-      this.settle.push((error) => (error ? reject(error) : resolve(this.sessionId)))
+      this.settle.push((error) => (error ? reject(error) : resolve(this.nextSessionId())))
     })
   }
 

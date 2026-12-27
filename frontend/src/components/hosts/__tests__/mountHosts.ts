@@ -5,10 +5,12 @@ import { createTranslations } from '../../../locales/createTranslations'
 import { FakeHostService } from '../../../services/hosts/__tests__/FakeHostService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { hostServiceKey } from '../../../services/hosts/hostService'
-import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
-import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
-import { terminalScreenKey } from '../../../services/terminal/terminalScreen'
+import type { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
+import type { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
+import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
+import TabBar from '../../tabs/TabBar.vue'
+import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
 import HostList from '../HostList.vue'
 import HostWorkspaceLayer from '../HostWorkspaceLayer.vue'
 
@@ -16,7 +18,7 @@ import HostWorkspaceLayer from '../HostWorkspaceLayer.vue'
 export interface MountedHosts {
   hosts: FakeHostService
   terminal: FakeTerminalService
-  screen: FakeTerminalScreen
+  screens: FakeTerminalScreen[]
   wrapper: VueWrapper
   click(selector: string): Promise<void>
   submit(selector: string): Promise<void>
@@ -33,24 +35,27 @@ function driverOf(wrapper: VueWrapper): Pick<MountedHosts, 'click' | 'submit'> {
   }
 }
 
-/** Mounts the list beside the layer, as the window does, over fakes. */
+/**
+ * Mounts the list beside the layer, over fakes. `terminals` adds the tab bar
+ * and the workspace, as the window has them.
+ */
 export async function mountHosts(
-  terminal: FakeTerminalService = new FakeTerminalService(),
+  service?: FakeTerminalService,
   layer: Component = HostWorkspaceLayer,
+  terminals = false,
 ): Promise<MountedHosts> {
   const hosts = new FakeHostService(savedHosts())
-  const screen = new FakeTerminalScreen()
-  const window = defineComponent(() => () => [h(HostList), h(layer)])
-  const wrapper = mount(window, {
-    global: {
-      plugins: [createPinia(), createTranslations()],
-      provide: {
-        [hostServiceKey as symbol]: hosts,
-        [terminalServiceKey as symbol]: terminal,
-        [terminalScreenKey as symbol]: () => screen,
-      },
-    },
-  })
+  const fakes = terminalFakes()
+  const terminal = service ?? fakes.terminal
+  const below = terminals ? [TabBar, TerminalWorkspace] : []
+  const window = defineComponent(() => () => [HostList, layer, ...below].map((part) => h(part)))
+  const provide = {
+    ...fakes.provide,
+    [hostServiceKey as symbol]: hosts,
+    [terminalServiceKey as symbol]: terminal,
+  }
+  const global = { plugins: [createPinia(), createTranslations()], provide }
+  const wrapper = mount(window, { global })
   await flushPromises()
-  return { hosts, terminal, screen, wrapper, ...driverOf(wrapper) }
+  return { hosts, terminal, screens: fakes.screens, wrapper, ...driverOf(wrapper) }
 }

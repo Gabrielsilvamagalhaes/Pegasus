@@ -23,3 +23,21 @@ test('confirms output once it is parsed', async () => {
   await new Promise<void>((resolve) => screen.write(new TextEncoder().encode('hello'), resolve))
   screen.dispose()
 })
+
+test('pastes as typed input and takes shortcuts away from the shell', () => {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const typed: string[] = []
+  const shortcuts: string[] = []
+  const screen = openXtermScreen(container)
+  screen.onInput((bytes) => typed.push(new TextDecoder().decode(bytes)))
+  screen.onShortcut((shortcut) => shortcuts.push(shortcut))
+  screen.setFontSize(20)
+  const keys = { key: 'V', ctrlKey: true, shiftKey: true }
+  container.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', keys))
+  screen.paste('ls -la')
+  expect(shortcuts).toEqual(['paste'])
+  expect(typed).toEqual(['ls -la'])
+  expect(screen.selection()).toBe('')
+  screen.dispose()
+})

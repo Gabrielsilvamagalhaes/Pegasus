@@ -1,24 +1,40 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
-import { useTerminalStream } from '../../composables/terminal/useTerminalStream'
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
+import { type AttachedTerminal, useTerminalStream } from '../../composables/terminal/useTerminalStream'
 import { injectRequired } from '../../services/injectRequired'
+import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
+import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { terminalScreenKey } from '../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
-const props = defineProps<{ sessionId: TerminalSessionId }>()
+/** `focused` says the keyboard belongs to this terminal. */
+const props = defineProps<{ sessionId: TerminalSessionId; focused: boolean }>()
 
 const container = useTemplateRef<HTMLElement>('container')
+const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
 const stream = useTerminalStream(
   injectRequired(terminalServiceKey),
   injectRequired(terminalScreenKey),
+  { clipboard: injectRequired(terminalClipboardKey), onFontShortcut: fontSize.apply },
 )
-let detach = () => {}
+let attached: AttachedTerminal | null = null
+
+function focusIfMine(): void {
+  if (props.focused) attached?.focus()
+}
 
 onMounted(() => {
-  if (container.value) detach = stream.attach(container.value, props.sessionId)
+  if (!container.value) return
+  attached = stream.attach(container.value, props.sessionId)
+  attached.setFontSize(fontSize.size())
+  focusIfMine()
 })
-onBeforeUnmount(() => detach())
+watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
+// After the DOM update: a hidden or inert terminal cannot take the focus.
+watch(() => props.focused, focusIfMine, { flush: 'post' })
+onBeforeUnmount(() => attached?.detach())
 </script>
 
 <template>

@@ -11,7 +11,10 @@
   "session": {
     "target": "{user}{'@'}{address}:{port}",
     "disconnect": "Disconnect",
-    "startOver": "New connection"
+    "closeTab": "Close tab",
+    "fontSmaller": "Smaller font",
+    "fontLarger": "Larger font",
+    "clipboardHint": "Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V."
   },
   "ended": {
     "closed": "Session closed.",

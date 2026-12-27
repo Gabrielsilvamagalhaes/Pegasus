@@ -1,0 +1,62 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, test } from 'vitest'
+import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useTabStore } from '../useTabStore'
+
+beforeEach(() => setActivePinia(createPinia()))
+
+function twoTabs() {
+  const service = new FakeTerminalService()
+  const tabs = useTabStore()
+  const first = tabs.adopt(service, liveSession('a'))
+  const second = tabs.adopt(service, liveSession('b'))
+  return { service, tabs, first, second }
+}
+
+test('gives each session one tab and shows none by itself', () => {
+  const { service, tabs, first, second } = twoTabs()
+  expect(tabs.adopt(service, liveSession('a'))).toBe(first)
+  expect(tabs.tabs.map((tab) => tab.tabId)).toEqual([first, second])
+  expect(tabs.activeTab).toBeNull()
+})
+
+test('records why each session ended', () => {
+  const { service, tabs } = twoTabs()
+  service.end('exited', 'b')
+  expect(tabs.tabs.map((tab) => tab.endReason)).toEqual([null, 'exited'])
+})
+
+test('closing a tab ends its session and shows the neighbour', async () => {
+  const { service, tabs, first, second } = twoTabs()
+  tabs.activate(second)
+  const selections = tabs.selections
+  await tabs.close(service, second)
+  expect(service.closed).toEqual(['b'])
+  expect(tabs.activeTabId).toBe(first)
+  expect(tabs.selections).toBe(selections)
+  await tabs.close(service, first)
+  await tabs.close(service, 'gone')
+  expect(tabs.activeTabId).toBeNull()
+  expect(service.closed).toEqual(['b', 'a'])
+})
+
+test('a tab takes a new session and stays the same tab', () => {
+  const { service, tabs, first, second } = twoTabs()
+  service.end('connection_lost', 'a')
+  tabs.activate(second)
+  tabs.replaceSession(service, first, liveSession('b'))
+  expect(tabs.tabs).toMatchObject([{ tabId: first, sessionId: 'b', endReason: null }])
+  expect(tabs.activeTabId).toBe(first)
+  expect(service.closed).toEqual(['a'])
+  service.end('exited', 'b')
+  expect(tabs.tabs[0]?.endReason).toBe('exited')
+})
+
+test('showing the connection form leaves every tab open', () => {
+  const { tabs, first } = twoTabs()
+  tabs.activate(first)
+  tabs.showNewConnection()
+  expect(tabs.activeTab).toBeNull()
+  expect(tabs.tabs).toHaveLength(2)
+})

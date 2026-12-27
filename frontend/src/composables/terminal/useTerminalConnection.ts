@@ -1,59 +1,33 @@
 import { type Ref, readonly, ref, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
-import type { TerminalService, Unsubscribe } from '../../services/terminal/terminalService'
-import type {
-  PasswordLogin,
-  TerminalEndReason,
-  TerminalSessionId,
-  TerminalTarget,
-} from '../../types/terminal/terminal'
+import { useTabStore } from '../../stores/tabs/useTabStore'
+import type { PasswordLogin } from '../../types/terminal/terminal'
+import type { OpenSessionTab } from '../tabs/useOpenSessionTab'
 
-/** An open or ended session. `endReason` stays null while it is live. */
-export interface TerminalSession {
-  id: TerminalSessionId
-  target: TerminalTarget
-  endReason: TerminalEndReason | null
-}
-
-/** State and actions of one connection at a time. */
+/** The state of the connection form. */
 export interface TerminalConnection {
-  session: Readonly<Ref<TerminalSession | null>>
   connecting: Readonly<Ref<boolean>>
   failure: Readonly<Ref<CallFailure | null>>
+  /** Opens a tab, shown unless the user moved to another one meanwhile. */
   connect(login: PasswordLogin): Promise<void>
-  /** Ends the session, whose last screen stays until `startOver`. */
-  disconnect(): Promise<void>
-  /** Forgets an ended session. */
-  startOver(): void
 }
 
 /**
- * Opens, watches and ends a session. The password goes straight to the
- * service: only the target is kept.
+ * Connects what the form submits. The password goes straight on and is not kept.
  *
- * @example const { session, connect } = useTerminalConnection(injectRequired(terminalServiceKey))
+ * @example const { connect } = useTerminalConnection(useOpenSessionTab(service))
  */
-export function useTerminalConnection(service: TerminalService): TerminalConnection {
-  const session = shallowRef<TerminalSession | null>(null)
+export function useTerminalConnection(openTab: OpenSessionTab): TerminalConnection {
+  const tabs = useTabStore()
   const connecting = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
-  let stopWatching: Unsubscribe = () => {}
-
-  function watchEnd(id: TerminalSessionId): void {
-    stopWatching = service.onEnded(id, (endReason) => {
-      stopWatching()
-      if (session.value?.id === id) session.value = { ...session.value, endReason }
-    })
-  }
 
   async function connect(login: PasswordLogin): Promise<void> {
     connecting.value = true
     failure.value = null
     try {
-      const id = await service.openWithPassword(login)
-      watchEnd(id)
-      const { address, port, user } = login
-      session.value = { id, target: { address, port, user }, endReason: null }
+      const tabId = await openTab(login)
+      if (tabs.activeTabId === null) tabs.activate(tabId)
     } catch (error) {
       failure.value = readCallFailure(error)
     } finally {
@@ -61,20 +35,9 @@ export function useTerminalConnection(service: TerminalService): TerminalConnect
     }
   }
 
-  async function disconnect(): Promise<void> {
-    if (session.value) await service.close(session.value.id)
-  }
-
-  function startOver(): void {
-    session.value = null
-  }
-
   return {
-    session: readonly(session) as Readonly<Ref<TerminalSession | null>>,
     connecting: readonly(connecting),
     failure: readonly(failure) as Readonly<Ref<CallFailure | null>>,
     connect,
-    disconnect,
-    startOver,
   }
 }

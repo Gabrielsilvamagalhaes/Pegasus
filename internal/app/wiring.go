@@ -19,6 +19,8 @@ type dependencies struct {
 	terminalRelay *terminalRelay
 	sessions      *session.Service
 	hosts         *host.Repository
+	registry      *session.Registry
+	closeGuard    *WindowCloseGuard
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -29,14 +31,18 @@ func composeDependencies(wails *application.App) dependencies {
 		host.Migrations(),
 	)
 	deps.hosts = host.NewRepository(database)
-	deps.sessions = session.NewService(newSSHDialer(ssh.AcceptAnyHostKey{}), deps.terminalRelay)
+	deps.registry = session.NewRegistry(newSSHDialer(ssh.AcceptAnyHostKey{}), deps.terminalRelay)
+	deps.sessions = deps.registry.Sessions()
+	announceSessions(deps.registry, wails.Event.Emit)
+	deps.closeGuard = guardWindowClose(wails, deps.registry)
 	return deps
 }
 
 // boundServices lists every service the frontend can call.
 func boundServices(deps dependencies) []application.Service {
 	return []application.Service{
-		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay)),
+		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry)),
+		application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(deps.hosts)),
 	}
 }
@@ -46,6 +52,8 @@ func boundServices(deps dependencies) []application.Service {
 func registerEvents() {
 	application.RegisterEvent[TerminalOutput]("terminal:output")
 	application.RegisterEvent[TerminalEnded]("terminal:ended")
+	application.RegisterEvent[session.Entry]("session:opened")
+	application.RegisterEvent[CloseRequested]("window:close-requested")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {
