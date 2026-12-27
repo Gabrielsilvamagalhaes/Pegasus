@@ -34,7 +34,23 @@ export interface ClaudeCodeRegistrationState {
   refresh: () => Promise<void>
 }
 
-function useLostEntries() {
+/** The entries that replacements lost, and what changes the list. */
+export interface LostEntries {
+  lostEntries: ShallowRef<LostEntry[]>
+  /** Remembers the entry that ran `seen`. Without `restore` nothing was lost. */
+  keep: (seen: string, restore: string | undefined) => void
+  /** Drops the entry that `restore` adds back. */
+  dismiss: (restore: string) => void
+  /** Drops the entry that `found` shows registered again. */
+  forgetRestored: (found: ClaudeCodeRegistration) => void
+}
+
+/**
+ * Keeps each lost entry until it is registered again or dismissed.
+ *
+ * @example const { lostEntries, keep, dismiss, forgetRestored } = useLostEntries()
+ */
+function useLostEntries(): LostEntries {
   const lostEntries = shallowRef<LostEntry[]>([])
   const dismiss = (restore: string) => {
     lostEntries.value = lostEntries.value.filter((entry) => entry.restore !== restore)

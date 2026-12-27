@@ -164,3 +164,23 @@ test('the command of a lost entry stays until the user dismisses it', async () =
   await click('claude-code-dismiss')
   expect(wrapper.find('[data-command]').exists()).toBe(false)
 })
+
+test('a refusal explains masked or cut values, beside the command to replace by hand', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/a...b' })
+  const replaceBy = 'claude mcp remove --scope user pegasus && claude mcp add'
+  service.commandError = replaceFailure('claudecode.not_restorable', { replaceBy })
+  const { wrapper } = await confirmReplace(service)
+  expect(wrapper.get('[role=alert]').text()).toContain('hidden or cut')
+  expect(wrapper.get('[data-command]').text()).toBe(replaceBy)
+})
+
+test('a lost entry after a command that took too long says what is unknown', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const params = { check: 'claude mcp get pegasus', restore: 'claude mcp add old' }
+  service.lostEntryError = replaceFailure('claudecode.restore_unverified', params)
+  const { wrapper } = await confirmReplace(service)
+  expect(wrapper.get('[role=alert]').text()).toContain('was removed')
+  expect(wrapper.get('[role=alert]').text()).toContain('unknown')
+  const commands = wrapper.findAll('[data-command]').map((command) => command.text())
+  expect(commands).toEqual([params.check, params.restore])
+})
