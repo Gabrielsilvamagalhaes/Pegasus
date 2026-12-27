@@ -8,6 +8,8 @@ import { FakeHostKeyService } from '../../../services/hostkey/__tests__/FakeHost
 import { hostKeyServiceKey } from '../../../services/hostkey/hostKeyService'
 import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
 import { keyAuthServiceKey } from '../../../services/keyauth/keyAuthService'
+import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicyService'
+import { policyServiceKey } from '../../../services/policy/policyService'
 import { FakeShellIntegrationService } from '../../../services/shellintegration/__tests__/FakeShellIntegrationService'
 import { shellIntegrationServiceKey } from '../../../services/shellintegration/shellIntegrationService'
 
@@ -26,6 +28,7 @@ export function hostSectionFakes(): Record<symbol, object> {
     [forwardServiceKey as symbol]: new FakeForwardService(),
     [hostKeyServiceKey as symbol]: new FakeHostKeyService(),
     [keyAuthServiceKey as symbol]: new FakeKeyAuthService(),
+    [policyServiceKey as symbol]: new FakePolicyService(),
     [shellIntegrationServiceKey as symbol]: new FakeShellIntegrationService(),
   }
 }

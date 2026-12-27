@@ -1,0 +1,32 @@
+{
+  "title": "Agent policy",
+  "question": "Which commands may the agent run on this host without asking you?",
+  "levels": {
+    "approve_all": {
+      "name": "None",
+      "hint": "You approve every command."
+    },
+    "allowlist": {
+      "name": "Those on the allowlist",
+      "hint": "Commands that only read run at once. You approve everything else."
+    },
+    "automatic": {
+      "name": "All of them",
+      "hint": "The agent can change and delete anything this user can, and you are not asked."
+    }
+  },
+  "automaticForRoot": "Not available when the login user is root.",
+  "allowlist": {
+    "label": "Allowlist, one command per line",
+    "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that command, with those arguments and nothing piped into it. Pegasus cannot see aliases or functions of the shell that change what a name does.",
+    "save": "Save allowlist",
+    "restore": "Restore default"
+  },
+  "errors": {
+    "invalid_level": "Invalid level \"{value}\": expected approve everything, allowlist or automatic.",
+    "invalid_entry": "Invalid entry \"{value}\": expected a command name without a path, or a whole command, without quotes, variables, wildcards, pipes or other shell syntax.",
+    "too_many_entries": "The allowlist has {value} entries: expected at most 100.",
+    "automatic_for_root": "The agent cannot run everything without asking on a host whose login user is root.",
+    "storage": "The agent policy of this host could not be read or saved: {detail}"
+  }
+}
