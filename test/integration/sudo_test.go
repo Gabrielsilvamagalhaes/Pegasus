@@ -122,13 +122,13 @@ func (d *sudoDesk) output(t *testing.T, results <-chan *mcpsdk.CallToolResult) m
 	return output
 }
 
-// expectRoot wants a completed command whose last line is want.
-func (d *sudoDesk) expectDone(t *testing.T, results <-chan *mcpsdk.CallToolResult, want string) {
+// expectRoot wants the result of "id -un" as root, with nothing after the prompt.
+func (d *sudoDesk) expectRoot(t *testing.T, results <-chan *mcpsdk.CallToolResult) {
 	t.Helper()
 	output := d.output(t, results)
 	lines := strings.Split(output.Output, "\n")
-	if output.Status != mcp.StatusCompleted || *output.ExitCode != 0 || lines[len(lines)-1] != want {
-		t.Errorf("run_command = %+v, want it completed with %q", output, want)
+	if output.Status != mcp.StatusCompleted || *output.ExitCode != 0 || lines[len(lines)-1] != "root" {
+		t.Errorf("run_command = %+v, want it completed as root", output)
 	}
 	for _, line := range lines {
 		if _, after, isPrompt := strings.Cut(line, "] password: "); isPrompt && after != "" {
@@ -160,7 +160,7 @@ func TestSudoTypesTheSavedPasswordAfterTheApproval(t *testing.T) {
 			"sudo -k; sudo id -un", "sudo -k; sudo id -un | cat", "sudo -k; ls /none 2>/dev/null; /usr/bin/sudo id -un",
 			"sh -c 'sudo -k; sudo id -un'", "sudo -k; sudo -S id -un", "sudo -k; sudo sh -c 'sleep 0.2; id -un'",
 		} {
-			desk.expectDone(t, desk.approve(t, command), "root")
+			desk.expectRoot(t, desk.approve(t, command))
 		}
 		if len(desk.prompts)+len(desk.asked)+len(desk.refused) != 0 {
 			t.Errorf("%d prompts, %d questions and %d refusals, want none", len(desk.prompts), len(desk.asked), len(desk.refused))
@@ -172,7 +172,7 @@ func TestSudoOfTheContainerUserShowsNoSignOfThePassword(t *testing.T) {
 	server := Start(t.Context(), t)
 	server.Exec(t.Context(), t, "sh", "-c", "echo 'Defaults pwfeedback, timestamp_timeout=0' > /etc/sudoers.d/feedback")
 	desk := newSudoDesk(t, server, SudoUser, vault.Secret(TestPassword))
-	desk.expectDone(t, desk.approve(t, "sudo id -un"), "root")
+	desk.expectRoot(t, desk.approve(t, "sudo id -un"))
 	desk = newSudoDesk(t, server, SudoUser, "")
 	results := desk.approve(t, "sudo id -un")
 	desk.expectPrompt(t, session.SudoPasswordMissing)
@@ -180,7 +180,7 @@ func TestSudoOfTheContainerUserShowsNoSignOfThePassword(t *testing.T) {
 		desk.press(t, string(key))
 		time.Sleep(5 * time.Millisecond)
 	}
-	desk.expectDone(t, results, "root")
+	desk.expectRoot(t, results)
 }
 
 func TestSudoWithoutASavedPasswordIsTypedByTheUser(t *testing.T) {
@@ -192,7 +192,7 @@ func TestSudoWithoutASavedPasswordIsTypedByTheUser(t *testing.T) {
 		desk.expectPrompt(t, session.SudoNotAsking)
 		desk.expectPrompt(t, session.SudoPasswordMissing)
 		desk.press(t, string(TestPassword)+"\r")
-		desk.expectDone(t, results, "root")
+		desk.expectRoot(t, results)
 		// The user typed, and the agent still has the terminal.
 		desk.expectRun(t, "id -un", user, 0)
 	})
@@ -205,10 +205,7 @@ func TestSudoThatRefusesTheSavedPasswordAsksTheUser(t *testing.T) {
 		desk.expectPrompt(t, session.SudoPasswordRejected)
 		receiveWithin(t, desk.refused)
 		desk.press(t, string(TestPassword)+"\r")
-		desk.expectDone(t, results, "root")
-		if failures := server.Exec(t.Context(), t, "sh", "-c", "ls /run/faillock 2>/dev/null; true"); failures != "" {
-			t.Logf("failures on record: %s", failures)
-		}
+		desk.expectRoot(t, results)
 	})
 }
 
