@@ -95,13 +95,16 @@ type commandTerminal struct {
 	promptLines int
 	run         *commandRun
 	lastOutput  time.Time
-	// control is nil in a session of the user. turn records the terminal since
-	// the user last took it, until the next command of the agent.
+	// control is nil without agents. turn records the terminal since the user last
+	// took it, or shared it, until the next command of the agent.
 	control *terminalControl
 	turn    *userTurn
 	lines   userLines
-	// shown is the output of the session as the user saw it.
+	// shown is the output of the session as the user saw it, while it has an agent.
 	shown recording
+	// isUnseen is set while the terminal can still draw something from before the
+	// user shared it, see share.
+	isUnseen bool
 	// passwordLine filters what goes in shown and in turn.
 	passwordLine sudoFilter
 	watching     commandWatch
@@ -177,6 +180,11 @@ func (t *commandTerminal) takeBack() bool {
 func (t *commandTerminal) typeAsUser(keys []byte) error {
 	t.typing.Lock()
 	defer t.typing.Unlock()
+	return t.passOn(keys)
+}
+
+// passOn runs under typing.
+func (t *commandTerminal) passOn(keys []byte) error {
 	if !t.takesPassword(keys) && t.holdsBack(keys) {
 		return nil
 	}

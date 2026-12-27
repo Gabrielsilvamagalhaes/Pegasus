@@ -78,3 +78,17 @@ func TestNothingIsAskedInATerminalOfTheUser(t *testing.T) {
 		t.Errorf("settled %q, want %q", settled, listed[0].ID)
 	}
 }
+
+// The user always controls the tab an agent asks for. Once they shared it by
+// themselves there is nothing left to answer.
+func TestARequestForATabWaitsInATerminalOfTheUserUntilTheyShareIt(t *testing.T) {
+	d, terminals := newDesk(t), &FakeControlledTerminals{}
+	d.FollowControl(terminals)
+	terminals.change(session.ControllerUser)
+	waiting := d.ask(t.Context(), approval.Request{Kind: approval.AttachKind, SessionID: "a", HostID: "h", Text: "web-1"})
+	if asked := receive(t, d.asked); asked.Kind != approval.AttachKind || asked.NoAlways == nil {
+		t.Errorf("asked %+v, want the request for the tab and never for good", asked)
+	}
+	terminals.change(session.ControllerUser)
+	expect(t, receive(t, waiting), approval.Withdrawn, nil)
+}

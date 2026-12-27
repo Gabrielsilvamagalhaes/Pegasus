@@ -28,6 +28,7 @@ func hostDeletionHooks(deps dependencies) []hostDeletionHook {
 	return []hostDeletionHook{
 		// Every kind of saved secret: password, passphrase, sudo password.
 		deps.hostSecrets.ForgetHost,
+		forgetSharing(deps.agentSessions),
 	}
 }
 

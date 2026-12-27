@@ -40,7 +40,7 @@ func newAuditedDesk(t *testing.T, server *Server, path string) *commandDesk {
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
 		},
 		Gates: []mcp.Gate{
-			mcp.NewAuditGate(audit.NewRepository(database), registry),
+			mcp.NewAuditGate(audit.NewRepository(database), registry, sessions),
 			mcp.NewApprovalGate(sessions, answeringQueue(t, desk)),
 		},
 	})

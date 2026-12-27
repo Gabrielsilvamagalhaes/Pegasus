@@ -40,11 +40,16 @@ type FakeSessionDirectory struct{}
 
 func (FakeSessionDirectory) List() []session.Entry { return nil }
 
+// FakeSharedTabs is for a user who shares no tab.
+type FakeSharedTabs struct{}
+
+func (FakeSharedTabs) IsSharedWith(session.OwnerID, session.ID) bool { return false }
+
 func auditedPanicDesk(t *testing.T) (*commandDesk, *PanicGate, *FakeAuditJournal) {
 	t.Helper()
 	gate, denier := newPanicGate(t, &FakeBlockStore{})
 	journal := &FakeAuditJournal{}
-	desk := newCommandDesk(t, repeating, NewAuditGate(journal, FakeSessionDirectory{}), gate).open(t)
+	desk := newCommandDesk(t, repeating, NewAuditGate(journal, FakeSessionDirectory{}, FakeSharedTabs{}), gate).open(t)
 	denier.Queue = desk.approvals
 	return desk, gate, journal
 }

@@ -21,6 +21,8 @@ const (
 	handedBackNotice = "The command did not run and nothing was typed: after this call was made, the user took control of the " +
 		"terminal, and has handed it back since. screen holds what it showed meanwhile. The directory, the variables and the " +
 		"files may have changed. Decide again whether to run the command: an approval of this call does not count for another."
+	sessionLostText = notRunPrefix + " and nothing was typed: this session is not yours anymore. The user stopped sharing it, " +
+		"closed it or disabled its host. Do not work around it. Ask the user how to go on."
 	closeRefusedText = "The session was not closed: the user is in control of its terminal. " +
 		"They can close the tab or hand the terminal back."
 )
@@ -72,12 +74,22 @@ func (g controlGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) 
 	output, err := next(session.WithHandBacks(ctx, found.HandBacks), call)
 	switch {
 	case errors.Is(err, errUserInControl):
-		return refusedForUser(), nil
+		return refusedForUser(), g.lossOf(ctx, call.Client, input.SessionID)
 	case errors.Is(err, errHandedBack):
-		return g.refusedForChange(ctx, call.Client, input.SessionID), nil
+		return g.refusedForChange(ctx, call.Client, input.SessionID), g.lossOf(ctx, call.Client, input.SessionID)
 	default:
 		return output, err
 	}
+}
+
+// lossOf tells the agent that the user did more than take the terminal: they stopped
+// sharing it, which is not something to wait for. It returns nil for a session that
+// is still there.
+func (g controlGate) lossOf(ctx context.Context, client ClientID, id session.ID) error {
+	if _, err := g.sessions.Find(ctx, session.OwnerID(client), id); errors.Is(err, session.ErrUnknownSession) {
+		return &AgentError{Message: sessionLostText}
+	}
+	return nil
 }
 
 // refusedForChange has no screen when the user took over once more: it is theirs

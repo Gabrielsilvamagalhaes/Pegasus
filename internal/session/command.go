@@ -67,9 +67,13 @@ func (a *AgentSessions) SessionEnd(id ID) <-chan struct{} {
 func (a *AgentSessions) RunCommand(
 	ctx context.Context, owner OwnerID, id ID, command string,
 ) (CommandReport, error) {
-	if _, err := a.CheckCommand(ctx, owner, id, command); err != nil {
+	found, err := a.CheckCommand(ctx, owner, id, command)
+	if err != nil {
 		return CommandReport{}, err
 	}
+	// Also for a caller that noted nothing: the user may stop sharing the session,
+	// and share it with another client, before the command is typed.
+	ctx = withFirstHandBacks(ctx, found.HandBacks)
 	// The wait for the prompt may have taken seconds.
 	_, terminal, err := a.findTerminal(ctx, owner, id)
 	if err != nil {
@@ -99,7 +103,11 @@ func (a *AgentSessions) CommandOutput(ctx context.Context, owner OwnerID, id ID,
 	if err != nil {
 		return CommandReport{}, err
 	}
-	return terminal.lastReport(ctx, owner, before)
+	report, err := terminal.lastReport(ctx, owner, before)
+	if _, lost := a.Find(ctx, owner, id); lost != nil {
+		return CommandReport{}, lost
+	}
+	return report, err
 }
 
 // findTerminal is Find for what needs the shell integration too.

@@ -232,7 +232,7 @@ func TestTheAuditTellsACommandTakenOverFromOneThatDidNotRun(t *testing.T) {
 		print("so far\r\n")
 		<-finish
 		return 5
-	}, NewAuditGate(journal, directory), FakePolicyGate{Decision: AllowedByPolicy})
+	}, NewAuditGate(journal, directory, FakeSharedTabs{}), FakePolicyGate{Decision: AllowedByPolicy})
 	directory.registry = desk.registry
 	desk.registry.Sessions().WithCommandLimits(session.CommandLimits{})
 	desk.openReady(t)

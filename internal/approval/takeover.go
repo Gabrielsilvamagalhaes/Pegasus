@@ -16,7 +16,8 @@ type ControlledTerminals interface {
 }
 
 // FollowControl withdraws the request of a terminal when the user takes it: the
-// command would not run anymore, whatever they answered. Call it before the
+// command would not run anymore, whatever they answered. That is also so when they
+// share the terminal by themselves while an agent asks for it. Call it before the
 // first Ask.
 //
 //	queue.FollowControl(agentSessions)
@@ -41,15 +42,15 @@ func (q *Queue) withdraw(id session.ID) {
 
 // withdrawIfTaken is for a request that was just added. A terminal taken before
 // that shows here, and one taken later reaches the listener.
-func (q *Queue) withdrawIfTaken(id session.ID) (isTaken bool) {
-	if q.terminals == nil {
+func (q *Queue) withdrawIfTaken(request Request) (isTaken bool) {
+	if q.terminals == nil || !request.Kind.needsAgentTerminal() {
 		return false
 	}
 	isTaken = slices.ContainsFunc(q.terminals.Controls(), func(state session.ControlState) bool {
-		return state.SessionID == id && state.Controller == session.ControllerUser
+		return state.SessionID == request.SessionID && state.Controller == session.ControllerUser
 	})
 	if isTaken {
-		q.withdraw(id)
+		q.withdraw(request.SessionID)
 	}
 	return isTaken
 }

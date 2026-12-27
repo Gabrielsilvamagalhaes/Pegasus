@@ -43,7 +43,8 @@ const (
 	// did not return yet, most of them waiting for the user.
 	MaxAgentOpeningsPerHost = 1
 	MaxAgentOpenings        = 3
-	// MaxAgentSessions counts the live sessions, those no client owns included.
+	// MaxAgentSessions counts the live sessions, those no client owns included, and
+	// those the user shares.
 	MaxAgentSessions = 8
 	// AgentHostCooldown is how long a host is left alone after a login that the
 	// server or the user refused, or that the user did not answer.
@@ -81,6 +82,8 @@ type AgentSession struct {
 	HostID   host.ID
 	HostName string
 	Control  Controller
+	// Shared is set for a session that the user opened and shares with the agent.
+	Shared bool
 	// HandBacks is how many times the user handed the terminal back, for
 	// WithHandBacks.
 	HandBacks int
@@ -139,17 +142,21 @@ type AgentSessions struct {
 	// coolUntil holds the hosts that new openings must leave alone.
 	coolUntil map[host.ID]time.Time
 	ownership ownership
+	sharing   shareBook
 }
 
 // NewAgentSessions returns the AgentSessions that opens through hosts, which
-// must register its sessions in registry.
+// must register its sessions in registry. The sessions that the user opens there
+// from then on can be shared.
 //
 //	agentSessions := session.NewAgentSessions(hosts, hostSessions, registry)
 func NewAgentSessions(access AgentAccess, hosts *HostSessions, registry *Registry) *AgentSessions {
-	return &AgentSessions{
-		access: access, hosts: hosts, registry: registry, clock: systemWallClock{},
+	agentSessions := &AgentSessions{
+		access: access, hosts: hosts, registry: registry, clock: systemWallClock{}, sharing: newShareBook(),
 		owners: map[ID]OwnerID{}, opening: map[host.ID]int{}, coolUntil: map[host.ID]time.Time{},
 	}
+	registry.sessions.controlOfUser = func() *terminalControl { return newUnsharedControl(agentSessions.newControl()) }
+	return agentSessions
 }
 
 // WithClock changes the clock that AgentHostCooldown runs on. Call it before
@@ -294,7 +301,7 @@ func (a *AgentSessions) Find(ctx context.Context, owner OwnerID, id ID) (AgentSe
 	if err != nil {
 		return AgentSession{}, err
 	}
-	found := AgentSession{ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label}
+	found := AgentSession{ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label, Shared: entry.Opener == OpenerUser}
 	found.Control, found.HandBacks = a.controlOf(id)
 	return found, nil
 }
@@ -322,12 +329,18 @@ func (a *AgentSessions) List(ctx context.Context, owner OwnerID) ([]AgentSession
 }
 
 // Close ends a session of owner and has its tab closed. It fails as Find does, and
-// with ErrUserInControl while the user has the terminal.
+// with ErrUserInControl while the user has the terminal. A session that the user
+// shares goes on without the agent instead, also while they are in control.
 //
 //	err := agentSessions.Close(ctx, owner, id)
 func (a *AgentSessions) Close(ctx context.Context, owner OwnerID, id ID) error {
-	if _, err := a.Find(ctx, owner, id); err != nil {
+	found, err := a.Find(ctx, owner, id)
+	if err != nil {
 		return err
+	}
+	if found.Shared {
+		a.detach(id, owner)
+		return nil
 	}
 	live, err := a.registry.sessions.find(id)
 	if err != nil {
@@ -342,8 +355,9 @@ func (a *AgentSessions) Close(ctx context.Context, owner OwnerID, id ID) error {
 	return nil
 }
 
-// Release forgets what a disconnected client owned. Its sessions stay open for
-// the user, who controls them from then on, and no client owns them anymore.
+// Release forgets a disconnected client and what it owned. Its sessions stay open
+// for the user, who controls them from then on, and no client owns them anymore. No
+// tab can be shared with it anymore.
 //
 //	agentSessions.Release(owner)
 func (a *AgentSessions) Release(owner OwnerID) {
@@ -353,6 +367,7 @@ func (a *AgentSessions) Release(owner OwnerID) {
 func (a *AgentSessions) disown(owner OwnerID) []ID {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
+	delete(a.sharing.clients, owner)
 	owned := []ID{}
 	for id, other := range a.owners {
 		if other == owner {
@@ -408,7 +423,7 @@ func (a *AgentSessions) limitReached(id host.ID, pending int) error {
 		return ErrHostCoolingDown
 	case pending >= MaxAgentOpenings:
 		return ErrTooManyAgentOpenings
-	case pending+a.registry.runningOf(OpenerAgent) >= MaxAgentSessions:
+	case a.sessionsOfAgents() >= MaxAgentSessions:
 		return ErrTooManyAgentSessions
 	default:
 		return nil
@@ -464,29 +479,4 @@ func (a *AgentSessions) forgetClosed(id ID) []func(ClosedByAgent) {
 	defer a.mutex.Unlock()
 	delete(a.owners, id)
 	return slices.Clone(a.listeners)
-}
-
-// runningEntry leaves out a session whose shell ended while the next observer
-// still holds its end back: List shows that one, but nobody can type in it.
-func (r *Registry) runningEntry(id ID) (Entry, bool) {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-	entry := r.live[id]
-	if _, running := r.ends[id]; !running || entry == nil {
-		return Entry{}, false
-	}
-	return *entry, true
-}
-
-// runningOf counts the running sessions of an opener.
-func (r *Registry) runningOf(opener Opener) int {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-	count := 0
-	for id, entry := range r.live {
-		if _, running := r.ends[id]; running && entry != nil && entry.Opener == opener {
-			count++
-		}
-	}
-	return count
 }

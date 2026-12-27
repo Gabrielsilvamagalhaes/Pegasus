@@ -35,6 +35,7 @@ type ListedSession struct {
 	HostID    host.ID            `json:"host_id"`
 	HostName  string             `json:"host_name"`
 	Control   session.Controller `json:"control" jsonschema:"who types in the terminal: agent or user"`
+	Shared    bool               `json:"shared,omitempty" jsonschema:"set for a tab the user opened and shares with you"`
 }
 
 // ListSessionsOutput is the answer of list_sessions, oldest session first.
@@ -54,9 +55,10 @@ func NewListSessionsTool(sessions AgentSessionLister) Tool {
 	text := toolText{
 		name: ListSessionsName,
 		description: "Lists your open terminal sessions, with their host and who controls each. " +
-			"Those of other agents are not in it, nor are yours from before you reconnected. " +
+			"It has the tabs the user shares with you, and none of their other ones. " +
+			"The sessions of other agents are not in it, nor are yours from before you reconnected. " +
 			"A session that is missing has ended or is out of your reach: " +
-			"the user can close its tab or disable its host at any time.",
+			"the user can close its tab, stop sharing it or disable its host at any time.",
 		readOnly: true,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, _ ListSessionsInput) (ListSessionsOutput, error) {
@@ -73,7 +75,7 @@ func listedSessions(owned []session.AgentSession) []ListedSession {
 	listed := make([]ListedSession, 0, len(owned))
 	for _, each := range owned {
 		listed = append(listed, ListedSession{
-			SessionID: each.ID, HostID: each.HostID, HostName: each.HostName, Control: each.Control,
+			SessionID: each.ID, HostID: each.HostID, HostName: each.HostName, Control: each.Control, Shared: each.Shared,
 		})
 	}
 	return listed

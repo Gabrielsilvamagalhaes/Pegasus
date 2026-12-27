@@ -59,7 +59,7 @@ func TestEntriesSurviveReopeningWithTheirExactBytes(t *testing.T) {
 	at := time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC)
 	journal := openJournal(t, path).WithClock(&FakeWallClock{Times: []time.Time{at}})
 	command := "printf 'a\x00'\n\x1b[2J\u202e\xff"
-	id := begin(t, journal, Attempt{ClientID: "c", SessionID: "s", HostID: "h", HostName: "web-1", Command: command})
+	id := begin(t, journal, Attempt{ClientID: "c", SessionID: "s", HostID: "h", HostName: "web-1", Command: command, Shared: true})
 	empty := begin(t, journal, Attempt{InvalidInput: true})
 	code := 0
 	if err := journal.Finish(context.Background(), id, Result{"approved", OutcomeCompleted, &code}); err != nil {
@@ -71,7 +71,7 @@ func TestEntriesSurviveReopeningWithTheirExactBytes(t *testing.T) {
 	}
 	got := entries[1]
 	if got.Command != command || got.ExitCode == nil || *got.ExitCode != 0 || !got.At.Equal(at) ||
-		got.Decision != "approved" || got.HostName != "web-1" || got.SessionID != "s" || got.ClientID != "c" {
+		got.Decision != "approved" || got.HostName != "web-1" || !got.Shared || entries[0].Shared || got.SessionID != "s" || got.ClientID != "c" {
 		t.Errorf("entry = %+v, want it as recorded", got)
 	}
 }

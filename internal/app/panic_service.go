@@ -69,8 +69,8 @@ func (p *PanicService) UnblockAgent(ctx context.Context) error {
 	return nil
 }
 
-// InterruptAgentSessions sends Ctrl+C to the tabs the agent opened and returns
-// how many got it.
+// InterruptAgentSessions sends Ctrl+C to the tabs the agent opened, and to those the
+// user shares and the agent controls. It returns how many got it.
 //
 //	sent, err := service.InterruptAgentSessions()
 func (p *PanicService) InterruptAgentSessions() (int, error) {

@@ -49,7 +49,7 @@ func openAuditJournal(t *testing.T) *audit.Repository {
 func newAuditedDesk(t *testing.T, journal AuditJournal, decision CallDecision) *commandDesk {
 	t.Helper()
 	directory := &FakeLateDirectory{}
-	desk := newCommandDesk(t, repeating, NewAuditGate(journal, directory), FakePolicyGate{Decision: decision})
+	desk := newCommandDesk(t, repeating, NewAuditGate(journal, directory, FakeSharedTabs{}), FakePolicyGate{Decision: decision})
 	directory.registry = desk.registry
 	return desk.open(t)
 }
@@ -185,7 +185,7 @@ func TestTheEndOfTheSessionClosesTheEntry(t *testing.T) {
 
 func TestACallCancelledBeforeItsCommandWasTakenDidNotRun(t *testing.T) {
 	journal := openAuditJournal(t)
-	gate, ctx := NewAuditGate(journal, FakeSessionDirectory{}), t.Context()
+	gate, ctx := NewAuditGate(journal, FakeSessionDirectory{}, FakeSharedTabs{}), t.Context()
 	_, _ = gate.Pass(ctx, commandCall(), func(_ context.Context, call ToolCall) (ToolOutput, error) {
 		call.Decide(ApprovedByUser)
 		return nil, context.Canceled
@@ -281,7 +281,7 @@ func TestAResultThatCannotBeRecordedStillReachesTheAgent(t *testing.T) {
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logged, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
-	gate := NewAuditGate(FakeFailingJournal{FinishErr: errors.New("disk full")}, &FakeLateDirectory{session.NewRegistry(nil, nil)})
+	gate := NewAuditGate(FakeFailingJournal{FinishErr: errors.New("disk full")}, &FakeLateDirectory{session.NewRegistry(nil, nil)}, FakeSharedTabs{})
 	call := ToolCall{Tool: RunCommandName, Input: RunCommandInput{Command: "secret-command"}, record: &callRecord{}}
 	code := 0
 	output, err := gate.Pass(t.Context(), call, func(context.Context, ToolCall) (ToolOutput, error) {
@@ -323,7 +323,7 @@ func newLongDesk(t *testing.T, journal AuditJournal, release <-chan struct{}) *c
 		print("started\r\n")
 		<-release
 		return 3
-	}, NewAuditGate(journal, directory), FakePolicyGate{Decision: AllowedByPolicy})
+	}, NewAuditGate(journal, directory, FakeSharedTabs{}), FakePolicyGate{Decision: AllowedByPolicy})
 	directory.registry = desk.registry
 	return desk.open(t)
 }

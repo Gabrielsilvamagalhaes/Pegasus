@@ -14,15 +14,15 @@ func (a *AgentSessions) OnControlChanged(listener func(ControlState)) {
 	a.controlListeners = append(a.controlListeners, lane)
 }
 
-// Controls returns who controls each live session that an agent opened, oldest
-// first.
+// Controls returns who controls each live session that an agent opened, or that the
+// user shared at some time, oldest first.
 //
 //	for _, control := range agentSessions.Controls() { showBanner(control) }
 func (a *AgentSessions) Controls() []ControlState {
 	controls := []ControlState{}
 	for _, entry := range a.registry.List() {
 		live, err := a.registry.sessions.find(entry.SessionID)
-		if err == nil && live.control != nil {
+		if err == nil && live.control.isListed() {
 			controls = append(controls, live.control.current())
 		}
 	}
@@ -59,8 +59,8 @@ func (a *AgentSessions) announceControl(changed ControlState) {
 	}
 }
 
-// controlOf returns the user for a session that ended meanwhile, or that no
-// agent opened: nobody types in it for the agent.
+// controlOf returns the user for a session that ended meanwhile: nobody types in it
+// for the agent.
 func (a *AgentSessions) controlOf(id ID) (controller Controller, handBacks int) {
 	live, err := a.registry.sessions.find(id)
 	if err != nil {
@@ -74,11 +74,21 @@ func (a *AgentSessions) controlOf(id ID) (controller Controller, handBacks int) 
 	return ControllerAgent, handBacks
 }
 
-// leaveToUser gives the user the terminals whose agent disconnected.
+// leaveToUser gives the user the terminals that no client owns anymore.
 func (a *AgentSessions) leaveToUser(ids []ID) {
 	for _, id := range ids {
 		if live, err := a.registry.sessions.find(id); err == nil {
-			live.leaveToUser()
+			a.leaveLiveToUser(id, live)
 		}
+	}
+}
+
+// leaveLiveToUser waits for a Share in progress. One that came after the owner was
+// dropped has given the session to a client anew, and that stands.
+func (a *AgentSessions) leaveLiveToUser(id ID, live *liveSession) {
+	live.sharing.Lock()
+	defer live.sharing.Unlock()
+	if !a.isOwned(id) {
+		live.leaveToUser()
 	}
 }

@@ -111,6 +111,7 @@ func (t *commandTerminal) notePrompt(marker osc133.Marker) {
 	switch {
 	case isUntouched, isClean && t.lines.arePast():
 		t.lines.isEntered = false
+		t.isUnseen = t.isUnseen && !isClean
 		t.enter(phaseIdle)
 		return
 	case isClean:
@@ -146,7 +147,7 @@ func (t *commandTerminal) handBack() error {
 	defer t.typing.Unlock()
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if block := t.handBackBlock(); block != NotBlocked && t.control.isUser() {
+	if block := t.handBackBlock(); block != NotBlocked && t.control.isUser() && t.control.hasAgent() {
 		return &HandBackError{Block: block}
 	}
 	return t.control.giveBack()

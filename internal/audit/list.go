@@ -11,7 +11,7 @@ import (
 
 const (
 	selectEntries = `SELECT seq, recorded_at, client_id, session_id, host_id, host_name,
-		command, cut, invalid_input, is_transfer, decision, outcome, exit_code FROM audit_entries`
+		command, cut, invalid_input, is_transfer, shared, decision, outcome, exit_code FROM audit_entries`
 	ofHost      = `host_id = ?`
 	olderThan   = `(recorded_at, seq) < (SELECT recorded_at, seq FROM audit_entries WHERE seq = ?)`
 	newestFirst = ` ORDER BY recorded_at DESC, seq DESC LIMIT ?`
@@ -77,7 +77,7 @@ func scanEntry(rows *sql.Rows) (Entry, error) {
 	var command []byte
 	var exitCode sql.Null[int]
 	err := rows.Scan(&next.ID, &recordedAt, &next.ClientID, &next.SessionID, &next.HostID, &next.HostName,
-		&command, &next.Cut, &next.InvalidInput, &next.IsTransfer, &next.Decision, &next.Outcome, &exitCode)
+		&command, &next.Cut, &next.InvalidInput, &next.IsTransfer, &next.Shared, &next.Decision, &next.Outcome, &exitCode)
 	next.At, next.Command = time.UnixMilli(recordedAt).UTC(), string(command)
 	if exitCode.Valid {
 		next.ExitCode = &exitCode.V

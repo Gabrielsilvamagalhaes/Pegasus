@@ -25,8 +25,11 @@ type liveSession struct {
 	unanswered atomic.Bool
 	// terminal is nil without shell integration.
 	terminal *commandTerminal
-	// control is nil unless an agent opened the session.
+	// control is nil when no agent can ever have the session.
 	control *terminalControl
+	// sharing makes one of Share and leaving the session to the user wait for the
+	// other. It is taken before every other lock.
+	sharing sync.Mutex
 	// relaying keeps the calls to the observer in order: the shell integration
 	// shows output it had held back from a goroutine of its own.
 	relaying sync.Mutex

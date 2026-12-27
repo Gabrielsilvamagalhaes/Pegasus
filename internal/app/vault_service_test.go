@@ -94,6 +94,7 @@ func newSavedHostApp(t *testing.T, rejections int) *savedHostApp {
 	deps.registry = session.NewRegistry(app.dialer, sessiontest.NewFakeObserver())
 	t.Cleanup(deps.registry.Sessions().CloseAll)
 	opener := session.NewHostSessions(deps.hosts, deps.registry, session.NewHostPasswords(deps.hostSecrets, deps.prompts))
+	deps.agentSessions = session.NewAgentSessions(deps.hosts, opener, deps.registry)
 	app.vault = NewVaultService(deps.hostSecrets, deps.prompts)
 	app.hosts = NewHostService(deps.hosts).withDeletionHooks(hostDeletionHooks(deps))
 	app.terminal = NewTerminalService(deps.registry.Sessions(), nil).withRegistry(deps.registry).withSavedHosts(opener)

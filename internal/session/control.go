@@ -17,26 +17,28 @@ var (
 	// terminal that they may have changed.
 	ErrHandedBack = errors.New("the user had the terminal since the call was made")
 	// ErrNoAgentInSession means that there is nobody to hand the terminal back
-	// to: the user opened the session, or the agent that did has disconnected.
+	// to: the user does not share the session, or the agent has disconnected.
 	ErrNoAgentInSession = errors.New("no agent works in the session")
 )
 
-// ControlState tells who controls the terminal of a session that an agent
-// opened. It is the payload of the event "session:control-changed".
+// ControlState tells who controls the terminal of a session that an agent opened,
+// or that the user shared with one. It is the payload of the event
+// "session:control-changed".
 //
 //	agentSessions.OnControlChanged(func(changed session.ControlState) { emit("session:control-changed", changed) })
 type ControlState struct {
 	SessionID  ID         `json:"sessionId"`
 	Controller Controller `json:"controller"`
-	// AgentGone is set for good when the agent disconnected. The user is in
-	// control then, and cannot hand the terminal back.
+	// AgentGone is set when the agent disconnected, or when the user stopped
+	// sharing the session. The user is in control then, and cannot hand the
+	// terminal back, until they share the session of theirs again.
 	AgentGone bool `json:"agentGone"`
 	// Blocked is why the user cannot hand the terminal back now, or empty.
 	Blocked HandBackBlock `json:"blocked"`
 }
 
-// terminalControl is who controls the terminal of one agent session. A session
-// of the user has a nil one, which is never in anybody's way.
+// terminalControl is who controls the terminal of one session. It is nil when
+// there are no agents, and then never in anybody's way.
 //
 // In a session with a commandTerminal it only changes under the mutex of that,
 // which is also held to decide what is typed for the agent. So no key of the
@@ -57,6 +59,8 @@ type terminalControl struct {
 	announced ControlState
 	handBacks int
 	queries   cursorQueries
+	// isNeverShared is set in a session of the user until they share it.
+	isNeverShared bool
 }
 
 func newTerminalControl(listener func(ControlState)) *terminalControl {
@@ -64,7 +68,7 @@ func newTerminalControl(listener func(ControlState)) *terminalControl {
 	return &terminalControl{listener: listener, state: state, announced: state}
 }
 
-// current returns the zero value for a session of the user.
+// current returns the zero value without agents.
 func (c *terminalControl) current() ControlState {
 	if c == nil {
 		return ControlState{}

@@ -97,6 +97,14 @@ func WithHandBacks(ctx context.Context, handBacks int) context.Context {
 	return context.WithValue(ctx, handBacksKey{}, handBacks)
 }
 
+// withFirstHandBacks keeps what an earlier WithHandBacks noted.
+func withFirstHandBacks(ctx context.Context, handBacks int) context.Context {
+	if ctx.Value(handBacksKey{}) != nil {
+		return ctx
+	}
+	return WithHandBacks(ctx, handBacks)
+}
+
 // isOutdated tells whether the user had the terminal since the call was made.
 func (c *terminalControl) isOutdated(ctx context.Context) bool {
 	before, isKnown := ctx.Value(handBacksKey{}).(int)
@@ -113,5 +121,9 @@ func (a *AgentSessions) ReadScreenOfUser(ctx context.Context, owner OwnerID, id 
 	if err != nil {
 		return OutputPage{}, err
 	}
-	return terminal.readTurn(ctx), nil
+	page := terminal.readTurn(ctx)
+	if _, err := a.Find(ctx, owner, id); err != nil {
+		return OutputPage{}, err
+	}
+	return page, nil
 }

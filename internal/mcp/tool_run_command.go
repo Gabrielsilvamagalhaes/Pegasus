@@ -59,6 +59,9 @@ const (
 		"Something else may be reading the terminal. Ask the user to look at the tab, or open another session."
 	commandOutcomeUnknownText = "The command was sent to the shell and its outcome is unknown: the session ended, " +
 		"or was taken away, before the shell reported it. It may have taken effect. Check before you repeat it."
+	commandTakenAwayText = "The command was given to the shell, and then you lost this session: the user stopped sharing it, " +
+		"closed it or disabled its host. The command may still be running or have taken effect, and you cannot follow it " +
+		"anymore. Do not repeat it elsewhere. Ask the user."
 	invalidCommandFormat = "The command did not run: expected text of 1 to %d bytes without NUL characters."
 	noCommandYetText     = "You ran no command in this session yet."
 	invalidBeforeFormat  = "Invalid before_line %d: expected a line number from 1, or none for the last lines."
@@ -178,6 +181,8 @@ func commandFailure(err error) error {
 		return &AgentError{Message: terminalBusyText}
 	case errors.Is(err, session.ErrCommandNotStarted):
 		return &AgentError{Message: commandNotStartedText}
+	case errors.Is(err, session.ErrCommandOutcomeUnknown) && errors.Is(err, session.ErrUnknownSession):
+		return &AgentError{Message: commandTakenAwayText}
 	case errors.Is(err, session.ErrCommandOutcomeUnknown):
 		return &AgentError{Message: commandOutcomeUnknownText}
 	case errors.Is(err, session.ErrNoCommandYet):

@@ -46,14 +46,3 @@ func (t *commandTerminal) yieldLoad() {
 		t.giveUp(reason)
 	}
 }
-
-// leaveToUser is for an agent that disconnected.
-func (t *commandTerminal) leaveToUser() {
-	t.typing.Lock()
-	defer t.typing.Unlock()
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	if t.control.abandon() {
-		t.yieldToUser()
-	}
-}

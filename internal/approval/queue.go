@@ -99,7 +99,7 @@ func (q *Queue) Ask(ctx context.Context, request Request) (Decision, error) {
 		return Decision{}, err
 	}
 	defer q.tellSettled(waiting.ID)
-	if q.withdrawIfTaken(request.SessionID) {
+	if q.withdrawIfTaken(request) {
 		return <-waiting.decision, nil
 	}
 	expired := q.clock.After(q.currentTimeout())
