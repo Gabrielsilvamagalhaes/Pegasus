@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
 // start leaves a call of run_command in progress, whose status comes later.
@@ -196,45 +197,139 @@ func TestTakeoverIsNotCausedByTheTerminalItself(t *testing.T) {
 // runs. Then the shell shows a prompt and takes the line at once, so a prompt
 // alone does not mean that the shell is free.
 func TestTakeoverNeverTypesIntoAProgramOfTheUser(t *testing.T) {
+	const catches = "cat -v > /tmp/typed\r"
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		for name, tc := range map[string]struct{ setup, agent, typed string }{
+			"under a command of the agent": {"true", "echo started; sleep 0.3", catches},
+			"two lines at once":            {"true", "echo started", "sleep 0.3\r" + catches},
+			"without bracketed paste":      {pasteOff[user], "echo started; sleep 0.3", "\r\r" + catches},
+			"a line that is not whole":     {pasteOff[user], "echo started; sleep 0.3", "cat -v > \\\r/tmp/typed\r"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				server.Exec(t.Context(), t, "rm", "-f", "/tmp/typed")
+				desk := login(t, server, user)
+				desk.expectRun(t, tc.setup, "", 0)
+				status := desk.start(t, tc.agent)
+				desk.expect(t, "started\r\n")
+				desk.press(t, tc.typed)
+				<-status
+				desk.handBack(t)
+				desk.expectRefused(t, "The command did not run") // from the first moment on
+				awaitProgram(t, server, "cat")
+				desk.expectRefused(t, busyText)
+				desk.press(t, "\x04")
+				desk.handBack(t)
+				desk.expectRun(t, "cat /tmp/typed", "", 0)
+			})
+		}
+	})
+}
+
+// pasteOff has the line editor of each shell say no more when it reads.
+var pasteOff = map[string]string{
+	PasswordUser: "bind 'set enable-bracketed-paste off'", ZshUser: "unset zle_bracketed_paste",
+}
+
+const busyText = "the user started something in this terminal"
+
+func (d *commandDesk) expectRefused(t *testing.T, want string) {
+	t.Helper()
+	output := mcp.RunCommandOutput{}
+	failure := d.call(t, mcp.RunCommandName, mcp.RunCommandInput{SessionID: d.id, Command: "ls"}, &output)
+	if !strings.Contains(failure, want) {
+		t.Fatalf("run_command = %q and %+v, want %q; screen: %q", failure, output, want, d.observer.Output())
+	}
+}
+
+// The line of the user meets the end of the command and the next prompt at
+// another point each time, and the agent asks at once.
+func TestTakeoverMeetsThePromptAtAnyMoment(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		desk := login(t, server, user)
 		desk.expectRun(t, "echo ready", "ready", 0)
-		pending := desk.start(t, "echo started; sleep 1")
-		desk.expect(t, "started\r\n")
-		desk.press(t, "cat -v > /tmp/typed-"+user+"\r")
-		desk.expectTakenOver(t, pending)
-		check(t, WaitFor(t.Context(), "the program of the user", func(ctx context.Context) error {
-			_, err := docker(ctx, "exec", server.container, "pgrep", "-x", "cat")
-			return err
-		}))
-		desk.handBack(t)
-		for range 2 {
-			failure := desk.call(t, mcp.RunCommandName, mcp.RunCommandInput{SessionID: desk.id, Command: "ls"}, &mcp.RunCommandOutput{})
-			if !strings.Contains(failure, "the user started something in this terminal") {
-				t.Errorf("run_command = %q, want the terminal to be busy", failure)
-			}
+		for round := range 25 {
+			file := fmt.Sprintf("/tmp/at-%s-%d", user, round)
+			status := desk.start(t, "sleep 0.02")
+			time.Sleep(time.Duration(round) * 2 * time.Millisecond)
+			desk.press(t, "cat -v > "+file+"\r")
+			<-status
+			desk.handBack(t)
+			desk.expectRefused(t, "The command did not run")
+			awaitProgram(t, server, "cat")
+			desk.press(t, "\x04")
+			desk.handBack(t)
+			desk.expectRun(t, "cat "+file, "", 0)
 		}
-		desk.press(t, "\x04")
-		desk.handBack(t)
-		desk.expectRun(t, "cat /tmp/typed-"+user, "", 0)
 	})
+}
+
+func awaitProgram(t *testing.T, server *Server, name string) {
+	t.Helper()
+	check(t, WaitFor(t.Context(), "the program of the user", func(ctx context.Context) error {
+		_, err := docker(ctx, "exec", server.container, "pgrep", "-x", name)
+		return err
+	}))
 }
 
 // What the user types may be for the command of the agent, as a password is. The
 // shell is free after that, though no further prompt will come.
 func TestTakeoverToAnswerACommandLeavesTheShellFree(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
-		desk := login(t, server, user)
-		desk.expectRun(t, "echo ready", "ready", 0)
-		pending := desk.start(t, `printf 'Name: '; read -r name; echo "hello $name"`)
-		desk.expect(t, "Name: ")
-		desk.enter(t, "ana")
-		desk.expectTakenOver(t, pending)
-		desk.expect(t, "hello ana")
-		desk.handBack(t)
-		output := desk.run(t, "echo next")
-		if output.Status != mcp.StatusCompleted || output.Output != "next" || !strings.Contains(output.Screen, "hello ana") {
-			t.Errorf("run_command = %+v, want it completed with the screen of the user", output)
+		for name, setup := range map[string]string{"with bracketed paste": "true", "without": pasteOff[user]} {
+			t.Run(name, func(t *testing.T) {
+				desk := login(t, server, user)
+				desk.expectRun(t, setup, "", 0)
+				status := desk.start(t, `printf 'Name: '; read -r name; echo "hello $name"`)
+				desk.expect(t, "Name: ")
+				desk.press(t, "ana\r")
+				desk.expectTakenOver(t, status)
+				desk.expect(t, "hello ana")
+				check(t, desk.sessions.Resize(desk.id, ssh.WindowSize{Columns: 100, Rows: 30}))
+				desk.handBack(t)
+				output := desk.run(t, "echo next")
+				if output.Status != mcp.StatusCompleted || output.Output != "next" || !strings.Contains(output.Screen, "hello ana") {
+					t.Errorf("run_command = %+v, want it completed with the screen of the user", output)
+				}
+			})
 		}
 	})
+}
+
+// Lines for a program of the user, typed while it runs, leave no doubt behind.
+func TestTakeoverEndsWithTheProgramOfTheUser(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := login(t, server, user)
+		desk.expectRun(t, "true", "", 0)
+		for round := range 5 {
+			desk.press(t, "bash --norc\r")
+			desk.press(t, "echo inner $((40+2))\rexit\r")
+			desk.expect(t, "inner 42\r\n")
+			desk.handBack(t)
+			desk.expectRun(t, fmt.Sprintf("echo round %d", round), fmt.Sprintf("round %d", round), 0)
+		}
+		screen := desk.observer.Output()
+		for _, trace := range []string{"pegasus", "]133;", "^X^_"} {
+			if strings.Contains(screen, trace) {
+				t.Errorf("the user sees %q in %q", trace, screen)
+			}
+		}
+	})
+}
+
+// Without an answer the terminal stays busy, which only costs a new session.
+func TestTakeoverOfAShellThatCannotBeAsked(t *testing.T) {
+	server := Start(t.Context(), t)
+	for user, line := range map[string]string{PasswordUser: "trap 'true mine' WINCH", ZshUser: "TRAPURG() { true mine; }"} {
+		configure(t, server, user, line)
+		desk := login(t, server, user)
+		status := desk.start(t, "echo started; sleep 0.3")
+		desk.expect(t, "started\r\n")
+		desk.press(t, "\r")
+		<-status
+		desk.expectCount(t, "ready$ ", 3)
+		desk.handBack(t)
+		desk.expectRefused(t, busyText)
+		desk.press(t, "trap | grep -c mine; typeset -f TRAPURG | grep -c mine\r")
+		desk.expect(t, "1\r\n")
+	}
 }

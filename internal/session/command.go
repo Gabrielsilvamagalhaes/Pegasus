@@ -120,6 +120,7 @@ func (a *AgentSessions) findTerminal(
 // awaitPrompt returns nil once the shell is free. It waits for a session that
 // just opened and for a command that just ended, but not for a running one.
 func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
+	defer t.wantFree()()
 	limits := t.phaseLimits()
 	for {
 		changed, phase := t.watch()
@@ -129,16 +130,31 @@ func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 		if phase == phaseIdle {
 			return t.awaitDrawnPrompt(ctx)
 		}
-		select {
-		case <-changed:
-		case <-time.After(aheadRecheck):
-		case <-limits[phase]:
-			return overdue(phase)
-		case <-t.closed:
-			return ErrUnknownSession
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := t.awaitChange(ctx, changed, limits[phase], phase); err != nil {
+			return err
 		}
+	}
+}
+
+// awaitChange returns nil after a while without a change too, which is only the
+// moment to repeat a question.
+func (t *commandTerminal) awaitChange(
+	ctx context.Context, changed <-chan struct{}, limit <-chan time.Time, phase terminalPhase,
+) error {
+	repeat := time.NewTimer(freeQuestionRepeat)
+	defer repeat.Stop()
+	select {
+	case <-changed:
+		return nil
+	case <-repeat.C:
+		t.repeatQuestion()
+		return nil
+	case <-limit:
+		return overdue(phase)
+	case <-t.closed:
+		return ErrUnknownSession
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -225,7 +241,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 	if err := cmp.Or(ctx.Err(), t.refusal(ctx, t.phase)); err != nil {
 		return nil, err
 	}
-	if t.settleAhead(); t.phase != phaseIdle {
+	if t.phase != phaseIdle {
 		return nil, ErrTerminalBusy
 	}
 	t.closeTurn()

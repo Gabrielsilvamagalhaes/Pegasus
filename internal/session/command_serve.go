@@ -94,6 +94,5 @@ func (t *commandTerminal) untilFirstPrompt(shell loginShell) (remaining time.Dur
 func (t *commandTerminal) watch() (<-chan struct{}, terminalPhase) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	t.settleAhead()
 	return t.changed, t.phase
 }

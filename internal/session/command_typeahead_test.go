@@ -1,90 +1,196 @@
 package session
 
 import (
+	"context"
 	"errors"
+	"strings"
 	"testing"
-	"time"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh/sshtest"
 )
 
-// enterUnderACommand is the user entering a line while the command of the agent
-// runs, and returning the terminal at once.
-func enterUnderACommand(t *testing.T) *playedTerminal {
-	t.Helper()
-	terminal := newPlayedTerminal(t, CommandLimits{})
-	terminal.control = newTerminalControl(func(ControlState) {})
-	id := terminal.running(t)
-	press(t, terminal.commandTerminal, "line\r")
-	_, _ = terminal.outcome(t)
-	terminal.prints("D;0", id)
-	if err := terminal.handBack(); err != nil {
-		t.Fatal(err)
-	}
+// askedTerminal is a terminal of an agent that the test plays, whose shell can
+// be asked. The questions stay in its channel until the test takes them.
+func askedTerminal(phase terminalPhase) *commandTerminal {
+	terminal, _ := agentTerminal(phase)
+	terminal.prints("P;4242", terminal.key)
 	return terminal
 }
 
-// age makes everything noted about the line older than aheadPatience.
-func (t *commandTerminal) age() {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	t.ahead.entered = t.ahead.entered.Add(-2 * aheadPatience)
-	if !t.ahead.reading.IsZero() {
-		t.ahead.reading = t.ahead.reading.Add(-2 * aheadPatience)
+// expectAsked takes the only question, or finds none.
+func (t *commandTerminal) expectAsked(test *testing.T, want bool) {
+	test.Helper()
+	select {
+	case <-t.questions:
+		t.ahead.isSending = false
+		if !want {
+			test.Error("the shell was asked")
+		}
+	default:
+		if want {
+			test.Error("the shell was not asked")
+		}
 	}
 }
 
-func TestALineTypedAheadKeepsTheTerminalBusy(t *testing.T) {
-	cases := map[string]struct {
-		output string
-		want   error
-	}{
-		"the shell shows nothing yet":        {"", ErrTerminalBusy},
-		"the shell does not say it reads":    {"$ ", ErrTerminalBusy},
-		"the shell took the line":            {editorOn + "$ line\r\n" + editorOff, ErrTerminalBusy},
-		"the line started another editor":    {editorOn + "$ python3\r\n" + editorOff + editorOn + ">>> ", ErrTerminalBusy},
-		"the program before it took it":      {editorOff + editorOn + "$ ", nil},
-		"nothing else than a background job": {editorOn + "$ [1] done", nil},
+func (t *commandTerminal) expectPhase(test *testing.T, want terminalPhase) {
+	test.Helper()
+	if _, phase := t.watch(); phase != want {
+		test.Errorf("phase = %d, want %d", phase, want)
 	}
-	for name, tc := range cases {
+}
+
+func TestOnlyTheShellSaysThatALineTypedAheadIsGone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		phase terminalPhase
+		keys  string
+	}{
+		"under a command of the agent":   {phaseRunning, "cat > f\r"},
+		"between a command and a prompt": {phaseSettling, "\x04"},
+		"with the line before it":        {phaseIdle, "sleep 1\rcat > f\r"},
+		"under a program of the user":    {phaseBusy, "yes\r"},
+	} {
 		t.Run(name, func(t *testing.T) {
-			terminal := enterUnderACommand(t)
+			terminal := askedTerminal(tc.phase)
+			press(t, terminal, tc.keys)
+			stop := terminal.wantFree()
+			defer stop()
+			for range 5 { // as many prompts as there may be, and what an editor prints
+				terminal.prints("A", terminal.key)
+				terminal.receive([]byte(editorOn + "$ "))
+				terminal.expectPhase(t, phaseBusy)
+			}
+			terminal.prints("I;0", terminal.key)
+			terminal.expectPhase(t, phaseBusy)
 			terminal.prints("A", terminal.key)
-			for _, char := range []byte(tc.output) { // however the output is cut
-				terminal.receive([]byte{char})
-			}
-			if _, err := terminal.begin(t.Context(), "one", "ls"); !errors.Is(err, ErrTerminalBusy) {
-				t.Errorf("begin() right after the prompt error = %v, want ErrTerminalBusy", err)
-			}
-			terminal.age()
-			if _, err := terminal.begin(t.Context(), "one", "ls"); !errors.Is(err, tc.want) {
-				t.Errorf("begin() error = %v, want %v", err, tc.want)
-			}
+			terminal.prints("I;1", "guess")
+			terminal.expectPhase(t, phaseBusy)
+			terminal.prints("I;1", terminal.key)
+			terminal.expectPhase(t, phaseIdle)
 		})
 	}
 }
 
-// The editor of a program of the user is not the prompt of the shell.
-func TestALineInAProgramOfTheUserFreesNothing(t *testing.T) {
-	terminal, _ := agentTerminal(phaseSettling)
+func TestOneLineAtThePromptNeedsNoQuestion(t *testing.T) {
+	terminal := askedTerminal(phaseIdle)
+	press(t, terminal, "ls\r")
+	terminal.expectPhase(t, phaseBusy)
 	terminal.prints("A", terminal.key)
-	press(t, terminal, "python3\r")
-	terminal.receive([]byte(editorOff + editorOn + ">>> "))
-	press(t, terminal, "1+1\r")
-	terminal.receive([]byte(editorOff + "2\r\n" + editorOn + ">>> "))
-	if err := terminal.handBack(); err != nil {
-		t.Fatal(err)
-	}
-	terminal.age()
-	if _, err := terminal.begin(t.Context(), "one", "ls"); !errors.Is(err, ErrTerminalBusy) {
-		t.Errorf("begin() error = %v, want ErrTerminalBusy", err)
+	terminal.expectPhase(t, phaseIdle)
+	terminal.expectAsked(t, false)
+}
+
+func TestTheShellIsAskedOnceAtATimeAndOnlyForACall(t *testing.T) {
+	terminal := askedTerminal(phaseBusy)
+	press(t, terminal, "a\r")
+	terminal.prints("A", terminal.key)
+	terminal.expectAsked(t, false)
+	stop := terminal.wantFree()
+	terminal.expectAsked(t, true)
+	other := terminal.wantFree()
+	terminal.expectAsked(t, false)
+	terminal.prints("I;0", terminal.key) // it will show another prompt
+	terminal.expectAsked(t, false)
+	terminal.prints("A", terminal.key)
+	terminal.expectAsked(t, true)
+	terminal.prints("A", terminal.key) // the program outlived the question
+	terminal.expectAsked(t, true)
+	terminal.prints("I;2", terminal.key) // the window has another size
+	terminal.expectAsked(t, true)
+	stop()
+	other()
+	terminal.prints("I;2", terminal.key)
+	terminal.expectAsked(t, false)
+	terminal.expectPhase(t, phaseBusy)
+}
+
+// The answer left the server before it had the line.
+func TestAnAnswerFromBeforeTheLastLineIsWorthNothing(t *testing.T) {
+	terminal := askedTerminal(phaseBusy)
+	defer terminal.wantFree()()
+	terminal.expectAsked(t, true)
+	press(t, terminal, "cat > f\r")
+	terminal.prints("I;1", terminal.key)
+	terminal.expectPhase(t, phaseBusy)
+	terminal.expectAsked(t, true)
+	terminal.prints("I;1", terminal.key)
+	terminal.expectPhase(t, phaseIdle)
+	terminal.prints("I;1", terminal.key) // nobody asked
+	press(t, terminal, "ls\r")
+	terminal.prints("I;1", terminal.key)
+	terminal.expectPhase(t, phaseBusy)
+}
+
+// FakeQuestionedServer notes what had been typed when it was asked.
+type FakeQuestionedServer struct {
+	Shell     *sshtest.FakeShell
+	Err       error
+	Questions []string
+}
+
+// Exec implements shellAsker.
+func (f *FakeQuestionedServer) Exec(_ context.Context, command string) (string, error) {
+	f.Questions = append(f.Questions, command+" after "+f.Shell.Typed())
+	return "", f.Err
+}
+
+func TestTheQuestionFollowsTheKeysBeforeIt(t *testing.T) {
+	terminal, shell := agentTerminal(phaseSending)
+	server := &FakeQuestionedServer{Shell: shell}
+	terminal.server, terminal.shellProcess = server, 4242
+	press(t, terminal, "cat > f\r") // held back until the shell has its prompt
+	terminal.prints("A", terminal.key)
+	defer terminal.wantFree()()
+	terminal.ask(t.Context(), <-terminal.questions)
+	want := "kill -URG 4242; kill -WINCH 4242 after cat > f\r"
+	if len(server.Questions) != 1 || server.Questions[0] != want {
+		t.Errorf("asked %q, want %q", server.Questions, want)
 	}
 }
 
-func TestACallWaitsForALineAheadToBeGone(t *testing.T) {
-	terminal := enterUnderACommand(t)
-	terminal.prints("A", terminal.key)
-	terminal.receive([]byte(editorOn + "$ "))
-	start := time.Now()
-	if err := terminal.awaitPrompt(t.Context()); err != nil || time.Since(start) < aheadPatience/2 {
-		t.Errorf("awaitPrompt() error = %v after %s, want the terminal free after a while", err, time.Since(start))
+func TestAServerThatDoesNotAskLeavesTheTerminalBusy(t *testing.T) {
+	terminal, shell := agentTerminal(phaseBusy)
+	terminal.server, terminal.shellProcess = &FakeQuestionedServer{Shell: shell, Err: errors.New("no more channels")}, 4242
+	stop := terminal.wantFree()
+	terminal.ask(t.Context(), <-terminal.questions)
+	stop()
+	terminal.expectPhase(t, phaseBusy)
+	defer terminal.wantFree()()
+	terminal.expectAsked(t, true) // a later call tries again
+	silent, _ := agentTerminal(phaseBusy)
+	defer silent.wantFree()()
+	silent.expectAsked(t, false)
+}
+
+func TestACallGetsTheTerminalWithTheAnswer(t *testing.T) {
+	terminal := askedTerminal(phaseBusy)
+	go func() {
+		<-terminal.questions
+		terminal.prints("I;1", terminal.key)
+	}()
+	if err := terminal.awaitPrompt(t.Context()); err != nil {
+		t.Errorf("awaitPrompt() error = %v, want the terminal free", err)
 	}
+	if strings.Contains(string(terminal.takeLate()), "133") {
+		t.Error("the user sees the answer")
+	}
+}
+
+// Bash can miss a signal that comes right before it waits for a key.
+func TestAQuestionWithoutAnAnswerIsRepeated(t *testing.T) {
+	terminal := askedTerminal(phaseBusy)
+	defer terminal.wantFree()()
+	terminal.repeatQuestion() // the first is still on its way
+	terminal.expectAsked(t, true)
+	terminal.expectAsked(t, false)
+	press(t, terminal, "cat > f\r")
+	terminal.repeatQuestion()
+	terminal.expectAsked(t, true)
+	terminal.prints("I;1", terminal.key) // whose answer it is nobody knows
+	terminal.expectPhase(t, phaseBusy)
+	terminal.expectAsked(t, true)
+	terminal.prints("I;1", terminal.key)
+	terminal.expectPhase(t, phaseIdle)
+	terminal.repeatQuestion()
+	terminal.expectAsked(t, false)
 }

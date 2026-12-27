@@ -99,6 +99,7 @@ func (l *liveSession) serveTerminal(observer Observer) (wait func()) {
 	var serving sync.WaitGroup
 	if l.terminal != nil {
 		serving.Go(func() { l.terminal.serve(l.ctx, func() { l.relayLate(observer) }) })
+		serving.Go(func() { l.terminal.serveQuestions(l.ctx) })
 	}
 	return serving.Wait
 }

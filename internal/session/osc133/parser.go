@@ -16,8 +16,8 @@ import (
 type Kind byte
 
 // The markers this package knows. The letters are the ones terminals agree on,
-// except InputWanted, PromptLines and LoadRefused, which only Pegasus uses and
-// terminals ignore.
+// except InputWanted, PromptLines, LoadRefused, ShellProcess and ShellAnswer, which
+// only Pegasus uses and terminals ignore.
 const (
 	PromptStart Kind = 'A'
 	PromptEnd   Kind = 'B'
@@ -26,14 +26,20 @@ const (
 	InputWanted Kind = 'R'
 	PromptLines Kind = 'L'
 	LoadRefused Kind = 'F'
+	// ShellProcess carries the process ID of the shell, and ShellAnswer whether it
+	// is free.
+	ShellProcess Kind = 'P'
+	ShellAnswer  Kind = 'I'
 )
 
 const (
 	escape     = 0x1b
 	bell       = 0x07
 	prefix     = "\x1b]133;"
-	knownKinds = "ABCDRLF"
-	idOption   = "aid="
+	knownKinds = "ABCDRLFPI"
+	// numberedKinds have a number as their first option.
+	numberedKinds = "DLPI"
+	idOption      = "aid="
 	// maxBody keeps a sequence that never ends from holding output back.
 	maxBody = 256
 )
@@ -43,8 +49,9 @@ const (
 //	osc133.Marker{Kind: osc133.CommandEnd, Number: 1, HasNumber: true, ID: "K7Q2"}
 type Marker struct {
 	Kind Kind
-	// Number is the exit code of a CommandEnd, or how many line ends the prompt
-	// of a PromptLines has. It is only meaningful with HasNumber.
+	// Number is the exit code of a CommandEnd, how many line ends the prompt of a
+	// PromptLines has, or what ShellProcess and ShellAnswer say. It is only
+	// meaningful with HasNumber.
 	Number    int
 	HasNumber bool
 	// ID is the value of the option "aid", or empty.
@@ -177,7 +184,7 @@ func readMarker(sequence string) *Marker {
 		if id, isID := strings.CutPrefix(option, idOption); isID {
 			marker.ID = id
 		}
-		if position == 0 && (marker.Kind == CommandEnd || marker.Kind == PromptLines) {
+		if position == 0 && strings.Contains(numberedKinds, kind) {
 			marker.Number, marker.HasNumber = readNumber(option)
 		}
 	}

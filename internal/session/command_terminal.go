@@ -51,8 +51,8 @@ var modeSwitch = regexp.MustCompile(`\x1b\[\?[0-9;]*[hl]|\x1b[=>]`)
 // output, hides what Pegasus types for itself, and holds the keys of the user
 // back while the shell reads from Pegasus.
 //
-// The goroutine of serve does all the typing, so no other method blocks on the
-// server.
+// The goroutines of serve and serveQuestions do all the typing, so no other method
+// blocks on the server.
 type commandTerminal struct {
 	session ID
 	shell   ssh.Shell
@@ -98,13 +98,17 @@ type commandTerminal struct {
 	control *terminalControl
 	turn    *userTurn
 	ahead   typedAhead
+	// shellProcess is 0 for a shell that cannot be asked whether it is free.
+	// questions wakes serveQuestions up.
+	shellProcess int
+	questions    chan int
 }
 
 func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits CommandLimits) *commandTerminal {
 	return &commandTerminal{
 		session: session, shell: shell, server: server, limits: limits.withDefaults(),
 		key: rand.Text(), loadID: rand.Text(), sudoPrompt: "[pegasus sudo " + rand.Text()[:10] + "] password: ",
-		work: make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
+		work: make(chan struct{}, 1), questions: make(chan int, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
 }
 
@@ -207,7 +211,10 @@ func (t *commandTerminal) noteUserKeys(keys []byte) {
 		// The integration would be typed in the middle of what the user types.
 		t.giveUp("the user typed first")
 	case t.phase == phaseIdle && bytes.ContainsAny(keys, entersLine):
-		t.ahead = typedAhead{}
+		// What comes after the first line is ahead of the shell already.
+		if at := bytes.IndexAny(keys, entersLine); bytes.ContainsAny(keys[at+1:], entersLine) {
+			t.ahead.noteLine()
+		}
 		t.enter(phaseBusy)
 	case bytes.ContainsAny(keys, entersLine):
 		t.ahead.noteLine()
