@@ -21,8 +21,8 @@ test('reads an empty log as lists', async () => {
 })
 
 test('never reads an unknown value as an approval or a success', async () => {
-  const sent = { ...auditEntry(), decision: 'later', outcome: 'later', parts: null }
+  const sent = { ...auditEntry(), decision: 'later', outcome: 'later', parts: null, session: null }
   const service = createWailsAuditService(new FakeAuditBindings([sent]))
   const [entry] = (await service.listEntries('', 0)).entries
-  expect(entry).toMatchObject({ decision: 'undecided', outcome: 'unknown', parts: [] })
+  expect(entry).toMatchObject({ decision: 'undecided', outcome: 'unknown', parts: [], session: [] })
 })

@@ -9,4 +9,5 @@ test('every kind has a title and something to show', () => {
     expect(view?.body, kind).toBeTruthy()
   }
   expect(Object.keys(approvalKindViews)).toContain('command')
+  expect(Object.keys(approvalKindViews)).toContain('transfer')
 })

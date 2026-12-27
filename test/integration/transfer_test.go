@@ -1,0 +1,217 @@
+//go:build integration
+
+package integration
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
+)
+
+const remoteHome = "/home/" + PasswordUser
+
+// transferDesk is an agent that transfers files, on a host that lets it run
+// every command alone.
+type transferDesk struct {
+	*panicDesk
+	queue   *approval.Queue
+	journal *audit.Repository
+	asked   chan approval.Pending
+	// local stands for the files of the user.
+	local string
+}
+
+func newTransferDesk(t *testing.T, server *Server) *transferDesk {
+	t.Helper()
+	database := sqlitedb.New(filepath.Join(t.TempDir(), "audit.db"), audit.Migrations())
+	t.Cleanup(func() { _ = database.Close() })
+	local, err := filepath.EvalSymlinks(t.TempDir())
+	check(t, err)
+	desk := &transferDesk{
+		panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(), journal: audit.NewRepository(database),
+		asked: make(chan approval.Pending, 9), local: local,
+	}
+	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
+	disk := transfer.NewLocalDisk(transfer.NewPathRules(""))
+	desk.agent = connectAgent(t, mcp.Setup{
+		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewUploadFileTool(), mcp.NewDownloadFileTool()},
+		Gates: []mcp.Gate{
+			mcp.NewAuditGate(desk.journal, desk.registry), mcp.NewControlGate(desk.agents),
+			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
+			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue),
+			mcp.NewApprovalGate(desk.agents, desk.queue),
+		},
+	})
+	id := desk.save(t, PasswordUser)
+	check(t, desk.hosts.SetAgentPolicy(t.Context(), id, policy.Policy{Level: policy.Automatic}))
+	desk.open(t, id)
+	return desk
+}
+
+// decide calls a tool, answers the question it has to raise and returns what
+// was asked and answered.
+func (d *transferDesk) decide(
+	t *testing.T, tool mcp.ToolName, input any, verdict approval.Verdict,
+) (string, *mcpsdk.CallToolResult) {
+	t.Helper()
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, err := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: string(tool), Arguments: input})
+		if err != nil {
+			t.Error(err)
+		}
+		results <- result
+	}()
+	pending := receiveWithin(t, d.asked)
+	check(t, d.queue.Answer(pending.ID, approval.Decision{Verdict: verdict}))
+	return pending.Text, receiveWithin(t, results)
+}
+
+func (d *transferDesk) upload(local, remote string) mcp.UploadFileInput {
+	return mcp.UploadFileInput{SessionID: d.id, LocalPath: local, RemotePath: remote}
+}
+
+func (d *transferDesk) download(remote, local string) mcp.DownloadFileInput {
+	return mcp.DownloadFileInput{SessionID: d.id, RemotePath: remote, LocalPath: local}
+}
+
+func (d *transferDesk) write(t *testing.T, name, content string) string {
+	t.Helper()
+	path := filepath.Join(d.local, name)
+	check(t, os.WriteFile(path, []byte(content), 0o600))
+	return path
+}
+
+func expectBytes(t *testing.T, result *mcpsdk.CallToolResult, status mcp.CommandStatus, bytes int) {
+	t.Helper()
+	fields, _ := result.StructuredContent.(map[string]any)
+	if result.IsError || fields["status"] != string(status) || fmt.Sprint(fields["bytes"]) != strconv.Itoa(bytes) {
+		t.Errorf("result = %v %v, want %s of %v bytes", result.IsError, result.StructuredContent, status, bytes)
+	}
+}
+
+func (d *transferDesk) remote(t *testing.T, command string) string {
+	t.Helper()
+	return d.server.Exec(t.Context(), t, "sh", "-c", command)
+}
+
+func TestTransferUploadsAndOverwritesOnlyWhenAsked(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	source, target := desk.write(t, "a.txt", "first"), remoteHome+"/a.txt"
+	text, result := desk.decide(t, mcp.UploadFileName, desk.upload(source, target), approval.Approved)
+	if want := "upload\n" + source + "\n" + target + "\n5\nnew\nweb-1"; text != want {
+		t.Errorf("asked %q, want %q", text, want)
+	}
+	expectBytes(t, result, mcp.StatusCompleted, 5)
+	desk.write(t, "a.txt", "second")
+	text, result = desk.decide(t, mcp.UploadFileName, desk.upload(source, target), approval.Approved)
+	if !strings.Contains(text, "\noverwrite\n") {
+		t.Errorf("asked %q, want it to say that the file is overwritten", text)
+	}
+	expectBytes(t, result, mcp.StatusCompleted, 6)
+	if got := desk.remote(t, "cat "+target+"; echo; ls -A "+remoteHome+" | grep -c pegasus || true"); got != "second\n0" {
+		t.Errorf("server holds %q, want the second content and no part", got)
+	}
+}
+
+func TestTransferDownloadsAFileThatCannotRun(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	desk.remote(t, "printf remote > "+remoteHome+"/tool; chmod 755 "+remoteHome+"/tool")
+	target := filepath.Join(desk.local, "tool")
+	text, result := desk.decide(t, mcp.DownloadFileName, desk.download(remoteHome+"/tool", target), approval.Approved)
+	if want := "download\n" + remoteHome + "/tool\n" + target + "\n6\nnew\nweb-1"; text != want {
+		t.Errorf("asked %q, want %q", text, want)
+	}
+	expectBytes(t, result, mcp.StatusCompleted, 6)
+	info, err := os.Stat(target)
+	check(t, err)
+	content, err := os.ReadFile(target)
+	check(t, err)
+	if string(content) != "remote" || info.Mode() != 0o600 {
+		t.Errorf("downloaded %q with mode %v, want remote and 0600", content, info.Mode())
+	}
+}
+
+func TestTransferDeniedCopiesNothing(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	source := desk.write(t, "a.txt", "private")
+	_, result := desk.decide(t, mcp.UploadFileName, desk.upload(source, remoteHome+"/a.txt"), approval.Denied)
+	expectBytes(t, result, mcp.StatusDenied, 0)
+	if got := desk.remote(t, "ls -A "+remoteHome+" | grep -c -e a.txt -e pegasus || true"); got != "0" {
+		t.Errorf("files on the server = %q, want none", got)
+	}
+	page, err := desk.journal.List(t.Context(), audit.Query{})
+	check(t, err)
+	if len(page.Entries) != 1 || page.Entries[0].Decision != "denied" || page.Entries[0].Outcome != audit.OutcomeNotRun ||
+		!strings.Contains(page.Entries[0].Command, "size: 7 bytes") || strings.Contains(page.Entries[0].Command, "private") {
+		t.Errorf("entries = %+v, want one denied without the content", page.Entries)
+	}
+}
+
+func TestTransferRefusesBeforeAsking(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	large := desk.write(t, "large", "")
+	check(t, os.Truncate(large, transfer.MaxFileBytes+1))
+	desk.remote(t, "cd "+remoteHome+" && truncate -s "+strconv.Itoa(transfer.MaxFileBytes+1)+
+		" large && mkfifo pipe && ln -s /tmp to-directory && ln -s /dev/zero to-device")
+	source := desk.write(t, "a.txt", "a")
+	cases := []struct {
+		input any
+		tool  mcp.ToolName
+		want  string
+	}{
+		{desk.upload(large, remoteHome+"/x"), mcp.UploadFileName, "too large"},
+		{desk.download(remoteHome+"/large", desk.local+"/x"), mcp.DownloadFileName, "too large"},
+		{desk.download(remoteHome, desk.local+"/x"), mcp.DownloadFileName, "only single files"},
+		{desk.download(remoteHome+"/to-directory", desk.local+"/x"), mcp.DownloadFileName, "only single files"},
+		{desk.download(remoteHome+"/pipe", desk.local+"/x"), mcp.DownloadFileName, "cannot be used"},
+		{desk.download(remoteHome+"/to-device", desk.local+"/x"), mcp.DownloadFileName, "cannot be used"},
+		{desk.download("/proc/version", desk.local+"/x"), mcp.DownloadFileName, "cannot be used"},
+		{desk.upload(source, remoteHome), mcp.UploadFileName, "only single files"},
+		{desk.upload(desk.local, remoteHome+"/x"), mcp.UploadFileName, "only single files"},
+		{desk.download(remoteHome+"/.bashrc", desk.local+"/.bashrc"), mcp.DownloadFileName, "off limits"},
+	}
+	for _, tc := range cases {
+		if failure := desk.call(t, tc.tool, tc.input, &struct{}{}); !strings.Contains(failure, tc.want) {
+			t.Errorf("%s(%+v) = %q, want %q", tc.tool, tc.input, failure, tc.want)
+		}
+	}
+	if len(desk.asked) != 0 {
+		t.Errorf("the user was asked about %q", receiveWithin(t, desk.asked).Text)
+	}
+}
+
+// The server refuses a plain rename over a file, which is what keeps an upload
+// that was shown as new from replacing one that appeared meanwhile.
+func TestTransferDoesNotReplaceAFileThatAppearedWhileAsked(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	source, target := desk.write(t, "a.txt", "mine"), "/tmp/appears"
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := desk.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
+			Name: string(mcp.UploadFileName), Arguments: desk.upload(source, target),
+		})
+		results <- result
+	}()
+	pending := receiveWithin(t, desk.asked)
+	desk.remote(t, "printf theirs > "+target)
+	check(t, desk.queue.Answer(pending.ID, approval.Decision{Verdict: approval.Approved}))
+	if result := receiveWithin(t, results); !result.IsError {
+		t.Errorf("upload_file = %v, want it refused", result.StructuredContent)
+	}
+	if got := desk.remote(t, "cat "+target+"; echo; ls -A /tmp | grep -c pegasus || true"); got != "theirs\n0" {
+		t.Errorf("server holds %q, want theirs and no part", got)
+	}
+}

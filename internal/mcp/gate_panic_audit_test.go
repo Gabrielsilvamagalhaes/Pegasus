@@ -13,6 +13,8 @@ import (
 type FakeAuditJournal struct {
 	mutex   sync.Mutex
 	results []audit.Result
+	// descriptions is what the entries were described as.
+	descriptions []string
 }
 
 func (f *FakeAuditJournal) Begin(context.Context, audit.Attempt) (audit.EntryID, error) {

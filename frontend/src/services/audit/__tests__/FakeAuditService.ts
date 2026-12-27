@@ -7,7 +7,7 @@ export function auditEntry(changes: Partial<AuditEntry> = {}): AuditEntry {
     id: 1,
     at: Date.UTC(2026, 11, 27, 12),
     clientId: 'client-a',
-    sessionId: 'session-a',
+    session: [{ text: 'session-a', escaped: false }],
     hostId: 'web',
     hostName: 'web-1',
     parts: [{ text: 'ls', escaped: false }],

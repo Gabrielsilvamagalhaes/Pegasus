@@ -9,6 +9,10 @@ const props = defineProps<{ entry: AuditEntry }>()
 const { t } = useI18n()
 const time = computed(() => new Date(props.entry.at))
 const hasExitCode = computed(() => props.entry.exitCode !== null)
+/** Recorded in place of an ID the agent made up: InvalidSessionID in Go. */
+const isInvalidSession = computed(
+  () => props.entry.session.map((part) => part.text).join('') === 'invalid',
+)
 </script>
 
 <template>
@@ -25,9 +29,11 @@ const hasExitCode = computed(() => props.entry.exitCode !== null)
     <p v-if="entry.invalidInput">{{ t('audit.invalidInput') }}</p>
     <AuditCommand :parts="entry.parts" />
     <p v-if="entry.cut">{{ t('audit.cut') }}</p>
-    <p class="origin">
-      {{ t('audit.origin', { client: entry.clientId, session: entry.sessionId || '-' }) }}
-    </p>
+    <p class="origin">{{ t('audit.origin', { client: entry.clientId }) }}</p>
+    <p v-if="isInvalidSession" class="origin" data-field="session">{{ t('audit.invalidSession') }}</p>
+    <div v-else-if="entry.session.length" data-field="session">
+      <AuditCommand :parts="entry.session" />
+    </div>
   </li>
 </template>
 

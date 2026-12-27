@@ -1,0 +1,49 @@
+package mcp
+
+import (
+	"context"
+	"slices"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// openedSession is a session a client opened, as the audit gate saw it.
+type openedSession struct {
+	client ClientID
+	id     session.ID
+}
+
+// noteOpened remembers which client opened which session: open_session is the
+// only way to own one, and this gate is outside every other.
+func (g *auditGate) noteOpened(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
+	output, err := next(ctx, call)
+	opened, isOpened := output.(OpenSessionOutput)
+	if err != nil || !isOpened {
+		return output, err
+	}
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	g.opened = slices.DeleteFunc(g.opened, func(other openedSession) bool { return !g.isLive(other.id) })
+	g.opened = append(g.opened, openedSession{client: call.Client, id: opened.SessionID})
+	return output, err
+}
+
+// knownSession returns the ID to record: the agent chooses what it sends, so
+// only a live session of its own is written down (issue #24).
+func (g *auditGate) knownSession(client ClientID, id session.ID) session.ID {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	switch {
+	case id == "":
+		return ""
+	case slices.Contains(g.opened, openedSession{client: client, id: id}) && g.isLive(id):
+		return id
+	default:
+		return audit.InvalidSessionID
+	}
+}
+
+func (g *auditGate) isLive(id session.ID) bool {
+	return slices.ContainsFunc(g.directory.List(), func(live session.Entry) bool { return live.SessionID == id })
+}

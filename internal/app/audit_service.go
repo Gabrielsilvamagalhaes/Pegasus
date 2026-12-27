@@ -19,9 +19,11 @@ const codeAuditStorage ErrorCode = "audit.storage"
 type AuditEntry struct {
 	ID audit.EntryID `json:"id"`
 	// At is in milliseconds since 1970.
-	At           int64                 `json:"at"`
-	ClientID     audit.ClientID        `json:"clientId"`
-	SessionID    session.ID            `json:"sessionId"`
+	At       int64          `json:"at"`
+	ClientID audit.ClientID `json:"clientId"`
+	// Session is the session ID, escaped as Parts are: older entries hold the
+	// bytes the agent sent (issue #24).
+	Session      []session.CommandPart `json:"session"`
 	HostID       host.ID               `json:"hostId"`
 	HostName     string                `json:"hostName"`
 	Parts        []session.CommandPart `json:"parts"`
@@ -96,7 +98,7 @@ func (a *AuditService) ListAuditEntries(ctx context.Context, hostID host.ID, bef
 
 func shownEntry(entry audit.Entry) AuditEntry {
 	return AuditEntry{
-		ID: entry.ID, At: entry.At.UnixMilli(), ClientID: entry.ClientID, SessionID: entry.SessionID,
+		ID: entry.ID, At: entry.At.UnixMilli(), ClientID: entry.ClientID, Session: session.VisibleCommand(string(entry.SessionID)),
 		HostID: entry.HostID, HostName: entry.HostName, Parts: session.VisibleCommand(entry.Command),
 		Cut: entry.Cut, InvalidInput: entry.InvalidInput,
 		Decision: entry.Decision, Outcome: entry.Outcome, ExitCode: entry.ExitCode,
