@@ -31,7 +31,7 @@ const (
 // LoopbackServer is an in-process SSH server reached through a Unix socket
 // pair, so transport tests run the real protocol without a network. Its shell
 // echoes what is typed, exits on "exit\n" and hangs up on "drop\n". A command
-// is printed back as "ran <command>".
+// is printed back as "ran <command>" and exits, unless it is "cut off".
 //
 //	server := sshtest.NewLoopbackServer("s3cret")
 //	defer server.Close()
@@ -141,8 +141,7 @@ func (s *LoopbackServer) serve(conn net.Conn) {
 		if err != nil {
 			return
 		}
-		s.serving.Go(func() { s.answerRequests(channel, channelRequests) })
-		s.serving.Go(func() { echoShell(channel, conn) })
+		s.serving.Go(func() { s.answerRequests(channel, conn, channelRequests) })
 	}
 }
 
@@ -229,7 +228,11 @@ func (s *LoopbackServer) checkPassword(typed string) error {
 
 // answerRequests reads the sizes at their offsets in the pty-req (RFC 4254
 // section 6.2, after the length-prefixed TERM) and window-change payloads.
-func (s *LoopbackServer) answerRequests(channel gossh.Channel, requests <-chan *gossh.Request) {
+//
+// The shell echoes only once it was asked for: it closes the channel at the end of
+// its input, which comes right behind a command, and that could be before the
+// output of the command (issue #22, f82).
+func (s *LoopbackServer) answerRequests(channel gossh.Channel, conn net.Conn, requests <-chan *gossh.Request) {
 	for request := range requests {
 		switch request.Type {
 		case "pty-req":
@@ -240,15 +243,29 @@ func (s *LoopbackServer) answerRequests(channel gossh.Channel, requests <-chan *
 		if request.WantReply && s.Stall != StallShell {
 			_ = request.Reply(true, nil)
 		}
-		if request.Type == "exec" && s.Stall != StallShell {
-			answerExec(channel, string(request.Payload[4:]))
+		if s.Stall != StallShell {
+			s.start(channel, conn, request)
 		}
 	}
 }
 
-// answerExec prints the command back and ends.
+// start runs what a request asks for, if it asks for something to run.
+func (s *LoopbackServer) start(channel gossh.Channel, conn net.Conn, request *gossh.Request) {
+	switch request.Type {
+	case "shell":
+		s.serving.Go(func() { echoShell(channel, conn) })
+	case "exec":
+		answerExec(channel, string(request.Payload[4:]))
+	}
+}
+
+// answerExec prints the command back and ends, for "cut off" as when the server
+// kills it: without an exit code.
 func answerExec(channel gossh.Channel, command string) {
 	_, _ = io.WriteString(channel, "ran "+command)
+	if command != "cut off" {
+		_, _ = channel.SendRequest("exit-status", false, []byte{0, 0, 0, 1})
+	}
 	_ = channel.Close()
 }
 

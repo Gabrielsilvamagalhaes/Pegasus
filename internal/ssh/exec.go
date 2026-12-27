@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -17,8 +18,10 @@ const maxExecOutput = 64 * 1024
 //
 //	output, err := connection.Exec(ctx, `echo "$SHELL"`)
 type Executor interface {
-	// Exec returns the standard output, cut at 64 KiB. It returns when ctx ends
-	// and leaves the connection open.
+	// Exec returns the standard output, cut at 64 KiB, of a command that ended by
+	// itself, with any exit code. It fails with ErrConnectionLost when the server
+	// does not say that it did, because the output may lack its end. It returns
+	// when ctx ends and leaves the connection open.
 	Exec(ctx context.Context, command string) (string, error)
 }
 
@@ -34,7 +37,10 @@ func (c *clientConnection) Exec(ctx context.Context, command string) (string, er
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
-	return output, err
+	if err != nil {
+		return "", err
+	}
+	return output, nil
 }
 
 func readCommand(channel *gossh.Session, command string) (string, error) {
@@ -49,5 +55,20 @@ func readCommand(channel *gossh.Session, command string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("read the output of a command: %w", err)
 	}
-	return string(output), nil
+	if len(output) == maxExecOutput {
+		return string(output), nil // the command may still be printing
+	}
+	return string(output), awaitExit(channel)
+}
+
+// awaitExit tells output that is complete from the one of a channel that closed,
+// or a connection that dropped, under the command: both end the output without an
+// error (issue #22, f82).
+func awaitExit(channel *gossh.Session) error {
+	err := channel.Wait()
+	var exit *gossh.ExitError
+	if err == nil || errors.As(err, &exit) && exit.Signal() == "" {
+		return nil
+	}
+	return fmt.Errorf("wait for a command: %w: %w", ErrConnectionLost, err)
 }
