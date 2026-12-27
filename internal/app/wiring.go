@@ -106,6 +106,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewApprovalService(deps.approvals)),
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
+		application.NewService(NewPolicyService(deps.hosts)),
 		application.NewService(deps.notifier),
 		application.NewService(NewAuditService(deps.journal)),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry)),
