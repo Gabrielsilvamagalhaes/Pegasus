@@ -28,36 +28,37 @@ var commandName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]*$`)
 
 // Entry is one line of an allowlist. The name of a command on the default list
 // stands for the arguments that only read. Anything else stands for exactly
-// itself, and only at the start of a pipeline: what the user typed does not say
-// what the command may be fed with, and that can be a script.
+// itself, byte for byte, and for no pipeline with it: what feeds a command can be
+// a script, and a filter that ends early, such as head, kills what writes to it
+// (issue #15).
 //
 //	entries := []policy.Entry{"ls", "docker ps"}
 type Entry string
 
-// allows reports whether the entry covers one stage of a pipeline.
-func (e Entry) allows(called stage, isPiped bool) bool {
-	listed, isPlain := e.words()
-	if !isPlain || called[0].isQuoted || called[0].text != listed[0] {
-		return false
-	}
-	arguments := called.texts()[1:]
-	if rule, isKnown := readOnlyCommands[e]; isKnown {
-		return rule.allows(arguments, isPiped)
-	}
-	return !isPiped && slices.Equal(arguments, listed[1:])
+// isOnDefaultList reports whether the entry stands for more than itself.
+func (e Entry) isOnDefaultList() bool {
+	_, isKnown := readOnlyCommands[e]
+	return isKnown
 }
 
-// words returns the words of a valid entry.
-func (e Entry) words() (words []string, isPlain bool) {
+// allows reports whether an entry of the default list covers one stage of a
+// pipeline.
+func (e Entry) allows(called stage, isPiped bool) bool {
+	rule, isKnown := readOnlyCommands[e]
+	if !isKnown || called[0].isQuoted || called[0].text != string(e) {
+		return false
+	}
+	return rule.allows(called.texts()[1:], isPiped)
+}
+
+// isPlain reports whether the entry is one command without quotes or syntax.
+func (e Entry) isPlain() bool {
 	stages, isPlain := parsePipeline(string(e))
 	if !isPlain || len(stages) != 1 || len(e) > maxEntryLength {
-		return nil, false
+		return false
 	}
 	isQuoted := func(written word) bool { return written.isQuoted }
-	if slices.ContainsFunc(stages[0], isQuoted) || !commandName.MatchString(stages[0][0].text) {
-		return nil, false
-	}
-	return stages[0].texts(), true
+	return !slices.ContainsFunc(stages[0], isQuoted) && commandName.MatchString(stages[0][0].text)
 }
 
 // Normalized returns the policy as it is stored: without the spaces around an
@@ -87,7 +88,7 @@ func (p Policy) Validate() error {
 		return &Refusal{"policy.too_many_entries", strconv.Itoa(len(p.Allowlist)), fmt.Sprintf("at most %d entries", MaxEntries)}
 	}
 	for _, entry := range p.Allowlist {
-		if _, isPlain := entry.words(); !isPlain {
+		if !entry.isPlain() {
 			return &Refusal{"policy.invalid_entry", string(entry), entryFormat}
 		}
 	}

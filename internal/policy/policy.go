@@ -63,8 +63,12 @@ func (p Policy) Allows(loginUser, command string) bool {
 	}
 }
 
-// lists reports whether every stage of the pipeline is on the list.
+// lists reports whether the command is a line of the list, or whether every
+// stage of the pipeline is on the default list and was not taken off.
 func (p Policy) lists(command string) bool {
+	if line := Entry(command); !line.isOnDefaultList() && slices.Contains(p.Allowlist, line) {
+		return true
+	}
 	stages, isPlain := parsePipeline(command)
 	if !isPlain {
 		return false
