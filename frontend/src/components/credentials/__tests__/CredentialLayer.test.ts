@@ -17,6 +17,7 @@ test('a rejected saved password is explained and can be replaced', async () => {
   const { credentials, wrapper, submit } = await mountAsked({ reason: 'rejected', saved: true })
   expect(wrapper.get(prompt).text()).toContain('The server refused the last password.')
   expect(wrapper.get(prompt).text()).toContain('Replace the one saved in the system keyring')
+  await wrapper.get('[name=credential]').setValue('s3cret')
   await wrapper.get('[name=save-credential]').setValue(true)
   await submit(prompt)
   expect(credentials.answers[0]?.save).toBe(true)

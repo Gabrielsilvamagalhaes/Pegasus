@@ -8,24 +8,30 @@ import type { CredentialQuestion } from '../../types/credentials/credential'
 export interface CredentialAnswer {
   answering: Ref<boolean>
   failure: ShallowRef<CallFailure | null>
-  /** The secret goes straight to the service and is not kept. */
-  answer(secret: string, save: boolean): Promise<void>
-  dismiss(): Promise<void>
+  /**
+   * The secret goes straight to the service and is not kept. Resolves to
+   * whether the backend took it.
+   */
+  answer(secret: string, save: boolean): Promise<boolean>
+  /** Resolves to whether the question was given up on. */
+  dismiss(): Promise<boolean>
 }
 
 /** Runs one call at a time and keeps why the last one failed. */
 function useSettlingCall(onSettled: () => void) {
   const answering = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
-  async function settleWith(call: () => Promise<void>): Promise<void> {
-    if (answering.value) return
+  async function settleWith(call: () => Promise<void>): Promise<boolean> {
+    if (answering.value) return false
     answering.value = true
     failure.value = null
     try {
       await call()
       onSettled()
+      return true
     } catch (error) {
       failure.value = readCallFailure(error)
+      return false
     } finally {
       answering.value = false
     }

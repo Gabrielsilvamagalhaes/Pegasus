@@ -7,8 +7,8 @@ beforeEach(() => setActivePinia(createPinia()))
 
 function storeWithTwo() {
   const store = useCredentialStore()
-  store.ask({ ...questionFixture(), takesFocus: true })
-  store.ask({ ...questionFixture({ questionId: 'q2', hostId: 'b' }), takesFocus: true })
+  store.ask(questionFixture())
+  store.ask(questionFixture({ questionId: 'q2', hostId: 'b' }))
   return store
 }
 
@@ -27,4 +27,16 @@ test('a host brings its question to the screen, if it has one', () => {
   expect(store.current?.questionId).toBe('q2')
   store.showHost('c')
   expect(store.current?.questionId).toBe('q2')
+})
+
+test('leaving a host takes its question off the screen, but not one of the agent', () => {
+  const store = storeWithTwo()
+  store.leaveHost('a')
+  expect(store.current).toMatchObject({ questionId: 'q2', previous: 'db-1' })
+  store.showHost('a')
+  expect(store.current?.questionId).toBe('q2')
+  store.ask(questionFixture({ questionId: 'q3', hostId: 'c', opener: 'agent' }))
+  store.settle('q2')
+  store.leaveHost('c')
+  expect(store.current?.questionId).toBe('q3')
 })

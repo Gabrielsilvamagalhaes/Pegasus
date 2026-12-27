@@ -27,16 +27,6 @@ test('shows what was already waiting, once, and not what settled meanwhile', asy
   expect(store.questions.map((question) => question.questionId)).toEqual(['q1'])
 })
 
-test.each([true, false])('a question takes the focus only from no field (%s)', (typing) => {
-  const field = document.body.appendChild(document.createElement('textarea'))
-  if (typing) field.focus()
-  const service = new FakeCredentialService()
-  const { store } = listening(service)
-  service.ask()
-  expect(store.current?.takesFocus).toBe(!typing)
-  field.remove()
-})
-
 test('stops listening with its scope', () => {
   const service = new FakeCredentialService()
   const { scope, store } = listening(service)
