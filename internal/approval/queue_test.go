@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -197,8 +198,6 @@ func TestDenyAllDeniesWhatWaits(t *testing.T) {
 	if d.DenyAll() != 0 {
 		t.Error("DenyAll() denied something twice")
 	}
-	d.ask(t.Context(), command("a", "pwd"))
-	receive(t, d.asked)
 }
 
 func TestARefusedRequestIsNotShownAgainAtOnce(t *testing.T) {
@@ -220,6 +219,33 @@ func TestARefusedRequestIsNotShownAgainAtOnce(t *testing.T) {
 			expect(t, receive(t, d.ask(t.Context(), command("a", "ls"))), "", approval.ErrAskedAgain)
 			d.clock.advance(approval.RepeatCooldown)
 			d.ask(t.Context(), command("a", "ls"))
+			receive(t, d.asked)
+		})
+	}
+}
+
+// An agent in a loop could otherwise vary the command, if only by a space.
+func TestADenialStopsTheWholeSessionForAWhile(t *testing.T) {
+	for name, deny := range map[string]func(*desk, approval.ID){
+		"denied":     func(d *desk, id approval.ID) { _ = d.Answer(id, approval.Decision{Verdict: approval.Denied}) },
+		"denied all": func(d *desk, _ approval.ID) { d.DenyAll() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDesk(t)
+			waiting := d.ask(t.Context(), command("a", "rm x"))
+			deny(d, receive(t, d.asked).ID)
+			receive(t, waiting)
+			for spaces := range 50 {
+				varied := command("a", "rm x"+strings.Repeat(" ", spaces))
+				expect(t, receive(t, d.ask(t.Context(), varied)), "", approval.ErrAskedAgain)
+			}
+			if len(d.asked) != 0 {
+				t.Error("the user was asked again")
+			}
+			d.ask(t.Context(), command("b", "rm x"))
+			receive(t, d.asked)
+			d.clock.advance(approval.RepeatCooldown)
+			d.ask(t.Context(), command("a", "rm  x"))
 			receive(t, d.asked)
 		})
 	}

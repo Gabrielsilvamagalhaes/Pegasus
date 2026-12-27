@@ -25,10 +25,10 @@ type Queue struct {
 
 	mutex   sync.Mutex
 	waiting []waitingRequest
-	// refused and dropped hold until when a request, and a whole session, has
-	// to wait before it asks again.
+	// refused and paused hold until when a request, and a whole session, has to
+	// wait before it asks again.
 	refused   map[Request]time.Time
-	dropped   map[session.ID]time.Time
+	paused    map[session.ID]time.Time
 	onAsked   []func(Pending)
 	onSettled []func(ID)
 }
@@ -45,7 +45,7 @@ type waitingRequest struct {
 func NewQueue() *Queue {
 	return &Queue{
 		clock: systemClock{}, timeout: DefaultTimeout, closed: make(chan struct{}),
-		refused: map[Request]time.Time{}, dropped: map[session.ID]time.Time{},
+		refused: map[Request]time.Time{}, paused: map[session.ID]time.Time{},
 	}
 }
 
@@ -171,10 +171,10 @@ func (q *Queue) add(request Request) (waitingRequest, error) {
 func (q *Queue) limitReached(request Request) error {
 	now := q.clock.Now()
 	maps.DeleteFunc(q.refused, func(_ Request, until time.Time) bool { return !now.Before(until) })
-	maps.DeleteFunc(q.dropped, func(_ session.ID, until time.Time) bool { return !now.Before(until) })
+	maps.DeleteFunc(q.paused, func(_ session.ID, until time.Time) bool { return !now.Before(until) })
 	_, isRefused := q.refused[request]
-	_, isDropped := q.dropped[request.SessionID]
-	if isRefused || isDropped {
+	_, isPaused := q.paused[request.SessionID]
+	if isRefused || isPaused {
 		return ErrAskedAgain
 	}
 	inSession := 0
@@ -197,7 +197,10 @@ func (q *Queue) settle(id ID, decision Decision) error {
 	if !ok {
 		return fmt.Errorf("%w: %q: expected the ID of one that waits", ErrNotPending, id)
 	}
-	if decision.Verdict != Approved {
+	switch decision.Verdict {
+	case Denied:
+		q.paused[taken.SessionID] = q.clock.Now().Add(RepeatCooldown)
+	case Expired:
 		q.refused[taken.Request] = q.clock.Now().Add(RepeatCooldown)
 	}
 	taken.decision <- decision
@@ -209,7 +212,7 @@ func (q *Queue) drop(pending Pending) {
 	defer q.mutex.Unlock()
 	q.take(pending.ID)
 	q.refused[pending.Request] = q.clock.Now().Add(RepeatCooldown)
-	q.dropped[pending.SessionID] = q.clock.Now().Add(AbandonCooldown)
+	q.paused[pending.SessionID] = q.clock.Now().Add(AbandonCooldown)
 }
 
 // take runs under the mutex.
