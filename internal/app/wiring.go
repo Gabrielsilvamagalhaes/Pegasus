@@ -26,6 +26,8 @@ type dependencies struct {
 	closeGuard    *WindowCloseGuard
 	agentServer   *mcp.Server
 	forwards      *ForwardService
+	knownHosts    *ssh.KnownHostStore
+	hostKeyPrompt *hostKeyPrompt
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -35,9 +37,13 @@ func composeDependencies(wails *application.App) dependencies {
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(),
 		forward.Migrations(),
+		ssh.Migrations(),
 	)
 	deps.hosts = host.NewRepository(database)
-	deps.registry = session.NewRegistry(newSSHDialer(ssh.AcceptAnyHostKey{}), deps.terminalRelay)
+	deps.knownHosts = ssh.NewKnownHostStore(database)
+	deps.hostKeyPrompt = newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
+	verifier := ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt)
+	deps.registry = session.NewRegistry(newSSHDialer(verifier), deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
@@ -55,6 +61,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
 		application.NewService(deps.forwards),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
+		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 	}
 }
 
@@ -66,6 +73,8 @@ func registerEvents() {
 	application.RegisterEvent[session.Entry]("session:opened")
 	application.RegisterEvent[CloseRequested]("window:close-requested")
 	application.RegisterEvent[forward.Status]("forward:changed")
+	application.RegisterEvent[HostKeyQuestion]("hostkey:asked")
+	application.RegisterEvent[HostKeyQuestionSettled]("hostkey:settled")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {

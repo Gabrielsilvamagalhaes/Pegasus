@@ -1,0 +1,29 @@
+{
+  "question": {
+    "title": "Trust this server?",
+    "explanation": "This is the first connection to {endpoint}. Compare the fingerprint with the one from the server's administrator, or with what ssh-keygen -lf shows for its public key file.",
+    "endpoint": "Server",
+    "algorithm": "Key type",
+    "fingerprint": "Fingerprint",
+    "consequence": "If you trust it, Pegasus remembers the key and blocks the connection if it ever changes. No password is sent unless you trust it.",
+    "trust": "Trust and connect",
+    "refuse": "Do not connect"
+  },
+  "settings": {
+    "title": "Host key",
+    "none": "No key is stored for {endpoint}. The next connection shows the server's key and asks you to confirm it.",
+    "stored": "Key stored for {endpoint}:",
+    "replace": "Replace host key",
+    "question": "Forget the stored key? The next connection shows the key the server presents and asks you to confirm it. Do this only if you know why the key changed, for example because the server was rebuilt.",
+    "confirm": "Forget stored key",
+    "keep": "Keep"
+  },
+  "errors": {
+    "mismatch": "The host key of {endpoint} changed, so the connection was blocked. Someone may be impersonating the server. Stored key: {known}. Presented key: {presented}. If you know why it changed, replace the key in the settings of the saved host.",
+    "declined": "You did not trust the host key of {endpoint}, so the connection was stopped.",
+    "unanswered": "The host key of {endpoint} was not confirmed in time, so the connection was stopped. Connect again to see it.",
+    "storage": "The stored host keys could not be read or written: {detail}",
+    "not_waiting": "The connection is no longer waiting for this answer.",
+    "unknown": "The host key could not be handled: {detail}"
+  }
+}

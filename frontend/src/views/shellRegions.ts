@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
+import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
@@ -28,4 +29,5 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'tabs', content: TabBar },
   { region: 'tabs', content: CloseWindowDialog },
   { region: 'header', content: ClaudeCodeSection },
+  { region: 'workspace', content: HostKeyPrompt },
 ]
