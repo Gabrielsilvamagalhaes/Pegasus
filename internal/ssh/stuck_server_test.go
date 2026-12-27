@@ -92,4 +92,7 @@ func TestHandshakeTimeoutResumesAfterVerifying(t *testing.T) {
 	if !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Errorf("Dial() error = %v, want os.ErrDeadlineExceeded", err)
 	}
+	if errors.Is(err, ssh.ErrAuthRejected) {
+		t.Errorf("Dial() error = %v, which blames a correct password", err)
+	}
 }

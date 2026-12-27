@@ -43,6 +43,8 @@ type LoopbackServer struct {
 	// SecondPrompt, when set, is a hidden question the server asks after it
 	// accepted the password, as one asking for a one-time code does.
 	SecondPrompt string
+	// HangUp makes the server drop the connection when it receives a password.
+	HangUp bool
 	// Stall is where the server stops answering.
 	Stall StallPoint
 	// Sizes receives the PTY size at start and after every resize.
@@ -111,12 +113,16 @@ func (s *LoopbackServer) DialContext(context.Context, string, string) (net.Conn,
 //	defer server.Close()
 func (s *LoopbackServer) Close() {
 	close(s.closing)
+	s.dropConnections()
+	s.serving.Wait()
+}
+
+func (s *LoopbackServer) dropConnections() {
 	s.mutex.Lock()
+	defer s.mutex.Unlock()
 	for _, conn := range s.conns {
 		_ = conn.Close()
 	}
-	s.mutex.Unlock()
-	s.serving.Wait()
 }
 
 func (s *LoopbackServer) serve(conn net.Conn) {
@@ -181,6 +187,9 @@ func (s *LoopbackServer) checkPrompt(
 func (s *LoopbackServer) acceptPassword(typed string) (*gossh.Permissions, error) {
 	if s.Stall == StallAuthentication {
 		<-s.closing
+	}
+	if s.HangUp {
+		s.dropConnections()
 	}
 	if err := s.checkPassword(typed); err != nil || s.SecondPrompt == "" {
 		return nil, err
