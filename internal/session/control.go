@@ -236,11 +236,15 @@ func (l *liveSession) handBack() error {
 	return l.control.giveBack()
 }
 
+// leaveToUser tells the interface, and whoever waits for the terminal, before it
+// waits for what is being typed: a server that hangs can keep that for minutes.
 func (l *liveSession) leaveToUser() {
-	defer l.control.announce()
-	if l.terminal != nil {
-		l.terminal.leaveToUser()
+	if l.terminal == nil {
+		l.control.abandon()
+		l.control.announce()
 		return
 	}
-	l.control.abandon()
+	l.terminal.leaveToUser()
+	l.control.announce()
+	l.terminal.awaitTyped()
 }
