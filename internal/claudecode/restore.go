@@ -1,6 +1,9 @@
 package claudecode
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // removalHint is the line Claude Code 2.1.358 ends an entry with. Without it
 // the output may have been cut, and headers or variables with it.
@@ -14,6 +17,11 @@ var restorableFields = map[string]bool{
 	"Command": true, "Args": true, "URL": true, "Environment": true,
 }
 
+// maskMarks are in what Claude Code prints in the place of a secret
+// (`[REDACTED]` since 2.1.346, URL secrets redacted since 2.1.161) or of the
+// rest of a long value. Compared in lower case.
+var maskMarks = []string{"redacted", "***", "•••", "…"}
+
 // restoreArguments returns the arguments that add the printed entry again, and
 // false when that cannot be done exactly. `claude mcp get` joins the arguments
 // of a command with spaces, so an entry with any cannot be told apart. What
@@ -24,16 +32,37 @@ func restoreArguments(output string) ([]string, bool) {
 		return nil, false
 	}
 	add := []string{mcpCommand, "add", scopeFlag, userScopeName}
-	kind, command, url := fields["Type"], fields["Command"], fields["URL"]
+	kind, command, address := fields["Type"], fields["Command"], fields["URL"]
 	args, hasArgs := fields["Args"]
 	variables, hasVariables := fields["Environment"]
 	switch {
-	case kind == "stdio" && command != "" && hasArgs && args == "" && hasVariables && variables == "":
+	case kind == "stdio" && isWhole(command) && hasArgs && args == "" && hasVariables && variables == "":
 		return append(add, serverName, "--", command), true
-	case (kind == "http" || kind == "sse") && url != "":
-		return append(add, "--transport", kind, serverName, url), true
+	case (kind == "http" || kind == "sse") && isWholeURL(address):
+		return append(add, "--transport", kind, serverName, address), true
 	}
 	return nil, false
+}
+
+// isWhole is false for an empty value and for one that looks masked or cut.
+func isWhole(value string) bool {
+	lower := strings.ToLower(value)
+	for _, mark := range maskMarks {
+		if strings.Contains(lower, mark) {
+			return false
+		}
+	}
+	return value != "" && !strings.HasSuffix(value, "...")
+}
+
+// isWholeURL also refuses the parts of a URL that carry secrets. How Claude
+// Code redacts them is not documented, so what is printed there is not trusted.
+func isWholeURL(address string) bool {
+	parsed, err := url.Parse(address)
+	if err != nil || !isWhole(address) {
+		return false
+	}
+	return parsed.User == nil && parsed.RawQuery == "" && !parsed.ForceQuery && parsed.Fragment == ""
 }
 
 // readEntry is the strict reading of an entry: every line up to the removal

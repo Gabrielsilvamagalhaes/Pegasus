@@ -14,7 +14,9 @@ type replacement struct {
 // Replace puts the current relay in the place of the user's entry that runs
 // seen, the Registration.FoundCommand the user agreed to remove. An entry that
 // is no longer that one, or that could not be added again exactly as it is, is
-// left alone. When registering fails, the previous entry is added back.
+// left alone. When registering fails, the previous entry is added back. When
+// `claude` stops answering, so that this cannot be checked, the error is a
+// StateUnknownError.
 //
 //	err := client.Replace(ctx, registration.FoundCommand)
 func (c *Client) Replace(ctx context.Context, seen string) error {
@@ -70,12 +72,19 @@ func (c *Client) putBack(ctx context.Context, swap replacement, cause error) err
 		return &RestoredError{Err: cause}
 	}
 	switch now, _ := c.query(ctx, swap.cli, swap.relay); {
+	case now.State == StateUnknown:
+		return stateUnknown(swap, cause)
 	case now.State == StateRegistered:
 		return nil
 	case now.State == StateOtherCommand && now.FoundCommand == swap.seen:
 		return &RestoredError{Err: cause}
 	}
 	return &RestoreFailedError{Restore: commandLine(swap.restore), Err: cause}
+}
+
+func stateUnknown(swap replacement, cause error) error {
+	check := commandLine([]string{mcpCommand, "get", serverName})
+	return &StateUnknownError{Check: check, Restore: commandLine(swap.restore), Err: cause}
 }
 
 func notRestorable(relay string) error {

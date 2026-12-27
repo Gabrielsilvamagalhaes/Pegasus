@@ -27,3 +27,11 @@ export interface ClaudeCodeRegistration {
   /** Registers the relay from a terminal. Empty when the relay was not found. */
   manualCommand: string
 }
+
+/** A command the user can run to get out of a failed replacement. */
+export interface ClaudeCodeRecovery {
+  intro: string
+  command: string
+  /** Whether it stays until the user dismisses it. */
+  dismissible: boolean
+}

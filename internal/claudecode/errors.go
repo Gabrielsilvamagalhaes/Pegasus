@@ -133,7 +133,7 @@ type NotRestorableError struct {
 //	err.Error()
 func (e *NotRestorableError) Error() string {
 	return fmt.Sprintf("replace %s: its entry cannot be rebuilt exactly; expected one without arguments, "+
-		"variables, headers or other settings", serverName)
+		"variables, headers, masked values or other settings", serverName)
 }
 
 // FailureCode names the failure for the interface.
@@ -210,6 +210,45 @@ func (e *RestoreFailedError) FailureCode() string { return "claudecode.restore_f
 func (e *RestoreFailedError) FailureParams() map[string]string {
 	params := commandParams(e.Err)
 	params["restore"] = e.Restore
+	return params
+}
+
+// StateUnknownError is a replacement that failed and after which Claude Code
+// did not say what it has: the previous entry may or may not be there.
+//
+//	err := &claudecode.StateUnknownError{Check: "claude mcp get pegasus", Err: failedRemove}
+type StateUnknownError struct {
+	// Check shows the entry from a terminal.
+	Check string
+	// Restore adds the previous entry again, if Check shows it is gone.
+	Restore string
+	Err     error
+}
+
+// Error says what failed. It leaves out Restore, which may hold a URL.
+//
+//	err.Error()
+func (e *StateUnknownError) Error() string {
+	return fmt.Sprintf("replace %s, state of the registration unknown: %v", serverName, e.Err)
+}
+
+// Unwrap returns the failure that stopped the replacement.
+//
+//	errors.Is(err, context.DeadlineExceeded)
+func (e *StateUnknownError) Unwrap() error { return e.Err }
+
+// FailureCode names the failure for the interface.
+//
+//	err.FailureCode() // "claudecode.state_unknown"
+func (e *StateUnknownError) FailureCode() string { return "claudecode.state_unknown" }
+
+// FailureParams returns the failed command, its output, how to check and how
+// to restore.
+//
+//	err.FailureParams()["check"]
+func (e *StateUnknownError) FailureParams() map[string]string {
+	params := commandParams(e.Err)
+	params["check"], params["restore"] = e.Check, e.Restore
 	return params
 }
 

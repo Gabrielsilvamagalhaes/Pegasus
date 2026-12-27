@@ -3,6 +3,14 @@ import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { ClaudeCodeRegistration } from '../../types/claudecode/claudeCode'
 
+/** An entry a replacement removed, or may have removed. */
+export interface LostEntry {
+  /** What the entry ran. */
+  seen: string
+  /** Adds it back from a terminal. */
+  restore: string
+}
+
 /** State of the button that connects Claude Code. */
 export interface ClaudeCodeRegistrationState {
   /** Null until the backend answered. */
@@ -12,16 +20,35 @@ export interface ClaudeCodeRegistrationState {
   /** Why the last command or read failed. */
   failure: ShallowRef<CallFailure | null>
   /**
-   * Adds back the entry a failed replacement removed, or ''. It outlasts
-   * `failure`, until that entry or the current relay is registered again.
+   * The entries failed replacements lost. Each outlasts `failure`, until it is
+   * registered again or dismissed.
    */
-  restoreCommand: Ref<string>
+  lostEntries: ShallowRef<LostEntry[]>
+  /** Drops the lost entry that `restore` adds back. */
+  dismiss: (restore: string) => void
   /** Registers, or removes the registration of the current relay. */
   toggle: () => Promise<void>
   /** Registers over the entry that runs `seen`. Call it after the user agreed. */
   replace: (seen: string) => Promise<void>
   /** Asks again, for a user who ran the command by hand. */
   refresh: () => Promise<void>
+}
+
+function useLostEntries() {
+  const lostEntries = shallowRef<LostEntry[]>([])
+  const dismiss = (restore: string) => {
+    lostEntries.value = lostEntries.value.filter((entry) => entry.restore !== restore)
+  }
+  const keep = (seen: string, restore: string | undefined) => {
+    if (!restore) return
+    dismiss(restore)
+    lostEntries.value = [...lostEntries.value, { seen, restore }]
+  }
+  const forgetRestored = (found: ClaudeCodeRegistration) => {
+    if (found.state !== 'other_command') return
+    lostEntries.value = lostEntries.value.filter((entry) => entry.seen !== found.foundCommand)
+  }
+  return { lostEntries, keep, dismiss, forgetRestored }
 }
 
 /**
@@ -34,31 +61,20 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
   const agentConnected = ref(false)
   const busy = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
-  const restoreCommand = ref('')
-  let replaced = ''
-
-  function keepRestoreCommand(command: string | undefined): void {
-    if (command) restoreCommand.value = command
-  }
-
-  function forgetRestoredEntry(found: ClaudeCodeRegistration): void {
-    const back = found.state === 'other_command' && found.foundCommand === replaced
-    if (back || found.state === 'registered') restoreCommand.value = ''
-  }
+  const { lostEntries, keep, dismiss, forgetRestored } = useLostEntries()
 
   async function attempt(call: () => Promise<void>): Promise<void> {
     try {
       await call()
     } catch (error) {
       failure.value = readCallFailure(error)
-      keepRestoreCommand(failure.value.params.restore)
     }
   }
 
   const read = () =>
     attempt(async () => {
       registration.value = await service.registration()
-      forgetRestoredEntry(registration.value)
+      forgetRestored(registration.value)
     })
 
   async function exclusively(work: () => Promise<void>): Promise<void> {
@@ -81,10 +97,12 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
     return change(() => (remove ? service.unregister() : service.register()))
   }
   const replace = (seen: string) =>
-    change(() => {
-      replaced = seen
-      return service.replace(seen)
-    })
+    change(() =>
+      service.replace(seen).catch((error: unknown) => {
+        keep(seen, readCallFailure(error).params.restore)
+        throw error
+      }),
+    )
 
   onScopeDispose(
     service.watchAgentConnection((connected) => {
@@ -97,7 +115,8 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
     agentConnected,
     busy,
     failure,
-    restoreCommand,
+    lostEntries,
+    dismiss,
     toggle,
     replace,
     refresh,

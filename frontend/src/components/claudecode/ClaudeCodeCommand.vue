@@ -3,7 +3,13 @@ import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 
-const props = defineProps<{ intro: string; command: string; clipboard: TerminalClipboard }>()
+const props = defineProps<{
+  intro: string
+  command: string
+  clipboard: TerminalClipboard
+  dismissible?: boolean
+}>()
+const emit = defineEmits<{ dismiss: [] }>()
 
 const { t } = useI18n()
 const copied = ref(false)
@@ -19,6 +25,9 @@ async function onCopyCommandClick(): Promise<void> {
   <pre data-command>{{ command }}</pre>
   <button type="button" name="claude-code-copy" @click="onCopyCommandClick">
     {{ t(copied ? 'claudecode.copied' : 'claudecode.copy') }}
+  </button>
+  <button v-if="dismissible" type="button" name="claude-code-dismiss" @click="emit('dismiss')">
+    {{ t('claudecode.dismiss') }}
   </button>
 </template>
 

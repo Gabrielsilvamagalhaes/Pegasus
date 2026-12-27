@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useClaudeCodeRecoveries } from '../../composables/claudecode/useClaudeCodeRecoveries'
 import { useClaudeCodeRegistration } from '../../composables/claudecode/useClaudeCodeRegistration'
 import { useFailureText } from '../../composables/useFailureText'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
@@ -13,8 +14,8 @@ const props = defineProps<{ service: ClaudeCodeService; clipboard: TerminalClipb
 const { t } = useI18n()
 const textOf = useFailureText()
 const claudeCode = useClaudeCodeRegistration(props.service)
-const { registration, agentConnected, busy, failure, restoreCommand } = claudeCode
-const { toggle, replace, refresh } = claudeCode
+const { registration, agentConnected, busy, failure, lostEntries } = claudeCode
+const { toggle, replace, refresh, dismiss } = claudeCode
 const confirming = ref(false)
 
 const state = computed(() => (registration.value?.cliFound ? registration.value.state : null))
@@ -52,13 +53,7 @@ const agentText = computed(() =>
 )
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 const output = computed(() => failure.value?.params.output ?? '')
-const recovery = computed(() => {
-  if (restoreCommand.value) {
-    return { intro: t('claudecode.restoreBy'), command: restoreCommand.value }
-  }
-  const command = failure.value?.params.replaceBy
-  return command ? { intro: t('claudecode.replaceBy'), command } : null
-})
+const recoveries = useClaudeCodeRecoveries(failure, lostEntries)
 </script>
 
 <template>
@@ -72,10 +67,11 @@ const recovery = computed(() => {
       :registration="registration"
       :failure-text="failureText"
       :output="output"
-      :recovery="recovery"
+      :recoveries="recoveries"
       :busy="busy"
       :clipboard="clipboard"
       @check-again="refresh"
+      @dismiss="dismiss"
     >
       <ClaudeCodeReplace
         v-if="confirming && registration && state === 'other_command'"
