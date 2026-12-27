@@ -1,0 +1,37 @@
+{
+  "list": {
+    "title": "Local port forwards",
+    "hint": "A forward runs while a session to this host is connected, and ends with it.",
+    "route": "127.0.0.1:{localPort} to {remoteHost}:{remotePort}",
+    "start": "Start",
+    "stop": "Stop",
+    "edit": "Edit",
+    "remove": "Delete"
+  },
+  "state": {
+    "stopped": "Stopped",
+    "active": "Active",
+    "failed": "Failed"
+  },
+  "form": {
+    "label": "Label",
+    "localPort": "Local port",
+    "remoteHost": "Remote host",
+    "remotePort": "Remote port",
+    "add": "Add forward",
+    "save": "Save forward",
+    "cancel": "Cancel"
+  },
+  "errors": {
+    "invalid_label": "Invalid label \"{value}\": expected 1 to 100 characters.",
+    "invalid_local_port": "Invalid local port \"{value}\": expected a number from 1 to 65535.",
+    "invalid_remote_port": "Invalid remote port \"{value}\": expected a number from 1 to 65535.",
+    "invalid_remote_host": "Invalid remote host \"{value}\": expected a host name or IP alone, without port or brackets.",
+    "not_found": "This forward no longer exists.",
+    "no_session": "Connect to this host before starting the forward.",
+    "port_in_use": "Local port {port} is already in use.",
+    "listen_failed": "Local port {port} could not be opened.",
+    "remote_unreachable": "The server could not reach {target}.",
+    "storage": "The port forwards could not be read or written: {detail}"
+  }
+}

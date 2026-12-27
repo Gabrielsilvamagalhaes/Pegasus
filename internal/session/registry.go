@@ -60,6 +60,8 @@ type Registry struct {
 	live      map[ID]*Entry
 	order     []ID
 	listeners []func(Entry)
+	// ends holds one channel per running session, closed when it ends.
+	ends map[ID]chan struct{}
 }
 
 // NewRegistry returns a Registry whose sessions connect through dialer and
@@ -67,7 +69,7 @@ type Registry struct {
 //
 //	registry := session.NewRegistry(ssh.NewDialer(network, verifier), observer)
 func NewRegistry(dialer SSHDialer, observer Observer) *Registry {
-	registry := &Registry{next: observer, live: map[ID]*Entry{}}
+	registry := &Registry{next: observer, live: map[ID]*Entry{}, ends: map[ID]chan struct{}{}}
 	registry.sessions = NewService(dialer, registry)
 	return registry
 }
@@ -140,6 +142,7 @@ func (r *Registry) register(entry Entry) []func(Entry) {
 func (r *Registry) SessionOpened(id ID) {
 	r.mutex.Lock()
 	r.live[id] = nil
+	r.ends[id] = make(chan struct{})
 	r.mutex.Unlock()
 	r.next.SessionOpened(id)
 }
@@ -157,6 +160,8 @@ func (r *Registry) SessionOutput(ctx context.Context, id ID, chunk []byte) {
 //
 //	registry.SessionEnded(ctx, id, EndExited)
 func (r *Registry) SessionEnded(ctx context.Context, id ID, reason EndReason) {
+	// First: the next observer may hold the end back, and tunnels must not wait.
+	r.announceEnd(id)
 	r.next.SessionEnded(ctx, id, reason)
 	r.mutex.Lock()
 	defer r.mutex.Unlock()

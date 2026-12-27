@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	gossh "golang.org/x/crypto/ssh"
@@ -23,6 +24,10 @@ type Connection interface {
 	// is starting closes the whole connection, and so does a server that takes
 	// too long, which is reported as ErrShellTimeout.
 	OpenShell(ctx context.Context, size WindowSize) (Shell, error)
+	// DialTCP asks the server to open a TCP connection to remote and carries it
+	// over this connection. It returns when ctx ends, and the returned
+	// connection ends with this one (issue #25).
+	DialTCP(ctx context.Context, remote Endpoint) (net.Conn, error)
 	// Close ends the connection and every shell on it.
 	Close() error
 }
