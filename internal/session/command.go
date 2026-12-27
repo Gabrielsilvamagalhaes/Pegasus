@@ -54,7 +54,10 @@ func (a *AgentSessions) SessionEnd(id ID) <-chan struct{} {
 // running in the terminal and is reported as such, and the session takes no
 // other until it ends. While the user controls the terminal it types nothing and
 // fails with ErrUserInControl. When they take it from a command that already
-// runs, it returns at once with CommandTakenOver and the output so far. The end
+// runs, it returns at once with CommandTakenOver and the output so far. It also
+// fails, with ErrHandedBack, when they took the terminal and returned it since the
+// call was made, see WithHandBacks. What they did before the call comes in Screen
+// if the agent did not get it yet. The end
 // of ctx only ends the wait. Ownership and the
 // switch of the host are read again before the command is typed and before its
 // output is returned.
@@ -78,6 +81,7 @@ func (a *AgentSessions) RunCommand(
 	if _, err := a.Find(ctx, owner, id); err != nil {
 		return CommandReport{}, fmt.Errorf("%w: the session was taken away: %w", ErrCommandOutcomeUnknown, err)
 	}
+	report.Screen = terminal.readTurn(ctx)
 	return report, nil
 }
 
@@ -92,7 +96,7 @@ func (a *AgentSessions) CommandOutput(ctx context.Context, owner OwnerID, id ID,
 	if err != nil {
 		return CommandReport{}, err
 	}
-	return terminal.lastReport(owner, before)
+	return terminal.lastReport(ctx, owner, before)
 }
 
 // findTerminal is Find for what needs the shell integration too.
@@ -119,7 +123,7 @@ func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 	limits := t.phaseLimits()
 	for {
 		changed, phase := t.watch()
-		if err := t.refusal(phase); err != nil {
+		if err := t.refusal(ctx, phase); err != nil {
 			return err
 		}
 		if phase == phaseIdle {
@@ -127,6 +131,7 @@ func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 		}
 		select {
 		case <-changed:
+		case <-time.After(aheadRecheck):
 		case <-limits[phase]:
 			return overdue(phase)
 		case <-t.closed:
@@ -147,9 +152,12 @@ func (t *commandTerminal) phaseLimits() map[terminalPhase]<-chan time.Time {
 }
 
 // refusal returns why waiting for the prompt is of no use, or nil.
-func (t *commandTerminal) refusal(phase terminalPhase) error {
+func (t *commandTerminal) refusal(ctx context.Context, phase terminalPhase) error {
 	if t.control.isUser() {
 		return ErrUserInControl
+	}
+	if t.control.isOutdated(ctx) {
+		return ErrHandedBack
 	}
 	switch phase {
 	case phaseUnavailable:
@@ -214,13 +222,14 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command string) (*commandRun, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if err := cmp.Or(ctx.Err(), t.refusal(t.phase)); err != nil {
+	if err := cmp.Or(ctx.Err(), t.refusal(ctx, t.phase)); err != nil {
 		return nil, err
 	}
-	if t.phase != phaseIdle {
+	if t.settleAhead(); t.phase != phaseIdle {
 		return nil, ErrTerminalBusy
 	}
-	t.run, t.turn = newCommandRun(rand.Text(), owner, command), nil
+	t.closeTurn()
+	t.run = newCommandRun(rand.Text(), owner, command)
 	t.run.isCalledOff = func() bool { return ctx.Err() != nil }
 	t.enter(phaseSending)
 	t.hide()
@@ -300,15 +309,13 @@ func (t *commandTerminal) hasCompleted(run *commandRun) bool {
 	return run.completed
 }
 
-func (t *commandTerminal) lastReport(owner OwnerID, before int) (CommandReport, error) {
+func (t *commandTerminal) lastReport(ctx context.Context, owner OwnerID, before int) (CommandReport, error) {
 	report, err := t.reportOfLast(owner, before)
-	turn := t.readableTurn()
-	if turn == nil {
-		return report, err
+	report.Screen = t.readTurn(ctx)
+	if report.Screen.TotalLines > 0 {
+		return report, nil
 	}
-	t.digest(turn, func() {})
-	report.Screen = t.pageOf(turn, 0)
-	return report, nil
+	return report, err
 }
 
 // reportOfLast fails for a command there is nothing to tell about, with the

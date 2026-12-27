@@ -96,10 +96,8 @@ type commandTerminal struct {
 	// control is nil in a session of the user. turn records the terminal since
 	// the user last took it, until the next command of the agent.
 	control *terminalControl
-	turn    *recording
-	// lineAhead is set when the user entered a line right before a prompt,
-	// which the shell runs as soon as it shows that prompt.
-	lineAhead bool
+	turn    *userTurn
+	ahead   typedAhead
 }
 
 func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits CommandLimits) *commandTerminal {
@@ -209,9 +207,10 @@ func (t *commandTerminal) noteUserKeys(keys []byte) {
 		// The integration would be typed in the middle of what the user types.
 		t.giveUp("the user typed first")
 	case t.phase == phaseIdle && bytes.ContainsAny(keys, entersLine):
+		t.ahead = typedAhead{}
 		t.enter(phaseBusy)
-	case t.phase == phaseSettling && bytes.ContainsAny(keys, entersLine):
-		t.lineAhead = true
+	case bytes.ContainsAny(keys, entersLine):
+		t.ahead.noteLine()
 	}
 }
 

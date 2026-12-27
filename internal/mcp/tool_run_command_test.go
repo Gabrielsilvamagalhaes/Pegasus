@@ -176,10 +176,6 @@ func TestTheSessionIsLookedAtAgainAfterTheApproval(t *testing.T) {
 				t.Error(err)
 			}
 		}, unknownSessionText},
-		"terminal in use again": {func(_ *testing.T, d *commandDesk) {
-			_ = d.registry.Sessions().Write(d.id, []byte("\x04"))
-			_ = d.sessions.HandBack(d.id)
-		}, terminalBusyText},
 	}
 	for name, tc := range changes {
 		t.Run(name, func(t *testing.T) {

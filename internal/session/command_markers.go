@@ -15,12 +15,12 @@ func (t *commandTerminal) receive(chunk []byte) []byte {
 		t.readOutput(run)
 	}
 	if turn != nil {
-		t.digest(turn, func() {})
+		t.digest(&turn.recording, func() {})
 	}
 	return shown
 }
 
-func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun, turn *recording) {
+func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun, turn *userTurn) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.lastOutput = time.Now()
@@ -52,6 +52,9 @@ func (t *commandTerminal) draw(piece osc133.Piece) []byte {
 func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
 		t.run.raw = append(t.run.raw, raw...)
+	}
+	if t.phase == phaseBusy && t.ahead.pending {
+		t.ahead.noteOutput(raw)
 	}
 	if !t.hiding {
 		return raw
@@ -149,10 +152,10 @@ func (t *commandTerminal) reachPrompt() []byte {
 		drawn = t.replaceHidden(t.erasePrompt())
 	}
 	next := phaseIdle
-	if t.lineAhead {
+	if t.ahead.pending {
 		next = phaseBusy
 	}
-	t.lineAhead = false
+	t.ahead.notePrompt()
 	t.enter(next)
 	t.releaseHeld()
 	return drawn

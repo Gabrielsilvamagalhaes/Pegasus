@@ -12,6 +12,10 @@ var (
 	// ErrUserInControl means that the user holds the terminal, and that nothing
 	// was typed for the agent or will be.
 	ErrUserInControl = errors.New("the user is in control of the terminal")
+	// ErrHandedBack means that the user took the terminal after the call was made
+	// and handed it back since. Nothing was typed: the command was meant for a
+	// terminal that they may have changed.
+	ErrHandedBack = errors.New("the user had the terminal since the call was made")
 	// ErrNoAgentInSession means that there is nobody to hand the terminal back
 	// to: the user opened the session, or the agent that did has disconnected.
 	ErrNoAgentInSession = errors.New("no agent works in the session")
@@ -44,6 +48,7 @@ type terminalControl struct {
 	mutex     sync.Mutex
 	state     ControlState
 	isChanged bool
+	handBacks int
 	queries   cursorQueries
 }
 
@@ -78,6 +83,9 @@ func (c *terminalControl) abandon() (wasAgents bool) {
 func (c *terminalControl) giveBack() error {
 	c.change(func(state *ControlState) {
 		if !state.AgentGone {
+			if state.Controller == ControllerUser {
+				c.handBacks++
+			}
 			state.Controller = ControllerAgent
 		}
 	})
@@ -85,6 +93,30 @@ func (c *terminalControl) giveBack() error {
 		return fmt.Errorf("hand back session %q: %w", state.SessionID, ErrNoAgentInSession)
 	}
 	return nil
+}
+
+func (c *terminalControl) handBacksSoFar() int {
+	if c == nil {
+		return 0
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.handBacks
+}
+
+// endForAgent calls end only if the agent has the terminal. The user cannot take
+// it in between.
+func (c *terminalControl) endForAgent(end func()) (isEnded bool) {
+	if c == nil {
+		return false
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	if c.state.Controller != ControllerAgent {
+		return false
+	}
+	end()
+	return true
 }
 
 func (c *terminalControl) change(apply func(state *ControlState)) (wasAgents bool) {
@@ -161,6 +193,16 @@ func (l *liveSession) typeAsUser(keys []byte) error {
 	}
 	_, err := l.shell.Write(keys)
 	return err
+}
+
+// closeForAgent refuses while the user has the terminal, decided at the moment the
+// session starts to end.
+func (l *liveSession) closeForAgent() error {
+	if !l.control.endForAgent(l.cancel) {
+		return ErrUserInControl
+	}
+	l.close()
+	return nil
 }
 
 func (l *liveSession) handBack() error {

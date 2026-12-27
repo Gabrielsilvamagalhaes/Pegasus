@@ -51,6 +51,6 @@ func NewRunCommandOutputTool(sessions AgentCommandReader) Tool {
 		if err != nil {
 			return RunCommandOutput{}, commandFailure(err)
 		}
-		return withControl(commandOutput(report), report), nil
+		return withControl(commandOutput(report), report, screenNotice), nil
 	})
 }

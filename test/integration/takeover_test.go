@@ -46,12 +46,12 @@ func (d *commandDesk) lastCommand(t *testing.T) mcp.RunCommandOutput {
 	return output
 }
 
-func (d *commandDesk) expectStatus(t *testing.T, statuses <-chan mcp.CommandStatus, want mcp.CommandStatus) {
+func (d *commandDesk) expectTakenOver(t *testing.T, statuses <-chan mcp.CommandStatus) {
 	t.Helper()
 	select {
 	case status := <-statuses:
-		if status != want {
-			t.Errorf("run_command = %q, want %q", status, want)
+		if status != mcp.StatusUserInControl {
+			t.Errorf("run_command = %q, want the user in control", status)
 		}
 	case <-time.After(waitLimit):
 		t.Fatal("run_command did not return")
@@ -66,7 +66,7 @@ func TestTakeoverInTheMiddleOfACommand(t *testing.T) {
 		desk.expect(t, "\nstarted\r\n")
 		pressed := time.Now()
 		desk.press(t, "private words")
-		desk.expectStatus(t, pending, mcp.StatusUserInControl)
+		desk.expectTakenOver(t, pending)
 		if took := time.Since(pressed); took > time.Second {
 			t.Errorf("the call returned %s after the key, want at once", took)
 		}
@@ -190,4 +190,51 @@ func TestTakeoverIsNotCausedByTheTerminalItself(t *testing.T) {
 		}
 		return nil
 	}))
+}
+
+// The line waits in the terminal of the server while the command of the agent
+// runs. Then the shell shows a prompt and takes the line at once, so a prompt
+// alone does not mean that the shell is free.
+func TestTakeoverNeverTypesIntoAProgramOfTheUser(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := login(t, server, user)
+		desk.expectRun(t, "echo ready", "ready", 0)
+		pending := desk.start(t, "echo started; sleep 1")
+		desk.expect(t, "started\r\n")
+		desk.press(t, "cat -v > /tmp/typed-"+user+"\r")
+		desk.expectTakenOver(t, pending)
+		check(t, WaitFor(t.Context(), "the program of the user", func(ctx context.Context) error {
+			_, err := docker(ctx, "exec", server.container, "pgrep", "-x", "cat")
+			return err
+		}))
+		desk.handBack(t)
+		for range 2 {
+			failure := desk.call(t, mcp.RunCommandName, mcp.RunCommandInput{SessionID: desk.id, Command: "ls"}, &mcp.RunCommandOutput{})
+			if !strings.Contains(failure, "the user started something in this terminal") {
+				t.Errorf("run_command = %q, want the terminal to be busy", failure)
+			}
+		}
+		desk.press(t, "\x04")
+		desk.handBack(t)
+		desk.expectRun(t, "cat /tmp/typed-"+user, "", 0)
+	})
+}
+
+// What the user types may be for the command of the agent, as a password is. The
+// shell is free after that, though no further prompt will come.
+func TestTakeoverToAnswerACommandLeavesTheShellFree(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := login(t, server, user)
+		desk.expectRun(t, "echo ready", "ready", 0)
+		pending := desk.start(t, `printf 'Name: '; read -r name; echo "hello $name"`)
+		desk.expect(t, "Name: ")
+		desk.enter(t, "ana")
+		desk.expectTakenOver(t, pending)
+		desk.expect(t, "hello ana")
+		desk.handBack(t)
+		output := desk.run(t, "echo next")
+		if output.Status != mcp.StatusCompleted || output.Output != "next" || !strings.Contains(output.Screen, "hello ana") {
+			t.Errorf("run_command = %+v, want it completed with the screen of the user", output)
+		}
+	})
 }

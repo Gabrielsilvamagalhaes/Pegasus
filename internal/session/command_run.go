@@ -94,7 +94,8 @@ type CommandReport struct {
 	ExitCode int
 	Output   OutputPage
 	// Screen is the end of what the terminal showed since the user last took it.
-	// It is empty until they hand it back, and again once another command runs.
+	// It is empty until they hand it back, and once the agent got it and another
+	// command ran.
 	Screen OutputPage
 }
 
@@ -159,12 +160,20 @@ func (t *commandTerminal) report(run *commandRun, before int) CommandReport {
 	return report
 }
 
-func (t *commandTerminal) pageOf(recorded *recording, before int, secrets ...string) OutputPage {
+func (t *commandTerminal) pageOf(recorded *recording, before int, secret string) OutputPage {
 	recorded.reading.Lock()
 	page := recorded.output.page(before)
 	recorded.reading.Unlock()
-	for _, secret := range append(secrets, t.key) {
-		page.Text = strings.ReplaceAll(page.Text, secret, "***")
+	return t.masked(page, secret)
+}
+
+// masked is for everything the agent reads: with the ID of a command, or the key
+// of the session, it could print a marker.
+func (t *commandTerminal) masked(page OutputPage, commandID string) OutputPage {
+	for _, secret := range []string{commandID, t.key} {
+		if secret != "" {
+			page.Text = strings.ReplaceAll(page.Text, secret, "***")
+		}
 	}
 	return page
 }

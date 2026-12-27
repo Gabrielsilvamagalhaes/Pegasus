@@ -161,7 +161,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | --- | --- | --- |
 | Audit | #16 | Calls `next`, then records `call.Input`, `call.Decision()` and the exit code in the `RunCommandOutput` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
-| Takeover | #19 | Answers `run_command` with the status `user_in_control`, and refuses `close_session`, while the user has the terminal. It only spares a question: see "Who controls a terminal" |
+| Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
 | Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
@@ -260,8 +260,14 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
   opened, also where the user is in control already, because a command of the agent may still run
   there. Those tabs are the user's until they hand them back.
 - The output of a command is recorded for the agent up to that key. What the terminal shows from
-  then on is kept apart, and readable as `Screen` only once the user handed the terminal back, until
-  the next command starts.
+  then on is kept apart, and readable as `Screen` only once the user handed the terminal back. It is
+  never dropped before the agent got it: the result of the next command brings it otherwise.
+- A call of `run_command` made before a hand-back does not run after it, whatever was approved. It
+  returns `handed_back` with that screen. The gate notes when the call was made, and
+  `commandTerminal` compares.
+- After a line of the user, the agent types only at a new prompt of the shell. A line typed while the
+  shell was busy may start right after that prompt, so the line editor must also stay without taking
+  one for a second.
 - A key before the first prompt with markers leaves the session without shell integration, also after
   the hand-back.
 

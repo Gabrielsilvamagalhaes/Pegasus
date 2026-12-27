@@ -53,7 +53,11 @@ func NewCloseSessionTool(sessions AgentSessionCloser) Tool {
 		description: "Closes one of your terminal sessions and its tab. Whatever still runs in it is stopped.",
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input CloseSessionInput) (CloseSessionOutput, error) {
-		if err := sessions.Close(ctx, session.OwnerID(client), input.SessionID); err != nil {
+		err := sessions.Close(ctx, session.OwnerID(client), input.SessionID)
+		if errors.Is(err, session.ErrUserInControl) {
+			return CloseSessionOutput{}, &AgentError{Message: closeRefusedText}
+		}
+		if err != nil {
 			return CloseSessionOutput{}, ownedSessionFailure(err)
 		}
 		return CloseSessionOutput{Closed: true}, nil

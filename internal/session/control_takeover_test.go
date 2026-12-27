@@ -183,7 +183,7 @@ func TestTheRecordingForTheAgentStopsAtTheFirstKey(t *testing.T) {
 	}
 	terminal.prints("D;9", id)
 	terminal.receive([]byte("$ whoami\r\n"))
-	report, err = terminal.lastReport("one", 0)
+	report, err = terminal.lastReport(t.Context(), "one", 0)
 	if err != nil || report.State != CommandTakenOver || report.ExitCode != 0 ||
 		report.Output.Text != "before" || report.Screen != (OutputPage{}) {
 		t.Errorf("lastReport() = %+v, %v; want nothing since the key", report, err)
@@ -191,7 +191,7 @@ func TestTheRecordingForTheAgentStopsAtTheFirstKey(t *testing.T) {
 	if err := terminal.handBack(); err != nil {
 		t.Fatal(err)
 	}
-	report, err = terminal.lastReport("one", 0)
+	report, err = terminal.lastReport(t.Context(), "one", 0)
 	if err != nil || report.State != CommandCompleted || report.ExitCode != 9 ||
 		report.Output.Text != "before" || report.Screen.Text != "secret\n$ whoami" {
 		t.Errorf("lastReport() = %+v, %v; want the exit code and the screen since the key", report, err)
@@ -209,19 +209,19 @@ func TestACommandThatNeverEndsOpensNoWindowOnTheUser(t *testing.T) {
 	for _, turn := range turns {
 		press(t, terminal.commandTerminal, turn)
 		terminal.receive([]byte(turn + "\r\n"))
-		if report, err := terminal.lastReport("one", 0); err != nil || strings.Contains(report.Output.Text+report.Screen.Text, turn) {
+		if report, err := terminal.lastReport(t.Context(), "one", 0); err != nil || strings.Contains(report.Output.Text+report.Screen.Text, turn) {
 			t.Errorf("lastReport() = %+v, %v; want nothing of what the user does", report, err)
 		}
 		if err := terminal.handBack(); err != nil {
 			t.Fatal(err)
 		}
-		report, err := terminal.lastReport("one", 0)
+		report, err := terminal.lastReport(t.Context(), "one", 0)
 		if err != nil || report.State != CommandStillRunning || report.Screen.Text != turn || report.Output.Text != "" {
 			t.Errorf("lastReport() = %+v, %v; want the screen %q", report, err, turn)
 		}
 	}
 	terminal.receive([]byte("after\r\n"))
-	if report, _ := terminal.lastReport("one", 0); report.Output.Text != "after" || report.Screen.Text != "second" {
+	if report, _ := terminal.lastReport(t.Context(), "one", 0); report.Output.Text != "after" || report.Screen.Text != "second" {
 		t.Errorf("lastReport() = %+v, want the command to record again", report)
 	}
 }
@@ -236,7 +236,7 @@ func TestACommandThatEndedBeforeTheKeyKeepsItsReport(t *testing.T) {
 	if report, err := terminal.outcome(t); err != nil || report.State != CommandCompleted || report.ExitCode != 4 {
 		t.Errorf("runCommand() = %+v, %v; want it completed", report, err)
 	}
-	if report, err := terminal.lastReport("one", 0); err != nil || report.State != CommandCompleted {
+	if report, err := terminal.lastReport(t.Context(), "one", 0); err != nil || report.State != CommandCompleted {
 		t.Errorf("lastReport() = %+v, %v; want it completed", report, err)
 	}
 }
@@ -245,20 +245,20 @@ func TestTheScreenIsReadWithoutACommandAndGoesWithTheNext(t *testing.T) {
 	terminal, _ := agentTerminal(phaseIdle)
 	press(t, terminal, "k")
 	terminal.receive([]byte("set\r\n__pegasus_key=" + terminal.key + "\r\n"))
-	if report, err := terminal.lastReport("one", 0); err != nil || report.State != CommandTakenOver || report.Screen.TotalLines != 0 {
+	if report, err := terminal.lastReport(t.Context(), "one", 0); err != nil || report.State != CommandTakenOver || report.Screen.TotalLines != 0 {
 		t.Errorf("lastReport() = %+v, %v; want the user in control and no screen", report, err)
 	}
 	if err := terminal.handBack(); err != nil {
 		t.Fatal(err)
 	}
 	terminal.receive([]byte("later\r\n"))
-	report, err := terminal.lastReport("one", 0)
+	report, err := terminal.lastReport(t.Context(), "one", 0)
 	if err != nil || report.State != CommandNone || report.Screen.Text != "set\n__pegasus_key=***\nlater" {
 		t.Errorf("lastReport() = %+v, %v; want the screen without the key", report, err)
 	}
 	terminal.phase = phaseIdle
 	beginCommand(t, terminal)
-	if _, err := terminal.lastReport("one", 0); !errors.Is(err, ErrNoCommandYet) {
+	if _, err := terminal.lastReport(t.Context(), "one", 0); !errors.Is(err, ErrNoCommandYet) {
 		t.Errorf("lastReport() error = %v, want ErrNoCommandYet", err)
 	}
 }

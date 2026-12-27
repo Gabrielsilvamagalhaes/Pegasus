@@ -80,6 +80,9 @@ type AgentSession struct {
 	HostID   host.ID
 	HostName string
 	Control  Controller
+	// HandBacks is how many times the user handed the terminal back, for
+	// WithHandBacks.
+	HandBacks int
 }
 
 // ClosedByAgent tells that an agent closed its session, whose tab closes too.
@@ -284,9 +287,9 @@ func (a *AgentSessions) Find(ctx context.Context, owner OwnerID, id ID) (AgentSe
 	if err != nil {
 		return AgentSession{}, err
 	}
-	return AgentSession{
-		ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label, Control: a.controllerOf(id),
-	}, nil
+	found := AgentSession{ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label}
+	found.Control, found.HandBacks = a.controlOf(id)
+	return found, nil
 }
 
 func unknownToClient(id ID) error {
@@ -311,14 +314,19 @@ func (a *AgentSessions) List(ctx context.Context, owner OwnerID) ([]AgentSession
 	return owned, nil
 }
 
-// Close ends a session of owner and has its tab closed. It fails as Find does.
+// Close ends a session of owner and has its tab closed. It fails as Find does, and
+// with ErrUserInControl while the user has the terminal.
 //
 //	err := agentSessions.Close(ctx, owner, id)
 func (a *AgentSessions) Close(ctx context.Context, owner OwnerID, id ID) error {
 	if _, err := a.Find(ctx, owner, id); err != nil {
 		return err
 	}
-	if err := a.registry.Sessions().Close(id); err != nil {
+	live, err := a.registry.sessions.find(id)
+	if err != nil {
+		return err
+	}
+	if err := live.closeForAgent(); err != nil {
 		return err
 	}
 	for _, listener := range a.forgetClosed(id) {
