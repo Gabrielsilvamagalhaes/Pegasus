@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import type { Host } from '../../types/hosts/host'
+import AgentAccessSection from '../agentaccess/AgentAccessSection.vue'
 
 /** What every section of the host form receives: null until the host is saved. */
 export interface HostFormSectionProps {
@@ -12,4 +13,4 @@ export interface HostFormSectionProps {
  *
  * @example SavedPasswordSection,
  */
-export const hostFormSections: readonly Component[] = []
+export const hostFormSections: readonly Component[] = [AgentAccessSection]

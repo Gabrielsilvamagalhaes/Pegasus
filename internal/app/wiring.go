@@ -6,6 +6,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
@@ -21,6 +23,7 @@ type dependencies struct {
 	hosts         *host.Repository
 	registry      *session.Registry
 	closeGuard    *WindowCloseGuard
+	agentServer   *mcp.Server
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -35,6 +38,7 @@ func composeDependencies(wails *application.App) dependencies {
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
+	deps.agentServer = newAgentServer(deps)
 	return deps
 }
 
@@ -44,6 +48,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry)),
 		application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(deps.hosts)),
+		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
 	}
 }
 

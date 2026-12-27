@@ -1,0 +1,125 @@
+// Package mcp is the server the agent talks to: the tools it can call, the
+// gates every call goes through and the agents connected. It is the only
+// package that imports the MCP Go SDK.
+package mcp
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"log/slog"
+	"net"
+	"sync"
+	"sync/atomic"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+const (
+	serverName    = "pegasus"
+	serverVersion = "0.1.0"
+)
+
+// Setup is what a server is made of.
+//
+//	setup := mcp.Setup{Tools: []mcp.Tool{mcp.NewListHostsTool(hosts)}}
+type Setup struct {
+	Tools []Tool
+	// Gates guard every tool, the first one outermost.
+	Gates     []Gate
+	Observers []ClientObserver
+}
+
+// Server answers the agents that connect to it.
+//
+//	server := mcp.NewServer(setup)
+//	err := server.Serve(ctx, listener)
+type Server struct {
+	setup   Setup
+	clients atomic.Int64
+}
+
+// NewServer returns a server that does not listen yet.
+//
+//	server := mcp.NewServer(mcp.Setup{Tools: tools})
+func NewServer(setup Setup) *Server {
+	return &Server{setup: setup}
+}
+
+// ClientCount returns how many agents are connected now.
+//
+//	if server.ClientCount() > 0 { showAgentConnected() }
+func (s *Server) ClientCount() int { return int(s.clients.Load()) }
+
+// Serve answers every agent that connects to listener, until ctx ends or the
+// listener fails. It closes the listener, disconnects the agents and returns
+// after the last of their calls did. The end of ctx is not an error.
+//
+//	err := server.Serve(ctx, listener)
+func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	ctx, disconnectAll := context.WithCancel(ctx)
+	var serving sync.WaitGroup
+	defer serving.Wait()
+	defer disconnectAll()
+	defer func() { _ = listener.Close() }()
+	defer context.AfterFunc(ctx, func() { _ = listener.Close() })()
+	for {
+		connection, err := listener.Accept()
+		if err != nil && ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("accept an agent connection: %w", err)
+		}
+		serving.Go(func() { s.serveClient(ctx, connection) })
+	}
+}
+
+// serveClient runs one agent from connection to disconnection. Closing the
+// connection is what cancels the calls in progress: the SDK does not pass the
+// end of ctx on to them.
+func (s *Server) serveClient(ctx context.Context, connection net.Conn) {
+	defer context.AfterFunc(ctx, func() { _ = connection.Close() })()
+	client := ClientID(rand.Text())
+	s.clientConnected(client)
+	defer s.clientDisconnected(client)
+	transport := &mcpsdk.IOTransport{Reader: connection, Writer: connection}
+	session, err := s.toolsFor(client).Connect(ctx, transport, nil)
+	if err != nil {
+		slog.Error("agent_handshake_failed", "client_id", client, "error", err.Error())
+		_ = connection.Close()
+		return
+	}
+	// The reason is of no use: an agent that quits may well cut a message short.
+	_ = session.Wait()
+}
+
+// toolsFor builds one SDK server per agent, so a tool call knows its client
+// from the connection it came through and not from anything the agent says.
+func (s *Server) toolsFor(client ClientID) *mcpsdk.Server {
+	sdk := mcpsdk.NewServer(
+		&mcpsdk.Implementation{Name: serverName, Version: serverVersion},
+		// Empty instead of nil, which would announce a logging capability.
+		&mcpsdk.ServerOptions{Capabilities: &mcpsdk.ServerCapabilities{}},
+	)
+	for _, tool := range s.setup.Tools {
+		tool.install(sdk, client, s.dispatch)
+	}
+	return sdk
+}
+
+func (s *Server) clientConnected(client ClientID) {
+	s.clients.Add(1)
+	slog.Info("agent_connected", "client_id", client)
+	for _, observer := range s.setup.Observers {
+		observer.ClientConnected(client)
+	}
+}
+
+func (s *Server) clientDisconnected(client ClientID) {
+	s.clients.Add(-1)
+	slog.Info("agent_disconnected", "client_id", client)
+	for _, observer := range s.setup.Observers {
+		observer.ClientDisconnected(client)
+	}
+}
