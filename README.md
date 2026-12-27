@@ -44,6 +44,40 @@ go test ./...
 cd frontend && bun install && bun run check && bunx vitest run
 ```
 
+## Test layers
+
+| Layer | Command | Needs |
+| --- | --- | --- |
+| Go unit | `go test ./...` | The system packages above. No Docker, no network beyond loopback |
+| Frontend unit | `cd frontend && bun install && bunx vitest run` | Bun. No bindings, no browser |
+| Integration | `go test -count=1 -tags=integration ./test/integration/...` | The `docker` command and a running daemon |
+
+Go unit tests sit beside the code and replace SSH, the keyring and the other I/O with fakes.
+Frontend tests sit in `__tests__/` beside the code.
+
+Integration tests run the core against a real `sshd` in a Docker container. They build the image in
+`test/integration/sshd/` (the first build downloads Debian packages), start one container per test
+on a random port of `127.0.0.1` and remove it afterwards. `-count=1` stops Go from reusing a cached
+result. The container has these accounts, with secrets that are only valid inside it:
+
+| User | Logs in with | Note |
+| --- | --- | --- |
+| `pwuser` | password | |
+| `keyuser` | the key pair generated for each test | has no password |
+| `sudouser` | password | `sudo` asks for the password |
+| `zshuser` | password | login shell is `zsh` |
+
+`test/integration/harness.go` is the API for new tests: `integration.Start` returns the address,
+host key and client key of a server, and can drop its connections, pause it, replace its host key,
+run a command in it or start a TCP service inside it. A feature adds its own
+`test/integration/<feature>_test.go` with the `integration` build tag.
+
+The integration files have a build tag, so lint and vet only see them when asked:
+`golangci-lint run --build-tags integration` and `go vet -tags=integration ./...`.
+
+CI (`.github/workflows/ci.yml`) runs the format checks, lint, vet and all three layers on every pull
+request and on every push to `main`.
+
 ## Judging the terminal
 
 The window is WebKitGTK, where xterm.js has been slower than on Chromium. To judge it by hand,

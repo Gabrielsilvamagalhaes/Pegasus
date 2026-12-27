@@ -1,0 +1,75 @@
+name: CI
+
+# Pushes are limited to main so that a pull request branch runs once, not
+# twice: the repository is private and minutes are metered.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.x'
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
+
+      # internal/app imports Wails, which needs cgo, GTK 4 and WebKitGTK 6.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      # Built from source so they use the same Go as the code they check.
+      - name: Install Go tools
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          go install golang.org/x/tools/cmd/goimports@v0.54.0
+
+      - name: Check Go format
+        run: |
+          unformatted=$({ gofmt -l $(git ls-files '*.go'); goimports -local github.com/Gabrielsilvamagalhaes/Pegasus -l $(git ls-files '*.go'); } | sort -u)
+          if [ -n "$unformatted" ]; then
+            echo "run gofmt and goimports on: $unformatted"
+            exit 1
+          fi
+
+      # The integration tag is a superset: it adds the files under test/.
+      - name: Lint
+        run: golangci-lint run --build-tags integration
+
+      - name: Vet
+        run: go vet -tags=integration ./...
+
+      - name: Go unit tests
+        run: go test ./...
+
+      - name: Frontend check and unit tests
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bunx vitest run
+
+      - name: Integration tests
+        run: go test -count=1 -tags=integration ./test/integration/...

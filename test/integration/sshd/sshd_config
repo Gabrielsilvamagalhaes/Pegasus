@@ -1,0 +1,18 @@
+Port 22
+# One key type, so the harness knows which key a client is shown.
+HostKey /etc/ssh/ssh_host_ed25519_key
+
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication yes
+KbdInteractiveAuthentication yes
+UsePAM yes
+
+# Tests fail logins on purpose and reconnect in bursts. By default sshd would
+# start refusing the test runner's address.
+PerSourcePenalties no
+MaxStartups 100
+
+AllowTcpForwarding yes
+PrintMotd no
+Subsystem sftp internal-sftp
