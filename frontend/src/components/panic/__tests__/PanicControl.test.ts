@@ -1,9 +1,19 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakePanicService } from '../../../services/panic/__tests__/FakePanicService'
 import { panicServiceKey } from '../../../services/panic/panicService'
 import PanicControl from '../PanicControl.vue'
+
+/** Longer than the time a new question ignores clicks. */
+const read = () => vi.advanceTimersByTimeAsync(1000)
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 async function mountControl(service: FakePanicService) {
   const wrapper = mount(PanicControl, {
@@ -15,6 +25,7 @@ async function mountControl(service: FakePanicService) {
   })
   await flushPromises()
   const click = async (name: string) => {
+    await read()
     await wrapper.get(`[name=${name}]`).trigger('click')
     await flushPromises()
   }
@@ -88,4 +99,55 @@ test('never takes the focus from where the user types', async () => {
   expect(press.defaultPrevented).toBe(true)
   expect(document.activeElement).toBe(field)
   field.remove()
+})
+
+/** What a second click at the same place hits: the right end of the first row. */
+const underThePointer = (wrapper: Awaited<ReturnType<typeof mountControl>>['wrapper']) => {
+  const buttons = wrapper.findAll('[data-row=actions] button')
+  const hit = buttons.at(-1)
+  if (!hit) throw new Error('no button in the first row; expected one')
+  return hit
+}
+
+test('a double click on stop does not send Ctrl+C', async () => {
+  const service = new FakePanicService()
+  const { wrapper } = await mountControl(service)
+  await wrapper.get('[name=panic-stop]').trigger('click')
+  await underThePointer(wrapper).trigger('click')
+  await read()
+  await underThePointer(wrapper).trigger('click')
+  await flushPromises()
+  expect(service.calls).not.toContain('interruptAgentSessions')
+})
+
+test('a double click on allow does not allow the agent, however slow', async () => {
+  const service = new FakePanicService()
+  service.current = { blocked: true, saved: true }
+  const { wrapper } = await mountControl(service)
+  await wrapper.get('[name=panic-allow]').trigger('click')
+  await underThePointer(wrapper).trigger('click')
+  await read()
+  await underThePointer(wrapper).trigger('click')
+  await flushPromises()
+  expect(service.calls).not.toContain('unblock')
+})
+
+test('the confirming button comes first, away from the pointer', async () => {
+  const service = new FakePanicService()
+  const { wrapper, click } = await mountControl(service)
+  const names = () => wrapper.findAll('[data-row=actions] button').map((b) => b.attributes('name'))
+  await click('panic-stop')
+  expect(names()).toEqual(['panic-accept', 'panic-refuse'])
+})
+
+test('a question ignores clicks for a moment after it appears', async () => {
+  const service = new FakePanicService()
+  const { wrapper } = await mountControl(service)
+  await wrapper.get('[name=panic-stop]').trigger('click')
+  await vi.advanceTimersByTimeAsync(400)
+  await wrapper.get('[name=panic-accept]').trigger('click')
+  expect(service.calls).not.toContain('interruptAgentSessions')
+  await read()
+  await wrapper.get('[name=panic-accept]').trigger('click')
+  expect(service.calls).toContain('interruptAgentSessions')
 })

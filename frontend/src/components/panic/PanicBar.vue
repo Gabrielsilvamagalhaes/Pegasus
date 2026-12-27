@@ -34,26 +34,23 @@ function onAllowConfirm(): void {
 
 <template>
   <section class="panic" :class="{ blocked: status.blocked }">
-    <!-- Keys keep the two buttons apart: a focused one never turns into the other. -->
-    <button
-      v-if="!status.blocked"
-      key="stop"
-      type="button"
-      name="panic-stop"
-      class="stop"
-      @mousedown.prevent
-      @click="onStopClick"
-    >
-      {{ t('panic.stop') }}
-    </button>
-    <template v-else>
-      <strong role="alert">{{ t('panic.blocked') }}</strong>
-      <span v-if="!status.saved" data-status="unsaved">{{ t('panic.unsaved') }}</span>
-      <button v-if="!status.saved" type="button" name="panic-save" @mousedown.prevent @click="onStopClick">
-        {{ t('panic.saveAgain') }}
+    <!-- Everything clickable that opens a question is here, at the right end. Keys
+         keep the buttons apart: a focused one never turns into another. -->
+    <div class="actions" data-row="actions">
+      <button
+        v-if="!status.blocked"
+        key="stop"
+        type="button"
+        name="panic-stop"
+        class="stop"
+        @mousedown.prevent
+        @click="onStopClick"
+      >
+        {{ t('panic.stop') }}
       </button>
       <PanicQuestion
-        v-if="offering"
+        v-else-if="offering"
+        key="offer"
         :question="t('panic.offer')"
         :accept="t('panic.interrupt')"
         :refuse="t('panic.leave')"
@@ -62,6 +59,7 @@ function onAllowConfirm(): void {
       />
       <PanicQuestion
         v-else-if="confirming"
+        key="confirm"
         :question="t('panic.confirm')"
         :accept="t('panic.confirmAllow')"
         :refuse="t('panic.keepBlocked')"
@@ -71,21 +69,40 @@ function onAllowConfirm(): void {
       <button v-else key="allow" type="button" name="panic-allow" @mousedown.prevent @click="confirming = true">
         {{ t('panic.allow') }}
       </button>
-    </template>
-    <span v-if="interruptedText" role="status">{{ interruptedText }}</span>
-    <span v-if="failureText" class="failure" role="alert">{{ failureText }}</span>
+    </div>
+    <div v-if="status.blocked || interruptedText || failureText" class="notes">
+      <strong v-if="status.blocked" role="alert">{{ t('panic.blocked') }}</strong>
+      <span v-if="!status.saved && status.blocked" data-status="unsaved">{{ t('panic.unsaved') }}</span>
+      <button
+        v-if="!status.saved && status.blocked"
+        type="button"
+        name="panic-save"
+        @mousedown.prevent
+        @click="onStopClick"
+      >
+        {{ t('panic.saveAgain') }}
+      </button>
+      <span v-if="interruptedText" role="status">{{ interruptedText }}</span>
+      <span v-if="failureText" class="failure" role="alert">{{ failureText }}</span>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .panic {
+  display: grid;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.actions,
+.notes {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   align-items: center;
   justify-content: flex-end;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
 }
 
 .blocked {

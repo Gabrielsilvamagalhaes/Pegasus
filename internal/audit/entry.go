@@ -49,6 +49,10 @@ type ClientID string
 //	audit.Result{Decision: audit.Decision(call.Decision())}
 type Decision string
 
+// DecisionBlockedByUser is the decision about a call that the panic button of
+// the user refused or interrupted before anything allowed it.
+const DecisionBlockedByUser Decision = "blocked_by_user"
+
 // Outcome is what became of a command.
 //
 //	if entry.Outcome == audit.OutcomeCompleted { use(*entry.ExitCode) }

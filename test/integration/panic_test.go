@@ -34,18 +34,34 @@ type panicDesk struct {
 	reopen func() *mcp.PanicGate
 }
 
-func newPanicDesk(t *testing.T, server *Server) *panicDesk {
+// silentUser never answers the question about a host key, and tells when the
+// question was taken away.
+type silentUser struct{ asked, withdrawn chan struct{} }
+
+func (s silentUser) ConfirmHostKey(ctx context.Context, _ ssh.Endpoint, _ ssh.HostKey) (bool, error) {
+	s.asked <- struct{}{}
+	<-ctx.Done()
+	s.withdrawn <- struct{}{}
+	return false, ctx.Err()
+}
+
+// newPanicDesk trusts every host key, unless confirmer is there to be asked.
+func newPanicDesk(t *testing.T, server *Server, confirmer ...ssh.HostKeyConfirmer) *panicDesk {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pegasus.db")
 	openDatabase := func() *sqlitedb.Database {
-		database := sqlitedb.New(path, host.Migrations(), mcp.Migrations())
+		database := sqlitedb.New(path, host.Migrations(), ssh.Migrations(), mcp.Migrations())
 		t.Cleanup(func() { _ = database.Close() })
 		return database
 	}
 	database := openDatabase()
 	desk := &panicDesk{commandDesk: commandDesk{server: server, hosts: host.NewRepository(database)}}
 	desk.observer = sessiontest.NewFakeObserver()
-	desk.registry = session.NewRegistry(ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.AcceptAnyHostKey{}), desk.observer)
+	var verifier ssh.HostKeyVerifier = ssh.AcceptAnyHostKey{}
+	if len(confirmer) > 0 {
+		verifier = ssh.NewTrustOnFirstUse(ssh.NewKnownHostStore(database), confirmer[0])
+	}
+	desk.registry = session.NewRegistry(ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, verifier), desk.observer)
 	desk.sessions = desk.registry.Sessions().WithCommandLimits(session.CommandLimits{Run: time.Minute})
 	t.Cleanup(desk.sessions.CloseAll)
 	approvals := approval.NewQueue()
@@ -159,4 +175,38 @@ func TestPanicStopsTheAgentUntilTheUserAllowsIt(t *testing.T) {
 			t.Error("the block came back after the user lifted it")
 		}
 	})
+}
+
+func TestPanicTakesTheHostKeyQuestionOfTheAgentAway(t *testing.T) {
+	server := Start(t.Context(), t)
+	user := silentUser{asked: make(chan struct{}, 1), withdrawn: make(chan struct{}, 1)}
+	desk := newPanicDesk(t, server, user)
+	input := mcp.OpenSessionInput{HostID: desk.save(t, PasswordUser)}
+	answered := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := desk.agent.CallTool(context.WithoutCancel(t.Context()),
+			&mcpsdk.CallToolParams{Name: string(mcp.OpenSessionName), Arguments: input})
+		answered <- result
+	}()
+	receiveWithin(t, user.asked)
+	check(t, desk.gate.Block(t.Context()))
+	receiveWithin(t, user.withdrawn)
+	result := receiveWithin(t, answered)
+	if text := result.Content[0].(*mcpsdk.TextContent).Text; text != mcp.AgentBlockedText {
+		t.Errorf("open_session answered %q, want the agent blocked", text)
+	}
+	if open := desk.registry.List(); len(open) != 0 {
+		t.Errorf("sessions = %+v, want none", open)
+	}
+}
+
+func receiveWithin[T any](t *testing.T, from <-chan T) T {
+	t.Helper()
+	select {
+	case value := <-from:
+		return value
+	case <-time.After(waitLimit):
+		t.Fatal("nothing arrived in time")
+		return *new(T)
+	}
 }

@@ -45,10 +45,15 @@ func (f *FakeBlockStore) SaveBlocked(_ context.Context, blocked bool) error {
 type FakePendingDenier struct {
 	Calls int
 	Queue *approval.Queue
+	// OnDeny runs inside DenyAll, between the press and its saving.
+	OnDeny func()
 }
 
 func (f *FakePendingDenier) DenyAll() int {
 	f.Calls++
+	if f.OnDeny != nil {
+		f.OnDeny()
+	}
 	if f.Queue == nil {
 		return 0
 	}
@@ -259,4 +264,18 @@ func TestAToolThatIgnoresItsContextDoesNotHoldTheAgent(t *testing.T) {
 	block(t, gate)
 	expectRefusal(t, receive(t, results), AgentBlockedText)
 	close(held.Release)
+}
+
+func TestAnUnblockDuringAPressDoesNotSplitMemoryAndDisk(t *testing.T) {
+	store := &FakeBlockStore{}
+	gate, denier := newPanicGate(t, store)
+	denier.OnDeny = func() {
+		if err := gate.Unblock(context.Background()); err != nil {
+			t.Errorf("Unblock() error = %v", err)
+		}
+	}
+	block(t, gate)
+	if saved, _ := store.ReadBlocked(t.Context()); !saved || gate.Status() != (PanicStatus{Blocked: true, Saved: true}) {
+		t.Errorf("saved %t, status %+v; want both blocked", saved, gate.Status())
+	}
 }

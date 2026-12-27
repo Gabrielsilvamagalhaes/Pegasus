@@ -12,6 +12,7 @@ export const auditDecisions = [
   'approved',
   'denied',
   'approval_timed_out',
+  'blocked_by_user',
 ] as const
 
 export type AuditDecision = (typeof auditDecisions)[number]

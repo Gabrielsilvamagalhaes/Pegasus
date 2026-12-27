@@ -50,6 +50,8 @@ type PanicGate struct {
 	mutex  sync.Mutex
 	// presses counts Block, so that an Unblock never undoes a later press.
 	presses int
+	// unsaved counts the presses whose block is not written yet.
+	unsaved int
 	blocked bool
 	saved   bool
 	closed  bool
@@ -91,22 +93,25 @@ func (g *PanicGate) Block(ctx context.Context) error {
 	slog.Info("agent_blocked", "denied_requests", denied)
 	g.saving.Lock()
 	defer g.saving.Unlock()
+	defer g.noteWritten()
 	// A caller that stopped waiting must not leave the block unsaved.
 	err := g.store.SaveBlocked(context.WithoutCancel(ctx), true)
 	g.noteSaved(err == nil)
 	return err
 }
 
-// Unblock lets the agent in again, once that is saved. It is for a gesture of
-// the user only: no tool may reach it.
+// Unblock lets the agent in again, once that is saved. It does nothing while a
+// press is still being saved, so that a Block never loses to it. It is for a
+// gesture of the user only: no tool may reach it.
 //
 //	err := gate.Unblock(ctx)
 func (g *PanicGate) Unblock(ctx context.Context) error {
 	g.saving.Lock()
 	defer g.saving.Unlock()
-	g.mutex.Lock()
-	seen := g.presses
-	g.mutex.Unlock()
+	seen, isPressing := g.pressState()
+	if isPressing {
+		return nil
+	}
 	if err := g.store.SaveBlocked(ctx, false); err != nil {
 		return err
 	}
@@ -117,6 +122,18 @@ func (g *PanicGate) Unblock(ctx context.Context) error {
 		slog.Info("agent_unblocked")
 	}
 	return nil
+}
+
+func (g *PanicGate) pressState() (presses int, isPressing bool) {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	return g.presses, g.unsaved > 0
+}
+
+func (g *PanicGate) noteWritten() {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	g.unsaved--
 }
 
 // Close cancels the calls in progress and waits for them. Call it when the
@@ -137,6 +154,7 @@ func (g *PanicGate) stopCalls() {
 	g.mutex.Lock()
 	defer g.mutex.Unlock()
 	g.presses++
+	g.unsaved++
 	g.blocked, g.saved = true, false
 	for running := range g.running {
 		running.cancel(ErrAgentBlocked)
