@@ -211,6 +211,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 		return nil, ErrTerminalBusy
 	}
 	t.run = newCommandRun(rand.Text(), owner, command)
+	t.run.isCalledOff = func() bool { return ctx.Err() != nil }
 	t.enter(phaseSending)
 	t.hide()
 	t.typeSoon(triggerKeys)

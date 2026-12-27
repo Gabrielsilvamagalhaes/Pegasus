@@ -38,11 +38,7 @@ func (t *commandTerminal) takeLate() []byte {
 func (t *commandTerminal) typeOutbox() {
 	t.typing.Lock()
 	defer t.typing.Unlock()
-	t.mutex.Lock()
-	keys := t.outbox
-	t.outbox = nil
-	t.mutex.Unlock()
-	if len(keys) > 0 {
+	if keys := t.takeOutbox(); len(keys) > 0 {
 		_, _ = t.shell.Write(keys)
 	}
 }
