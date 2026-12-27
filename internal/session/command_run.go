@@ -93,6 +93,8 @@ type commandRun struct {
 	id      string
 	owner   OwnerID
 	command string
+	// isCalledOff tells whether the call that asked for the command ended.
+	isCalledOff func() bool
 	// raw is output of the command that is not in output yet.
 	raw []byte
 	// sent is set once the shell was given the command, and withdrawn when the
@@ -113,7 +115,7 @@ type commandRun struct {
 
 func newCommandRun(id string, owner OwnerID, command string) *commandRun {
 	return &commandRun{
-		id: id, owner: owner, command: command, started: make(chan struct{}), ended: make(chan struct{}),
+		id: id, owner: owner, command: command, isCalledOff: func() bool { return false }, started: make(chan struct{}), ended: make(chan struct{}),
 	}
 }
 
