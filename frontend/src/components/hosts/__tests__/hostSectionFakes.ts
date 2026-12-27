@@ -6,6 +6,8 @@ import { FakeForwardService } from '../../../services/forward/__tests__/FakeForw
 import { forwardServiceKey } from '../../../services/forward/forwardService'
 import { FakeHostKeyService } from '../../../services/hostkey/__tests__/FakeHostKeyService'
 import { hostKeyServiceKey } from '../../../services/hostkey/hostKeyService'
+import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
+import { keyAuthServiceKey } from '../../../services/keyauth/keyAuthService'
 
 /**
  * The fakes of every service the sections in `hostFormSections` and
@@ -21,5 +23,6 @@ export function hostSectionFakes(): Record<symbol, object> {
     [credentialServiceKey as symbol]: new FakeCredentialService(),
     [forwardServiceKey as symbol]: new FakeForwardService(),
     [hostKeyServiceKey as symbol]: new FakeHostKeyService(),
+    [keyAuthServiceKey as symbol]: new FakeKeyAuthService(),
   }
 }

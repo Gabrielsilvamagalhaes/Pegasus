@@ -1,0 +1,56 @@
+import { flushPromises } from '@vue/test-utils'
+import { expect, test } from 'vitest'
+import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
+import type { Host } from '../../../types/hosts/host'
+import type { HostFormSectionContext, HostSavedHook } from '../../hosts/useHostForm'
+import { useHostAuthentication } from '../useHostAuthentication'
+
+const host: Host = { id: 'h1', name: 'web-1', address: 'a', port: 22, user: 'u', tags: [] }
+
+class FakeHostForm implements HostFormSectionContext {
+  readonly hooks: HostSavedHook[] = []
+
+  onSaved(hook: HostSavedHook): void {
+    this.hooks.push(hook)
+  }
+
+  async save(): Promise<void> {
+    for (const hook of this.hooks) await hook(host)
+  }
+}
+
+test('shows the saved value and writes only a change', async () => {
+  const service = new FakeKeyAuthService([['h1', { method: 'key', keyPath: '/keys/id' }]])
+  const form = new FakeHostForm()
+  const fields = useHostAuthentication(service, form, 'h1')
+  await flushPromises()
+  expect([fields.method.value, fields.keyPath.value]).toEqual(['key', '/keys/id'])
+  await form.save()
+  expect(service.writes).toEqual([])
+  fields.method.value = 'password'
+  await form.save()
+  expect(service.writes).toEqual([{ id: 'h1', method: 'password', keyPath: '' }])
+})
+
+test('saves the key path of a new host', async () => {
+  const service = new FakeKeyAuthService()
+  const form = new FakeHostForm()
+  const fields = useHostAuthentication(service, form, null)
+  fields.method.value = 'key'
+  fields.keyPath.value = ' ~/.ssh/id '
+  await form.save()
+  expect(service.writes).toEqual([{ id: 'h1', method: 'key', keyPath: '~/.ssh/id' }])
+})
+
+test('leaves the value alone when it could not be read', async () => {
+  const service = new FakeKeyAuthService()
+  service.error = new Error('boom')
+  const form = new FakeHostForm()
+  const fields = useHostAuthentication(service, form, 'h1')
+  await flushPromises()
+  expect(fields.failure.value?.detail).toBe('boom')
+  service.error = null
+  fields.method.value = 'key'
+  await form.save()
+  expect(service.writes).toEqual([])
+})

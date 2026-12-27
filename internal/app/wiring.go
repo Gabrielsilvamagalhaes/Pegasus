@@ -64,7 +64,8 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), vault.NewKeyring())
 	deps.prompts = newCredentialPrompts(emit)
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
-	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, passwords)
+	keys := session.NewHostKeys(deps.hosts, session.NewDiskKeyFiles(), deps.hostSecrets, deps.prompts, passwords)
+	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys)
 }
 
 // boundServices lists every service the frontend can call.
@@ -79,6 +80,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
+		application.NewService(NewKeyAuthService(deps.hosts)),
 	}
 }
 

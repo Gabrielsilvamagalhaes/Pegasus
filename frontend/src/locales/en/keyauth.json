@@ -1,0 +1,20 @@
+{
+  "section": {
+    "title": "Authentication",
+    "password": "Password",
+    "key": "Private key file",
+    "path": "Path of the key file",
+    "hint": "The key stays where it is. Pegasus reads it when you connect and never copies it."
+  },
+  "errors": {
+    "missing": "There is no private key file at {path}.",
+    "unreadable": "The private key file {path} could not be read: {detail}",
+    "format": "{path} is not a private key Pegasus can read. Expected an OpenSSH or PEM private key file.",
+    "passphrase": "The passphrase does not open the private key {path}.",
+    "rejected": "The server refused the private key {path} for this user.",
+    "invalid_method": "Unknown authentication method: {value}",
+    "path_required": "Enter the path of the private key file.",
+    "path_relative": "The key path {value} is relative. Use an absolute path or start it with ~/.",
+    "storage": "The authentication of this host could not be read or saved: {detail}"
+  }
+}

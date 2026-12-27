@@ -5,6 +5,7 @@ import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagal
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
+import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
@@ -20,6 +21,8 @@ import { hostKeyServiceKey } from './hostkey/hostKeyService'
 import { createWailsHostKeyService } from './hostkey/wailsHostKeyService'
 import { hostServiceKey } from './hosts/hostService'
 import { createWailsHostService } from './hosts/wailsHostService'
+import { keyAuthServiceKey } from './keyauth/keyAuthService'
+import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
 import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
@@ -49,6 +52,7 @@ export function provideServices(app: App): void {
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
+  app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
   app.provide(
     credentialServiceKey,
     createWailsCredentialService(vaultBindings, terminalBindings, Events),
