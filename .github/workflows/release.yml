@@ -1,0 +1,109 @@
+name: Release
+
+# A version tag builds the .deb and publishes it: v1.2.3 as a release,
+# v1.2.3-rc.1 as a pre-release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+# One job and no matrix: the repository is private and minutes are metered.
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Read the version from the tag
+        run: |
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc(\.[0-9]+)?)?$ ]]; then
+            echo "invalid tag $GITHUB_REF_NAME: expected v1.2.3 or v1.2.3-rc.1"
+            exit 1
+          fi
+          echo "PEGASUS_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/release.yml
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.x'
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
+
+      # internal/app imports Wails, which needs cgo, GTK 4 and WebKitGTK 6.
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Install Go tools
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+          go install golang.org/x/tools/cmd/goimports@v0.54.0
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
+
+      # The checks of ci.yml, repeated here because a tag can point at any commit.
+      # Keep the two in step.
+      - name: Check Go format
+        run: |
+          unformatted=$({ gofmt -l $(git ls-files '*.go'); goimports -local github.com/Gabrielsilvamagalhaes/Pegasus -l $(git ls-files '*.go'); } | sort -u)
+          if [ -n "$unformatted" ]; then
+            echo "run gofmt and goimports on: $unformatted"
+            exit 1
+          fi
+
+      - name: Lint
+        run: golangci-lint run --build-tags integration
+
+      - name: Vet
+        run: go vet -tags=integration ./...
+
+      - name: Go unit tests
+        run: go test ./...
+
+      - name: Generate Wails bindings
+        run: wails3 task generate:bindings
+
+      - name: Frontend check, type check and unit tests
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bunx vue-tsc
+          bunx vitest run
+
+      - name: Integration tests
+        run: go test -count=1 -tags=integration ./test/integration/...
+
+      # PEGASUS_VERSION, set by the first step, becomes the package version.
+      - name: Build the .deb
+        run: |
+          wails3 package
+          mv bin/pegasus.deb "bin/pegasus_${PEGASUS_VERSION}_amd64.deb"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=()
+          if [[ "$GITHUB_REF_NAME" == *-rc* ]]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "bin/pegasus_${PEGASUS_VERSION}_amd64.deb" \
+            --verify-tag --generate-notes --title "Pegasus $PEGASUS_VERSION" "${prerelease[@]}"

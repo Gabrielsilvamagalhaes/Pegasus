@@ -4,6 +4,41 @@ Desktop SSH client with an MCP bridge that lets Claude Code work on a remote hos
 seeing credentials. Linux only. Under construction: today it opens one terminal from an address, a
 port, a user and a password.
 
+## Install
+
+Pegasus ships as an `amd64` `.deb` for Ubuntu 26.04 LTS and Debian 13 (stable). Download
+`pegasus_<version>_amd64.deb` from the
+[releases page](https://github.com/Gabrielsilvamagalhaes/Pegasus/releases) and, in the folder
+that has it, run:
+
+```sh
+sudo apt install ./pegasus_<version>_amd64.deb
+```
+
+`apt` also installs GTK 4 and WebKitGTK 6.0 and, unless recommended packages are turned off, a
+keyring for saved passwords. The package installs:
+
+| Path | What it is |
+| --- | --- |
+| `/usr/bin/pegasus` | The application, also in the application menu as Pegasus |
+| `/usr/bin/pegasus-mcp` | The relay that Claude Code runs to reach the application |
+| `/usr/share/applications/pegasus.desktop` | The menu entry |
+| `/usr/share/icons/hicolor/<size>/apps/pegasus.png` | The icon |
+
+`sudo apt remove pegasus` removes them.
+
+### Register in Claude Code
+
+With the `claude` command installed, open Pegasus and press **Connect to Claude Code**.
+It registers the relay for every project of your user. To do the same by hand:
+
+```sh
+claude mcp add --scope user pegasus -- /usr/bin/pegasus-mcp
+```
+
+Claude Code reaches Pegasus only while the application is open. Restart a Claude Code session that
+was already running so that it sees the new server.
+
 ## Toolchain
 
 | Tool | Version | Install |
@@ -22,10 +57,10 @@ System packages on Debian and Ubuntu: `build-essential pkg-config libgtk-4-dev l
 
 | Command | What it does |
 | --- | --- |
-| `wails3 build` | Builds `bin/pegasus`, bindings and frontend included |
+| `wails3 build` | Builds `bin/pegasus`, bindings and frontend included, and `bin/pegasus-mcp` |
 | `wails3 task run` | Runs the build |
 | `wails3 dev` | Runs with hot reload |
-| `wails3 package` | Builds `bin/pegasus.deb` |
+| `wails3 package` | Builds `bin/pegasus.deb`, with the version in `PEGASUS_VERSION` |
 | `wails3 task generate:bindings` | Generates `frontend/bindings` from the Go services |
 | `wails3 task check` | Runs every format, lint and unit test command |
 
@@ -76,6 +111,12 @@ The integration files have a build tag, so lint and vet only see them when asked
 
 CI (`.github/workflows/ci.yml`) runs the format checks, lint, vet, the generation of the Wails bindings,
 the frontend type check and all three layers on every pull request and on every push to `main`.
+
+## Releasing
+
+Push a tag such as `v1.2.3`, or `v1.2.3-rc.1` for a pre-release. The release workflow
+(`.github/workflows/release.yml`) runs the CI checks, builds the `.deb` with the version of the tag
+and creates the GitHub release with it attached.
 
 ## Judging the terminal
 
