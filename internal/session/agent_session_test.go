@@ -1,0 +1,230 @@
+package session_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh/sshtest"
+)
+
+// FakeAgentAccess answers with Allowed, or fails with Err.
+type FakeAgentAccess struct {
+	Allowed bool
+	Err     error
+}
+
+func (f *FakeAgentAccess) AgentAllowed(context.Context, host.ID) (bool, error) {
+	return f.Allowed, f.Err
+}
+
+// FakeShellServer gives every connection a shell of its own, or fails with Err.
+type FakeShellServer struct {
+	Err    error
+	Shells []*sshtest.FakeShell
+}
+
+func (f *FakeShellServer) Dial(context.Context, ssh.Target, ssh.Credential) (ssh.Connection, error) {
+	if f.Err != nil {
+		return nil, f.Err
+	}
+	shell := sshtest.NewFakeShell()
+	f.Shells = append(f.Shells, shell)
+	return &sshtest.FakeConnection{Shell: shell}, nil
+}
+
+// StuckEndObserver never lets the end of a session through, as a frontend that
+// has not drawn the terminal yet does.
+type StuckEndObserver struct {
+	*sessiontest.FakeObserver
+	Ending chan session.ID
+}
+
+func (s StuckEndObserver) SessionEnded(ctx context.Context, id session.ID, _ session.EndReason) {
+	s.Ending <- id
+	<-ctx.Done()
+}
+
+type agentFixture struct {
+	*session.AgentSessions
+	access   *FakeAgentAccess
+	server   *FakeShellServer
+	prompter *FakeCredentialPrompter
+	registry *session.Registry
+	closed   []session.ID
+}
+
+func newAgentFixture(t *testing.T, observer session.Observer) *agentFixture {
+	t.Helper()
+	f := &agentFixture{
+		access: &FakeAgentAccess{Allowed: true}, server: &FakeShellServer{}, prompter: &FakeCredentialPrompter{},
+	}
+	f.registry = session.NewRegistry(f.server, observer)
+	t.Cleanup(f.registry.Sessions().CloseAll)
+	f.prompter.Answers = slices.Repeat([]session.CredentialAnswer{{Secret: "typed"}}, 9)
+	sources := session.NewHostPasswords(&FakeHostSecrets{}, f.prompter)
+	f.AgentSessions = session.NewAgentSessions(f.access, session.NewHostSessions(FakeSavedHosts{}, f.registry, sources), f.registry)
+	f.OnClosed(func(closed session.ClosedByAgent) { f.closed = append(f.closed, closed.SessionID) })
+	return f
+}
+
+func (f *agentFixture) open(t *testing.T, owner session.OwnerID) session.ID {
+	t.Helper()
+	id, err := f.Open(t.Context(), owner, savedHostID)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	return id
+}
+
+// The interface focuses a password question only when the user caused it. One
+// that came from the agent as the user's could receive what the user types.
+func TestAnAgentSessionIsAlwaysMarkedAsTheAgents(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	announced := []session.Opener{}
+	f.registry.OnOpened(func(entry session.Entry) { announced = append(announced, entry.Opener) })
+	f.open(t, "one")
+	if !slices.Equal(announced, []session.Opener{session.OpenerAgent}) {
+		t.Errorf("announced openers = %q, want the agent", announced)
+	}
+	if len(f.prompter.Questions) != 1 || f.prompter.Questions[0].Opener != session.OpenerAgent {
+		t.Errorf("questions = %+v, want one marked as the agent's", f.prompter.Questions)
+	}
+}
+
+func TestAHostThatIsNotEnabledIsNeverContacted(t *testing.T) {
+	broken := errors.New("disk full")
+	cases := map[string]struct {
+		access FakeAgentAccess
+		want   error
+	}{
+		"switched off": {FakeAgentAccess{}, session.ErrHostNotEnabled},
+		"unknown":      {FakeAgentAccess{Err: host.ErrNotFound}, session.ErrHostNotEnabled},
+		"unreadable":   {FakeAgentAccess{Allowed: true, Err: broken}, broken},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newAgentFixture(t, sessiontest.NewFakeObserver())
+			*f.access = tc.access
+			if _, err := f.Open(t.Context(), "one", savedHostID); !errors.Is(err, tc.want) {
+				t.Errorf("Open() error = %v, want %v", err, tc.want)
+			}
+			if len(f.server.Shells)+len(f.prompter.Questions)+len(f.registry.List()) != 0 {
+				t.Error("Open() connected, asked the user or registered a session")
+			}
+		})
+	}
+}
+
+func TestAHostDeletedDuringTheCallIsNotEnabled(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	if _, err := f.Open(t.Context(), "one", "deleted"); !errors.Is(err, session.ErrHostNotEnabled) {
+		t.Errorf("Open() error = %v, want ErrHostNotEnabled", err)
+	}
+}
+
+func TestAFailedConnectionKeepsItsReason(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	f.server.Err = ssh.ErrHostKeyDeclined
+	_, err := f.Open(t.Context(), "one", savedHostID)
+	if !errors.Is(err, session.ErrHostNotConnected) || !errors.Is(err, ssh.ErrHostKeyDeclined) {
+		t.Errorf("Open() error = %v, want ErrHostNotConnected and ErrHostKeyDeclined", err)
+	}
+}
+
+func TestOnlyTheOwnerReachesASession(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	first, second, others := f.open(t, "one"), f.open(t, "one"), f.open(t, "two")
+	want := []session.AgentSession{
+		{ID: first, HostID: savedHostID, HostName: "web-1", Control: session.ControllerAgent},
+		{ID: second, HostID: savedHostID, HostName: "web-1", Control: session.ControllerAgent},
+	}
+	if got := f.List("one"); !slices.Equal(got, want) {
+		t.Errorf("List() = %+v, want %+v", got, want)
+	}
+	if found, err := f.Find("one", first); err != nil || found != want[0] {
+		t.Errorf("Find() = %+v, %v; want %+v", found, err, want[0])
+	}
+	for _, id := range []session.ID{others, "never existed"} {
+		if err := f.Close("one", id); !errors.Is(err, session.ErrUnknownSession) {
+			t.Errorf("Close(%q) error = %v, want ErrUnknownSession", id, err)
+		}
+	}
+	if len(f.closed) != 0 || len(f.List("two")) != 1 {
+		t.Error("a client closed the session of another")
+	}
+}
+
+func TestASessionTheUserOpenedBelongsToNoAgent(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	id, err := f.registry.Open(t.Context(), session.Origin{Opener: session.OpenerUser},
+		openRequest(session.TypedPassword{Password: "x"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []session.OwnerID{"one", ""} {
+		if _, err := f.Find(owner, id); !errors.Is(err, session.ErrUnknownSession) || len(f.List(owner)) != 0 {
+			t.Errorf("client %q reached the session of the user: %v", owner, err)
+		}
+	}
+}
+
+func TestClosingEndsTheSessionAndTellsOnce(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	id := f.open(t, "one")
+	if err := f.Close("one", id); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	if err := f.Close("one", id); !errors.Is(err, session.ErrUnknownSession) {
+		t.Errorf("second Close() error = %v, want ErrUnknownSession", err)
+	}
+	if !slices.Equal(f.closed, []session.ID{id}) || len(f.registry.List()) != 0 {
+		t.Errorf("told %q and %d sessions left, want %q and none", f.closed, len(f.registry.List()), id)
+	}
+}
+
+func TestASessionTheUserClosedIsGoneForTheAgent(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	id := f.open(t, "one")
+	if err := f.registry.Sessions().Close(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Find("one", id); !errors.Is(err, session.ErrUnknownSession) || len(f.List("one")) != 0 {
+		t.Errorf("Find() error = %v and %d listed, want ErrUnknownSession and none", err, len(f.List("one")))
+	}
+	if len(f.closed) != 0 {
+		t.Error("the user closing the tab was reported as the agent's doing")
+	}
+}
+
+func TestAShellThatExitedIsGoneBeforeItsTabShowsIt(t *testing.T) {
+	observer := StuckEndObserver{FakeObserver: sessiontest.NewFakeObserver(), Ending: make(chan session.ID, 1)}
+	f := newAgentFixture(t, observer)
+	id := f.open(t, "one")
+	f.server.Shells[0].Exit()
+	<-observer.Ending
+	if len(f.registry.List()) != 1 {
+		t.Fatal("the registry forgot the session before its end was shown")
+	}
+	if _, err := f.Find("one", id); !errors.Is(err, session.ErrUnknownSession) || len(f.List("one")) != 0 {
+		t.Errorf("Find() error = %v and %d listed, want ErrUnknownSession and none", err, len(f.List("one")))
+	}
+}
+
+func TestReleasingAClientLeavesItsSessionsOpenAndUnowned(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	id := f.open(t, "one")
+	f.open(t, "two")
+	f.Release("one")
+	if _, err := f.Find("one", id); !errors.Is(err, session.ErrUnknownSession) {
+		t.Errorf("Find() after Release() error = %v, want ErrUnknownSession", err)
+	}
+	if len(f.registry.List()) != 2 || len(f.List("two")) != 1 {
+		t.Errorf("%d sessions live and %d of the other client, want 2 and 1", len(f.registry.List()), len(f.List("two")))
+	}
+}

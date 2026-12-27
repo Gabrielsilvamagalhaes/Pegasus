@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import type { SessionTab } from '../../types/tabs/tab'
+import AgentTabMark from '../agenttab/AgentTabMark.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
 
@@ -11,7 +12,7 @@ export type TabExtension = Component<{ tab: SessionTab }>
  *
  * @example DisconnectedMark,
  */
-export const tabDecorationEntries: readonly TabExtension[] = [DisconnectedMark]
+export const tabDecorationEntries: readonly TabExtension[] = [DisconnectedMark, AgentTabMark]
 
 /**
  * Layers over the terminal of a tab. A feature adds one line here. Each layer

@@ -32,6 +32,7 @@ type dependencies struct {
 	hostSecrets   *vault.HostSecrets
 	prompts       *credentialPrompts
 	hostSessions  *session.HostSessions
+	agentSessions *session.AgentSessions
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -66,6 +67,8 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
 	keys := session.NewHostKeys(deps.hosts, session.NewDiskKeyFiles(), deps.hostSecrets, deps.prompts, passwords)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys)
+	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
+	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 }
 
 // boundServices lists every service the frontend can call.
@@ -90,6 +93,7 @@ func registerEvents() {
 	application.RegisterEvent[TerminalOutput]("terminal:output")
 	application.RegisterEvent[TerminalEnded]("terminal:ended")
 	application.RegisterEvent[session.Entry]("session:opened")
+	application.RegisterEvent[session.ClosedByAgent]("session:closed-by-agent")
 	application.RegisterEvent[CloseRequested]("window:close-requested")
 	application.RegisterEvent[forward.Status]("forward:changed")
 	application.RegisterEvent[HostKeyQuestion]("hostkey:asked")
