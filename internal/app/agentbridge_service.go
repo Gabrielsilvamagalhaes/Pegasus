@@ -32,6 +32,9 @@ func newAgentServer(deps dependencies) *mcp.Server {
 func agentTools(deps dependencies) []mcp.Tool {
 	return []mcp.Tool{
 		mcp.NewListHostsTool(deps.hosts),
+		mcp.NewOpenSessionTool(deps.agentSessions),
+		mcp.NewListSessionsTool(deps.agentSessions),
+		mcp.NewCloseSessionTool(deps.agentSessions),
 	}
 }
 
@@ -42,8 +45,10 @@ func agentGates(_ dependencies) []mcp.Gate {
 }
 
 // agentObservers lists who hears about agents coming and going, one line each.
-func agentObservers(_ dependencies) []mcp.ClientObserver {
-	return []mcp.ClientObserver{}
+func agentObservers(deps dependencies) []mcp.ClientObserver {
+	return []mcp.ClientObserver{
+		mcp.NewSessionReleaser(deps.agentSessions),
+	}
 }
 
 // agentServer is the part of mcp.Server this service runs.

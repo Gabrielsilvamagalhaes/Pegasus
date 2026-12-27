@@ -11,6 +11,7 @@ import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
+import { agentTabServiceKey, createWailsAgentTabService } from './agenttab/agentTabService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { credentialServiceKey } from './credentials/credentialService'
@@ -49,6 +50,7 @@ export function provideServices(app: App): void {
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
+  app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))

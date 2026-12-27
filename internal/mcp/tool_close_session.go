@@ -1,0 +1,69 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// CloseSessionName is the name of the close_session tool.
+//
+//	call.Tool == mcp.CloseSessionName
+const CloseSessionName ToolName = "close_session"
+
+// unknownSessionText does not tell a session of another client from one that
+// never existed.
+const unknownSessionText = "You have no open session with this session_id. " +
+	"It may have ended or been closed by the user. Use list_sessions to see your open sessions."
+
+// AgentSessionCloser closes a session of an agent client, together with its
+// tab. *session.AgentSessions implements it.
+//
+//	var sessions mcp.AgentSessionCloser = session.NewAgentSessions(hosts, hostSessions, registry)
+type AgentSessionCloser interface {
+	Close(owner session.OwnerID, id session.ID) error
+}
+
+// CloseSessionInput says which session to close.
+//
+//	mcp.CloseSessionInput{SessionID: opened.SessionID}
+type CloseSessionInput struct {
+	SessionID session.ID `json:"session_id" jsonschema:"a session_id from open_session or list_sessions"`
+}
+
+func (CloseSessionInput) toolInput() {}
+
+// CloseSessionOutput is the answer of close_session. A failure is an error, so
+// Closed is always true.
+//
+//	mcp.CloseSessionOutput{Closed: true}
+type CloseSessionOutput struct {
+	Closed bool `json:"closed"`
+}
+
+func (CloseSessionOutput) toolOutput() {}
+
+// NewCloseSessionTool returns the tool that closes a session of the agent.
+//
+//	tools := []mcp.Tool{mcp.NewCloseSessionTool(agentSessions)}
+func NewCloseSessionTool(sessions AgentSessionCloser) Tool {
+	text := toolText{
+		name:        CloseSessionName,
+		description: "Closes one of your terminal sessions and its tab. Whatever still runs in it is stopped.",
+	}
+	return newTool(text, func(_ context.Context, client ClientID, input CloseSessionInput) (CloseSessionOutput, error) {
+		if err := sessions.Close(session.OwnerID(client), input.SessionID); err != nil {
+			return CloseSessionOutput{}, ownedSessionFailure(err)
+		}
+		return CloseSessionOutput{Closed: true}, nil
+	})
+}
+
+// ownedSessionFailure is for every tool that takes a session_id.
+func ownedSessionFailure(err error) error {
+	if errors.Is(err, session.ErrUnknownSession) {
+		return &AgentError{Message: unknownSessionText}
+	}
+	return err
+}
