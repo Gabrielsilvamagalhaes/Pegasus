@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -233,8 +234,26 @@ func TestAlwaysAllowDoesNotRunOnAHostThatWasSwitchedOff(t *testing.T) {
 	desk.expectNothingTyped(t)
 }
 
+// FakeLogFile keeps what is logged, also while servers of the test still write.
+type FakeLogFile struct {
+	mutex  sync.Mutex
+	logged bytes.Buffer
+}
+
+func (f *FakeLogFile) Write(line []byte) (int, error) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.logged.Write(line)
+}
+
+func (f *FakeLogFile) String() string {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.logged.String()
+}
+
 func TestTheMessageOfADenialReachesTheAgentAsData(t *testing.T) {
-	logged := &bytes.Buffer{}
+	logged := &FakeLogFile{}
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(logged, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
@@ -254,8 +273,8 @@ func TestTheMessageOfADenialReachesTheAgentAsData(t *testing.T) {
 	}
 	entries := recorded(t, desk.journal)
 	expectEntry(t, entries[0], DeniedByUser, audit.OutcomeNotRun, -1)
-	if strings.Contains(logged.String(), "Friday") {
-		t.Errorf("the log holds the message: %s", logged)
+	if log := logged.String(); strings.Contains(log, "Friday") || !strings.Contains(log, "session_opened") {
+		t.Errorf("log = %s, want it without the message", log)
 	}
 }
 

@@ -1,0 +1,190 @@
+//go:build integration
+
+package integration
+
+import (
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
+)
+
+// approvalDesk is panicDesk, which knows its registry, with a user who decides
+// each request by hand.
+type approvalDesk struct {
+	*panicDesk
+	queue   *approval.Queue
+	hostID  host.ID
+	asked   chan approval.Pending
+	settled chan approval.ID
+}
+
+func newApprovalDesk(t *testing.T, server *Server, user string) *approvalDesk {
+	t.Helper()
+	desk := &approvalDesk{
+		panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(),
+		asked: make(chan approval.Pending, 99), settled: make(chan approval.ID, 99),
+	}
+	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
+	desk.queue.OnSettled(func(id approval.ID) { desk.settled <- id })
+	desk.queue.FollowControl(desk.agents)
+	desk.queue.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(desk.registry, desk.hosts))
+	desk.agent = connectAgent(t, mcp.Setup{
+		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents)},
+		Gates: []mcp.Gate{
+			mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
+			mcp.NewApprovalGate(desk.agents, desk.queue),
+		},
+	})
+	desk.hostID = desk.save(t, user)
+	desk.open(t, desk.hostID)
+	return desk
+}
+
+// decide runs a command that the user has to be asked about, and answers.
+func (d *approvalDesk) decide(t *testing.T, command string, answer func(approval.ID) error) map[string]any {
+	t.Helper()
+	results := make(chan map[string]any, 1)
+	go func() {
+		result, err := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
+			Name: string(mcp.RunCommandName), Arguments: mcp.RunCommandInput{SessionID: d.id, Command: command},
+		})
+		if err != nil {
+			t.Error(err)
+		}
+		fields, _ := result.StructuredContent.(map[string]any)
+		results <- fields
+	}()
+	asked := receiveWithin(t, d.asked)
+	if asked.Text != command {
+		t.Errorf("asked about %q, want %q", asked.Text, command)
+	}
+	check(t, answer(asked.ID))
+	return receiveWithin(t, results)
+}
+
+func (d *approvalDesk) always(t *testing.T) func(approval.ID) error {
+	return func(id approval.ID) error { return d.queue.AnswerAlways(t.Context(), id) }
+}
+
+func (d *approvalDesk) once(id approval.ID) error {
+	return d.queue.Answer(id, approval.Decision{Verdict: approval.Approved})
+}
+
+func TestApprovalAlwaysAllowsExactlyThatLineOnThatHost(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := newApprovalDesk(t, server, user)
+		if fields := desk.decide(t, "touch kept", desk.always(t)); fields["status"] != string(mcp.StatusCompleted) {
+			t.Errorf("run_command = %v, want it completed", fields)
+		}
+		server.Exec(t.Context(), t, "rm", "/home/"+user+"/kept")
+		desk.expectRun(t, "touch kept", "", 0)
+		desk.expectRun(t, "ls", "kept", 0)
+		if len(desk.asked) != 0 {
+			t.Errorf("the user was asked about %q again", receiveWithin(t, desk.asked).Text)
+		}
+		shown, err := desk.hosts.AgentPolicy(t.Context(), desk.hostID)
+		check(t, err)
+		if want := append(policy.DefaultAllowlist(), "touch kept"); !slices.Equal(shown.Allowlist, want) {
+			t.Errorf("allowlist = %q, want the line at its end", shown.Allowlist)
+		}
+		for _, other := range []string{"touch  kept", "touch kept | wc -l", "touch kept; true", "touch 'kept'", "touch kept\n"} {
+			desk.decide(t, other, desk.once)
+		}
+		desk.open(t, desk.save(t, user))
+		desk.decide(t, "touch kept", desk.once)
+	})
+}
+
+func TestApprovalOfAMultilineCommandIsForOnce(t *testing.T) {
+	desk := newApprovalDesk(t, Start(t.Context(), t), PasswordUser)
+	const command = "touch one\ntouch two"
+	var refusal *policy.Refusal
+	fields := desk.decide(t, command, func(id approval.ID) error {
+		if err := desk.queue.AnswerAlways(t.Context(), id); !errors.As(err, &refusal) {
+			t.Errorf("AnswerAlways() error = %v, want it refused", err)
+		}
+		return desk.once(id)
+	})
+	if fields["status"] != string(mcp.StatusCompleted) {
+		t.Errorf("run_command = %v, want it completed", fields)
+	}
+	desk.expectRun(t, "ls", "one  two", 0)
+}
+
+func TestApprovalDeniedWithAMessage(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newApprovalDesk(t, server, PasswordUser)
+	fields := desk.decide(t, "touch denied", func(id approval.ID) error {
+		return desk.queue.Answer(id, approval.Decision{Verdict: approval.Denied, Message: "use /tmp\ninstead"})
+	})
+	if fields["status"] != string(mcp.StatusDenied) || fields["user_message"] != "use /tmp instead" {
+		t.Errorf("run_command = %v, want it denied with the message", fields)
+	}
+	if notice, _ := json.Marshal(fields["notice"]); strings.Contains(string(notice), "/tmp") {
+		t.Errorf("notice = %s, want the message in its own field only", notice)
+	}
+	if files := server.Exec(t.Context(), t, "ls", "/home/"+PasswordUser); files != "" {
+		t.Errorf("files on the server = %q, want none", files)
+	}
+}
+
+func TestApprovalLeavesTheScreenWhenTheUserTakesTheTerminal(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newApprovalDesk(t, server, PasswordUser)
+	desk.expectRun(t, "whoami", PasswordUser, 0)
+	fields := desk.decide(t, "touch late", func(id approval.ID) error {
+		desk.press(t, "k")
+		if settled := receiveWithin(t, desk.settled); settled != id || len(desk.queue.Pending()) != 0 {
+			t.Errorf("settled %q, want %q and nothing waiting", settled, id)
+		}
+		if err := desk.once(id); !errors.Is(err, approval.ErrNotPending) {
+			t.Errorf("Answer() error = %v, want ErrNotPending", err)
+		}
+		return nil
+	})
+	if fields["status"] != string(mcp.StatusUserInControl) {
+		t.Errorf("run_command = %v, want the user in control", fields)
+	}
+	desk.press(t, "\x15")
+	desk.handBack(t)
+	desk.expectRun(t, "ls", "", 0)
+}
+
+func TestApprovalOnAHostSwitchedOffMeanwhileRunsNothing(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newApprovalDesk(t, server, PasswordUser)
+	fields := desk.decide(t, "touch late", func(id approval.ID) error {
+		check(t, desk.hosts.SetAgentAllowed(t.Context(), desk.hostID, false))
+		return desk.queue.AnswerAlways(t.Context(), id)
+	})
+	if fields != nil {
+		t.Errorf("run_command = %v, want it refused", fields)
+	}
+	if files := server.Exec(t.Context(), t, "ls", "/home/"+PasswordUser); files != "" {
+		t.Errorf("files on the server = %q, want none", files)
+	}
+}
+
+func TestApprovalTimeoutOfTheUserIsKeptWithTheHosts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pegasus.db")
+	for _, want := range []int{5, 9} {
+		database := sqlitedb.New(path, host.Migrations(), approval.Migrations())
+		setting := approval.NewTimeoutSetting(t.Context(), database, approval.NewQueue())
+		if setting.Minutes() != want {
+			t.Errorf("Minutes() = %d, want %d", setting.Minutes(), want)
+		}
+		check(t, setting.SetMinutes(t.Context(), 9))
+		check(t, database.Close())
+	}
+}

@@ -70,10 +70,12 @@ to the issue that owns the file.
 | `internal/app/wiring.go` | `composeDependencies(wails *application.App) dependencies` | how to build it |
 | `internal/app/wiring.go` | `boundServices(deps dependencies) []application.Service` | `application.NewService(NewHostService(deps.hosts)),` |
 | `internal/app/wiring.go` | `registerEvents()` | `application.RegisterEvent[HostChanged]("host:changed")` |
+| `internal/app/wiring.go` | `composeAgentBridge`, for a kind of request the user can approve for good | `deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))` |
 | `internal/app/agentbridge_service.go` | `agentTools(deps dependencies) []mcp.Tool` | `mcp.NewRunCommandTool(deps.agentSessions),` |
 | `internal/app/agentbridge_service.go` | `agentGates(deps dependencies) []mcp.Gate`, outermost first | `mcp.NewApprovalGate(deps.agentSessions, deps.approvals),` |
 | `internal/app/agentbridge_service.go` | `agentObservers(deps dependencies) []mcp.ClientObserver` | `mcp.NewSessionReleaser(deps.agentSessions),` |
 | `frontend/src/services/provideServices.ts` | `provideServices(app: App): void` | `app.provide(hostServiceKey, createWailsHostService(hostBindings))` |
+| `frontend/src/components/approval/approvalKinds.ts` | `approvalKindViews`, one entry per kind of request | `command: commandApproval,` |
 | `frontend/src/views/shellRegions.ts` | `shellRegionEntries: readonly ShellRegionEntry[]` | `{ region: 'sidebar', content: HostList },` |
 | `frontend/src/components/hosts/__tests__/hostSectionFakes.ts` | `hostSectionFakes(): Record<symbol, object>`, for a section of the host form or settings | `[credentialServiceKey as symbol]: new FakeCredentialService(),` |
 | `frontend/src/components/tabs/__tests__/tabExtensionFakes.ts` | `tabExtensionFakes(): Record<symbol, object>`, for a mark or layer of a tab | `[reconnectServiceKey as symbol]: new FakeReconnectService(),` |
@@ -183,24 +185,50 @@ the call. An `*AgentError` returned after `next` is taken as a decision to withh
 ### Port: `approval.Queue`
 
 `Ask(ctx, approval.Request{Kind, SessionID, HostID, Text})` waits for the user and returns a
-`Decision` with `Approved`, `Denied` or `Expired`. The interface answers by ID, and an answer is good
-for that request only. `DenyAll` denies whatever waits. Limits: one request per session and eight in
-all, and five minutes to answer. After a denial the session can request nothing for a minute. After
-a request that nobody answered or the agent dropped, the same one cannot come back for a minute, and
-a drop also pauses the session for ten seconds.
+`Decision` with `Approved`, `Denied`, `Expired` or `Withdrawn`. The interface answers by ID, and an
+answer is good for that request only. `DenyAll` denies whatever waits. Limits: one request per
+session and eight in all, and a time to answer that the user sets from 1 to 60 minutes, five by
+default. After a denial the session can request nothing for a minute. After a request that nobody
+answered or the agent dropped, the same one cannot come back for a minute, and a drop also pauses
+the session for ten seconds.
 
-A new kind of request (#15, #21, #24) is a constant of type `approval.Kind` in a file of its own and
-a `title` under `approval.<kind>` in `locales/en/approval.json`. `Text` holds all that the user must
-see, because it is what the request is compared by. An answer that says more, such as a message,
-becomes a field of `approval.Decision`.
+A new kind of request (#18, #21, #24) is one file and one line on each side:
+
+1. `internal/approval/kind_<name>.go`: a constant of type `approval.Kind`. The gate that asks uses it.
+   `Text` holds all that the user must see, because it is what the request is compared by.
+2. `frontend/src/components/approval/kinds/<name>Approval.ts`: an `ApprovalKindView` with the key of
+   the title and the component that shows the request, `ApprovalText` or one of its own. That
+   component emits `read` once all of it was in view. The line goes in `approvalKinds.ts`. A kind
+   without that line can only be denied.
+
+"Always allow" is refused for every kind that has no `KeepAnswers` line in `composeAgentBridge`, by
+the backend and not only in the window. `Queue.AnswerAlways` asks the `approval.StandingAnswers` of
+the kind to keep the answer and approves the request, or does neither: when saving fails nothing runs
+and the request still waits, and when the request ends meanwhile what was saved is taken back.
+
+For a command, what is kept is the exact command as one entry of the allowlist of the host.
+`policy.Policy.WithLine` decides whether an entry can stand for it. It cannot when the command has
+quotes or shell syntax, is longer than 200 characters, or is a bare name of the default list, which
+stands for more than itself, and it is not offered where the host asks about every command. An entry
+off the default list allows its own bytes and no pipeline with it. The write is bound to the login
+the session was opened with.
+
+A denial can carry a message. `Queue.Answer` replaces its controls and cuts it to 500 characters, and
+the agent reads it in `user_message`, a field in the output schema of every tool with
+`needsDecision`. It is in no log and not in the audit.
+
+`Queue.FollowControl` withdraws the request of a terminal that the user takes, without a pause, and
+the agent reads `user_in_control`. No request is shown for a terminal the user controls.
 
 `session.VisibleCommand` turns the text into parts that hide nothing: line ends, controls, escape
 sequences, bidirectional marks and invisible letters are escaped and highlighted. The prompt never
 takes the focus and has no shortcut, because the agent chooses when it appears. It cannot be approved
-before the end of the text was in view.
+before the end of the text was in view, nor in the first 700 ms after it came on screen, which start
+over when it was covered, in another tab or in a window without the focus. A denial works at once.
 
-`approval.Notifier` is how a request reaches a user who looks elsewhere. `app.DesktopNotifier`
-implements it and nothing calls it yet.
+`approval.Notifier` is how a request reaches a user who looks elsewhere. `app.approvalNotices` calls
+it once for each request that arrives while the window does not have the focus, with the name of the
+host and nothing of the request.
 
 ### Commands and shell integration
 
