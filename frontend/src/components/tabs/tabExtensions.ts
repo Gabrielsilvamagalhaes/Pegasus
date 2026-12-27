@@ -1,5 +1,7 @@
 import type { Component } from 'vue'
 import type { SessionTab } from '../../types/tabs/tab'
+import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
+import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
 
 /** A component told which tab it belongs to by its `tab` prop. */
 export type TabExtension = Component<{ tab: SessionTab }>
@@ -9,7 +11,7 @@ export type TabExtension = Component<{ tab: SessionTab }>
  *
  * @example DisconnectedMark,
  */
-export const tabDecorationEntries: readonly TabExtension[] = []
+export const tabDecorationEntries: readonly TabExtension[] = [DisconnectedMark]
 
 /**
  * Layers over the terminal of a tab. A feature adds one line here. Each layer
@@ -18,4 +20,4 @@ export const tabDecorationEntries: readonly TabExtension[] = []
  *
  * @example ReconnectOverlay,
  */
-export const tabOverlayEntries: readonly TabExtension[] = []
+export const tabOverlayEntries: readonly TabExtension[] = [ReconnectOverlay]

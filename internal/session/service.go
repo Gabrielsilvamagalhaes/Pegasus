@@ -55,6 +55,8 @@ type OpenRequest struct {
 type Service struct {
 	dialer   SSHDialer
 	observer Observer
+	// keepalive is how every session is probed, see WithKeepalive.
+	keepalive ssh.Keepalive
 
 	mutex sync.Mutex
 	live  map[ID]*liveSession
@@ -183,8 +185,10 @@ func (s *Service) start(opened *liveSession) error {
 	s.live[opened.id] = opened
 	s.observer.SessionOpened(opened.id)
 	slog.Info("session_opened", "session_id", opened.id)
+	waitLiveness := s.watchLiveness(opened)
 	go func() {
 		defer close(opened.done)
+		defer waitLiveness()
 		reason := opened.relayOutput(s.observer)
 		s.forget(opened.id)
 		slog.Info("session_ended", "session_id", opened.id, "reason", reason)
