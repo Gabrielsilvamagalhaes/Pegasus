@@ -104,3 +104,16 @@ func TestRelaySurvivesGrantsLargerThanTheBalanceCanHold(t *testing.T) {
 		}
 	})
 }
+
+func TestEndedEventNarrowsAnUnansweredServerToALostConnection(t *testing.T) {
+	cases := map[session.EndReason]TerminalEnded{
+		session.EndNoReply:        {SessionID: "a", Reason: session.EndConnectionLost, Unanswered: true},
+		session.EndConnectionLost: {SessionID: "a", Reason: session.EndConnectionLost},
+		session.EndExited:         {SessionID: "a", Reason: session.EndExited},
+	}
+	for reason, want := range cases {
+		if got := endedEvent("a", reason); got != want {
+			t.Errorf("endedEvent(%q) = %+v, want %+v", reason, got, want)
+		}
+	}
+}

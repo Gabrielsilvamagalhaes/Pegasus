@@ -20,6 +20,8 @@ import { hostKeyServiceKey } from './hostkey/hostKeyService'
 import { createWailsHostKeyService } from './hostkey/wailsHostKeyService'
 import { hostServiceKey } from './hosts/hostService'
 import { createWailsHostService } from './hosts/wailsHostService'
+import { reconnectServiceKey } from './reconnect/reconnectService'
+import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
 import { createLocalFontSizeStorage, fontSizeStorageKey } from './terminal/fontSizeStorage'
 import { createWailsTerminalClipboard, terminalClipboardKey } from './terminal/terminalClipboard'
@@ -45,6 +47,7 @@ export function provideServices(app: App): void {
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
+  app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
   app.provide(
     credentialServiceKey,

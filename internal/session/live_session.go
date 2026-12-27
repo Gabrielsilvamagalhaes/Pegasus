@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"sync/atomic"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
@@ -19,6 +20,8 @@ type liveSession struct {
 	ctx        context.Context
 	cancel     context.CancelFunc
 	done       chan struct{}
+	// unanswered is set when the keepalive gave up on the server.
+	unanswered atomic.Bool
 }
 
 func newLiveSession(id ID, connection ssh.Connection, shell ssh.Shell) *liveSession {
@@ -51,6 +54,9 @@ func (l *liveSession) endReason() EndReason {
 	err := l.shell.Wait()
 	if l.ctx.Err() != nil {
 		return EndClosed
+	}
+	if l.unanswered.Load() {
+		return EndNoReply
 	}
 	if err != nil {
 		return EndConnectionLost

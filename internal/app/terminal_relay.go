@@ -23,6 +23,9 @@ type TerminalOutput struct {
 type TerminalEnded struct {
 	SessionID session.ID        `json:"sessionId"`
 	Reason    session.EndReason `json:"reason"`
+	// Unanswered narrows a lost connection to a server that stopped answering
+	// keepalive probes (issue #9).
+	Unanswered bool `json:"unanswered,omitempty"`
 }
 
 // terminalEvents delivers session events to the frontend.
@@ -75,7 +78,16 @@ func (r *terminalRelay) SessionEnded(ctx context.Context, id session.ID, reason 
 	r.mutex.Lock()
 	delete(r.credits, id)
 	r.mutex.Unlock()
-	r.events.sessionEnded(TerminalEnded{SessionID: id, Reason: reason})
+	r.events.sessionEnded(endedEvent(id, reason))
+}
+
+// endedEvent reports an unanswered server as a lost connection with a detail,
+// so that whoever reads only the reason still says something true.
+func endedEvent(id session.ID, reason session.EndReason) TerminalEnded {
+	if reason == session.EndNoReply {
+		return TerminalEnded{SessionID: id, Reason: session.EndConnectionLost, Unanswered: true}
+	}
+	return TerminalEnded{SessionID: id, Reason: reason}
 }
 
 // grantCredit ignores ended sessions: the last grants of the frontend race
