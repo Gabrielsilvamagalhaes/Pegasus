@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 
@@ -107,6 +108,7 @@ func (s *Server) toolsFor(client ClientID) *mcpsdk.Server {
 	for _, tool := range s.setup.Tools {
 		tool.install(sdk, client, s.dispatch)
 	}
+	sdk.AddReceivingMiddleware(s.passRefusedCalls(client))
 	return sdk
 }
 
@@ -114,7 +116,7 @@ func (s *Server) clientConnected(client ClientID) {
 	s.clients.Add(1)
 	slog.Info("agent_connected", "client_id", client)
 	for _, observer := range s.setup.Observers {
-		observer.ClientConnected(client)
+		tellObserver(client, observer.ClientConnected)
 	}
 }
 
@@ -122,6 +124,18 @@ func (s *Server) clientDisconnected(client ClientID) {
 	s.clients.Add(-1)
 	slog.Info("agent_disconnected", "client_id", client)
 	for _, observer := range s.setup.Observers {
-		observer.ClientDisconnected(client)
+		tellObserver(client, observer.ClientDisconnected)
 	}
+}
+
+// tellObserver contains a panic, which would end the application and every open
+// session. The other observers still hear of the client (issue #13).
+func tellObserver(client ClientID, tell func(ClientID)) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			slog.Error("agent_observer_panicked", "client_id", client,
+				"panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+		}
+	}()
+	tell(client)
 }
