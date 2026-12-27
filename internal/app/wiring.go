@@ -82,7 +82,7 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 	announceControl(deps.agentSessions, emit)
-	deps.agentSessions.OnCommandWaiting(newWaitingListener(deps.notifier, emit))
+	announceWaitingCommands(deps.agentSessions, deps.notifier, emit)
 }
 
 // composeAgentBridge builds what stands between an agent and the sessions. The
@@ -91,6 +91,7 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 func composeAgentBridge(
 	deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool, focus *windowFocus,
 ) {
+	closeInterruptedEntries(context.Background(), deps.journal)
 	deps.approvals = newAnnouncedApprovals(emit)
 	deps.approvals.FollowControl(deps.agentSessions)
 	deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))

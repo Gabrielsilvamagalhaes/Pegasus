@@ -77,7 +77,12 @@ func TestTheTerminalGoesBackAtAPromptThatIsPastTheUserOnly(t *testing.T) {
 		"a line that ended":                {phaseIdle, []string{"ls\r", "<S", clean}, NotBlocked},
 		"an empty line":                    {phaseIdle, []string{"\r", clean}, NotBlocked},
 		"an empty line on its way":         {phaseIdle, []string{"\r"}, running},
-		"a line without a command":         {phaseIdle, []string{"# note\r", clean}, NotBlocked},
+		"a line without a command":         {phaseIdle, []string{"# note\r", clean}, outdated},
+		"a line without a command, left":   {phaseIdle, []string{"# note\r", clean, "\x03", clean}, NotBlocked},
+		"a prompt before the line":         {phaseIdle, []string{"\x07", "cat > f\r", clean}, outdated},
+		"more prompts before the line":     {phaseIdle, []string{"\x07", "cat > f\r", clean, "\r", clean, "\r", clean}, outdated},
+		"the line after those prompts":     {phaseIdle, []string{"\x07", "cat > f\r", clean, "\r", clean, "<S"}, running},
+		"the end of that line, at last":    {phaseIdle, []string{"\x07", "cat > f\r", clean, "<S", clean}, NotBlocked},
 		"two lines at once":                {phaseIdle, []string{"sleep 1\rcat > f\r", "<S", waiting}, BlockLineWaiting},
 		"two lines, a slow network":        {phaseIdle, []string{"sleep 1\rcat > f\r", "<S", clean}, outdated},
 		"the second of two lines":          {phaseIdle, []string{"sleep 1\rcat > f\r", "<S", waiting, "<S"}, running},
@@ -88,12 +93,13 @@ func TestTheTerminalGoesBackAtAPromptThatIsPastTheUserOnly(t *testing.T) {
 		"the start of a command, left":     {phaseIdle, []string{"touch x &&\r", "\x03", clean}, NotBlocked},
 		"a marker of a program":            {phaseIdle, []string{"cat log\r", "<S", "<forged"}, running},
 		"a line typed under a program":     {phaseIdle, []string{"cat\r", "<S", "one\r", "\x04", clean}, outdated},
-		"what the program took, accounted": {phaseIdle, []string{"cat\r", "<S", "one\r", "\x04", clean, "\r", clean, "\r", clean}, NotBlocked},
+		"what the program took, accounted": {phaseIdle, []string{"cat\r", "<S", "one\r", "\x04", clean, "\x03", clean, "\x03", clean}, NotBlocked},
 		// While a command of the agent ends.
 		"under a command of the agent":           {phaseRunning, []string{"yes"}, running},
 		"stopping a command of the agent":        {phaseRunning, []string{"\x03", clean}, NotBlocked},
 		"a password for a command of the agent":  {phaseRunning, []string{"pw\r", clean}, outdated},
-		"the empty line after that":              {phaseRunning, []string{"pw\r", clean, "\r", clean}, NotBlocked},
+		"the empty line after that":              {phaseRunning, []string{"pw\r", clean, "\r", clean}, outdated},
+		"Ctrl+D for a command of the agent":      {phaseRunning, []string{"\x04", clean}, outdated},
 		"the empty line after that, on its way":  {phaseRunning, []string{"pw\r", clean, "\r"}, running},
 		"Ctrl+C after that":                      {phaseRunning, []string{"pw\r", clean, "\x03", clean}, NotBlocked},
 		"a line ahead of a command of the agent": {phaseRunning, []string{"cat > f\r", waiting}, BlockLineWaiting},
@@ -101,20 +107,22 @@ func TestTheTerminalGoesBackAtAPromptThatIsPastTheUserOnly(t *testing.T) {
 		"a line that was still on its way":       {phaseRunning, []string{"cat > f\r", clean, "<S"}, running},
 		"the end of that line":                   {phaseRunning, []string{"cat > f\r", clean, "<S", clean}, NotBlocked},
 		"empty lines ahead of a line":            {phaseRunning, []string{"\r", "\r", "cat > f\r", clean, clean, clean}, outdated},
-		"all of them passed":                     {phaseRunning, []string{"\r", "\r", "cat > f\r", clean, clean, clean, clean}, NotBlocked},
+		"a prompt too many":                      {phaseRunning, []string{"\r", "\r", "cat > f\r", clean, clean, clean, clean}, outdated},
+		"half a line left after a line":          {phaseRunning, []string{"pw\r", "ab\x03", clean, clean, clean}, NotBlocked},
+		"many empty lines, then Ctrl+C":          {phaseRunning, []string{"pw\r", "\r\r\r\r\r\r", "\x03", clean, clean}, NotBlocked},
 		"an empty line too early":                {phaseRunning, []string{"\r", "cat > f\r", clean, "\r", clean}, outdated},
 		"the start of a command ahead":           {phaseRunning, []string{"touch x &&\r", clean, "|$ touch x &&\r\n> "}, outdated},
 		"an empty line in that command":          {phaseRunning, []string{"touch x &&\r", clean, "\r"}, running},
 		"before the prompt after a command":      {phaseSettling, []string{"\x04", waiting}, BlockLineWaiting},
 		"a dirty prompt before a first line":     {phaseSettling, []string{"k", waiting}, BlockLineWaiting},
 		// When the shell cannot tell.
-		"the hooks were changed":                {phaseIdle, []string{"PS0=x\r", unknown}, BlockPromptUnknown},
-		"the prompt after that":                 {phaseIdle, []string{"PS0=x\r", unknown, "\r", clean}, NotBlocked},
+		"the hooks were changed":                {phaseIdle, []string{"PS0=x\r", "<S", unknown}, BlockPromptUnknown},
+		"the prompt after that":                 {phaseIdle, []string{"PS0=x\r", "<S", unknown, "\r", clean}, NotBlocked},
 		"a prompt that says nothing":            {phaseIdle, []string{"ls\r", "<A"}, BlockPromptUnknown},
 		"another shell in place of this one":    {phaseIdle, []string{"exec bash\r", "|" + editorOff, "<S", "|" + editorOn + "$ "}, BlockOtherPrompt},
 		"the same, by a command of the agent":   {phaseRunning, []string{"|" + editorOn + "$ ", "k"}, BlockOtherPrompt},
 		"a shell without its prompt hook":       {phaseIdle, []string{"PROMPT_COMMAND=\r", "<S", "ls\r", "<S"}, BlockOtherPrompt},
-		"the shell after another one":           {phaseIdle, []string{"bash\r", "<S", "|" + editorOn, "exit\r", clean, "\r", clean}, NotBlocked},
+		"the shell after another one":           {phaseIdle, []string{"bash\r", "<S", "|" + editorOn, "exit\r", clean, "\x03", clean}, NotBlocked},
 		"a program after another shell":         {phaseIdle, []string{"bash\r", "<S", "|" + editorOn, clean, "ls\r", "<S"}, running},
 		"after the prompt of another shell":     {phaseIdle, []string{"bash\r", "<S", "|" + editorOn, clean, "\r"}, running},
 		"a line that no key ended":              {phaseIdle, []string{"<S", unknown}, BlockPromptUnknown},
@@ -136,14 +144,14 @@ func TestTheTerminalGoesBackAtAPromptThatIsPastTheUserOnly(t *testing.T) {
 	}
 }
 
-// A program can take any number of lines. The user is not to press Enter once for
+// A program can take any number of lines. The user is not to press Ctrl+C once for
 // each of them.
-func TestAFewEmptyLinesAreEnoughAfterALongProgram(t *testing.T) {
+func TestAFewCtrlCAreEnoughAfterALongProgram(t *testing.T) {
 	terminal, _ := agentTerminal(phaseIdle)
 	terminal.play(t, "vim\r", "<S", strings.Repeat("word\r", 500), "<A;1")
 	for range maxPendingLines {
 		terminal.expectBlocked(t, BlockPromptOutdated)
-		terminal.play(t, "\r", "<A;1")
+		terminal.play(t, "\x03", "<A;1")
 	}
 	terminal.expectHandedBack(t)
 }
@@ -240,7 +248,9 @@ func TestAShellThatNeverAskedIsBusyAndNotOutdated(t *testing.T) {
 	terminal.play(t, "k", "<A;1")
 	terminal.expectBlocked(t, BlockPromptOutdated)
 	terminal.handBackAfterCtrlC(t)
-	if err := terminal.startOf(beginCommand(t, terminal)); !errors.Is(err, ErrCommandNotStarted) {
+	run := beginCommand(t, terminal)
+	terminal.typeOutbox()
+	if err := terminal.startOf(run); !errors.Is(err, ErrCommandNotStarted) {
 		t.Errorf("startOf() error = %v, want ErrCommandNotStarted", err)
 	}
 	terminal.play(t, "k")
@@ -279,7 +289,7 @@ func TestAShellThatAsksIsPastTheUser(t *testing.T) {
 	terminal.typeOutbox()
 	terminal.prints("C", run.id)
 	terminal.prints("D;0", run.id)
-	terminal.play(t, "cat > f\r", "<A;1", "\r", "<A;1")
+	terminal.play(t, "cat > f\r", "<A;1", "\x03", "<A;1")
 	terminal.expectHandedBack(t)
 }
 

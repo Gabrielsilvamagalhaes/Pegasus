@@ -231,6 +231,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 	}
 	t.closeTurn()
 	t.run = newCommandRun(rand.Text(), owner, command)
+	t.run.sudo.prompt = []byte(t.sudoPrompt)
 	t.run.observeRun(ctx)
 	t.run.isCalledOff = func() bool { return ctx.Err() != nil }
 	t.enter(phaseSending)
@@ -276,11 +277,8 @@ func (t *commandTerminal) startOf(run *commandRun) error {
 	if run.hasStarted() {
 		return nil
 	}
-	if t.phase == phaseSending && t.run == run {
-		t.lines.block = BlockCommandRunning
-		t.enter(phaseBusy)
-		t.stopHiding()
-		t.releaseHeld()
+	if t.run == run {
+		t.giveUpCommand()
 	}
 	if run.sent {
 		return ErrCommandOutcomeUnknown
@@ -290,6 +288,20 @@ func (t *commandTerminal) startOf(run *commandRun) error {
 	}
 	// The phase says that nobody wants the command when the shell asks for it.
 	return ErrCommandNotStarted
+}
+
+// giveUpCommand takes back what serve did not get to type: it must not come after
+// the call gave up, in front of what the user types next (issue #20). A shell that
+// got it is on its own.
+func (t *commandTerminal) giveUpCommand() {
+	t.dropCommand()
+	if t.phase != phaseSending {
+		return
+	}
+	t.lines.block = BlockCommandRunning
+	t.enter(phaseBusy)
+	t.stopHiding()
+	t.releaseHeld()
 }
 
 // reportOf keeps saying that the user took over, even if they handed the

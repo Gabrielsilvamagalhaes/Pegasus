@@ -128,9 +128,10 @@ type AgentSessions struct {
 	owners    map[ID]OwnerID
 	listeners []func(ClosedByAgent)
 	// controlListeners hear of terminals that change hands.
-	controlListeners []func(ControlState)
+	controlListeners []*newsLane[ControlState]
 	// waitingListeners hear of commands that may wait for input.
-	waitingListeners []func(CommandWaiting)
+	waitingListeners []*newsLane[waitingNews]
+	notices          noticeBudget
 	// opening counts the calls of Open in progress on each host.
 	opening map[host.ID]int
 	// coolUntil holds the hosts that new openings must leave alone.

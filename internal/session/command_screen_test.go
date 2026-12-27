@@ -61,8 +61,10 @@ func TestTheScreenOfTheUserIsReadOnlyOnceTheyHandItBack(t *testing.T) {
 	terminal.handBackAfterCtrlC(t)
 	terminal.expectScreen(t, CommandCompleted, "rm x\nbefore\ntheirs")
 	// It does not count as having read the turn of the user.
+	// Nor does the next command take it away, which brings it to the agent.
+	beginCommand(t, terminal)
 	if page := terminal.readTurn(t.Context()); page.Text != "theirs" {
-		t.Errorf("readTurn() = %q, want the turn still there", page.Text)
+		t.Errorf("readTurn() = %q after the next command, want the turn still there", page.Text)
 	}
 	press(t, terminal, "k")
 	terminal.expectScreen(t, CommandTakenOver, "")
@@ -89,11 +91,55 @@ func TestTheScreenIsReadInPagesAndKeepsAnEnd(t *testing.T) {
 func TestTheScreenHidesTheSecretsOfTheTerminal(t *testing.T) {
 	terminal, _ := agentTerminal(phaseIdle)
 	run := terminal.runTo(t)
-	terminal.receive([]byte(run.id + " " + terminal.key + "\r\n" + terminal.sudoPrompt + "*****\r\n" + terminal.sudoPrompt + "root\r\n"))
-	want := "*** ***\n" + terminal.sudoPrompt + "\n" + terminal.sudoPrompt + "root"
+	terminal.receive([]byte(run.id + " " + terminal.key + "\r\n" + "after\r\n"))
+	want := "*** ***\nafter"
 	terminal.expectScreen(t, CommandStillRunning, "rm x\n"+want)
 	if report := terminal.report(run, 0); report.Output.Text != want {
 		t.Errorf("report = %q, want %q", report.Output.Text, want)
+	}
+}
+
+// What follows the prompt of sudo stands for the password, whatever it is, also
+// when the user took over right at the prompt.
+func TestNothingAfterTheSudoPromptIsReadable(t *testing.T) {
+	for name, feedback := range map[string]string{
+		"nothing": "", "asterisks": "*****", "asterisks erased": "*****" + strings.Repeat("\b \b", 5),
+		"spaces": strings.Repeat(" ", 17), "letters": "hunter2", "over the prompt": "\r***\x1b[3G****\x1b[K**",
+		"tabs, colours and a title": "\t\x1b[31m*\x1b[0m\x1b]0;*****", "a long line": strings.Repeat("x", 2*maxLineRunes),
+		"not even text": "\x00\xff\x1b\x7f\x18\u2022\u2022",
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, isTakenOver := range []bool{false, true} {
+				terminal, _ := agentTerminal(phaseIdle)
+				run := terminal.runTo(t)
+				for _, char := range []byte("first\r\n" + terminal.sudoPrompt) {
+					terminal.receive([]byte{char})
+				}
+				if isTakenOver {
+					press(t, terminal, "h")
+				}
+				terminal.receive([]byte(feedback))
+				terminal.receive([]byte("\r\nroot\r\n" + terminal.sudoPrompt + feedback + "\r\nlast\r\n"))
+				terminal.prints("D;0", run.id)
+				terminal.prints("A;1", terminal.key)
+				if isTakenOver {
+					terminal.handBackAfterCtrlC(t)
+				}
+				prompt := terminal.sudoPrompt
+				rest := "\nroot\n" + prompt + "\nlast"
+				terminal.expectScreen(t, CommandCompleted, "rm x\nfirst\n"+prompt+rest)
+				output, turn := "first\n"+prompt+rest, ""
+				if isTakenOver {
+					output, turn = "first\n"+prompt, rest
+				}
+				if got := terminal.report(run, 0).Output.Text; got != output {
+					t.Errorf("output = %q, want %q", got, output)
+				}
+				if got := terminal.readTurn(t.Context()).Text; got != turn {
+					t.Errorf("readTurn() = %q, want %q", got, turn)
+				}
+			}
+		})
 	}
 }
 

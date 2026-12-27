@@ -96,9 +96,9 @@ type commandTerminal struct {
 	lines   userLines
 	// shown is the output of the session as the user saw it.
 	shown recording
-	// sudoFeedback matches what must not be read after sudoPrompt.
-	sudoFeedback *regexp.Regexp
-	watching     commandWatch
+	// sudo filters what goes in shown and in turn.
+	sudo     sudoFilter
+	watching commandWatch
 	// unreported are the commands that ended and whose observer did not hear yet.
 	unreported []*commandRun
 }
@@ -107,7 +107,7 @@ func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits C
 	sudoPrompt := "[pegasus sudo " + rand.Text()[:10] + "] password: "
 	return &commandTerminal{
 		session: session, shell: shell, server: server, limits: limits.withDefaults(),
-		key: rand.Text(), loadID: rand.Text(), sudoPrompt: sudoPrompt, sudoFeedback: feedbackAfter(sudoPrompt),
+		key: rand.Text(), loadID: rand.Text(), sudoPrompt: sudoPrompt, sudo: sudoFilter{prompt: []byte(sudoPrompt)},
 		watching: commandWatch{clock: systemCommandClock{}},
 		work:     make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}

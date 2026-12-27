@@ -118,6 +118,8 @@ type commandRun struct {
 	// isCalledOff tells whether the call that asked for the command ended.
 	isCalledOff func() bool
 	recording
+	// sudo filters what goes in the recording.
+	sudo sudoFilter
 	// sent is set once the shell was given the command, and withdrawn when the
 	// caller stopped waiting before that. Never both.
 	sent      bool
@@ -196,7 +198,6 @@ func (t *commandTerminal) masked(page OutputPage, commandID string) OutputPage {
 			page.Text = strings.ReplaceAll(page.Text, secret, "***")
 		}
 	}
-	page.Text = t.sudoFeedback.ReplaceAllString(page.Text, "$1")
 	return page
 }
 

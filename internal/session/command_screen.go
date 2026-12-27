@@ -1,9 +1,6 @@
 package session
 
-import (
-	"context"
-	"regexp"
-)
+import "context"
 
 // ScreenReport is what a terminal showed, and how far the last command of the
 // client in it is.
@@ -36,9 +33,10 @@ func (a *AgentSessions) ReadScreen(ctx context.Context, owner OwnerID, id ID, be
 // recordShown keeps what the user is shown for the agent, and returns it. What
 // may be read of it is decided when it is read.
 func (t *commandTerminal) recordShown(drawn []byte) []byte {
-	t.recordTurn(drawn)
 	if t.control != nil {
-		t.shown.raw = append(t.shown.raw, drawn...)
+		readable := t.sudo.readable(drawn)
+		t.recordTurn(readable)
+		t.shown.raw = append(t.shown.raw, readable...)
 	}
 	return drawn
 }
@@ -89,10 +87,4 @@ func (t *commandTerminal) stateOf(run *commandRun) (state CommandState, exitCode
 	default:
 		return CommandStillRunning, 0
 	}
-}
-
-// feedbackAfter matches the signs that sudo may show for the letters of a
-// password, whose number is nobody's business.
-func feedbackAfter(sudoPrompt string) *regexp.Regexp {
-	return regexp.MustCompile("(" + regexp.QuoteMeta(sudoPrompt) + `)\*+`)
 }

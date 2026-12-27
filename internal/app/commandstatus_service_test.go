@@ -13,6 +13,21 @@ type FakeNotifier struct{ Notices []string }
 
 func (f *FakeNotifier) Notify(title, body string) { f.Notices = append(f.Notices, title+" | "+body) }
 
+// FakeWaitingCommandSource tells its listeners one after the other.
+type FakeWaitingCommandSource struct {
+	listeners []func(session.CommandWaiting)
+}
+
+func (f *FakeWaitingCommandSource) OnCommandWaiting(listener func(session.CommandWaiting)) {
+	f.listeners = append(f.listeners, listener)
+}
+
+func (f *FakeWaitingCommandSource) tell(changed session.CommandWaiting) {
+	for _, listener := range f.listeners {
+		listener(changed)
+	}
+}
+
 // FakeWatchedCommands lists Waiting.
 type FakeWatchedCommands struct{ Waiting []session.CommandWaiting }
 
@@ -20,13 +35,17 @@ func (f FakeWatchedCommands) WaitingCommands() []session.CommandWaiting { return
 
 func TestAWaitingCommandReachesTheFrontendAndTheUser(t *testing.T) {
 	notifier, emitted := &FakeNotifier{}, []string{}
-	listener := newWaitingListener(notifier, func(name string, data ...any) bool {
+	source := &FakeWaitingCommandSource{}
+	announceWaitingCommands(source, notifier, func(name string, data ...any) bool {
 		emitted = append(emitted, fmt.Sprintf("%s %+v", name, data))
 		return false
 	})
-	listener(session.CommandWaiting{SessionID: "s", HostName: "web-1", Waiting: true, Notify: true})
-	listener(session.CommandWaiting{SessionID: "s", HostName: "web-1", Waiting: true})
-	listener(session.CommandWaiting{SessionID: "s", HostName: "web-1"})
+	source.tell(session.CommandWaiting{SessionID: "s", HostName: "web-1", Waiting: true, Notify: true})
+	source.tell(session.CommandWaiting{SessionID: "s", HostName: "web-1", Waiting: true})
+	source.tell(session.CommandWaiting{SessionID: "s", HostName: "web-1"})
+	if len(source.listeners) != 2 {
+		t.Errorf("%d listeners, want one that a hung desktop cannot hold up", len(source.listeners))
+	}
 	want := []string{"Pegasus | web-1: a command of the agent may be waiting for your input."}
 	if !slices.Equal(notifier.Notices, want) {
 		t.Errorf("notices = %q, want %q", notifier.Notices, want)

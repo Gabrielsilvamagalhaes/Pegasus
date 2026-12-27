@@ -121,6 +121,34 @@ func TestACommandTheShellAsksForTooLateIsNeverTyped(t *testing.T) {
 	}
 }
 
+// Issue #20: the call gave up before serve got to type what it was to.
+func TestNothingOfACallThatGaveUpIsTypedLater(t *testing.T) {
+	for name, tc := range map[string]struct {
+		until func(*commandTerminal)
+		typed string
+	}{
+		"the trigger": {func(*commandTerminal) {}, ""},
+		"the command": {func(terminal *commandTerminal) {
+			terminal.typeOutbox()
+			terminal.prints("R", terminal.key)
+		}, triggerKeys + abortPayload},
+	} {
+		t.Run(name, func(t *testing.T) {
+			terminal, shell := agentTerminal(phaseIdle)
+			run := beginCommand(t, terminal)
+			tc.until(terminal)
+			if err := terminal.startOf(run); !errors.Is(err, ErrCommandNotStarted) {
+				t.Errorf("startOf() error = %v, want ErrCommandNotStarted", err)
+			}
+			press(t, terminal, "user\r")
+			terminal.typeOutbox()
+			if want := tc.typed + "user\r"; shell.Typed() != want {
+				t.Errorf("typed %q, want %q", shell.Typed(), want)
+			}
+		})
+	}
+}
+
 func TestKeysOfTheUserWaitWhileTheShellReadsACommand(t *testing.T) {
 	terminal := newPlayedTerminal(t, CommandLimits{})
 	terminal.start(t.Context(), "ls")
