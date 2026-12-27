@@ -51,7 +51,8 @@ func NewKnownHostStore(database KnownHostDatabase) *KnownHostStore {
 	return &KnownHostStore{database: database}
 }
 
-// Find returns the key stored for endpoint, or ErrUnknownHostKey.
+// Find returns the key stored for endpoint. It fails with ErrUnknownHostKey
+// when there is none and with ErrHostKeyUnreadable when the entry is corrupt.
 //
 //	key, err := known.Find(ctx, endpoint)
 func (s *KnownHostStore) Find(ctx context.Context, endpoint Endpoint) (HostKey, error) {
@@ -69,7 +70,7 @@ func (s *KnownHostStore) Find(ctx context.Context, endpoint Endpoint) (HostKey, 
 	}
 	key, err := gossh.ParsePublicKey(marshaled)
 	if err != nil {
-		return HostKey{}, knownHostFailure("read", endpoint, err)
+		return HostKey{}, unreadableHostKey(endpoint, err)
 	}
 	return newHostKey(key), nil
 }
@@ -108,12 +109,21 @@ func (s *KnownHostStore) change(
 }
 
 // canonicalAddress makes the spellings of one address share a key: host names
-// compare without case, and an IPv6 address has several forms.
+// compare without case and may end in the dot of the DNS root, and an IP
+// address has several IPv6 forms, one of them for IPv4.
 func canonicalAddress(endpoint Endpoint) string {
 	if ip, err := netip.ParseAddr(endpoint.Address); err == nil {
-		return ip.String()
+		return ip.Unmap().String()
 	}
-	return strings.ToLower(endpoint.Address)
+	return strings.ToLower(strings.TrimSuffix(endpoint.Address, "."))
+}
+
+func unreadableHostKey(endpoint Endpoint, err error) error {
+	return &HostKeyFailure{
+		code:   "hostkey.unreadable",
+		params: map[string]string{"endpoint": endpoint.String()},
+		cause:  fmt.Errorf("%w: %s: expected a key in SSH wire format: %w", ErrHostKeyUnreadable, endpoint, err),
+	}
 }
 
 func knownHostFailure(action string, endpoint Endpoint, err error) error {

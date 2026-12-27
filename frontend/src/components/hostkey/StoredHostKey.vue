@@ -10,7 +10,10 @@ const props = defineProps<{ service: HostKeyService; address: string; port: numb
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { stored, busy, failure, forget } = useStoredHostKey(props.service, () => props)
+const { stored, unreadable, busy, failure, forget } = useStoredHostKey(
+  props.service,
+  () => props,
+)
 const confirming = ref(false)
 
 const endpoint = computed(() => endpointText(props))
@@ -29,6 +32,8 @@ watch(stored, () => {
     <template v-if="stored">
       <p>{{ t('hostkey.settings.stored', { endpoint }) }}</p>
       <p class="key">{{ stored.algorithm }} {{ stored.fingerprint }}</p>
+    </template>
+    <template v-if="stored || unreadable">
       <div v-if="confirming" role="alertdialog" :aria-label="t('hostkey.settings.replace')">
         <p>{{ t('hostkey.settings.question') }}</p>
         <div class="actions">

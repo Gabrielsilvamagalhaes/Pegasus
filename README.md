@@ -2,9 +2,7 @@
 
 Desktop SSH client with an MCP bridge that lets Claude Code work on a remote host without ever
 seeing credentials. Linux only. Under construction: today it opens one terminal from an address, a
-port, a user and a password, and **it accepts any host key** until
-[#7](https://github.com/Gabrielsilvamagalhaes/Pegasus/issues/7) is done, so use it only against
-servers and networks you trust.
+port, a user and a password.
 
 ## Toolchain
 

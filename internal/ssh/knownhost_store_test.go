@@ -59,9 +59,14 @@ func TestKnownHostKeyIsBoundToAddressAndPort(t *testing.T) {
 	key := newHostKey(t)
 	addKnownKey(t, known, ssh.Endpoint{Address: "Web.example", Port: 22}, key)
 	addKnownKey(t, known, ssh.Endpoint{Address: "2001:DB8:0::1", Port: 22}, key)
+	addKnownKey(t, known, ssh.Endpoint{Address: "203.0.113.7", Port: 22}, key)
 	cases := map[ssh.Endpoint]error{
-		{Address: "web.EXAMPLE", Port: 22}:   nil,
-		{Address: "2001:db8::1", Port: 22}:   nil,
+		{Address: "web.EXAMPLE", Port: 22}:  nil,
+		{Address: "2001:db8::1", Port: 22}:  nil,
+		{Address: "web.example.", Port: 22}: nil,
+
+		{Address: "::ffff:203.0.113.7", Port: 22}: nil,
+
 		{Address: "web.example", Port: 2222}: ssh.ErrUnknownHostKey,
 		{Address: "db.example", Port: 22}:    ssh.ErrUnknownHostKey,
 	}
@@ -88,6 +93,35 @@ func TestStoredHostKeyOnlyChangesAfterItIsForgotten(t *testing.T) {
 	addKnownKey(t, known, endpoint, second)
 	if got, err := known.Find(t.Context(), endpoint); err != nil || got.Fingerprint != second.Fingerprint {
 		t.Errorf("Find() = %s, %v, want the second key %s", got.Fingerprint, err, second.Fingerprint)
+	}
+}
+
+func TestUnreadableStoredKeyBlocksUntilItIsForgotten(t *testing.T) {
+	database := sqlitedb.New(filepath.Join(t.TempDir(), "a.db"), ssh.Migrations())
+	defer func() { _ = database.Close() }()
+	handle, err := database.Handle(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrupt := `INSERT INTO known_host_keys (address, port, public_key) VALUES ('test.invalid', 22, x'00')`
+	if _, err := handle.ExecContext(t.Context(), corrupt); err != nil {
+		t.Fatal(err)
+	}
+	known := ssh.NewKnownHostStore(database)
+	verifier := ssh.NewTrustOnFirstUse(known, &FakeHostKeyConfirmer{Answers: []bool{true}})
+	err = dialOnce(t, newServer(t), verifier)
+	var failure *ssh.HostKeyFailure
+	if !errors.As(err, &failure) || failure.FailureCode() != "hostkey.unreadable" || !errors.Is(err, ssh.ErrHostKeyRejected) {
+		t.Fatalf("Dial() error = %v, want ErrHostKeyRejected with code hostkey.unreadable", err)
+	}
+	if endpoint := failure.FailureParams()["endpoint"]; endpoint != "test.invalid:22" {
+		t.Errorf("endpoint param = %q, want test.invalid:22", endpoint)
+	}
+	if err := known.Forget(t.Context(), testTarget().Endpoint); err != nil {
+		t.Fatalf("Forget() error = %v", err)
+	}
+	if err := dialOnce(t, newServer(t), verifier); err != nil {
+		t.Errorf("Dial() after forgetting = %v", err)
 	}
 }
 
