@@ -118,20 +118,15 @@ func TestAgentServerOffersTheRegisteredTools(t *testing.T) {
 }
 
 // The audit has to see what the others decide, and the policy has to decide
-// before the user is asked. Other gates may stand between them.
-func TestAgentGatesAuditThenApplyThePolicyThenAsk(t *testing.T) {
-	gates := agentGates(dependencies{})
-	previous := -1
-	for _, want := range []mcp.Gate{mcp.NewAuditGate(nil, nil), mcp.NewPolicyGate(nil, nil, nil), mcp.NewApprovalGate(nil, nil)} {
-		isWanted := func(gate mcp.Gate) bool { return reflect.TypeOf(gate) == reflect.TypeOf(want) }
-		index := slices.IndexFunc(gates, isWanted)
-		if index <= previous {
-			t.Errorf("%T is at %d in agentGates(), want it after %d", want, index, previous)
-		}
-		previous = index
+// before the user is asked. The whole order is in docs/adr/0001.
+func TestAgentGatesStandInTheDocumentedOrder(t *testing.T) {
+	want := []mcp.Gate{
+		mcp.NewAuditGate(nil, nil), (*mcp.PanicGate)(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
+		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil), mcp.NewApprovalGate(nil, nil),
 	}
-	if previous != len(gates)-1 {
-		t.Errorf("the approval gate is at %d of %d, want it last", previous, len(gates))
+	isSame := func(one, other mcp.Gate) bool { return reflect.TypeOf(one) == reflect.TypeOf(other) }
+	if gates := agentGates(dependencies{}); !slices.EqualFunc(gates, want, isSame) {
+		t.Errorf("agentGates() = %T, want %T", gates, want)
 	}
 }
 
