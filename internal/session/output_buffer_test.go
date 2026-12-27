@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func bufferOf(chunks ...string) *outputBuffer {
@@ -29,6 +30,7 @@ func TestOutputIsCleanText(t *testing.T) {
 		"erased before rewriting": {"downloading\r\x1b[Kok\r\n", "ok"},
 		"line erased in place":    {"downloading\x1b[2K\rok", "ok"},
 		"erased up to the cursor": {"abcd\b\x1b[1Kx", "   x"},
+		"erased twice":            {"ab\x1b[1K\rx\x1b[1Ky", " y"},
 		"backspace":               {"abd\bc", "abc"},
 		"backspace at the start":  {"\b\ba", "a"},
 		"cursor column":           {"abc\x1b[1Gx\x1b[5Gy", "xbc y"},
@@ -135,5 +137,40 @@ func TestAPageOfLongLinesIsSmall(t *testing.T) {
 	if len(page.Text) > maxPageBytes || page.LastLine != 100 || page.FirstLine < 60 {
 		t.Errorf("page = %d-%d with %d bytes, want the last lines in at most %d",
 			page.FirstLine, page.LastLine, len(page.Text), maxPageBytes)
+	}
+}
+
+// A command must not be able to keep the terminal busy with a few bytes. The
+// limit is far above what a machine under load needs.
+func TestCursorMovementsAreCheap(t *testing.T) {
+	long := strings.Repeat("x", maxLineRunes-1)
+	for name, tc := range map[string]struct{ before, repeated string }{
+		"far column":       {"", "\x1b[32767Gx\n"},
+		"far forward":      {"", "\x1b[32767Cx\n"},
+		"growing forward":  {"", "\x1b[32767Cx"},
+		"erase a long one": {long, "\x1b[1K"},
+		"erase and redraw": {long, "\x1b[1Kx"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			buffer := bufferOf(tc.before)
+			chunk := []byte(strings.Repeat(tc.repeated, outputChunkSize/len(tc.repeated)))
+			start := time.Now()
+			for range 4 {
+				buffer.write(chunk)
+			}
+			if took := time.Since(start) / 4; took > 40*time.Millisecond {
+				t.Errorf("a read of %d bytes took %s, want a few milliseconds", len(chunk), took)
+			}
+		})
+	}
+}
+
+func TestTheCursorMovesFreelyInsideALine(t *testing.T) {
+	line := strings.Repeat("a", 2000)
+	if got := bufferOf(line + "\x1b[1500Gb").page(0).Text; got[1499] != 'b' || len(got) != 2000 {
+		t.Errorf("column 1500 holds %q in %d columns, want b in 2000", got[1499], len(got))
+	}
+	if got := bufferOf("\x1b[9999Gb").page(0).Text; len(got) != maxBlankColumns {
+		t.Errorf("a far column is %d wide, want %d", len(got), maxBlankColumns)
 	}
 }

@@ -18,6 +18,7 @@ import (
 const fakePrompt = "\x1b[?2004h$ "
 
 var (
+	loaderID    = regexp.MustCompile(`133;R;aid=(\w+)`)
 	scriptKey   = regexp.MustCompile(`__pegasus_key=(\w+)`)
 	encodedChar = regexp.MustCompile(`\\0([0-7]{3})`)
 )
@@ -141,16 +142,16 @@ func (f *FakeIntegratedShell) serve() {
 		case strings.HasSuffix(line, "\x18\x1f"):
 			f.takeCommand()
 		case strings.Contains(line, "__pegasus_script"):
-			f.load()
+			f.load(line)
 		default:
 			f.Print(line + "\n" + fakePrompt)
 		}
 	}
 }
 
-func (f *FakeIntegratedShell) load() {
-	f.Print("echo of the loader\r\n\x1b]133;R\x07")
-	script, ok := f.readUntil("\n.\n")
+func (f *FakeIntegratedShell) load(loader string) {
+	f.Print("echo of the loader\r\n\x1b[?2004l\x1b]133;R;aid=" + loaderID.FindStringSubmatch(loader)[1] + "\x07")
+	script, ok := f.readUntil("\n__pegasus_script_ends\n")
 	if !ok {
 		return
 	}

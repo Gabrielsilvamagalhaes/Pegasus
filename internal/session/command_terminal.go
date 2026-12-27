@@ -3,7 +3,6 @@ package session
 import (
 	"bytes"
 	"crypto/rand"
-	"log/slog"
 	"regexp"
 	"sync"
 	"time"
@@ -65,6 +64,8 @@ type commandTerminal struct {
 	limits  CommandLimits
 	// key is the ID of the markers that belong to no command.
 	key string
+	// loadID is the ID of the marker the loader asks for the script with.
+	loadID string
 	// sudoPrompt is what sudo asks for a password with, for issue #18. Programs
 	// can read it from their environment, so it proves nothing by itself.
 	sudoPrompt string
@@ -89,8 +90,9 @@ type commandTerminal struct {
 	// outbox is what serve types next, held what the user typed meanwhile.
 	outbox []byte
 	held   []byte
-	// scriptWanted is set while the loader waits for the script.
-	scriptWanted bool
+	// heldSince is when the first of the held keys was typed.
+	heldSince time.Time
+	load      loadProgress
 	// promptLines is how many line ends the prompt has.
 	promptLines int
 	run         *commandRun
@@ -103,7 +105,7 @@ type commandTerminal struct {
 func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits CommandLimits) *commandTerminal {
 	return &commandTerminal{
 		session: session, shell: shell, server: server, limits: limits.withDefaults(),
-		key: rand.Text(), sudoPrompt: "[pegasus sudo " + rand.Text()[:10] + "] password: ",
+		key: rand.Text(), loadID: rand.Text(), sudoPrompt: "[pegasus sudo " + rand.Text()[:10] + "] password: ",
 		work: make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
 }
@@ -153,7 +155,7 @@ func (t *commandTerminal) holdsBack(keys []byte) bool {
 		return isReading
 	}
 	if isReading {
-		t.held = append(t.held, keys...)
+		t.hold(keys)
 		return true
 	}
 	t.noteUserKeys(keys)
@@ -165,8 +167,18 @@ func (t *commandTerminal) holdsBack(keys []byte) bool {
 	return true
 }
 
+func (t *commandTerminal) hold(keys []byte) {
+	if len(t.held) == 0 {
+		t.heldSince = time.Now()
+		t.wake() // load has to wait less from now on
+	}
+	t.held = append(t.held, keys...)
+}
+
 func (t *commandTerminal) noteUserKeys(keys []byte) {
 	switch {
+	case t.phase == phaseUnavailable:
+		t.noteUnreadKeys(keys)
 	case t.phase == phaseOpening:
 		// The integration would be typed in the middle of what the user types.
 		t.giveUp("the user typed first")
@@ -188,20 +200,14 @@ func (t *commandTerminal) releaseHeld() {
 	t.typeSoon(string(keys))
 }
 
-// giveUp leaves the session as it would be without shell integration.
-func (t *commandTerminal) giveUp(reason string) {
-	slog.Warn("shell_integration_unavailable", "session_id", t.session, "reason", reason)
-	t.enter(phaseUnavailable)
-	t.stopHiding()
-	t.releaseHeld()
-}
-
 func (t *commandTerminal) hide() { t.hiding, t.hidden = true, nil }
 
-// stopHiding shows with the next output what was hidden by mistake.
+// stopHiding shows with the next output what was hidden and is not the echo of
+// Pegasus.
 func (t *commandTerminal) stopHiding() {
-	t.late = append(t.late, t.hidden...)
+	t.late = append(t.late, withoutTraces(t.hidden)...)
 	t.hiding, t.hidden = false, nil
+	t.wake()
 }
 
 // replaceHidden drops what was hidden except the modes it switched, and returns

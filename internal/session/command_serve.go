@@ -6,23 +6,32 @@ import (
 )
 
 // serve puts the shell integration in the shell and then types what the other
-// methods ask for, until ctx ends.
-func (t *commandTerminal) serve(ctx context.Context) {
+// methods ask for, until ctx ends. showLate shows what takeLate returns.
+func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 	shell, err := findLoginShell(ctx, t.server)
 	if err != nil {
 		t.fail("the login shell is not known to be bash or zsh")
 	} else {
 		t.awaitFirstPrompt(ctx, shell)
-		t.load(ctx)
+		t.loadScript(ctx)
 	}
 	for {
 		select {
 		case <-t.work:
 			t.typeOutbox()
+			showLate()
 		case <-ctx.Done():
 			return
 		}
 	}
+}
+
+func (t *commandTerminal) takeLate() []byte {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	late := t.late
+	t.late = nil
+	return late
 }
 
 // typeOutbox ignores a failure: the end of the session follows it.
@@ -74,42 +83,15 @@ func (t *commandTerminal) untilFirstPrompt(shell loginShell) (remaining time.Dur
 	if t.phase != phaseOpening {
 		return 0, true
 	}
-	quiet, isPrompt := t.screen.quiet(shell)
-	if !isPrompt {
+	if !t.screen.isReading() {
 		return time.Hour, false
 	}
-	remaining = quiet - time.Since(t.lastOutput)
+	remaining = editorQuiet - time.Since(t.lastOutput)
 	if remaining > 0 {
 		return remaining, false
 	}
-	t.enter(phaseLoading)
-	t.screen = firstPrompt{}
-	t.hide()
-	t.scriptWanted = true
-	t.typeSoon(loader(shell))
+	t.beginLoad(shell)
 	return 0, true
-}
-
-// load types what the shell asks for until it shows a prompt with markers.
-func (t *commandTerminal) load(ctx context.Context) {
-	limit := time.NewTimer(t.limits.Ready)
-	defer limit.Stop()
-	for {
-		changed, phase := t.watch()
-		if phase != phaseLoading {
-			return
-		}
-		select {
-		case <-t.work:
-			t.typeOutbox()
-		case <-changed:
-		case <-limit.C:
-			t.fail("the shell did not answer")
-			return
-		case <-ctx.Done():
-			return
-		}
-	}
 }
 
 // watch returns the phase and a channel that is closed when it changes.

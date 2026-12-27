@@ -25,6 +25,10 @@ type liveSession struct {
 	unanswered atomic.Bool
 	// terminal is nil without shell integration.
 	terminal *commandTerminal
+	// relaying keeps the calls to the observer in order: the shell integration
+	// shows output it had held back from a goroutine of its own.
+	relaying sync.Mutex
+	isOver   bool
 }
 
 func newLiveSession(id ID, connection ssh.Connection, shell ssh.Shell) *liveSession {
@@ -52,16 +56,36 @@ func (l *liveSession) relayOutput(observer Observer) EndReason {
 	}
 	reason := l.endReason()
 	_ = l.connection.Close()
+	l.endRelay()
 	observer.SessionEnded(l.ctx, l.id, reason)
 	return reason
 }
 
 func (l *liveSession) relayChunk(observer Observer, chunk []byte) {
+	l.relaying.Lock()
+	defer l.relaying.Unlock()
 	if l.terminal != nil {
 		chunk = l.terminal.receive(chunk)
 	}
 	if len(chunk) > 0 {
 		observer.SessionOutput(l.ctx, l.id, chunk)
+	}
+}
+
+// endRelay makes sure that nothing is shown after the end.
+func (l *liveSession) endRelay() {
+	l.relaying.Lock()
+	defer l.relaying.Unlock()
+	l.isOver = true
+}
+
+// relayLate shows what the shell integration held back, without waiting for the
+// shell to print something else.
+func (l *liveSession) relayLate(observer Observer) {
+	l.relaying.Lock()
+	defer l.relaying.Unlock()
+	if late := l.terminal.takeLate(); len(late) > 0 && !l.isOver {
+		observer.SessionOutput(l.ctx, l.id, late)
 	}
 }
 
@@ -75,10 +99,10 @@ func (l *liveSession) typeIn(keys []byte) error {
 
 // serveTerminal runs the shell integration until the session ends. The returned
 // function waits for that, after the context of the session was cancelled.
-func (l *liveSession) serveTerminal() (wait func()) {
+func (l *liveSession) serveTerminal(observer Observer) (wait func()) {
 	var serving sync.WaitGroup
 	if l.terminal != nil {
-		serving.Go(func() { l.terminal.serve(l.ctx) })
+		serving.Go(func() { l.terminal.serve(l.ctx, func() { l.relayLate(observer) }) })
 	}
 	return serving.Wait
 }

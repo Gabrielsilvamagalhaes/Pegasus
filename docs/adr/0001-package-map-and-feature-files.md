@@ -175,8 +175,9 @@ the call. An `*AgentError` returned after `next` is taken as a decision to withh
 `Ask(ctx, approval.Request{Kind, SessionID, HostID, Text})` waits for the user and returns a
 `Decision` with `Approved`, `Denied` or `Expired`. The interface answers by ID, and an answer is good
 for that request only. `DenyAll` denies whatever waits. Limits: one request per session and eight in
-all, five minutes to answer, a minute before the same request can come back after it was denied, not
-answered or dropped, and ten seconds before a session whose agent dropped a request can make another.
+all, and five minutes to answer. After a denial the session can request nothing for a minute. After
+a request that nobody answered or the agent dropped, the same one cannot come back for a minute, and
+a drop also pauses the session for ten seconds.
 
 A new kind of request (#15, #21, #24) is a constant of type `approval.Kind` in a file of its own and
 a `title` under `approval.<kind>` in `locales/en/approval.json`. `Text` holds all that the user must
@@ -185,7 +186,8 @@ becomes a field of `approval.Decision`.
 
 `session.VisibleCommand` turns the text into parts that hide nothing: line ends, controls, escape
 sequences, bidirectional marks and invisible letters are escaped and highlighted. The prompt never
-takes the focus and has no shortcut, because the agent chooses when it appears.
+takes the focus and has no shortcut, because the agent chooses when it appears. It cannot be approved
+before the end of the text was in view.
 
 `approval.Notifier` is how a request reaches a user who looks elsewhere. `app.DesktopNotifier`
 implements it and nothing calls it yet.
@@ -198,9 +200,12 @@ the user too, since #22 shares them with the agent.
 
 1. A second channel asks the server for the login shell. For anything but bash and zsh nothing is
    ever typed.
-2. Once the shell shows a prompt, Pegasus types a loader. It reads `shell_integration.sh` from the
-   terminal, so there is no file on the server, and what was typed is in no history. The echo is
-   held back from the user, and so are the keys of the user until the shell is done.
+2. Once a line editor says that it reads (`ESC [ ? 2004 h`), Pegasus types a loader. It never guesses
+   from the look of the screen, so a session without that sign stays without integration: bash
+   before 5.1, bracketed paste turned off, a question or a full-screen program of a startup file.
+   The loader reads `shell_integration.sh` from the terminal, so there is no file on the server, and
+   what was typed is in no history. The echo is held back from the user, and so are the keys of the
+   user, for two seconds at most. A shell that does not take the integration is left as it is.
 3. For a command, Pegasus types two control characters. The shell answers that it is ready to read,
    and only then gets the command, encoded, with a random ID. Whatever else is in the foreground
    gets no command.
@@ -211,6 +216,10 @@ The ID is known to nobody but the shell, and is replaced in what the agent reads
 programs that the command starts cannot forge the end of a command. Code that the shell itself
 evaluates can, for instance a sourced script, and so can a program allowed to read the memory of the
 shell. What a background job prints while a command runs counts as output of that command.
+
+The sign of a line editor does not say whose it is. A bash or zsh that a startup file starts gets
+the integration in place of the login shell, which has none once that shell exits. A question that a
+startup file asks with `read -e` takes the loader for its answer.
 
 A command that outlasts a minute returns the status `running` and is left alone. The session takes
 no other command until it ends, and `run_command_output` tells when that is.

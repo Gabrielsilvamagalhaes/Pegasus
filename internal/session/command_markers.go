@@ -10,6 +10,14 @@ import (
 // receive takes output of the shell in and returns what the user is shown, in
 // memory of its own.
 func (t *commandTerminal) receive(chunk []byte) []byte {
+	shown, run := t.take(chunk)
+	if run != nil {
+		t.readOutput(run)
+	}
+	return shown
+}
+
+func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.lastOutput = time.Now()
@@ -17,7 +25,7 @@ func (t *commandTerminal) receive(chunk []byte) []byte {
 		t.screen.note(chunk)
 		t.wake()
 	}
-	shown := t.late
+	shown = t.late
 	t.late = nil
 	for _, piece := range t.parser.Parse(chunk) {
 		if piece.Marker != nil {
@@ -28,23 +36,27 @@ func (t *commandTerminal) receive(chunk []byte) []byte {
 		}
 		shown = append(shown, t.show(piece.Raw)...)
 	}
-	return shown
+	return shown, t.run
 }
 
 // show also records the output of the running command. A marker that is not
 // from the integration is output as any other.
 func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning {
-		t.run.output.write(raw)
+		t.run.raw = append(t.run.raw, raw...)
 	}
 	if !t.hiding {
 		return raw
 	}
 	t.hidden = append(t.hidden, raw...)
+	t.noteTaken()
+	if t.phase == phaseUnavailable {
+		return t.endLoadEcho()
+	}
 	if len(t.hidden) <= maxHidden {
 		return nil
 	}
-	shown := t.hidden
+	shown := withoutTraces(t.hidden)
 	t.hiding, t.hidden = false, nil
 	return shown
 }
@@ -54,7 +66,7 @@ func (t *commandTerminal) show(raw []byte) []byte {
 // without the right ID, or at the wrong time, is not ours.
 func (t *commandTerminal) obey(marker osc133.Marker) (drawn []byte, isOurs bool) {
 	switch {
-	case marker.Kind == osc133.InputWanted && t.scriptWanted && marker.ID == "":
+	case marker.Kind == osc133.InputWanted && marker.ID == t.loadID && !t.load.isAnswered:
 		t.giveScript()
 		return nil, true
 	case marker.ID == t.key:
@@ -73,6 +85,8 @@ func (t *commandTerminal) obeyShell(marker osc133.Marker) (drawn []byte, isOurs 
 		t.giveCommand()
 	case osc133.PromptLines:
 		t.promptLines = min(marker.Number, maxPromptLines)
+	case osc133.LoadRefused:
+		drawn = t.refuseLoad()
 	case osc133.PromptStart:
 		drawn = t.reachPrompt()
 	default:
@@ -95,17 +109,6 @@ func (t *commandTerminal) obeyCommand(marker osc133.Marker) (drawn []byte, isOur
 	}
 }
 
-// giveScript answers the loader. One that asks after Pegasus gave up is
-// interrupted, because it may have read keys of the user by then.
-func (t *commandTerminal) giveScript() {
-	t.scriptWanted = false
-	if t.phase != phaseLoading {
-		t.typeSoon(interruptKey)
-		return
-	}
-	t.typeSoon(integrationScript(t.key, t.sudoPrompt))
-}
-
 // giveCommand answers a shell that waits for a command. When nobody wants one
 // anymore, an empty one brings the shell back to its prompt.
 func (t *commandTerminal) giveCommand() {
@@ -125,6 +128,10 @@ func (t *commandTerminal) startOutput() []byte {
 }
 
 func (t *commandTerminal) reachPrompt() []byte {
+	if t.phase == phaseUnavailable {
+		// Too late: what the user typed since then may start something.
+		return nil
+	}
 	if t.run != nil && !isClosed(t.run.ended) {
 		// The shell is free and never told how the command ended.
 		t.run.end(0, false)

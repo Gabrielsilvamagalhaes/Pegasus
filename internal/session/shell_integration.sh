@@ -5,14 +5,23 @@
 # The shell prints OSC 133 markers with an id:
 #   A  a new prompt, so the shell is free       id: the key of the session
 #   R  the shell waits for a command            id: the key of the session
+#   F  the shell does not take the integration  id: the key of the session
 #   L  how many line ends the prompt has        id: the key of the session
 #   C  the output of the command starts here    id: the one of the command
 #   D  the command ended, with its exit code    id: the one of the command
 #
-# Pegasus replaces @KEY@ and @SUDO@.
+# Every expansion is quoted, because the user or a command may set IFS to
+# anything. Pegasus replaces @KEY@ and @SUDO@.
 __pegasus_key=@KEY@; __pegasus_command=; __pegasus_id=
-export SUDO_PROMPT='@SUDO@'
 __pegasus_mark() { builtin printf '\033]133;%s;aid=%s\007' "$1" "$2"; }
+if [ "${__pegasus_space-}" = off ]; then unsetopt histignorespace; fi
+unset __pegasus_space
+
+# A read-only variable would stop the script halfway. The try is in a subshell.
+if ! (PROMPT_COMMAND=; SUDO_PROMPT=; precmd_functions=(); zshaddhistory_functions=()) 2>/dev/null; then
+__pegasus_mark F "$__pegasus_key"
+else
+export SUDO_PROMPT='@SUDO@'
 
 # Reads an id, a length and a command, which comes encoded so that no key of the
 # line editor or of the terminal can change it, and marks the start of its
@@ -28,8 +37,9 @@ if [ "${#text}" != "$length" ]; then text= __pegasus_id=; fi
 __pegasus_command=$(builtin printf '%b.' "$text")
 __pegasus_command=${__pegasus_command%.}
 if [ -n "$__pegasus_command" ]; then __pegasus_remember; fi
+__pegasus_private
 if [ -n "$__pegasus_id" ]; then __pegasus_mark C "$__pegasus_id"; fi
-return $code
+return "$code"
 }
 
 # Runs right after the command, and again before the prompt for one that
@@ -37,41 +47,47 @@ return $code
 __pegasus_end() {
 if [ -n "$__pegasus_id" ]; then __pegasus_mark "D;$1" "$__pegasus_id"; __pegasus_id=; fi
 __pegasus_hook
-return $1
+return "$1"
 }
 __pegasus_prompt() {
 local code=$?
-__pegasus_end $code
+__pegasus_end "$code"
 __pegasus_mark A "$__pegasus_key"
-return $code
+return "$code"
 }
 
 # The line that runs a command. Two control characters type it, whatever is in
 # the line editor by then. The eval is outside of any function, so the command
 # declares variables as it would at the prompt.
-__pegasus_line=' { __pegasus_receive; } 2>/dev/null; builtin eval "$__pegasus_command"; { __pegasus_end $?; } 2>/dev/null'
+__pegasus_line=' { __pegasus_receive; } 2>/dev/null; builtin eval "$__pegasus_command"; { __pegasus_end "$?"; } 2>/dev/null'
 
+# __pegasus_private keeps the IDs out of the environment of the programs the
+# shell starts, also under "set -a", because whoever has one can forge a marker.
 if [ -n "${ZSH_VERSION-}" ]; then
+__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line; }
 typeset -ga precmd_functions zshaddhistory_functions
 __pegasus_remember() { builtin print -sr -- "$__pegasus_command"; }
 __pegasus_hook() {
-[[ "${precmd_functions[*]}" == __pegasus_prompt* ]] || precmd_functions=(__pegasus_prompt ${precmd_functions:#__pegasus_prompt})
+[[ "${precmd_functions[*]}" == __pegasus_prompt* ]] || precmd_functions=(__pegasus_prompt "${(@)precmd_functions:#__pegasus_prompt}")
 }
 __pegasus_kept() { [[ "$1" != *'{ __pegasus_receive; }'* ]]; }
 zshaddhistory_functions+=(__pegasus_kept)
 __pegasus_type() { BUFFER=$__pegasus_line; zle .accept-line; }
 zle -N __pegasus_type
-for __pegasus_map in emacs viins vicmd; do bindkey -M $__pegasus_map '^X^_' __pegasus_type; done
+for __pegasus_map in emacs viins vicmd; do bindkey -M "$__pegasus_map" '^X^_' __pegasus_type; done
 __pegasus_part=$(builtin print -rP -- "${PROMPT-}")
-if [ "${__pegasus_space-}" = off ]; then unsetopt histignorespace; fi
-unset __pegasus_space
 else
 # history -s replaces the line that called it, when that one was saved.
 __pegasus_remember() { builtin history -s -- "$__pegasus_command"; }
+__pegasus_private() { export -n __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_run; }
+# A user who exports PROMPT_COMMAND hands it to shells without these functions.
+# There __pegasus_run is unset, and the hook only keeps the last exit code.
+__pegasus_run=__pegasus_prompt
+__pegasus_call='builtin eval "${__pegasus_run-(exit $?)}"'
 __pegasus_hook() {
-case ${PROMPT_COMMAND-} in
-__pegasus_prompt*) ;;
-*) PROMPT_COMMAND=__pegasus_prompt${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND} ;;
+case "${PROMPT_COMMAND-}" in
+"$__pegasus_call"*) ;;
+*) PROMPT_COMMAND=$__pegasus_call${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND} ;;
 esac
 }
 __pegasus_macro=${__pegasus_line//\"/\\\"}
@@ -82,7 +98,7 @@ bind -m emacs "\"\C-x\C-_\": \"\C-x\C-]$__pegasus_macro\C-m\"" 2>/dev/null
 bind -m vi-insert "\"\C-x\C-_\": \"\C-x\C-]$__pegasus_macro\C-m\"" 2>/dev/null
 bind -m vi-command "\"\C-x\C-_\": \"\C-x\C-]i$__pegasus_macro\C-m\"" 2>/dev/null
 __pegasus_macro=$(HISTTIMEFORMAT= builtin history 1)
-case $__pegasus_macro in
+case "$__pegasus_macro" in
 *__pegasus_script*)
 __pegasus_macro=${__pegasus_macro#"${__pegasus_macro%%[0-9]*}"}
 builtin history -d "${__pegasus_macro%%[!0-9]*}"
@@ -95,4 +111,6 @@ fi
 __pegasus_part=${__pegasus_part//[!$'\n']/}
 __pegasus_mark "L;${#__pegasus_part}" "$__pegasus_key"
 __pegasus_hook
+__pegasus_private
+fi
 unset __pegasus_map __pegasus_script __pegasus_part
