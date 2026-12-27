@@ -1,7 +1,7 @@
 {
   "question": {
     "title": "Trust this server?",
-    "explanation": "This is the first connection to {endpoint}. Compare the fingerprint with the one from the server's administrator, or with what ssh-keygen -lf shows for its public key file.",
+    "explanation": "Pegasus has no key stored for {endpoint}. Compare the fingerprint with the one from the server's administrator, or with what ssh-keygen -lf shows for its public key file.",
     "endpoint": "Server",
     "algorithm": "Key type",
     "fingerprint": "Fingerprint",
@@ -22,6 +22,7 @@
     "mismatch": "The host key of {endpoint} changed, so the connection was blocked. Someone may be impersonating the server. Stored key: {known}. Presented key: {presented}. If you know why it changed, replace the key in the settings of the saved host.",
     "declined": "You did not trust the host key of {endpoint}, so the connection was stopped.",
     "unanswered": "The host key of {endpoint} was not confirmed in time, so the connection was stopped. Connect again to see it.",
+    "unreadable": "The host key stored for {endpoint} cannot be read, so connections to it are blocked. To confirm the server's key again, replace the stored one in the settings of the saved host.",
     "storage": "The stored host keys could not be read or written: {detail}",
     "not_waiting": "The connection is no longer waiting for this answer.",
     "unknown": "The host key could not be handled: {detail}"

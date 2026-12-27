@@ -52,6 +52,29 @@ test('keeps showing the key when it could not be forgotten', async () => {
   expect(wrapper.get('.key').text()).toContain('SHA256:old')
 })
 
+test('an unreadable key can be forgotten, and stays forgettable when that fails', async () => {
+  const service = new FakeHostKeyService()
+  const failWith = (code: string) => new Error('x', { cause: { code, detail: 'why' } })
+  service.error = failWith('hostkey.unreadable')
+  const { wrapper, click } = await mountSettings(service)
+  expect(wrapper.get('[role=alert]').text()).toContain('cannot be read')
+  await click('replace-key')
+  service.error = failWith('hostkey.storage')
+  await click('forget-key')
+  expect(wrapper.find('[name=forget-key]').exists()).toBe(true)
+  service.error = null
+  await click('forget-key')
+  expect(wrapper.text()).toContain('No key is stored for 10.0.0.1:22.')
+  expect(wrapper.find('[name=forget-key]').exists()).toBe(false)
+})
+
+test('a storage failure offers nothing to forget', async () => {
+  const service = new FakeHostKeyService()
+  service.error = new Error('x', { cause: { code: 'hostkey.storage', detail: 'disk full' } })
+  const { wrapper } = await mountSettings(service)
+  expect(wrapper.find('[name=replace-key]').exists()).toBe(false)
+})
+
 test('is a section of the host settings, and shows nothing without the service', async () => {
   expect(hostSettingsSections).toContain(HostKeySettings)
   expect((await mountSettings(null)).wrapper.find('section').exists()).toBe(false)

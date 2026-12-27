@@ -5,10 +5,15 @@ package integration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
@@ -111,4 +116,62 @@ func TestHostKeyChangeBlocksUntilTheStoredKeyIsForgotten(t *testing.T) {
 	check(t, client.known.Forget(t.Context(), server.Endpoint))
 	check(t, client.connect(t, server))
 	client.expectAsked(t, stored, server.HostKey)
+}
+
+// offers reports whether the server serves a host key for the algorithm.
+func (s *Server) offers(ctx context.Context, algorithm string) error {
+	var network net.Dialer
+	conn, err := network.DialContext(ctx, "tcp", s.Endpoint.String())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.SetDeadline(time.Now().Add(time.Second)); err != nil {
+		return err
+	}
+	offered := false
+	_, _, _, err = gossh.NewClientConn(conn, s.Endpoint.String(), &gossh.ClientConfig{
+		User: "probe", HostKeyAlgorithms: []string{algorithm},
+		HostKeyCallback: func(string, net.Addr, gossh.PublicKey) error {
+			offered = true
+			return errors.New("host key seen")
+		},
+	})
+	if !offered {
+		return fmt.Errorf("server does not offer %s yet: %w", algorithm, err)
+	}
+	return nil
+}
+
+// The commands an administrator runs, on a server whose ed25519 key is trusted.
+func TestHostKeySurvivesWhatAnAdministratorAdds(t *testing.T) {
+	additions := map[string]struct{ algorithm, script string }{
+		"another key type": {gossh.KeyAlgoECDSA256, `ssh-keygen -q -t ecdsa -b 256 -N '' -f /etc/ssh/ssh_host_ecdsa_key &&
+			echo 'HostKey /etc/ssh/ssh_host_ecdsa_key' >>/etc/ssh/sshd_config`},
+		"a certificate": {gossh.CertAlgoED25519v01, `ssh-keygen -q -t ed25519 -N '' -f /tmp/ca &&
+			ssh-keygen -q -s /tmp/ca -I web -h -n web /etc/ssh/ssh_host_ed25519_key.pub &&
+			echo 'HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub' >>/etc/ssh/sshd_config`},
+	}
+	for name, added := range additions {
+		t.Run(name, func(t *testing.T) {
+			server := Start(t.Context(), t)
+			directory := t.TempDir()
+			before := newHostKeyClient(t, filepath.Join(directory, "before.db"), &scriptedUser{trusts: true})
+			check(t, before.connect(t, server))
+			server.Exec(t.Context(), t, "sh", "-c", added.script+" && pkill -HUP -x sshd")
+			check(t, WaitFor(t.Context(), "sshd to offer "+added.algorithm, func(ctx context.Context) error {
+				return server.offers(ctx, added.algorithm)
+			}))
+			check(t, before.connect(t, server))
+			before.expectAsked(t, server.HostKey)
+
+			after := newHostKeyClient(t, filepath.Join(directory, "after.db"), &scriptedUser{trusts: true})
+			check(t, after.connect(t, server))
+			after.expectAsked(t, server.HostKey)
+			printed := server.Exec(t.Context(), t, "ssh-keygen", "-lf", hostKeyPath+".pub")
+			if fingerprint := strings.Fields(after.user.asked[0])[1]; !strings.Contains(printed, fingerprint) {
+				t.Errorf("asked about %s, but ssh-keygen prints %q", fingerprint, printed)
+			}
+		})
+	}
 }

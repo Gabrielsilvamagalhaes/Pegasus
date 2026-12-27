@@ -29,6 +29,9 @@ var (
 	ErrHostKeyUnanswered = errors.New("SSH host key not confirmed in time")
 	// ErrHostKeyStorage means the stored keys could not be read or written.
 	ErrHostKeyStorage = errors.New("SSH host key storage failed")
+	// ErrHostKeyUnreadable means the entry stored for the endpoint is not a
+	// key. It blocks the endpoint until the user forgets the entry.
+	ErrHostKeyUnreadable = errors.New("SSH host key stored but unreadable")
 )
 
 // ErrUnknownHostKey is what KnownHosts.Find returns for an endpoint without a
@@ -98,7 +101,8 @@ func refusedHostKey(code string, reason error, endpoint Endpoint, presented Host
 //
 //	var known ssh.KnownHosts = ssh.NewKnownHostStore(database)
 type KnownHosts interface {
-	// Find returns the stored key, or ErrUnknownHostKey.
+	// Find returns the stored key, ErrUnknownHostKey when there is none, or
+	// ErrHostKeyUnreadable when what is stored is not a key.
 	Find(ctx context.Context, endpoint Endpoint) (HostKey, error)
 	// AddIfUnknown stores key unless the endpoint already has one, which it
 	// leaves as it is.
@@ -153,6 +157,18 @@ func (t *TrustOnFirstUse) VerifyHostKey(ctx context.Context, endpoint Endpoint, 
 	case <-limited.Done():
 		return context.Cause(limited)
 	}
+}
+
+// KnownHostKeyType returns the type of the key stored for endpoint, or "" when
+// there is none.
+//
+//	keyType, err := verifier.KnownHostKeyType(ctx, endpoint) // "ssh-ed25519"
+func (t *TrustOnFirstUse) KnownHostKeyType(ctx context.Context, endpoint Endpoint) (string, error) {
+	known, err := t.known.Find(ctx, endpoint)
+	if errors.Is(err, ErrUnknownHostKey) {
+		return "", nil
+	}
+	return known.Algorithm, err
 }
 
 // learn runs while no other question is open.

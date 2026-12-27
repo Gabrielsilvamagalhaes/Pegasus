@@ -90,16 +90,15 @@ func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential)
 func (d *Dialer) handshake(
 	ctx context.Context, conn net.Conn, target Target, methods []gossh.AuthMethod,
 ) (*gossh.Client, error) {
+	deadline := startDeadline(conn, d.handshakeTimeout)
+	config, err := d.clientConfig(ctx, target, deadline)
+	if err != nil {
+		return nil, err
+	}
+	var progress authProgress
+	config.Auth, config.AuthCallback = methods, progress.observe
 	// NewClientConn takes no context, so cancelling closes the connection under it.
 	stopWatching := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	deadline := startDeadline(conn, d.handshakeTimeout)
-	var progress authProgress
-	config := &gossh.ClientConfig{
-		User:            target.User,
-		Auth:            methods,
-		HostKeyCallback: d.hostKeyCallback(ctx, target.Endpoint, deadline),
-		AuthCallback:    progress.observe,
-	}
 	clientConn, channels, requests, err := gossh.NewClientConn(conn, target.Endpoint.String(), config)
 	if !stopWatching() {
 		return nil, ctx.Err()
@@ -109,6 +108,21 @@ func (d *Dialer) handshake(
 	}
 	deadline.clear()
 	return gossh.NewClient(clientConn, channels, requests), nil
+}
+
+// clientConfig says who logs in and which host keys are asked for and accepted.
+func (d *Dialer) clientConfig(
+	ctx context.Context, target Target, deadline handshakeDeadline,
+) (*gossh.ClientConfig, error) {
+	algorithms, err := d.hostKeyAlgorithms(ctx, target.Endpoint)
+	if err != nil {
+		return nil, err
+	}
+	return &gossh.ClientConfig{
+		User:              target.User,
+		HostKeyAlgorithms: algorithms,
+		HostKeyCallback:   d.hostKeyCallback(ctx, target.Endpoint, deadline),
+	}, nil
 }
 
 func (d *Dialer) hostKeyCallback(

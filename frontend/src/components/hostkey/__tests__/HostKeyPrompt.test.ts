@@ -42,6 +42,15 @@ test('shows what identifies the server, in a modal dialog', async () => {
   expect(wrapper.get('dialog').element.open).toBe(true)
 })
 
+// The question also follows a forgotten or refused key, when an attack is likelier.
+test('says that no key is stored, not that nobody connected before', async () => {
+  const { service, wrapper } = await mountPrompt()
+  service.ask(webKeyQuestion())
+  await flushPromises()
+  expect(wrapper.text()).toContain('Pegasus has no key stored for web.example:2222.')
+  expect(wrapper.text()).not.toMatch(/first/i)
+})
+
 test.each([
   ['[name=trust-key]', 'click', true],
   ['[name=refuse-key]', 'click', false],

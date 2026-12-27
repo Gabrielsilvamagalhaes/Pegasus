@@ -3,10 +3,15 @@ import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { HostKeyService } from '../../services/hostkey/hostKeyService'
 import type { HostKeyEndpoint, HostKeyIdentity } from '../../types/hostkey/hostKey'
 
+/** The code of an entry that blocks connections and can only be forgotten. */
+const unreadableCode = 'hostkey.unreadable'
+
 /** The key stored for an endpoint and the action that forgets it. */
 export interface StoredHostKeyState {
   /** Null when there is none, undefined while it is not known. */
   stored: ShallowRef<HostKeyIdentity | null | undefined>
+  /** Whether something is stored that is not a key. `stored` is undefined then. */
+  unreadable: Ref<boolean>
   busy: Ref<boolean>
   failure: ShallowRef<CallFailure | null>
   forget(): Promise<void>
@@ -22,6 +27,7 @@ export function useStoredHostKey(
   endpoint: () => HostKeyEndpoint,
 ): StoredHostKeyState {
   const stored = shallowRef<HostKeyIdentity | null | undefined>(undefined)
+  const unreadable = ref(false)
   const busy = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
   let latest = 0
@@ -34,9 +40,14 @@ export function useStoredHostKey(
     failure.value = null
     try {
       const outcome = await work()
-      if (current === latest) stored.value = outcome
+      if (current !== latest) return
+      stored.value = outcome
+      unreadable.value = false
     } catch (error) {
-      if (current === latest) failure.value = readCallFailure(error)
+      if (current !== latest) return
+      failure.value = readCallFailure(error)
+      // Any other failure, such as one to forget, says nothing about the entry.
+      if (failure.value.code === unreadableCode) unreadable.value = true
     } finally {
       if (current === latest) busy.value = false
     }
@@ -52,10 +63,11 @@ export function useStoredHostKey(
     (shown, previous) => {
       if (previous && shown.address === previous.address && shown.port === previous.port) return
       stored.value = undefined
+      unreadable.value = false
       void run(() => service.findStored(shown))
     },
     { immediate: true },
   )
 
-  return { stored, busy, failure, forget: () => run(() => forgetAt(endpoint())) }
+  return { stored, unreadable, busy, failure, forget: () => run(() => forgetAt(endpoint())) }
 }

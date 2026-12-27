@@ -2,15 +2,24 @@ package ssh_test
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh/sshtest"
@@ -240,6 +249,164 @@ func TestNoCredentialReachesAServerWhoseKeyIsRefused(t *testing.T) {
 	}
 	if answers := server.Answers(); len(answers) != 0 {
 		t.Errorf("server received %d answers, want no credential", len(answers))
+	}
+}
+
+// FakeManyKeyServer is an SSH server on the loopback interface that serves
+// HostKeys, which sshtest.LoopbackServer cannot: it has a single key. It
+// accepts typedPassword and opens no shell. HostKeys may change between dials.
+type FakeManyKeyServer struct {
+	HostKeys []gossh.Signer
+
+	listener net.Listener
+	serving  sync.WaitGroup
+}
+
+func newFakeManyKeyServer(t *testing.T, keys ...gossh.Signer) *FakeManyKeyServer {
+	t.Helper()
+	var config net.ListenConfig
+	listener, err := config.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &FakeManyKeyServer{HostKeys: keys, listener: listener}
+	t.Cleanup(func() { _ = listener.Close(); server.serving.Wait() })
+	return server
+}
+
+// DialContext connects to the server whatever the address.
+func (f *FakeManyKeyServer) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+	config := &gossh.ServerConfig{PasswordCallback: func(_ gossh.ConnMetadata, typed []byte) (*gossh.Permissions, error) {
+		if string(typed) != typedPassword {
+			return nil, errors.New("wrong password")
+		}
+		return nil, nil
+	}}
+	for _, key := range f.HostKeys {
+		config.AddHostKey(key)
+	}
+	f.serving.Go(func() { f.serveOne(config) })
+	var network net.Dialer
+	return network.DialContext(ctx, "tcp", f.listener.Addr().String())
+}
+
+func (f *FakeManyKeyServer) serveOne(config *gossh.ServerConfig) {
+	conn, err := f.listener.Accept()
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close() }()
+	if _, _, requests, err := gossh.NewServerConn(conn, config); err == nil {
+		gossh.DiscardRequests(requests)
+	}
+}
+
+func newSigner(t *testing.T, private crypto.Signer, err error) gossh.Signer {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := gossh.NewSignerFromSigner(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer
+}
+
+func newEd25519(t *testing.T) gossh.Signer {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	return newSigner(t, private, err)
+}
+
+func newECDSA(t *testing.T) gossh.Signer {
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return newSigner(t, private, err)
+}
+
+func newRSA(t *testing.T) gossh.Signer {
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	return newSigner(t, private, err)
+}
+
+// certified returns key with a new host certificate, as each renewal makes.
+func certified(t *testing.T, key gossh.Signer) gossh.Signer {
+	t.Helper()
+	certificate := &gossh.Certificate{
+		Key: key.PublicKey(), CertType: gossh.HostCert, ValidBefore: gossh.CertTimeInfinity,
+		ValidPrincipals: []string{testTarget().Endpoint.Address},
+	}
+	if err := certificate.SignCert(rand.Reader, newEd25519(t)); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := gossh.NewCertSigner(certificate, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer
+}
+
+func dialOnce(t *testing.T, network ssh.NetworkDialer, verifier ssh.HostKeyVerifier) error {
+	t.Helper()
+	connection, err := ssh.NewDialer(network, verifier).Dial(t.Context(), testTarget(), ssh.Password(typedPassword))
+	if err == nil {
+		_ = connection.Close()
+	}
+	return err
+}
+
+func expectAsked(t *testing.T, confirmer *FakeHostKeyConfirmer, want ...string) {
+	t.Helper()
+	if asked := confirmer.Asked(); !slices.Equal(asked, want) {
+		t.Errorf("asked about %v, want %v", asked, want)
+	}
+}
+
+func TestHostCertificateIsTrustedByTheKeyInsideIt(t *testing.T) {
+	for name, key := range map[string]gossh.Signer{"ed25519": newEd25519(t), "ecdsa": newECDSA(t), "rsa": newRSA(t)} {
+		t.Run(name, func(t *testing.T) {
+			confirmer := &FakeHostKeyConfirmer{Answers: []bool{true}}
+			verifier := ssh.NewTrustOnFirstUse(&FakeKnownHosts{}, confirmer)
+			server := newFakeManyKeyServer(t, key, certified(t, key))
+			if err := dialOnce(t, server, verifier); err != nil {
+				t.Fatalf("Dial() error = %v", err)
+			}
+			server.HostKeys = []gossh.Signer{key, certified(t, key)}
+			if err := dialOnce(t, server, verifier); err != nil {
+				t.Errorf("Dial() after the certificate was renewed = %v", err)
+			}
+			expectAsked(t, confirmer, gossh.FingerprintSHA256(key.PublicKey()))
+		})
+	}
+}
+
+func TestStoredHostKeyIsRequestedWhenTheServerGainsOthers(t *testing.T) {
+	keys := map[string]gossh.Signer{"ed25519": newEd25519(t), "ecdsa": newECDSA(t), "rsa": newRSA(t)}
+	for name, stored := range keys {
+		t.Run(name, func(t *testing.T) {
+			confirmer := &FakeHostKeyConfirmer{Answers: []bool{true}}
+			verifier := ssh.NewTrustOnFirstUse(&FakeKnownHosts{}, confirmer)
+			server := newFakeManyKeyServer(t, stored)
+			if err := dialOnce(t, server, verifier); err != nil {
+				t.Fatalf("Dial() error = %v", err)
+			}
+			server.HostKeys = slices.Collect(maps.Values(keys))
+			if err := dialOnce(t, server, verifier); err != nil {
+				t.Errorf("Dial() after the server gained keys = %v", err)
+			}
+			expectAsked(t, confirmer, gossh.FingerprintSHA256(stored.PublicKey()))
+		})
+	}
+}
+
+func TestServerThatDroppedTheStoredKeyIsRefused(t *testing.T) {
+	verifier := ssh.NewTrustOnFirstUse(&FakeKnownHosts{}, &FakeHostKeyConfirmer{Answers: []bool{true, true}})
+	server := newFakeManyKeyServer(t, newEd25519(t))
+	if err := dialOnce(t, server, verifier); err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	server.HostKeys = []gossh.Signer{newECDSA(t)}
+	if err := dialOnce(t, server, verifier); !errors.Is(err, ssh.ErrHostKeyMismatch) {
+		t.Errorf("Dial() error = %v, want ErrHostKeyMismatch", err)
 	}
 }
 
