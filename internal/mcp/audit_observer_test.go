@@ -28,7 +28,7 @@ func (f *FakeLateDirectory) List() []session.Entry { return f.registry.List() }
 
 // FakeFailingJournal fails the writes that have an error set.
 type FakeFailingJournal struct {
-	BeginErr, FinishErr error
+	BeginErr, FinishErr, DescribeErr error
 }
 
 func (f FakeFailingJournal) Begin(context.Context, audit.Attempt) (audit.EntryID, error) {

@@ -28,8 +28,9 @@ type FakeFiles struct {
 	LeadsTo map[string]string
 	// Grows is appended to a source after its size was taken.
 	Grows string
-	// Wait, when set, holds every read until it is closed.
-	Wait chan struct{}
+	// OnRead, when set, runs before every read of a source, which it can hold.
+	// The first read is number 1 and takes the whole content.
+	OnRead func(number int)
 
 	mutex   sync.Mutex
 	content map[string]string
@@ -89,11 +90,13 @@ type fakeSource struct {
 	reader io.Reader
 	path   string
 	size   int64
+	reads  int
 }
 
 func (s *fakeSource) Read(buffer []byte) (int, error) {
-	if s.files.Wait != nil {
-		<-s.files.Wait
+	s.reads++
+	if s.files.OnRead != nil {
+		s.files.OnRead(s.reads)
 	}
 	return s.reader.Read(buffer)
 }
@@ -142,14 +145,36 @@ func (d *fakeDestination) Commit() error {
 type FakeRemotes struct {
 	Files *FakeFiles
 	Err   error
+	// Stuck has Open wait for the end of its context, as a server that never
+	// answers does.
+	Stuck bool
+
+	mutex sync.Mutex
+	ended <-chan struct{}
 }
 
 // Open implements the remotes of the transfer gate.
 //
 //	remote, err := remotes.Open(ctx, id)
-func (f *FakeRemotes) Open(context.Context, session.ID) (transfer.RemoteFiles, error) {
+func (f *FakeRemotes) Open(ctx context.Context, _ session.ID) (transfer.RemoteFiles, error) {
+	f.mutex.Lock()
+	f.ended = ctx.Done()
+	f.mutex.Unlock()
+	if f.Stuck {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if f.Err != nil {
 		return nil, f.Err
 	}
 	return f.Files, nil
+}
+
+// Ended is closed when the context of the last Open ends.
+//
+//	<-remotes.Ended()
+func (f *FakeRemotes) Ended() <-chan struct{} {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.ended
 }

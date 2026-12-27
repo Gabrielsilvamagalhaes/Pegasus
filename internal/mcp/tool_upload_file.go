@@ -2,7 +2,6 @@ package mcp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -15,16 +14,12 @@ import (
 //	call.Tool == mcp.UploadFileName
 const UploadFileName ToolName = "upload_file"
 
-// What the agent reads about a transfer. Texts about one that did not happen
-// start with notTransferred.
 const (
-	notTransferred     = "No file was transferred"
-	transferFailedText = notTransferred + ": the copy failed or was cancelled, and the destination is as it was."
-	transferMovedText  = notTransferred + ": the source or the destination changed after the user was asked. " +
-		"The destination was not written."
-	transferUnknownText = "The transfer failed while the file was put in place: check the destination before you repeat it."
-	transferLimits      = " Single regular files of at most 100 MB only, the user approves each one, and hidden " +
-		"files, keys and credentials of this computer are off limits."
+	// notTransferred starts every text about a transfer of which nothing left
+	// its source.
+	notTransferred = "No file was transferred"
+	transferLimits = " Single regular files of at most 100 MB only, the user approves each one, and hidden " +
+		"files, keys, credentials and paths with symbolic links on this computer are off limits."
 )
 
 // UploadFileInput says which file goes where.
@@ -68,8 +63,9 @@ type plannedKey struct{}
 
 // plannedTransfer is how the gate hands the open files to the tool.
 type plannedTransfer struct {
-	input ToolInput
-	plan  *transfer.Plan
+	input   ToolInput
+	session session.ID
+	plan    *transfer.Plan
 }
 
 func runPlanned(ctx context.Context, client ClientID, input ToolInput) (TransferOutput, error) {
@@ -77,21 +73,11 @@ func runPlanned(ctx context.Context, client ClientID, input ToolInput) (Transfer
 	if !isPlanned || planned.input != input {
 		return TransferOutput{}, fmt.Errorf("invalid transfer %T: expected the one the transfer gate prepared", input)
 	}
-	written, err := planned.plan.Run(ctx)
+	read, err := planned.plan.Run(ctx)
 	if err != nil {
-		slog.Warn("agent_transfer_failed", "client_id", client, "direction", planned.plan.Direction, "error", err.Error())
-		return TransferOutput{}, runFailure(err)
+		slog.Warn("agent_transfer_failed", transferLogFields(client, planned.session, planned.plan.Request, err)...)
+		noteTransferred(ctx, planned.plan, read)
+		return TransferOutput{}, transferFailure(ctx, planned.plan, read, err)
 	}
-	return TransferOutput{Status: StatusCompleted, Bytes: written}, nil
-}
-
-func runFailure(err error) error {
-	switch {
-	case errors.Is(err, transfer.ErrCommit):
-		return &AgentError{Message: transferUnknownText}
-	case errors.Is(err, transfer.ErrChanged):
-		return &AgentError{Message: transferMovedText}
-	default:
-		return &AgentError{Message: transferFailedText}
-	}
+	return TransferOutput{Status: StatusCompleted, Bytes: read}, nil
 }

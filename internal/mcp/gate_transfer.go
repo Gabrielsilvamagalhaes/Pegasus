@@ -33,6 +33,8 @@ type transferGate struct {
 	local    transfer.Files
 	approver Approver
 
+	limits transferTimes
+
 	mutex sync.Mutex
 	// busy holds the sessions with a transfer in progress.
 	busy map[session.ID]bool
@@ -50,7 +52,10 @@ type transferCall struct {
 //
 //	gates := []mcp.Gate{mcp.NewTransferGate(agentSessions, remotes, local, approvals)}
 func NewTransferGate(sessions TransferSessions, remotes TransferRemotes, local transfer.Files, approver Approver) Gate {
-	return &transferGate{sessions: sessions, remotes: remotes, local: local, approver: approver, busy: map[session.ID]bool{}}
+	return &transferGate{
+		sessions: sessions, remotes: remotes, local: local, approver: approver,
+		limits: defaultTransferTimes, busy: map[session.ID]bool{},
+	}
 }
 
 func transferCallOf(input ToolInput) (transferCall, bool) {
@@ -85,61 +90,75 @@ func (g *transferGate) Pass(ctx context.Context, call ToolCall, next ToolHandler
 	if found.Control == session.ControllerUser {
 		return TransferOutput{Status: StatusUserInControl, Notice: transferControlNotice}, nil
 	}
-	return g.plan(ctx, call, next, asked, found)
+	running, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	attempt := &transferAttempt{gate: g, call: call, next: next, request: asked.request, found: found, stop: stop}
+	return attempt.run(running)
 }
 
-// plan keeps both ends open from before the question until the tool returned.
-func (g *transferGate) plan(
-	ctx context.Context, call ToolCall, next ToolHandler, asked transferCall, found session.AgentSession,
-) (ToolOutput, error) {
-	remote, err := g.remotes.Open(ctx, found.ID)
+// transferAttempt is one call on its way through the gate. stop ends its context
+// with the reason, which the agent is told.
+type transferAttempt struct {
+	gate    *transferGate
+	call    ToolCall
+	next    ToolHandler
+	request transfer.Request
+	found   session.AgentSession
+	stop    context.CancelCauseFunc
+}
+
+// run keeps both ends open from before the question until the tool returned.
+func (a *transferAttempt) run(ctx context.Context) (ToolOutput, error) {
+	opening := a.stopAfter(a.gate.limits.open)
+	defer opening.Stop()
+	remote, err := a.gate.remotes.Open(ctx, a.found.ID)
 	if err != nil {
-		slog.Warn("agent_transfer_unavailable", "client_id", call.Client, "session_id", found.ID, "error", err.Error())
-		return nil, &AgentError{Message: noSFTPText}
+		slog.Warn("agent_transfer_unavailable", transferLogFields(a.call.Client, a.found.ID, a.request, err)...)
+		return nil, prepareFailure(ctx, a.request, err)
 	}
 	defer func() { _ = remote.Close() }()
-	plan, err := transfer.Open(ctx, asked.request, g.local, remote)
+	plan, err := transfer.Open(ctx, a.request, a.gate.local, remote)
 	if err != nil {
-		slog.Info("agent_transfer_refused", "client_id", call.Client, "session_id", found.ID, "error", err.Error())
-		return nil, prepareFailure(asked.request, err)
+		slog.Info("agent_transfer_refused", transferLogFields(a.call.Client, a.found.ID, a.request, err)...)
+		return nil, prepareFailure(ctx, a.request, err)
 	}
 	defer func() { _ = plan.Close() }()
-	if err := describeTransfer(ctx, plan, found.HostName); err != nil {
+	opening.Stop()
+	if err := describeTransfer(ctx, transferText(plan)); err != nil {
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
-	return g.ask(ctx, call, next, plan, found)
+	return a.ask(ctx, plan)
 }
 
-func (g *transferGate) ask(
-	ctx context.Context, call ToolCall, next ToolHandler, plan *transfer.Plan, found session.AgentSession,
-) (ToolOutput, error) {
-	asking := approvalGate{sessions: g.sessions, approver: g.approver}
+func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOutput, error) {
+	asking := approvalGate{sessions: a.gate.sessions, approver: a.gate.approver}
 	decision, err := asking.askWhileOpen(ctx, approval.Request{
-		Kind: approval.TransferKind, SessionID: found.ID, HostID: found.HostID, Text: transferSummary(plan, found.HostName).Text(),
+		Kind: approval.TransferKind, SessionID: a.found.ID, HostID: a.found.HostID,
+		Text: transferSummary(plan, a.found.HostName).Text(),
 	})
 	if err != nil {
 		return nil, transferApprovalFailure(err)
 	}
 	if decision.Verdict != approval.Approved {
-		return transferNotApproved(call, decision)
+		return transferNotApproved(a.call, decision)
 	}
-	call.Decide(ApprovedByUser)
-	if refusal, err := g.changedSince(ctx, call.Client, found); refusal != nil || err != nil {
+	a.call.Decide(ApprovedByUser)
+	if refusal, err := a.changedSince(ctx); refusal != nil || err != nil {
 		return refusal, err
 	}
-	return next(context.WithValue(ctx, plannedKey{}, plannedTransfer{input: call.Input, plan: plan}), call)
+	return a.copy(ctx, plan)
 }
 
 // changedSince looks at the session again, as the user may have taken minutes:
 // the host may be switched off, or the terminal taken.
-func (g *transferGate) changedSince(ctx context.Context, client ClientID, before session.AgentSession) (ToolOutput, error) {
-	found, err := g.sessions.Find(ctx, session.OwnerID(client), before.ID)
+func (a *transferAttempt) changedSince(ctx context.Context) (ToolOutput, error) {
+	found, err := a.gate.sessions.Find(ctx, session.OwnerID(a.call.Client), a.found.ID)
 	switch {
 	case err != nil:
 		return nil, ownedSessionFailure(err)
 	case found.Control == session.ControllerUser:
 		return TransferOutput{Status: StatusUserInControl, Notice: transferControlNotice}, nil
-	case found.HandBacks != before.HandBacks:
+	case found.HandBacks != a.found.HandBacks:
 		return TransferOutput{Status: StatusHandedBack, Notice: transferControlNotice}, nil
 	default:
 		return nil, nil
@@ -162,10 +181,19 @@ func (g *transferGate) free(id session.ID) {
 	delete(g.busy, id)
 }
 
-// transferSummary shows the local path as resolved and the remote one as sent.
+// transferSummary shows both paths as they really are, and the remote one as sent
+// too when a link makes them differ.
 func transferSummary(plan *transfer.Plan, hostName string) approval.TransferSummary {
-	return approval.TransferSummary{
+	remote := plan.Source.Path()
+	if plan.Direction == transfer.Upload {
+		remote = plan.Destination.Path()
+	}
+	summary := approval.TransferSummary{
 		Direction: string(plan.Direction), From: plan.Source.Path(), To: plan.Destination.Path(),
 		Size: plan.Source.Size(), Overwrites: plan.Destination.Exists(), HostName: hostName,
 	}
+	if remote != plan.RemotePath {
+		summary.AskedRemote = plan.RemotePath
+	}
+	return summary
 }

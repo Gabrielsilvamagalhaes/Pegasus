@@ -1,10 +1,12 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -21,18 +23,26 @@ type transferDesk struct {
 	journal       *audit.Repository
 	local, remote *transfertest.FakeFiles
 	remotes       *transfertest.FakeRemotes
+	gate          *transferGate
 }
 
 func newTransferDesk(t *testing.T, outer ...Gate) *transferDesk {
+	t.Helper()
+	journal := openAuditJournal(t)
+	desk := newTransferDeskWith(t, journal, outer...)
+	desk.journal = journal
+	return desk
+}
+
+func newTransferDeskWith(t *testing.T, journal AuditJournal, outer ...Gate) *transferDesk {
 	t.Helper()
 	desk := &transferDesk{
 		commandDesk: &commandDesk{
 			hosts: openHosts(t), ssh: &sessiontest.FakeIntegratedServer{Run: repeating},
 			screen: sessiontest.NewFakeObserver(), asked: make(chan approval.Pending, 9),
 		},
-		journal: openAuditJournal(t),
-		local:   transfertest.NewFakeFiles(map[string]string{"/home/u/a": "local content"}),
-		remote:  transfertest.NewFakeFiles(map[string]string{"/srv/b": "remote"}),
+		local:  transfertest.NewFakeFiles(map[string]string{"/home/u/a": "local content"}),
+		remote: transfertest.NewFakeFiles(map[string]string{"/srv/b": "remote"}),
 	}
 	desk.remotes = &transfertest.FakeRemotes{Files: desk.remote}
 	desk.registry = session.NewRegistry(desk.ssh, desk.screen)
@@ -42,15 +52,27 @@ func newTransferDesk(t *testing.T, outer ...Gate) *transferDesk {
 	desk.sessions = sessions
 	desk.approvals = approval.NewQueue()
 	desk.approvals.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
+	desk.gate = NewTransferGate(sessions, desk.remotes, desk.local, desk.approvals).(*transferGate)
+	desk.gate.limits.watch = time.Millisecond
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{NewOpenSessionTool(sessions), NewUploadFileTool(), NewDownloadFileTool()},
-		Gates: append(append([]Gate{NewAuditGate(desk.journal, desk.registry)}, outer...),
-			NewTransferGate(sessions, desk.remotes, desk.local, desk.approvals),
+		Gates: append(append([]Gate{NewAuditGate(journal, desk.registry)}, outer...),
+			desk.gate,
 			NewApprovalGate(sessions, desk.approvals)),
 	})
 	desk.agent = desk.connect(t)
 	desk.open(t)
 	return desk
+}
+
+// startTransfer leaves a call of a transfer tool in progress.
+func (d *transferDesk) startTransfer(ctx context.Context, tool ToolName, input any) <-chan *mcpsdk.CallToolResult {
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := d.agent.CallTool(ctx, &mcpsdk.CallToolParams{Name: string(tool), Arguments: input})
+		results <- result
+	}()
+	return results
 }
 
 func (d *transferDesk) upload(remote string) UploadFileInput {
@@ -62,11 +84,7 @@ func (d *transferDesk) decide(
 	t *testing.T, tool ToolName, input any, verdict approval.Verdict,
 ) (approval.Pending, *mcpsdk.CallToolResult) {
 	t.Helper()
-	results := make(chan *mcpsdk.CallToolResult, 1)
-	go func() {
-		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: string(tool), Arguments: input})
-		results <- result
-	}()
+	results := d.startTransfer(t.Context(), tool, input)
 	pending := receive(t, d.asked)
 	if err := d.approvals.Answer(pending.ID, approval.Decision{Verdict: verdict}); err != nil {
 		t.Fatal(err)
@@ -77,7 +95,7 @@ func (d *transferDesk) decide(
 func TestAnApprovedUploadCopiesAndIsRecorded(t *testing.T) {
 	desk := newTransferDesk(t)
 	pending, result := desk.decide(t, UploadFileName, desk.upload("/srv/b"), approval.Approved)
-	if want := "upload\n/home/u/a\n/srv/b\n13\noverwrite\nweb-1"; pending.Text != want || pending.Kind != approval.TransferKind {
+	if want := "upload\n/home/u/a\n/srv/b\n13\noverwrite\n\nweb-1"; pending.Text != want || pending.Kind != approval.TransferKind {
 		t.Errorf("asked %s %q, want %q", pending.Kind, pending.Text, want)
 	}
 	if answer := answered[TransferOutput](t, result); answer.Status != StatusCompleted || answer.Bytes != 13 {
@@ -115,7 +133,7 @@ func TestADeniedDownloadCopiesNothingAndIsRecorded(t *testing.T) {
 
 func TestARefusedTransferAsksNobodyAndTellsOnlyWhatTheAgentSent(t *testing.T) {
 	cases := map[string]error{
-		"off limits": transfer.ErrProtected, "single files": transfer.ErrDirectory,
+		"off limits": transfer.ErrProtected, "symbolic link": transfer.ErrSymlink, "single files": transfer.ErrDirectory,
 		"too large": transfer.ErrTooLarge, "cannot be used": errors.New("open /secret/real: no"),
 		"expected an absolute path": transfer.ErrInvalidPath,
 	}
@@ -143,13 +161,7 @@ func TestATransferIsAskedAboutWhateverAnotherGateDecided(t *testing.T) {
 
 func TestAHostSwitchedOffWhileAskedCopiesNothing(t *testing.T) {
 	desk := newTransferDesk(t)
-	results := make(chan *mcpsdk.CallToolResult, 1)
-	go func() {
-		result, _ := desk.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
-			Name: string(UploadFileName), Arguments: desk.upload("/srv/c"),
-		})
-		results <- result
-	}()
+	results := desk.startTransfer(t.Context(), UploadFileName, desk.upload("/srv/c"))
 	pending := receive(t, desk.asked)
 	setAgentAllowed(t, desk.hosts, desk.hostID, false)
 	_ = desk.approvals.Answer(pending.ID, approval.Decision{Verdict: approval.Approved})
@@ -162,18 +174,20 @@ func TestAHostSwitchedOffWhileAskedCopiesNothing(t *testing.T) {
 	}
 }
 
-func TestATransferToolRunsNothingWithoutItsGate(t *testing.T) {
+func TestATransferToolRunsOnlyWhatItsGatePrepared(t *testing.T) {
 	if _, err := runPlanned(t.Context(), "c", UploadFileInput{}); err == nil {
 		t.Error("runPlanned() succeeded without a plan")
+	}
+	other := plannedTransfer{input: UploadFileInput{RemotePath: "/srv/other"}}
+	if _, err := runPlanned(context.WithValue(t.Context(), plannedKey{}, other), "c", UploadFileInput{}); err == nil {
+		t.Error("runPlanned() succeeded with the plan of another call")
 	}
 }
 
 func TestOnlyOneTransferOfASessionAtATime(t *testing.T) {
 	desk := newTransferDesk(t)
 	input := desk.upload("/srv/c")
-	go func() {
-		_, _ = desk.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: string(UploadFileName), Arguments: input})
-	}()
+	desk.startTransfer(t.Context(), UploadFileName, input)
 	pending := receive(t, desk.asked)
 	if text := received(t, call(t, desk.agent, UploadFileName, input)); !strings.Contains(text, "in progress") {
 		t.Errorf("second upload_file = %s, want it refused", text)

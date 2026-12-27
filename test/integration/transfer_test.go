@@ -79,6 +79,19 @@ func (d *transferDesk) decide(
 	return pending.Text, receiveWithin(t, results)
 }
 
+// startUpload leaves a call of upload_file in progress.
+func (d *transferDesk) startUpload(t *testing.T, local, remote string) <-chan *mcpsdk.CallToolResult {
+	t.Helper()
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
+			Name: string(mcp.UploadFileName), Arguments: d.upload(local, remote),
+		})
+		results <- result
+	}()
+	return results
+}
+
 func (d *transferDesk) upload(local, remote string) mcp.UploadFileInput {
 	return mcp.UploadFileInput{SessionID: d.id, LocalPath: local, RemotePath: remote}
 }
@@ -111,7 +124,7 @@ func TestTransferUploadsAndOverwritesOnlyWhenAsked(t *testing.T) {
 	desk := newTransferDesk(t, Start(t.Context(), t))
 	source, target := desk.write(t, "a.txt", "first"), remoteHome+"/a.txt"
 	text, result := desk.decide(t, mcp.UploadFileName, desk.upload(source, target), approval.Approved)
-	if want := "upload\n" + source + "\n" + target + "\n5\nnew\nweb-1"; text != want {
+	if want := "upload\n" + source + "\n" + target + "\n5\nnew\n\nweb-1"; text != want {
 		t.Errorf("asked %q, want %q", text, want)
 	}
 	expectBytes(t, result, mcp.StatusCompleted, 5)
@@ -131,7 +144,7 @@ func TestTransferDownloadsAFileThatCannotRun(t *testing.T) {
 	desk.remote(t, "printf remote > "+remoteHome+"/tool; chmod 755 "+remoteHome+"/tool")
 	target := filepath.Join(desk.local, "tool")
 	text, result := desk.decide(t, mcp.DownloadFileName, desk.download(remoteHome+"/tool", target), approval.Approved)
-	if want := "download\n" + remoteHome + "/tool\n" + target + "\n6\nnew\nweb-1"; text != want {
+	if want := "download\n" + remoteHome + "/tool\n" + target + "\n6\nnew\n\nweb-1"; text != want {
 		t.Errorf("asked %q, want %q", text, want)
 	}
 	expectBytes(t, result, mcp.StatusCompleted, 6)
@@ -193,18 +206,64 @@ func TestTransferRefusesBeforeAsking(t *testing.T) {
 	}
 }
 
+func TestTransferShowsWhereRemoteLinksLead(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	desk.remote(t, "cd "+remoteHome+" && mkdir -p .hidden && ln -s .hidden notes && printf hashes > shadow && "+
+		"ln -s shadow report.txt && chown -R "+PasswordUser+" .hidden")
+	source, target := desk.write(t, "a.txt", "mine"), filepath.Join(desk.local, "report.txt")
+	text, result := desk.decide(t, mcp.UploadFileName, desk.upload(source, remoteHome+"/notes/config"), approval.Approved)
+	if want := "upload\n" + source + "\n" + remoteHome + "/.hidden/config\n4\nnew\n" + remoteHome + "/notes/config\nweb-1"; text != want {
+		t.Errorf("asked %q, want %q", text, want)
+	}
+	expectBytes(t, result, mcp.StatusCompleted, 4)
+	text, result = desk.decide(t, mcp.DownloadFileName, desk.download(remoteHome+"/report.txt", target), approval.Approved)
+	if want := "download\n" + remoteHome + "/shadow\n" + target + "\n6\nnew\n" + remoteHome + "/report.txt\nweb-1"; text != want {
+		t.Errorf("asked %q, want %q", text, want)
+	}
+	expectBytes(t, result, mcp.StatusCompleted, 6)
+}
+
+func TestTransferIsNotDivertedWhileAsked(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	desk.remote(t, "cd "+remoteHome+" && mkdir notes .hidden && chown "+PasswordUser+" notes .hidden")
+	source := desk.write(t, "a.txt", "mine")
+	results := desk.startUpload(t, source, remoteHome+"/notes/config")
+	pending := receiveWithin(t, desk.asked)
+	desk.remote(t, "cd "+remoteHome+" && mv notes moved && ln -s .hidden notes")
+	check(t, desk.queue.Answer(pending.ID, approval.Decision{Verdict: approval.Approved}))
+	if result := receiveWithin(t, results); !result.IsError {
+		t.Errorf("upload_file = %v, want it refused", result.StructuredContent)
+	}
+	if got := desk.remote(t, "cd "+remoteHome+" && ls -A .hidden moved | grep -c -e config -e pegasus || true"); got != "0" {
+		t.Errorf("files on the server = %q, want none", got)
+	}
+}
+
+// OpenSSH creates a file with the mode of the request, so nobody else can open
+// the partial one, not even for an instant.
+func TestTransferCreatesThePartialFilePrivate(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	remote, err := transfer.NewSessionRemotes(desk.registry).Open(t.Context(), desk.id)
+	check(t, err)
+	defer func() { _ = remote.Close() }()
+	destination, err := remote.Destination(t.Context(), "/tmp/private")
+	check(t, err)
+	check(t, destination.Prepare(0o644))
+	if got := desk.remote(t, "stat -c %a /tmp/.pegasus-*.part"); got != "600" {
+		t.Errorf("mode of the partial file = %q, want 600", got)
+	}
+	check(t, destination.Commit())
+	if got := desk.remote(t, "stat -c %a /tmp/private"); got != "644" {
+		t.Errorf("mode of the file = %q, want 644", got)
+	}
+}
+
 // The server refuses a plain rename over a file, which is what keeps an upload
 // that was shown as new from replacing one that appeared meanwhile.
 func TestTransferDoesNotReplaceAFileThatAppearedWhileAsked(t *testing.T) {
 	desk := newTransferDesk(t, Start(t.Context(), t))
 	source, target := desk.write(t, "a.txt", "mine"), "/tmp/appears"
-	results := make(chan *mcpsdk.CallToolResult, 1)
-	go func() {
-		result, _ := desk.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
-			Name: string(mcp.UploadFileName), Arguments: desk.upload(source, target),
-		})
-		results <- result
-	}()
+	results := desk.startUpload(t, source, target)
 	pending := receiveWithin(t, desk.asked)
 	desk.remote(t, "printf theirs > "+target)
 	check(t, desk.queue.Answer(pending.ID, approval.Decision{Verdict: approval.Approved}))

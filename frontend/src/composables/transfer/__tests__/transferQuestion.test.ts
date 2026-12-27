@@ -16,8 +16,8 @@ test('splits at real line ends and drops their shown escape', () => {
   expect(lines).toEqual([[plain('a')], [plain('b\\n'), escaped('\\u202e')], [plain('c')]])
 })
 
-const request = (direction: string, size: string, destination: string) =>
-  [direction, '/a', '/b', size, destination, 'web-1'].flatMap((line, index) =>
+const request = (direction: string, size: string, destination: string, askedRemote = '') =>
+  [direction, '/a', '/b', size, destination, askedRemote, 'web-1'].flatMap((line, index) =>
     index === 0 ? [plain(line)] : [...lineEnd, plain(line)],
   )
 
@@ -28,8 +28,14 @@ test('reads the fields of a transfer', () => {
     to: [plain('/b')],
     size: 12,
     overwrites: true,
+    askedRemote: [],
     hostName: 'web-1',
   })
+})
+
+test('reads the path the agent asked for when it leads elsewhere', () => {
+  const question = readTransferQuestion(request('upload', '1', 'new', '/link'))
+  expect(question?.askedRemote).toEqual([plain('/link')])
 })
 
 test('gives up on what it does not know', () => {
