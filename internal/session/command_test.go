@@ -329,11 +329,11 @@ func TestNothingIsTypedBeforeTheShellReads(t *testing.T) {
 func typedLoader(t *testing.T, shell *sshtest.FakeShell) string {
 	t.Helper()
 	eventually(t, "the loader", func() bool { return strings.Contains(shell.Typed(), "\r") })
-	id := regexp.MustCompile(`133;R;aid=\w+`).FindString(shell.Typed())
-	if id == "" {
+	id := regexp.MustCompile(`133\\;R\\;aid=(\w+)`).FindStringSubmatch(shell.Typed())
+	if id == nil {
 		t.Fatalf("typed %q, want a loader with an ID", shell.Typed())
 	}
-	return "\x1b]" + id + "\x07"
+	return "\x1b]133;R;aid=" + id[1] + "\x07"
 }
 
 func TestAShellThatIsSlowGetsTheKeysOfTheUserInOrder(t *testing.T) {
@@ -378,10 +378,10 @@ func TestAShellThatRefusesTheIntegrationKeepsItsPrompt(t *testing.T) {
 	shell, observer, typeKeys := openSilent(t, shortLimits())
 	shell.Print("\x1b[?2004h% ")
 	shell.Print(" builtin printf\r\n\x1b[?2004l" + typedLoader(t, shell))
-	eventually(t, "the script", func() bool { return strings.HasSuffix(shell.Typed(), "\n__pegasus_script_ends\n") })
+	eventually(t, "the script", func() bool { return strings.HasSuffix(shell.Typed(), "\n,__pegasus_script_ends\n") })
 	key := regexp.MustCompile(`__pegasus_key=(\w+)`).FindStringSubmatch(shell.Typed())[1]
 	typeKeys("ls")
-	shell.Print("__pegasus_key=x\r\n__pegasus_script_ends\r\n\x1b]133;F;aid=" + key + "\x07\x1b[?2004h% ")
+	shell.Print("__pegasus_key=x\r\n,__pegasus_script_ends\r\n\x1b]133;F;aid=" + key + "\x07\x1b[?2004h% ")
 	eventually(t, "the keys", func() bool { return strings.HasSuffix(shell.Typed(), "ls") })
 	if screen := observer.Output(); !strings.HasSuffix(screen, "\r\x1b[J\x1b[?2004h% ") || strings.Contains(screen, "__pegasus") {
 		t.Errorf("screen = %q, want a prompt in place of the first", screen)

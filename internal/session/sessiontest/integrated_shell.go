@@ -18,7 +18,7 @@ import (
 const fakePrompt = "\x1b[?2004h$ "
 
 var (
-	loaderID    = regexp.MustCompile(`133;R;aid=(\w+)`)
+	loaderID    = regexp.MustCompile(`133\\;R\\;aid=(\w+)`)
 	scriptKey   = regexp.MustCompile(`__pegasus_key=(\w+)`)
 	encodedChar = regexp.MustCompile(`\\0([0-7]{3})`)
 )
@@ -151,7 +151,7 @@ func (f *FakeIntegratedShell) serve() {
 
 func (f *FakeIntegratedShell) load(loader string) {
 	f.Print("echo of the loader\r\n\x1b[?2004l\x1b]133;R;aid=" + loaderID.FindStringSubmatch(loader)[1] + "\x07")
-	script, ok := f.readUntil("\n__pegasus_script_ends\n")
+	script, ok := f.readUntil("\n,__pegasus_script_ends\n")
 	if !ok {
 		return
 	}

@@ -36,12 +36,19 @@ const (
 	// itself out of the history of shells set up for that; the script and
 	// zshHistoryKeys take care of the others.
 	// Its marker carries an ID, so that no other output gets the script.
-	loaderLine = ` builtin printf '\033]133;R;aid=@LOAD@\007'; __pegasus_script=; ` +
-		`while IFS= builtin read -r __pegasus_part && [ "$__pegasus_part" != ` + scriptEnd + ` ]; do ` +
-		`__pegasus_script=$__pegasus_script$__pegasus_part$'\n'; done; builtin eval "$__pegasus_script"` + "\r"
+	//
+	// It is one compound command, so that a shell that gets only the end of it,
+	// after a question of a startup file took the start, refuses it whole. It
+	// has no quotes, because a cut between two would leave one open. loaderCall
+	// has them, and stays in one piece because IFS is empty.
+	loaderLine = ` { builtin printf \\033]133\;R\;aid=@LOAD@\\007; IFS= builtin read -r __pegasus_part; ` +
+		`IFS= builtin read -r -d , __pegasus_script; IFS= builtin read -r __pegasus_rest; ` +
+		`__pegasus_ifs=${IFS-unset}; IFS=; builtin eval $__pegasus_part; }` + "\r"
+	loaderCall = `if test "$__pegasus_ifs" = unset; then unset IFS; else IFS=$__pegasus_ifs; fi; ` +
+		`builtin eval "$__pegasus_script"` + "\n"
 
-	// scriptEnd is the line after the script. The user never types it.
-	scriptEnd = "__pegasus_script_ends"
+	// scriptEnd is the line after the script, which holds no other comma.
+	scriptEnd = ",__pegasus_script_ends"
 
 	// zshHistoryKeys makes zsh ignore lines that start with a space before it
 	// reads loaderLine: it decides that before it runs the line, when no script
@@ -72,6 +79,7 @@ func loader(shell loginShell, id string) string {
 // integrationScript returns the script for one session, with its end mark.
 func integrationScript(key, sudoPrompt string) string {
 	script := strings.Builder{}
+	script.WriteString(loaderCall)
 	for line := range strings.Lines(integrationSource) {
 		// zsh takes a comment typed in an interactive shell for a command.
 		if text := strings.TrimSpace(line); text != "" && !strings.HasPrefix(text, "#") {

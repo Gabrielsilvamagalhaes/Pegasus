@@ -183,3 +183,54 @@ func TestRunCommandRefusesAPayloadThatIsNotWhole(t *testing.T) {
 		}
 	}
 }
+
+// A question that takes only some characters leaves the rest of what Pegasus
+// typed to the shell, which must refuse it as a whole.
+func TestRunCommandLoaderCutShortRunsNothing(t *testing.T) {
+	server := Start(t.Context(), t)
+	for _, taken := range []string{"2", "3", "30", "60", "90", "150"} {
+		t.Run(taken, func(t *testing.T) {
+			configure(t, server, PasswordUser, `read -e -n `+taken+` -p "Name: " a; echo; echo "asked once"`)
+			desk := login(t, server, PasswordUser)
+			desk.expect(t, "asked once")
+			desk.enter(t, "echo $((6*7))")
+			desk.enter(t, "echo $((7*7))")
+			desk.expect(t, "42\r\n")
+			desk.expect(t, "49\r\n")
+			if screen := desk.observer.Output(); strings.Contains(screen, "not found") || strings.Contains(screen, "syntax error") {
+				t.Errorf("the user sees what became of the loader: %q", screen)
+			}
+			desk.expectNoTrace(t)
+			desk.expectNoIntegration(t)
+		})
+	}
+}
+
+// Every way to cut the two lines Pegasus has a shell run, tried in the shell. A
+// line that is not whole must be an error, and not wait for the rest either.
+func TestRunCommandLinesAreRefusedWhereverTheyAreCut(t *testing.T) {
+	server := Start(t.Context(), t)
+	server.Exec(t.Context(), t, "install", "-m", "666", "/dev/null", "/srv/lines")
+	configure(t, server, PasswordUser, `read -r -e -p "Name: " a; printf '%s\n' "$a" > /srv/lines; echo "asked once"`)
+	login(t, server, PasswordUser).expect(t, "asked once")
+	desk := login(t, server, SudoUser)
+	desk.expectRun(t, `printf '%s\n' "$__pegasus_line" >> /srv/lines`, "", 0)
+	const cutEverywhere = `
+while IFS= read -r line; do
+  [ "${#line}" -gt 40 ] || { echo "short line: $line"; exit; }
+  cut=2 # after the space and the brace, or later
+  while [ "$cut" -lt "${#line}" ]; do
+    rest=$(printf %s "$line" | tail -c +$((cut + 1)))
+    said=$("$@" -c " $rest" 2>&1 </dev/null)
+    case $said in *"unexpected token"*|*"parse error near"*) ;; *) echo "cut $cut: $rest: $said" ;; esac
+    case $said in *"$(printf '\033')"*|*"not found"*) echo "cut $cut ran: $said" ;; esac
+    cut=$((cut + 1))
+  done
+done < /srv/lines; wc -l < /srv/lines`
+	for _, shell := range [][]string{{"bash", "--norc"}, {"zsh", "-f"}} {
+		got := server.Exec(t.Context(), t, append([]string{"bash", "-c", cutEverywhere, "bash"}, shell...)...)
+		if got != "2" {
+			t.Errorf("%s: %.1500s", shell[0], got)
+		}
+	}
+}

@@ -4,17 +4,17 @@ import { useI18n } from 'vue-i18n'
 import { useSeenToEnd } from '../../composables/approval/useSeenToEnd'
 import type { ApprovalPart } from '../../types/approval/approval'
 
-const props = defineProps<{ parts: ApprovalPart[] }>()
-/** The end of the text was in view for the first time. */
-const emit = defineEmits<{ read: [] }>()
+const props = defineProps<{ parts: ApprovalPart[]; shown: boolean }>()
+/** Whether the end of the text was in view, at the size it has now. */
+const emit = defineEmits<{ read: [isRead: boolean] }>()
 
 const { t } = useI18n()
 const isEscaped = computed(() => props.parts.some((part) => part.escaped))
 const text = computed(() => props.parts.map((part) => part.text).join(''))
 const lines = computed(() => text.value.split('\n').length)
 const characters = computed(() => [...text.value].length - (lines.value - 1))
-const seen = useSeenToEnd(useTemplateRef<HTMLElement>('box'))
-watch(seen, () => emit('read'))
+const seen = useSeenToEnd(useTemplateRef<HTMLElement>('box'), () => props.shown)
+watch(seen, (isRead) => emit('read', isRead))
 </script>
 
 <template>

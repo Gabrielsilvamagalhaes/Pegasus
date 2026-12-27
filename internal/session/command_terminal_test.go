@@ -213,6 +213,24 @@ func TestTheEndOfTheSessionEndsEveryWait(t *testing.T) {
 	}
 }
 
+// The command ends while the report is made, at another step of it each time.
+func TestACompletedReportHasTheWholeOutput(t *testing.T) {
+	terminal := newPlayedTerminal(t, CommandLimits{})
+	for range 3000 {
+		run := newCommandRun("id", "one", "ls")
+		go func() {
+			terminal.mutex.Lock()
+			defer terminal.mutex.Unlock()
+			run.raw = append(run.raw, "last line"...)
+			run.end(0, true)
+		}()
+		report := terminal.report(run, 0)
+		if report.State == CommandCompleted && report.Output.Text != "last line" {
+			t.Fatalf("report = %+v, want a completed one with all of the output", report)
+		}
+	}
+}
+
 func markerOf(t *testing.T, marker, id string) osc133.Marker {
 	t.Helper()
 	pieces := (&osc133.Parser{}).Parse([]byte("\x1b]133;" + marker + ";aid=" + id + "\x07"))

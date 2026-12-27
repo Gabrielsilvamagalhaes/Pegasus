@@ -128,15 +128,10 @@ func (c *commandRun) end(exitCode int, completed bool) {
 // report leaves the secrets of the markers out: a command can print the
 // variables of the shell, and whoever knows a secret could forge its marker.
 func (t *commandTerminal) report(run *commandRun, before int) CommandReport {
-	t.readOutput(run)
+	report := t.readOutput(run)
 	run.reading.Lock()
-	report := CommandReport{State: CommandStillRunning, Output: run.output.page(before)}
+	report.Output = run.output.page(before)
 	run.reading.Unlock()
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	if run.completed {
-		report.State, report.ExitCode = CommandCompleted, run.exitCode
-	}
 	for _, secret := range []string{t.key, run.id} {
 		report.Output.Text = strings.ReplaceAll(report.Output.Text, secret, "***")
 	}
@@ -144,15 +139,21 @@ func (t *commandTerminal) report(run *commandRun, before int) CommandReport {
 }
 
 // readOutput turns what a command printed into lines, without holding up the
-// keys of the user.
-func (t *commandTerminal) readOutput(run *commandRun) {
+// keys of the user. It returns the state of the command as of that output, so
+// one that completed has all of it.
+func (t *commandTerminal) readOutput(run *commandRun) CommandReport {
 	run.reading.Lock()
 	defer run.reading.Unlock()
+	report := CommandReport{State: CommandStillRunning}
 	t.mutex.Lock()
 	raw := run.raw
 	run.raw = nil
+	if run.completed {
+		report.State, report.ExitCode = CommandCompleted, run.exitCode
+	}
 	t.mutex.Unlock()
 	run.output.write(raw)
+	return report
 }
 
 func isClosed(channel <-chan struct{}) bool {

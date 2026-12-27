@@ -47,6 +47,8 @@ type outputBuffer struct {
 	column int
 	// blank is how many cells at the start of the line are known to be erased.
 	blank int
+	// touched counts the cells ever written, which is the work done.
+	touched int
 }
 
 func (b *outputBuffer) write(raw []byte) { b.escapes.feed(raw, b) }
@@ -93,6 +95,7 @@ func (b *outputBuffer) put(char rune) {
 	}
 	b.padTo(b.column + 1)
 	b.cells[b.column] = char
+	b.touched++
 	b.blank = min(b.blank, b.column)
 	b.column++
 }
@@ -100,6 +103,7 @@ func (b *outputBuffer) put(char rune) {
 func (b *outputBuffer) padTo(length int) {
 	for len(b.cells) < length {
 		b.cells = append(b.cells, ' ')
+		b.touched++
 	}
 }
 
@@ -129,6 +133,7 @@ func (b *outputBuffer) erase(part int) {
 		end := min(b.column+1, len(b.cells))
 		for index := b.blank; index < end; index++ {
 			b.cells[index] = ' '
+			b.touched++
 		}
 		b.blank = max(b.blank, end)
 	case 2:

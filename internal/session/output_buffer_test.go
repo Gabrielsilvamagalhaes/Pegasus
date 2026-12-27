@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 )
 
 func bufferOf(chunks ...string) *outputBuffer {
@@ -140,8 +139,8 @@ func TestAPageOfLongLinesIsSmall(t *testing.T) {
 	}
 }
 
-// A command must not be able to keep the terminal busy with a few bytes. The
-// limit is far above what a machine under load needs.
+// A command must not be able to keep the terminal busy with a few bytes. This
+// counts the cells drawn for one read, because time depends on the machine.
 func TestCursorMovementsAreCheap(t *testing.T) {
 	long := strings.Repeat("x", maxLineRunes-1)
 	for name, tc := range map[string]struct{ before, repeated string }{
@@ -153,13 +152,10 @@ func TestCursorMovementsAreCheap(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			buffer := bufferOf(tc.before)
-			chunk := []byte(strings.Repeat(tc.repeated, outputChunkSize/len(tc.repeated)))
-			start := time.Now()
-			for range 4 {
-				buffer.write(chunk)
-			}
-			if took := time.Since(start) / 4; took > 40*time.Millisecond {
-				t.Errorf("a read of %d bytes took %s, want a few milliseconds", len(chunk), took)
+			before, moves := buffer.touched, outputChunkSize/len(tc.repeated)
+			buffer.write([]byte(strings.Repeat(tc.repeated, moves)))
+			if touched, most := buffer.touched-before, moves*(maxBlankColumns+1)+maxLineRunes; touched > most {
+				t.Errorf("%d movements touched %d cells, want at most %d", moves, touched, most)
 			}
 		})
 	}
