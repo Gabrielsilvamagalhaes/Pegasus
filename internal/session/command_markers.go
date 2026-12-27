@@ -44,7 +44,7 @@ func (t *commandTerminal) draw(piece osc133.Piece) []byte {
 			return drawn
 		}
 	}
-	return t.show(piece.Raw)
+	return t.showWatched(piece.Raw)
 }
 
 // show also records the output of the running command, up to where the user took

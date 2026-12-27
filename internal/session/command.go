@@ -75,6 +75,7 @@ func (a *AgentSessions) RunCommand(
 	if err != nil {
 		return CommandReport{}, err
 	}
+	a.serveSudo(terminal, id)
 	report, err := terminal.runCommand(ctx, owner, command)
 	if err != nil {
 		return CommandReport{}, err
@@ -237,6 +238,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 	t.enter(phaseSending)
 	t.hide()
 	t.typeForAgent(triggerKeys)
+	t.beginSudo(ctx)
 	return t.run, nil
 }
 

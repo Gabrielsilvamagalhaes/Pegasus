@@ -123,6 +123,7 @@ type AgentSessions struct {
 	hosts    *HostSessions
 	registry *Registry
 	clock    WallClock
+	sudo     sudoFollowers
 
 	mutex     sync.Mutex
 	owners    map[ID]OwnerID

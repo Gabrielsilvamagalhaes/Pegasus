@@ -62,7 +62,8 @@ func newApprovalDesk(t *testing.T) *approvalDesk {
 	return newApprovalDeskRunning(t, repeating)
 }
 
-func newApprovalDeskRunning(t *testing.T, run sessiontest.FakeCommand) *approvalDesk {
+// newApprovalDeskRunning calls prepare before it opens the session.
+func newApprovalDeskRunning(t *testing.T, run sessiontest.FakeCommand, prepare ...func(*approvalDesk)) *approvalDesk {
 	t.Helper()
 	inner := newCommandDesk(t, run)
 	desk := &approvalDesk{
@@ -76,9 +77,13 @@ func newApprovalDeskRunning(t *testing.T, run sessiontest.FakeCommand) *approval
 		Tools: []Tool{NewOpenSessionTool(desk.sessions), NewRunCommandTool(desk.sessions)},
 		Gates: []Gate{
 			NewAuditGate(desk.journal, desk.registry), desk.panic, NewControlGate(desk.sessions),
-			NewPolicyGate(desk.sessions, desk.registry, desk.hosts), NewApprovalGate(desk.sessions, desk.approvals),
+			NewPolicyGate(desk.sessions, desk.registry, desk.hosts),
+			NewSudoGate(desk.sessions, desk.registry, desk.approvals), NewApprovalGate(desk.sessions, desk.approvals),
 		},
 	}).connect(t)
+	for _, change := range prepare {
+		change(desk)
+	}
 	desk.openReady(t)
 	return desk
 }
@@ -310,11 +315,18 @@ func (f *FakeLogFile) String() string {
 	return f.logged.String()
 }
 
-func TestTheMessageOfADenialReachesTheAgentAsData(t *testing.T) {
+// captureLog keeps what is logged from now on until the test ends.
+func captureLog(t *testing.T) *FakeLogFile {
+	t.Helper()
 	logged := &FakeLogFile{}
 	previous := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(logged, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
+	return logged
+}
+
+func TestTheMessageOfADenialReachesTheAgentAsData(t *testing.T) {
+	logged := captureLog(t)
 	desk := newApprovalDesk(t)
 	results := desk.start(t.Context(), "make deploy")
 	denial := approval.Decision{Verdict: approval.Denied, Message: "not on\nFriday\x1b[2J \"ok\"?"}
