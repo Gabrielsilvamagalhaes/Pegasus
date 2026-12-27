@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
@@ -120,6 +122,27 @@ func TestATicketThatStaysIsToldToTheUser(t *testing.T) {
 	desk.expectRun(t, "echo next", "next", 0)
 	desk.expectPrompt(t, session.SudoNotAsking)
 	check(t, ticketIsGone(t, server)(t.Context()))
+}
+
+// Issue #18: these ran as root on an automatic host, where nobody was asked.
+func TestAnAutomaticHostAsksAboutACommandTheShellBuilds(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newSudoDesk(t, server, SudoUser, vault.Secret(TestPassword))
+	for _, command := range []string{"/usr/bin/s[[:lower:]]do id", "x=s;x+=udo;$x id", "x=xsudo;${x#x} id", "$(printf s%s udo) id"} {
+		results := desk.startRun(t, command)
+		asked := receiveWithin(t, desk.asked)
+		if asked.Kind == approval.CommandKind && asked.Reason != approval.HiddenCommand {
+			t.Errorf("%q: asked %+v, want the reason", command, asked)
+		}
+		check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Denied, Message: "no"}))
+		if output := desk.output(t, results); output.Status != mcp.StatusDenied {
+			t.Errorf("%q: run_command = %+v, want it denied", command, output)
+		}
+	}
+	desk.expectRun(t, "cd /tmp && for f in *.sh; do echo \"$f\" $HOME; done > /dev/null; ls -d /tm?", "/tmp", 0)
+	if len(desk.asked) != 0 {
+		t.Errorf("%d questions about an ordinary command, want none", len(desk.asked))
+	}
 }
 
 // Two sudos of one line are two questions, and the second says nothing about the

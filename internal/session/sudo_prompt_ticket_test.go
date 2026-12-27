@@ -95,7 +95,7 @@ func TestTheNextCommandWaitsUntilSudoForgot(t *testing.T) {
 	select {
 	case err := <-free:
 		t.Fatalf("awaitPrompt() = %v before sudo forgot", err)
-	case <-time.After(20 * time.Millisecond):
+	case <-time.After(5 * promptSettle):
 	}
 	close(forgot)
 	if err := <-free; err != nil {
@@ -147,6 +147,17 @@ func TestNewsOfATicketFromBeforeACommandAreDropped(t *testing.T) {
 	desk.noteTicket(before, run, ticketGone)
 	desk.noteTicket(ticketInUse, run, ticketGone)
 	desk.expectTicket(t, ticketInUse)
+	desk.noteTicket(before, desk.commandTerminal.run, ticketGone)
+	desk.expectTicket(t, ticketInUse)
+}
+
+func TestSudoHasAShortTimeToForget(t *testing.T) {
+	server := &FakeSlowServer{}
+	terminal := newPlayedTerminal(t, CommandLimits{})
+	terminal.server = server
+	if terminal.forgetTicket(t.Context()); server.limit <= 0 || server.limit > ticketLimit {
+		t.Errorf("waits for %s, want at most %s", server.limit, ticketLimit)
+	}
 }
 
 func TestTheEndOfTheCallOrTheSessionIsNoTicketLeft(t *testing.T) {

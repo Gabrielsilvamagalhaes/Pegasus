@@ -78,6 +78,33 @@ func TestOutputDuringTheLookIsNotTakenForThePassword(t *testing.T) {
 	}
 }
 
+// Nothing was typed, so no password of the user was refused.
+func TestALineAboutAPasswordThatWasNotTypedIsNoRefusal(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	desk.runApproved(t)
+	desk.output("sudo: 1 incorrect password attempt\r\n")
+	time.Sleep(10 * time.Millisecond)
+	if _ = desk.ends(t); desk.refusals.Load() != 0 {
+		t.Error("the saved password counts as refused")
+	}
+}
+
+// The line of the password is still open when the user takes the terminal.
+func TestTheUserTakesOverOnTheLineOfThePassword(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	desk.runApproved(t)
+	desk.output(desk.sudoPrompt)
+	desk.typesPassword(t)
+	_ = desk.typeAsUser([]byte("x"))
+	desk.output("x\r\n" + desk.sudoPrompt)
+	desk.mutex.Lock()
+	prompts := desk.sudo.prompts
+	desk.mutex.Unlock()
+	if report, err := desk.outcome(t); err != nil || report.State != CommandTakenOver || prompts != 1 {
+		t.Errorf("runCommand() = %+v, %v with %d prompts; want it taken over and nothing looked at since", report, err, prompts)
+	}
+}
+
 // Ctrl+C of another terminal, or a time limit of sudo, ends it at the prompt.
 func TestThePromptIsOverWithItsCommand(t *testing.T) {
 	desk := asksWithoutPassword(t)

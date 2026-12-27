@@ -118,3 +118,23 @@ func TestAHostSwitchedOffMeanwhileKeepsItsPassword(t *testing.T) {
 	}
 	desk.press(t, "\x03")
 }
+
+// Before the first approved command of a session, and after each one.
+func TestSudoForgetsAroundTheApprovedCommands(t *testing.T) {
+	desk, _ := newSudoSession(t, &FakeSudoPasswords{Password: "s3cret"})
+	forgotten := func() int {
+		return strings.Count(strings.Join(desk.server.Questions(), "\n"), "command -p sudo -K")
+	}
+	for round, want := range []int{2, 3} {
+		if _, err := desk.RunCommand(t.Context(), commandOwner, desk.id, "ls"); err != nil {
+			t.Fatal(err)
+		}
+		if got := forgotten(); got != round*2 {
+			t.Errorf("sudo forgot %d times before the approval, want %d", got, round*2)
+		}
+		if _, err := desk.RunCommand(session.WithApprovedSudo(t.Context(), "sudo id"), commandOwner, desk.id, "sudo id"); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the end of the ticket", func() bool { return forgotten() == want })
+	}
+}

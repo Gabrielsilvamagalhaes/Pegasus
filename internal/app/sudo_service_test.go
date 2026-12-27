@@ -158,7 +158,7 @@ func TestARefusedPasswordWaitsForACorrection(t *testing.T) {
 		t.Errorf("SudoPassword() error = %v, want ErrSudoPasswordRefused", err)
 	}
 	desk.save(t, "s3cret-sudo")
-	if report := desk.approved(t, id); report.ExitCode != 0 {
+	if report := desk.approved(t, id); report.State != session.CommandCompleted || report.ExitCode != 0 {
 		t.Errorf("report = %+v, want the corrected password to work", report)
 	}
 }

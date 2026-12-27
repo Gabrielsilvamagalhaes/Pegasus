@@ -253,8 +253,24 @@ type FakeIntegratedServer struct {
 	// shell, such as which program reads the terminal.
 	AboutTerminal string
 
-	mutex  sync.Mutex
-	shells []*FakeIntegratedShell
+	mutex     sync.Mutex
+	shells    []*FakeIntegratedShell
+	questions []string
+}
+
+// Questions returns what was asked beside the shells of all connections so far.
+//
+//	if len(server.Questions()) != 1 { t.Error("want only the question about the shell") }
+func (f *FakeIntegratedServer) Questions() []string {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return append([]string(nil), f.questions...)
+}
+
+func (f *FakeIntegratedServer) noteQuestion(command string) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.questions = append(f.questions, command)
 }
 
 // Dial implements session.SSHDialer.
@@ -270,7 +286,7 @@ func (f *FakeIntegratedServer) Dial(context.Context, ssh.Target, ssh.Credential)
 	defer f.mutex.Unlock()
 	f.shells = append(f.shells, shell)
 	info := &sshtest.FakeConnection{ExecOutput: "welcome\npegasus-shell:" + loginShell + "\n" + f.AboutTerminal}
-	return integratedConnection{FakeConnection: info, shell: shell}, nil
+	return integratedConnection{FakeConnection: info, shell: shell, server: f}, nil
 }
 
 // Shell returns the shell of a connection, counted from 0.
@@ -284,7 +300,14 @@ func (f *FakeIntegratedServer) Shell(number int) *FakeIntegratedShell {
 
 type integratedConnection struct {
 	*sshtest.FakeConnection
-	shell *FakeIntegratedShell
+	shell  *FakeIntegratedShell
+	server *FakeIntegratedServer
+}
+
+// Exec implements ssh.Connection.
+func (i integratedConnection) Exec(ctx context.Context, command string) (string, error) {
+	i.server.noteQuestion(command)
+	return i.FakeConnection.Exec(ctx, command)
 }
 
 // OpenShell implements ssh.Connection.
