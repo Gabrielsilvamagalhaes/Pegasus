@@ -70,7 +70,8 @@ func NewRunner(network Network, sessions Sessions, notify func(Status)) *Runner 
 }
 
 // Start listens on the local port and forwards through a session of the host.
-// Starting an active forward does nothing. ctx covers only the start.
+// Starting an active forward does nothing, and starting one that is still
+// stopping starts it anew. ctx covers only the start.
 //
 //	err := runner.Start(ctx, saved)
 func (r *Runner) Start(ctx context.Context, saved Forward) error {
@@ -79,7 +80,7 @@ func (r *Runner) Start(ctx context.Context, saved Forward) error {
 	if r.closed {
 		return ErrClosed
 	}
-	if r.active[saved.ID] != nil {
+	if r.listening(saved.ID) {
 		return nil
 	}
 	started, failure := r.listen(ctx, saved)
@@ -92,6 +93,21 @@ func (r *Runner) Start(ctx context.Context, saved Forward) error {
 	slog.Info("forward_started", "forward_id", saved.ID, "local_port", saved.LocalPort)
 	go started.run()
 	return nil
+}
+
+// listening reports whether the forward is active. One that is ending is let
+// go, its port freed, so that it can be started again. The caller holds mutex.
+func (r *Runner) listening(id ID) bool {
+	previous := r.active[id]
+	if previous == nil {
+		return false
+	}
+	if previous.ctx.Err() == nil {
+		return true
+	}
+	_ = previous.listener.Close()
+	delete(r.active, id)
+	return false
 }
 
 func (r *Runner) listen(ctx context.Context, saved Forward) (*activeForward, *Failure) {
@@ -115,8 +131,9 @@ func listenFailure(port int, err error) *Failure {
 	return &Failure{code: "forward.listen_failed", params: params, cause: err}
 }
 
-// Stop closes the listener and the connections of a forward and waits for them.
-// It also clears the failure of one that is not running.
+// Stop closes the listener and the local connections of a forward. It waits at
+// most 2 seconds for the SSH side, which a silent server can hold until its
+// session ends. It also clears the failure of one that is not running.
 //
 //	runner.Stop(saved.ID)
 func (r *Runner) Stop(id ID) {
@@ -144,12 +161,19 @@ func (r *Runner) Statuses() []Status {
 	return statuses
 }
 
-// Close stops every forward, waits for them and refuses new ones.
+// Close stops every forward and refuses new ones. Like Stop, it waits at most 2
+// seconds, for all of them together.
 //
 //	defer runner.Close()
 func (r *Runner) Close() {
-	for _, running := range r.beginClose() {
-		running.stop()
+	running := r.beginClose()
+	limit, release := context.WithTimeout(context.Background(), stopGrace)
+	defer release()
+	for _, next := range running {
+		next.cancel()
+	}
+	for _, next := range running {
+		next.awaitEnd(limit)
 	}
 }
 
@@ -194,6 +218,10 @@ func (r *Runner) reached(running *activeForward, failure *Failure) {
 func (r *Runner) ended(running *activeForward, failure *Failure) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
+	// A newer Start replaced it, and the status is now that one's.
+	if r.active[running.saved.ID] != running {
+		return
+	}
 	delete(r.active, running.saved.ID)
 	state := StateStopped
 	if failure != nil {

@@ -19,15 +19,27 @@ import (
 //
 //	tunnel := forwardtest.NewFakeTunnel()
 type FakeTunnel struct {
-	Err   error
-	ended chan struct{}
-	once  sync.Once
+	Err error
+	// Mute makes the server stop answering: reading, writing and closing a
+	// connection block until End, as on a silent SSH channel.
+	Mute     bool
+	ended    chan struct{}
+	released chan struct{}
+	once     sync.Once
+	release  sync.Once
 }
 
 // NewFakeTunnel returns a tunnel over a live session.
 //
 //	sessions := &forwardtest.FakeSessions{Tunnel: forwardtest.NewFakeTunnel()}
-func NewFakeTunnel() *FakeTunnel { return &FakeTunnel{ended: make(chan struct{})} }
+func NewFakeTunnel() *FakeTunnel {
+	return &FakeTunnel{ended: make(chan struct{}), released: make(chan struct{})}
+}
+
+// Released is closed when a read of a muted connection has returned.
+//
+//	<-tunnel.Released()
+func (f *FakeTunnel) Released() <-chan struct{} { return f.released }
 
 // DialTCP returns a pipe whose far end echoes until it is closed.
 //
@@ -35,6 +47,9 @@ func NewFakeTunnel() *FakeTunnel { return &FakeTunnel{ended: make(chan struct{})
 func (f *FakeTunnel) DialTCP(context.Context, ssh.Endpoint) (net.Conn, error) {
 	if f.Err != nil {
 		return nil, f.Err
+	}
+	if f.Mute {
+		return &muteConn{tunnel: f}, nil
 	}
 	near, far := net.Pipe()
 	go func() {
@@ -70,4 +85,27 @@ func (f *FakeSessions) TunnelTo(host.ID) (forward.Tunnel, error) {
 		return nil, forward.ErrNoSession
 	}
 	return f.Tunnel, nil
+}
+
+// muteConn is a channel to a server that no longer answers. Only the methods a
+// forward calls are implemented.
+type muteConn struct {
+	net.Conn
+	tunnel *FakeTunnel
+}
+
+func (m *muteConn) Read([]byte) (int, error) {
+	<-m.tunnel.ended
+	m.tunnel.release.Do(func() { close(m.tunnel.released) })
+	return 0, io.EOF
+}
+
+func (m *muteConn) Write([]byte) (int, error) {
+	<-m.tunnel.ended
+	return 0, io.ErrClosedPipe
+}
+
+func (m *muteConn) Close() error {
+	<-m.tunnel.ended
+	return nil
 }

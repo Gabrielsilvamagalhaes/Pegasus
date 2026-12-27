@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net"
+	"sync"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -38,6 +39,10 @@ type forwardRunner interface {
 type ForwardService struct {
 	forwards forwardRepository
 	runner   forwardRunner
+	// changing serializes Start, Update and Delete. Wails runs calls
+	// concurrently, and a start that read a forward before its removal would
+	// open a port nothing can stop.
+	changing sync.Mutex
 }
 
 // NewForwardService returns the service over saved and running forwards.
@@ -88,6 +93,8 @@ func (f *ForwardService) CreateForward(
 func (f *ForwardService) UpdateForward(
 	ctx context.Context, id forward.ID, details forward.Details,
 ) (forward.Forward, error) {
+	f.changing.Lock()
+	defer f.changing.Unlock()
 	saved, err := f.forwards.Update(ctx, id, details)
 	if err != nil {
 		return forward.Forward{}, codeError(err, forwardFailureCode)
@@ -101,6 +108,8 @@ func (f *ForwardService) UpdateForward(
 //
 //	err := service.DeleteForward(ctx, id)
 func (f *ForwardService) DeleteForward(ctx context.Context, id forward.ID) error {
+	f.changing.Lock()
+	defer f.changing.Unlock()
 	f.runner.Stop(id)
 	if err := f.forwards.Delete(ctx, id); err != nil {
 		return codeError(err, forwardFailureCode)
@@ -113,6 +122,8 @@ func (f *ForwardService) DeleteForward(ctx context.Context, id forward.ID) error
 //
 //	err := service.StartForward(ctx, id)
 func (f *ForwardService) StartForward(ctx context.Context, id forward.ID) error {
+	f.changing.Lock()
+	defer f.changing.Unlock()
 	saved, err := f.forwards.Get(ctx, id)
 	if err != nil {
 		return codeError(err, forwardFailureCode)
