@@ -1,0 +1,19 @@
+{
+  "stop": "Stop agent",
+  "blocked": "Agent blocked. Every request from it is refused.",
+  "unsaved": "The block could not be saved or read: a restart may forget it.",
+  "saveAgain": "Save the block again",
+  "offer": "Commands that already started keep running. Send Ctrl+C to the tabs the agent opened?",
+  "interrupt": "Send Ctrl+C",
+  "leave": "Leave them running",
+  "interrupted": "Ctrl+C sent to no tab. | Ctrl+C sent to {count} tab. | Ctrl+C sent to {count} tabs.",
+  "allow": "Allow agent again",
+  "confirm": "Let the agent act on your hosts again?",
+  "confirmAllow": "Allow the agent",
+  "keepBlocked": "Keep blocked",
+  "errors": {
+    "block_not_saved": "The agent is blocked, but the block could not be saved: {detail}",
+    "unblock_not_saved": "The agent stays blocked, because the change could not be saved: {detail}",
+    "interrupt": "Ctrl+C did not reach every tab: {detail}"
+  }
+}

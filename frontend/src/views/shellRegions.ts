@@ -6,6 +6,7 @@ import CredentialNotice from '../components/credentials/CredentialNotice.vue'
 import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
+import PanicControl from '../components/panic/PanicControl.vue'
 import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
 import TabBar from '../components/tabs/TabBar.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
@@ -31,6 +32,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'workspace', content: HostWorkspaceLayer },
   { region: 'tabs', content: TabBar },
   { region: 'tabs', content: CloseWindowDialog },
+  { region: 'header', content: PanicControl },
   { region: 'header', content: ClaudeCodeSection },
   { region: 'header', content: AuditSection },
   { region: 'workspace', content: HostKeyPrompt },

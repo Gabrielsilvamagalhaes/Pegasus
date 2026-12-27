@@ -159,12 +159,19 @@ missing gate therefore means that nothing runs. The order, outermost first:
 
 | Gate | Issue | What it does |
 | --- | --- | --- |
-| Panic | #17 | Answers with an `*AgentError` and does not call `next` while the agent is blocked. On the press: block first, then cancel the contexts it gave to `next`, then `approvals.DenyAll()` |
 | Audit | #16 | Calls `next`, then records `call.Input`, `call.Decision()` and the exit code in the `RunCommandOutput` |
+| Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once |
 | Takeover | #19 | Answers `run_command` with the status of a user in control. `AgentSession.Control` says who that is |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
 | Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
+
+Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
+and before every gate that decides or runs anything, so no tool runs while the agent is blocked. A
+new gate goes after Panic. The block is kept in SQLite; a database that cannot be read starts
+blocked, and only the user lifts the block, in the interface. The session layer looks at the context
+of a command once more right before it types (`commandTerminal.takeOutbox`), so a cancelled call
+types nothing.
 
 A gate that panics or fails before `next` refuses the call. One that fails after `next` succeeded
 cannot undo what the tool did: the agent then reads `ResultLostText`, which tells it not to repeat

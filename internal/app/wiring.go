@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"net"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -39,6 +40,7 @@ type dependencies struct {
 	approvals     *approval.Queue
 	notifier      *DesktopNotifier
 	journal       *audit.Repository
+	panicGate     *mcp.PanicGate
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -49,6 +51,7 @@ func composeDependencies(wails *application.App) dependencies {
 		host.Migrations(),
 		forward.Migrations(),
 		ssh.Migrations(), audit.Migrations(),
+		mcp.Migrations(),
 	)
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
@@ -59,8 +62,7 @@ func composeDependencies(wails *application.App) dependencies {
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
 	composeCredentials(&deps, database, wails.Event.Emit)
-	deps.approvals = newAnnouncedApprovals(wails.Event.Emit)
-	deps.agentServer = newAgentServer(deps)
+	composeAgentBridge(&deps, database, wails.Event.Emit)
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	return deps
 }
@@ -76,6 +78,15 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
+}
+
+// composeAgentBridge builds what stands between an agent and the sessions. The
+// panic gate reads the block of the user before the server can answer anybody
+// (issue #17).
+func composeAgentBridge(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
+	deps.approvals = newAnnouncedApprovals(emit)
+	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
+	deps.agentServer = newAgentServer(*deps)
 }
 
 // boundServices lists every service the frontend can call.
@@ -95,6 +106,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(deps.notifier),
 		application.NewService(NewAuditService(deps.journal)),
+		application.NewService(NewPanicService(deps.panicGate, deps.registry)),
 	}
 }
 
