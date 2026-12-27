@@ -69,6 +69,20 @@ func TestARemoteLinkToADeviceOrAProcessIsRefused(t *testing.T) {
 	}
 }
 
+// OpenSSH says of a path below a file that nothing is there, as of a new file.
+func TestARemoteDestinationBelowAFileIsRefused(t *testing.T) {
+	path := filepath.Join(write(t, filepath.Join(temporary(t), "file"), "x"), "new")
+	remote := (&FakeSFTPServer{OnRequest: func(kind byte, asked string) error {
+		if kind == sftpLstat && asked == path {
+			return fs.ErrNotExist
+		}
+		return nil
+	}}).connect(t)
+	if _, err := remote.Destination(t.Context(), path); !errors.Is(err, transfer.ErrUnusable) {
+		t.Errorf("Destination() error = %v, want ErrUnusable", err)
+	}
+}
+
 // uploading opens an upload to notes/config and returns what replaces notes by a
 // link to another directory.
 func uploading(t *testing.T, remote *transfer.SFTP) (destination transfer.Destination, elsewhere string, divert func()) {
