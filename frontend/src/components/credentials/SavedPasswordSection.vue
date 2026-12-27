@@ -2,8 +2,8 @@
 import { computed, onMounted, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSavedPassword } from '../../composables/credentials/useSavedPassword'
-import { useSecretEntry } from '../../composables/credentials/useSecretEntry'
 import { useHostFormSection } from '../../composables/hosts/useHostForm'
+import { useFormSecret } from '../../composables/secretentry/useFormSecret'
 import { useFailureText } from '../../composables/useFailureText'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
@@ -25,7 +25,7 @@ const labelText = computed(() =>
 )
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 
-useSecretEntry(section, () => ({
+useFormSecret(section, () => ({
   id: 'saved-password',
   name: props.host?.name ?? '',
 }))

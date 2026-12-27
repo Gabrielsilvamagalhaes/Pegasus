@@ -2,14 +2,11 @@ import { defineStore } from 'pinia'
 import { type ComputedRef, computed, type ShallowRef, shallowRef } from 'vue'
 import type {
   CredentialNotSaved,
+  CredentialQuestion,
   CredentialQuestionId,
   OpenCredentialQuestion,
 } from '../../types/credentials/credential'
 import type { HostId } from '../../types/hosts/host'
-import { useSecretEntryStore } from './useSecretEntryStore'
-
-/** A question as it arrives. `takesFocus` is whether the keyboard is free. */
-export type AskedQuestion = Omit<OpenCredentialQuestion, 'previous'>
 
 /** The questions waiting for the user. No state or action ever holds a secret. */
 export interface CredentialStore {
@@ -19,13 +16,12 @@ export interface CredentialStore {
   notSaved: ShallowRef<CredentialNotSaved | null>
   /** Whose question the user answered last. A new object each time. */
   lastAnswered: ShallowRef<{ hostId: HostId } | null>
-  ask(question: AskedQuestion): void
+  /** Generic: a caller may pass fields this store does not know. */
+  ask<Question extends CredentialQuestion>(question: Question): void
   settle(id: CredentialQuestionId): void
   /** Brings the question of a host the user picked to the screen, if it has one. */
   showHost(id: HostId): void
-  /** The user asked for the question on screen, so it may take the focus. */
-  focusCurrent(): void
-  /** Questions of a host that was left are not for the screen. */
+  /** Questions of a host that was left leave the screen at once, and no more appear. */
   leaveHost(id: HostId): void
   returnToHost(id: HostId): void
   hasLeft(id: HostId): boolean
@@ -39,53 +35,57 @@ type QuestionList = ShallowRef<OpenCredentialQuestion[]>
 function useCurrentQuestion(questions: QuestionList) {
   const picked = shallowRef<CredentialQuestionId | null>(null)
   const current = computed(() => {
-    const shown = questions.value.find((question) => question.questionId === picked.value)
-    return shown ?? questions.value[0] ?? null
+    const waiting = questions.value.filter((question) => !question.left)
+    return waiting.find(({ questionId }) => questionId === picked.value) ?? waiting[0] ?? null
   })
-  function changeCurrent(changes: Partial<OpenCredentialQuestion>): void {
-    const changed = current.value
-    questions.value = questions.value.map((question) =>
-      question === changed ? { ...question, ...changes } : question,
-    )
+  /** Tells the question that takes the place of another host's that it did. */
+  function changeQuestions(changed: OpenCredentialQuestion[]): void {
+    const gone = current.value
+    questions.value = changed
+    const next = current.value
+    if (!gone || !next || gone.hostId === next.hostId) return
+    const announced = { ...next, previous: gone.label }
+    questions.value = changed.map((question) => (question === next ? announced : question))
   }
-  return { picked, current, changeCurrent }
+  return { picked, current, changeQuestions }
+}
+
+/** The questions of the agent are not for the user to leave. */
+function leftBehind(question: OpenCredentialQuestion, id: HostId): OpenCredentialQuestion {
+  const left = question.hostId === id && question.opener === 'user'
+  return left ? { ...question, left } : question
 }
 
 function useQuestionList(questions: QuestionList) {
-  const entries = useSecretEntryStore()
-  const { picked, current, changeCurrent } = useCurrentQuestion(questions)
+  const { picked, current, changeQuestions } = useCurrentQuestion(questions)
   return {
     current,
-    ask: ({ takesFocus, ...question }: AskedQuestion) => {
+    leaveQuestions: (id: HostId) =>
+      changeQuestions(questions.value.map((question) => leftBehind(question, id))),
+    ask: (question: CredentialQuestion) => {
       const known = questions.value.some((other) => other.questionId === question.questionId)
       if (known) return
-      // One that waits its turn would appear in the middle of the typing.
-      const appearsNow = current.value === null && entries.held === null
-      const opened = { ...question, takesFocus: takesFocus && appearsNow, previous: null }
-      questions.value = [...questions.value, opened]
+      questions.value = [...questions.value, { ...question, previous: null, left: false }]
     },
-    settle: (id: CredentialQuestionId) => {
-      entries.close(id)
-      const settled = current.value
-      questions.value = questions.value.filter((question) => question.questionId !== id)
-      if (settled?.questionId !== id || settled.hostId === current.value?.hostId) return
-      changeCurrent({ previous: settled.label })
-    },
+    settle: (id: CredentialQuestionId) =>
+      changeQuestions(questions.value.filter((question) => question.questionId !== id)),
     showHost: (id: HostId) => {
-      const wanted = questions.value.find((question) => question.hostId === id)
-      if (!wanted) return
-      picked.value = wanted.questionId
-      changeCurrent({ takesFocus: true })
+      const wanted = questions.value.find((question) => question.hostId === id && !question.left)
+      if (wanted) picked.value = wanted.questionId
     },
-    focusCurrent: () => changeCurrent({ takesFocus: true }),
   }
 }
 
 /** The hosts the user walked away from while they were still connecting. */
-function useLeftHosts(): Pick<CredentialStore, 'leaveHost' | 'returnToHost' | 'hasLeft'> {
+function useLeftHosts(
+  leaveQuestions: (id: HostId) => void,
+): Pick<CredentialStore, 'leaveHost' | 'returnToHost' | 'hasLeft'> {
   const left = new Set<HostId>()
   return {
-    leaveHost: (id) => left.add(id),
+    leaveHost: (id) => {
+      left.add(id)
+      leaveQuestions(id)
+    },
     returnToHost: (id) => left.delete(id),
     hasLeft: (id) => left.has(id),
   }
@@ -100,10 +100,11 @@ export const useCredentialStore = defineStore('credentials', (): CredentialStore
   const questions: QuestionList = shallowRef([])
   const notSaved = shallowRef<CredentialNotSaved | null>(null)
   const lastAnswered = shallowRef<{ hostId: HostId } | null>(null)
+  const { leaveQuestions, ...list } = useQuestionList(questions)
   return {
     questions,
-    ...useQuestionList(questions),
-    ...useLeftHosts(),
+    ...list,
+    ...useLeftHosts(leaveQuestions),
     notSaved,
     lastAnswered,
     noteAnswer: (hostId) => {

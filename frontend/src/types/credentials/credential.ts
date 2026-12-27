@@ -29,8 +29,8 @@ export interface CredentialQuestion extends TerminalTarget {
 
 /** A question on screen. */
 export interface OpenCredentialQuestion extends CredentialQuestion {
-  /** False unless the keys pressed as it appears can only be meant for it. */
-  takesFocus: boolean
+  /** The user walked away from its host, so it only waits for the backend to drop it. */
+  left: boolean
   /** The other host whose question it replaced on screen, or null. */
   previous: string | null
 }
