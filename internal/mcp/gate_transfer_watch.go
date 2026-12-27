@@ -24,7 +24,7 @@ var defaultTransferTimes = transferTimes{open: time.Minute, copy: time.Hour, wat
 // Why a transfer was stopped, as the cause of the end of its context.
 var (
 	errTransferTaken  = errors.New("the user took control of the terminal")
-	errTransferCutOff = errors.New("the session ended, or its host was switched off for agents")
+	errTransferCutOff = errors.New("the session ended, the user stopped sharing it, or its host was switched off for agents")
 	errTransferSlow   = errors.New("it took longer than Pegasus allows")
 )
 
@@ -45,8 +45,8 @@ func (a *transferAttempt) copy(ctx context.Context, plan *transfer.Plan) (ToolOu
 	return a.next(context.WithValue(ctx, plannedKey{}, planned), a.call)
 }
 
-// watch stops the copy when the session ends, the host is switched off or the
-// user takes the terminal.
+// watch stops the copy when the session ends, the host is switched off, or the
+// user takes the terminal or stops sharing it.
 func (a *transferAttempt) watch(ctx context.Context) {
 	end := a.gate.sessions.SessionEnd(a.found.ID)
 	ticker := time.NewTicker(a.gate.limits.watch)

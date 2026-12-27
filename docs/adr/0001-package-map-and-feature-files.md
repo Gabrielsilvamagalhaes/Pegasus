@@ -309,8 +309,9 @@ works on the lines that are left, and also hides a sudo password that Pegasus ty
 nothing of what is typed with the echo off.
 
 An entry of the audit that an earlier run of the application left as running, or without a result,
-becomes unknown on startup. The application that got the agent socket does that, right before it
-serves: a second one on the same database leaves the commands of the first alone.
+becomes unknown on startup, or `not_run` for a file transfer that did not start. The application that
+got the agent socket does that, right before it serves: a second one on the same database leaves the
+commands of the first alone.
 
 The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
 session. Programs started in the shell can read it from their environment, so the text proves
@@ -414,7 +415,7 @@ gets an agent is in "Sharing a tab of the user".
   the rename, and nothing is put in place when it changed. A swap in the last instant cannot be ruled
   out, and the request says so.
 - A copy ends with the panic button, a cancelled call, the "allow agent" switch, a takeover, the end
-  of the session and after an hour. The partial file is removed, or the agent is told that one may be
+  of the session, when the user stops sharing its tab, and after an hour. The partial file is removed, or the agent is told that one may be
   left, as when the connection is gone.
 - "No file was transferred" is said, and `not_run` recorded, only when nothing of the source was read.
   Otherwise the agent and the audit get the number of bytes that left it, and the outcome `unknown`.
@@ -525,7 +526,9 @@ tool calls it but through `TabOffer.Accept`, after the approval.
 
 - A shared session belongs to one client, in `AgentSessions.owners`, as one that the client opened. So
   `Find` finds it, and every tool and gate treats it alike. It counts for `MaxAgentSessions`. The
-  audit marks its commands (`shared`), and `list_sessions` marks it too.
+  audit marks its commands and file transfers (`shared`), and `list_sessions` marks it too. The user
+  shares without a call, so the audit gate asks `AgentSessions.IsSharedWith` whose tab it is. From the
+  moment sharing stops its ID is recorded as `invalid`, as any that is no session of the client.
 - It can be shared when it is of a saved host with the "allow agent" switch on, has shell integration
   and showed its first prompt. `ShareRefusal` lists the reasons against it.
 - With one agent connected the user shares with that one. With more they choose, by the ID in the audit

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 
@@ -142,7 +143,7 @@ func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOut
 		return nil, transferApprovalFailure(err)
 	}
 	if decision.Verdict != approval.Approved {
-		return transferNotApproved(a.call, decision)
+		return a.notApproved(ctx, decision)
 	}
 	a.call.Decide(ApprovedByUser)
 	if refusal, err := a.changedSince(ctx); refusal != nil || err != nil {
@@ -152,6 +153,19 @@ func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOut
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
 	return a.copy(ctx, plan)
+}
+
+// notApproved tells an agent whose request was withdrawn whether to wait for the
+// terminal: there is nothing to wait for once the user stopped sharing it (issue #22).
+func (a *transferAttempt) notApproved(ctx context.Context, decision approval.Decision) (ToolOutput, error) {
+	if decision.Verdict != approval.Withdrawn {
+		return transferNotApproved(a.call, decision)
+	}
+	_, err := a.gate.sessions.Find(ctx, session.OwnerID(a.call.Client), a.found.ID)
+	if errors.Is(err, session.ErrUnknownSession) {
+		return nil, ownedSessionFailure(err)
+	}
+	return transferNotApproved(a.call, decision)
 }
 
 // changedSince looks at the session again, as the user may have taken minutes:

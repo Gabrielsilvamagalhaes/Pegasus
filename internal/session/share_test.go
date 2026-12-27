@@ -80,6 +80,9 @@ func (d *commandDesk) readable(t *testing.T) string {
 // isLost checks that the agent reaches the session in no way.
 func (d *commandDesk) isLost(t *testing.T) {
 	t.Helper()
+	if d.IsSharedWith(commandOwner, d.id) {
+		t.Error("IsSharedWith() = true, want false")
+	}
 	_, find := d.Find(t.Context(), commandOwner, d.id)
 	_, run := d.RunCommand(t.Context(), commandOwner, d.id, "never")
 	_, output := d.CommandOutput(t.Context(), commandOwner, d.id, 0)
@@ -121,6 +124,9 @@ func TestASharedTabStartsWithTheUserAndHidesWhatItShowed(t *testing.T) {
 	desk.expectController(t, session.ControllerUser)
 	if found, _ := desk.Find(t.Context(), commandOwner, desk.id); !found.Shared || found.HostName != "web-1" {
 		t.Errorf("Find() = %+v, want it marked as shared", found)
+	}
+	if !desk.IsSharedWith(commandOwner, desk.id) || desk.IsSharedWith(otherOwner, desk.id) {
+		t.Error("IsSharedWith() does not tell the client that has the tab from another")
 	}
 	desk.refuses(t, session.ErrUserInControl)
 	desk.shows(t, "after\r\n")
