@@ -35,6 +35,9 @@ type SecretKind string
 // PasswordSecret is the login password of a host.
 const PasswordSecret SecretKind = "password"
 
+// PassphraseSecret is the passphrase of the private key of a host.
+const PassphraseSecret SecretKind = "passphrase"
+
 // SecretRefs stores where the secrets of each host are, never the secrets.
 //
 //	refs := host.NewSecretRefs(database)
