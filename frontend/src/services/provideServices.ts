@@ -6,11 +6,14 @@ import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhae
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
+import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
+import { credentialServiceKey } from './credentials/credentialService'
+import { createWailsCredentialService } from './credentials/wailsCredentialService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
 import { hostKeyServiceKey } from './hostkey/hostKeyService'
@@ -43,4 +46,8 @@ export function provideServices(app: App): void {
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
+  app.provide(
+    credentialServiceKey,
+    createWailsCredentialService(vaultBindings, terminalBindings, Events),
+  )
 }

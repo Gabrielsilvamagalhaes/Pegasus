@@ -1,28 +1,30 @@
 import { type ComputedRef, computed, reactive, watch } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
+import type { CredentialService } from '../../services/credentials/credentialService'
 import type { TerminalService } from '../../services/terminal/terminalService'
+import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { Host, HostId } from '../../types/hosts/host'
 import type { TabId } from '../../types/tabs/tab'
-import type { PasswordLogin } from '../../types/terminal/terminal'
+import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
 import { useAwaitedTab } from '../tabs/useAwaitedTab'
-import { useOpenSessionTab } from '../tabs/useOpenSessionTab'
 
 /** Where the PTY starts. The terminal sends its real size as soon as it is drawn. */
 const initialSize = { columns: 80, rows: 24 }
 
-/** The host picked in the list, waiting for its password. */
+/** The host picked in the list and how its connection is going. */
 export interface HostSessionState {
   requested: ComputedRef<Host | null>
   /** Whether the requested host is connecting. */
   connecting: ComputedRef<boolean>
   /** The failure of the requested host, never of another. */
   failure: ComputedRef<CallFailure | null>
-  /** Whether the requested host's session opened while the prompt stayed. */
+  /** Whether the requested host's session opened without showing itself. */
   connected: ComputedRef<boolean>
   showSession(): void
-  connectWith(password: string): Promise<void>
+  /** Connects to the requested host again. */
+  retry(): void
   cancel(): void
 }
 
@@ -32,19 +34,19 @@ interface HostAttempts {
   failures: Map<HostId, CallFailure>
   /** Sessions opened that did not show themselves. */
   arrived: Map<HostId, TabId>
-  connectWith(password: string): Promise<void>
 }
 
 /**
- * Shows the new tab only if the user is still looking at its prompt, untouched.
- * Otherwise a prompt of the same host says so, and no terminal takes the keys.
+ * Shows the new tab only if the user is still waiting for it, untouched, and
+ * nothing covers it. Otherwise the panel of the host says that it is open.
  */
 function useArrivedTab(arrived: HostAttempts['arrived']) {
   const store = useHostStore()
+  const credentials = useCredentialStore()
   const tabs = useTabStore()
   return (hostId: HostId, tabId: TabId, isStillAwaited: boolean): void => {
     if (store.requested?.id !== hostId) return
-    if (!isStillAwaited || store.editing !== null) {
+    if (!isStillAwaited || store.editing !== null || credentials.current !== null) {
       arrived.set(hostId, tabId)
       return
     }
@@ -53,58 +55,86 @@ function useArrivedTab(arrived: HostAttempts['arrived']) {
   }
 }
 
-/** The password goes straight to the service and is not kept. */
-function loginOf({ id, name, address, port, user }: Host, password: string): PasswordLogin {
-  return { hostId: id, label: name, address, port, user, password, size: initialSize }
+/**
+ * Knows whether the user is still waiting for a host. Typing its password is
+ * part of asking for it, so the wait starts again with each answer.
+ */
+function useHostWaits() {
+  const credentials = useCredentialStore()
+  const awaitTab = useAwaitedTab()
+  const waits = new Map<HostId, () => boolean>()
+  function finish(id: HostId): boolean {
+    const isStillAwaited = waits.get(id)?.() ?? false
+    waits.delete(id)
+    return isStillAwaited
+  }
+  function start(id: HostId): void {
+    finish(id)
+    waits.set(id, awaitTab())
+  }
+  // Sync: a key pressed right after the answer already counts.
+  watch(
+    () => credentials.lastAnswered,
+    (answered) => {
+      if (answered && waits.has(answered.hostId)) start(answered.hostId)
+    },
+    { flush: 'sync' },
+  )
+  return { start, finish }
 }
 
-type AttemptOutcomes = Pick<HostAttempts, 'connecting' | 'failures' | 'arrived'>
+function sessionOf(host: Host, sessionId: TerminalSessionId): LiveSession {
+  const { id: hostId, name: label, address, port, user } = host
+  return { sessionId, hostId, label, address, port, user, opener: 'user' }
+}
 
-/** Connects one host to a tab and records how it went. */
-function useHostDialer(service: TerminalService, outcomes: AttemptOutcomes) {
-  const { connecting, failures, arrived } = outcomes
-  const openTab = useOpenSessionTab(service)
-  const awaitTab = useAwaitedTab()
+/** Cancelling is what the user wanted, so it closes the panel and explains nothing. */
+function useFailedAttempt(failures: HostAttempts['failures']) {
+  const store = useHostStore()
+  return (hostId: HostId, error: unknown): void => {
+    const failure = readCallFailure(error)
+    if (failure.code !== 'credentials.cancelled') failures.set(hostId, failure)
+    else if (store.requested?.id === hostId) store.dismissRequest()
+  }
+}
+
+/** Opens a host in a tab. Rejects with why the connection failed. */
+function useHostTab(
+  terminal: TerminalService,
+  service: CredentialService,
+): (host: Host) => Promise<TabId> {
+  const tabs = useTabStore()
+  return async (host) =>
+    tabs.adopt(terminal, sessionOf(host, await service.openHost(host.id, initialSize)))
+}
+
+/** Connects a host and records how it went, one attempt per host at a time. */
+function useHostDialer(
+  openTab: (host: Host) => Promise<TabId>,
+  { connecting, failures, arrived }: HostAttempts,
+): (host: Host) => Promise<void> {
+  const waits = useHostWaits()
   const showArrived = useArrivedTab(arrived)
-  return async (host: Host, password: string): Promise<void> => {
-    connecting.add(host.id)
-    failures.delete(host.id)
-    arrived.delete(host.id)
-    const isStillAwaited = awaitTab()
+  const noteFailure = useFailedAttempt(failures)
+  return async (host) => {
+    const { id } = host
+    if (connecting.has(id)) return
+    connecting.add(id)
+    failures.delete(id)
+    arrived.delete(id)
+    waits.start(id)
     try {
-      showArrived(host.id, await openTab(loginOf(host, password)), isStillAwaited())
+      showArrived(id, await openTab(host), waits.finish(id))
     } catch (error) {
-      failures.set(host.id, readCallFailure(error))
+      noteFailure(id, error)
     } finally {
-      isStillAwaited()
-      connecting.delete(host.id)
+      waits.finish(id)
+      connecting.delete(id)
     }
   }
 }
 
-/** Takes the password of the requested host, one request per host at a time. */
-function useHostConnector(
-  service: TerminalService,
-  outcomes: AttemptOutcomes,
-): HostAttempts['connectWith'] {
-  const store = useHostStore()
-  const dial = useHostDialer(service, outcomes)
-  return async (password) => {
-    const host = store.requested
-    if (host && !outcomes.connecting.has(host.id)) await dial(host, password)
-  }
-}
-
-/** Connects hosts, any number at once, and remembers each one's outcome. */
-function useHostAttempts(service: TerminalService): HostAttempts {
-  const connecting = reactive(new Set<HostId>())
-  const failures = reactive(new Map<HostId, CallFailure>())
-  const arrived = reactive(new Map<HostId, TabId>())
-  const connectWith = useHostConnector(service, { connecting, failures, arrived })
-  return { connecting, failures, arrived, connectWith }
-}
-
-/** The open tab announced on the requested host's prompt, and the way to it. */
+/** The open tab announced on the requested host's panel, and the way to it. */
 function useAnnouncedSession(
   arrived: HostAttempts['arrived'],
 ): Pick<HostSessionState, 'connected' | 'showSession'> {
@@ -114,9 +144,12 @@ function useAnnouncedSession(
     const tabId = store.requested && arrived.get(store.requested.id)
     return tabs.tabs.find((tab) => tab.tabId === tabId)?.tabId ?? null
   })
-  // By ID: editing the host must not bring the password field back.
-  const forget = (_: unknown, previous?: HostId) => previous && arrived.delete(previous)
-  watch(() => store.requested?.id, forget)
+  // The user closed the announced tab: there is nothing left to say.
+  watch(announced, (tabId, previous) => {
+    if (!tabId && previous && store.requested && arrived.delete(store.requested.id)) {
+      store.dismissRequest()
+    }
+  })
   return {
     connected: computed(() => announced.value !== null),
     showSession: () => {
@@ -125,14 +158,33 @@ function useAnnouncedSession(
   }
 }
 
-/** A failure is forgotten on leaving its prompt; picking a tab leaves it. */
-function useLeavingPrompt(attempts: HostAttempts): void {
+/** Gives up on the question of a host the user left. The agent's are not theirs to leave. */
+function useLeftQuestion(service: CredentialService): (id: HostId) => void {
+  const credentials = useCredentialStore()
+  return (id) => {
+    const left = credentials.questions.find(
+      (question) => question.hostId === id && question.opener === 'user',
+    )
+    if (!left) return
+    service.dismiss(left.questionId).catch((error) => {
+      console.info(JSON.stringify({ event: 'credential_dismiss_failed', reason: String(error) }))
+    })
+  }
+}
+
+/** Leaving a host forgets how its connection went; picking a tab leaves it. */
+function useLeavingHost(attempts: HostAttempts, service: CredentialService): void {
   const store = useHostStore()
   const tabs = useTabStore()
+  const dismissQuestion = useLeftQuestion(service)
+  // By ID: editing the host is not leaving it.
   watch(
-    () => store.requested,
+    () => store.requested?.id,
     (_, previous) => {
-      if (previous) attempts.failures.delete(previous.id)
+      if (!previous) return
+      attempts.failures.delete(previous)
+      attempts.arrived.delete(previous)
+      dismissQuestion(previous)
     },
   )
   watch(
@@ -141,29 +193,65 @@ function useLeavingPrompt(attempts: HostAttempts): void {
   )
 }
 
-/**
- * Connecting from the host list: each connection gets a tab of its own, and
- * picking a tab puts the password prompt away.
- *
- * @example const { requested, connectWith } = useHostSession(terminalService)
- */
-export function useHostSession(service: TerminalService): HostSessionState {
+/** Connects on every click in the list, also on the host already requested. */
+function useConnectOnRequest(connect: (host: Host) => Promise<void>): void {
   const store = useHostStore()
-  const attempts = useHostAttempts(service)
+  const credentials = useCredentialStore()
+  // An action, not a watch: clicking the same host again changes no state.
+  store.$onAction(({ name, after }) => {
+    if (name !== 'requestConnect') return
+    after(() => {
+      const host = store.requested
+      if (!host) return
+      credentials.showHost(host.id)
+      void connect(host)
+    })
+  })
+}
+
+function useHostAttempts(): HostAttempts {
+  return {
+    connecting: reactive(new Set<HostId>()),
+    failures: reactive(new Map<HostId, CallFailure>()),
+    arrived: reactive(new Map<HostId, TabId>()),
+  }
+}
+
+/** What is known of the attempt of the requested host. */
+function useRequestedOutcome({
+  connecting,
+  failures,
+}: HostAttempts): Pick<HostSessionState, 'requested' | 'connecting' | 'failure'> {
+  const store = useHostStore()
   const requested = computed(() => store.requested)
-  const connecting = computed(
-    () => !!requested.value && attempts.connecting.has(requested.value.id),
-  )
-  const failure = computed(
-    () => (requested.value && attempts.failures.get(requested.value.id)) ?? null,
-  )
-  useLeavingPrompt(attempts)
+  return {
+    requested,
+    connecting: computed(() => !!requested.value && connecting.has(requested.value.id)),
+    failure: computed(() => (requested.value && failures.get(requested.value.id)) ?? null),
+  }
+}
+
+/**
+ * Connecting from the host list: a click connects with the saved password, or
+ * with the one the backend asks for, and each connection gets its own tab.
+ *
+ * @example const { requested, failure } = useHostSession(terminalService, credentialService)
+ */
+export function useHostSession(
+  terminal: TerminalService,
+  service: CredentialService,
+): HostSessionState {
+  const store = useHostStore()
+  const attempts = useHostAttempts()
+  const connect = useHostDialer(useHostTab(terminal, service), attempts)
+  useConnectOnRequest(connect)
+  useLeavingHost(attempts, service)
   return {
     ...useAnnouncedSession(attempts.arrived),
-    requested,
-    connecting,
-    failure,
-    connectWith: attempts.connectWith,
+    ...useRequestedOutcome(attempts),
+    retry: () => {
+      if (store.requested) void connect(store.requested)
+    },
     cancel: () => store.dismissRequest(),
   }
 }

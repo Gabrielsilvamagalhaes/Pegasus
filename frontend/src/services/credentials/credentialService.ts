@@ -1,0 +1,41 @@
+import type { InjectionKey } from 'vue'
+import type {
+  CredentialNotSaved,
+  CredentialQuestion,
+  CredentialQuestionId,
+} from '../../types/credentials/credential'
+import type { HostId } from '../../types/hosts/host'
+import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
+import type { Unsubscribe } from '../terminal/terminalService'
+
+/**
+ * Saved credentials and the connections that use them. Secrets only go in: no
+ * call returns one. Every call rejects with an error `readCallFailure` understands.
+ */
+export interface CredentialService {
+  /**
+   * Connects to a saved host. It asks through `onAsked` when no saved password
+   * works, so it may stay pending while the user types.
+   */
+  openHost(id: HostId, size: TerminalSize): Promise<TerminalSessionId>
+  /** The questions already waiting, oldest first. */
+  listQuestions(): Promise<CredentialQuestion[]>
+  onAsked(listener: (question: CredentialQuestion) => void): Unsubscribe
+  /** Told when a question was answered, dismissed or dropped. */
+  onSettled(listener: (id: CredentialQuestionId) => void): Unsubscribe
+  onNotSaved(listener: (notSaved: CredentialNotSaved) => void): Unsubscribe
+  /** `save` keeps the secret in the keyring once the server accepts it. */
+  answer(id: CredentialQuestionId, secret: string, save: boolean): Promise<void>
+  /** Gives up on the connection that asked. */
+  dismiss(id: CredentialQuestionId): Promise<void>
+  hasPassword(id: HostId): Promise<boolean>
+  savePassword(id: HostId, password: string): Promise<void>
+  forgetPassword(id: HostId): Promise<void>
+}
+
+/**
+ * Injects the credential service.
+ *
+ * @example const service = injectRequired(credentialServiceKey)
+ */
+export const credentialServiceKey: InjectionKey<CredentialService> = Symbol('CredentialService')

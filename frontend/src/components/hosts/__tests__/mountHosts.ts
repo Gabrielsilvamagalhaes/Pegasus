@@ -2,12 +2,16 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { type Component, defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
+import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
+import { credentialServiceKey } from '../../../services/credentials/credentialService'
 import { FakeHostService } from '../../../services/hosts/__tests__/FakeHostService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { hostServiceKey } from '../../../services/hosts/hostService'
 import type { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
 import type { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
+import CredentialLayer from '../../credentials/CredentialLayer.vue'
+import CredentialNotice from '../../credentials/CredentialNotice.vue'
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TabBar from '../../tabs/TabBar.vue'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
@@ -17,6 +21,7 @@ import HostWorkspaceLayer from '../HostWorkspaceLayer.vue'
 /** The fakes behind a mounted window, and how to drive it. */
 export interface MountedHosts {
   hosts: FakeHostService
+  credentials: FakeCredentialService
   terminal: FakeTerminalService
   screens: FakeTerminalScreen[]
   wrapper: VueWrapper
@@ -36,8 +41,8 @@ function driverOf(wrapper: VueWrapper): Pick<MountedHosts, 'click' | 'submit'> {
 }
 
 /**
- * Mounts the list beside the layer, over fakes. `terminals` adds the tab bar
- * and the workspace, as the window has them.
+ * Mounts the list beside the layer and the credential prompt, over fakes.
+ * `terminals` adds the tab bar and the workspace, as the window has them.
  */
 export async function mountHosts(
   service?: FakeTerminalService,
@@ -45,17 +50,20 @@ export async function mountHosts(
   terminals = false,
 ): Promise<MountedHosts> {
   const hosts = new FakeHostService(savedHosts())
+  const credentials = new FakeCredentialService()
   const fakes = terminalFakes()
   const terminal = service ?? fakes.terminal
   const below = terminals ? [TabBar, TerminalWorkspace] : []
-  const window = defineComponent(() => () => [HostList, layer, ...below].map((part) => h(part)))
+  const parts = [HostList, layer, ...below, CredentialLayer, CredentialNotice]
+  const window = defineComponent(() => () => parts.map((part) => h(part)))
   const provide = {
     ...fakes.provide,
     [hostServiceKey as symbol]: hosts,
+    [credentialServiceKey as symbol]: credentials,
     [terminalServiceKey as symbol]: terminal,
   }
   const global = { plugins: [createPinia(), createTranslations()], provide }
   const wrapper = mount(window, { global, attachTo: document.body })
   await flushPromises()
-  return { hosts, terminal, screens: fakes.screens, wrapper, ...driverOf(wrapper) }
+  return { hosts, credentials, terminal, screens: fakes.screens, wrapper, ...driverOf(wrapper) }
 }

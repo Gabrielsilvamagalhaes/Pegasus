@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { watchEffect } from 'vue'
+import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import HostEditor from './HostEditor.vue'
 import HostSession from './HostSession.vue'
 
 const store = useHostStore()
+const credentials = useCredentialStore()
 const tabs = useTabStore()
 
-// A terminal under the editor or the prompt must not take the keyboard.
+// A terminal under the editor or a prompt must not take the keyboard.
 watchEffect(() => {
-  tabs.covered = store.editing !== null || store.requested !== null
+  const coveredByHost = store.editing !== null || store.requested !== null
+  tabs.covered = coveredByHost || credentials.current !== null
 })
 </script>
 
 <template>
-  <HostSession :inert="store.editing !== null" />
+  <HostSession :inert="store.editing !== null || credentials.current !== null" />
   <HostEditor
     v-if="store.editing"
     :key="store.editing.host?.id ?? 'new'"
