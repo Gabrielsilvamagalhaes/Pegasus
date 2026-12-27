@@ -1,0 +1,61 @@
+version: "2"
+
+linters:
+  enable:
+    - depguard
+    - errorlint
+    - funlen
+    - goconst
+    - misspell
+    - nestif
+    - noctx
+    - revive
+    - sloglint
+    - unconvert
+    - unparam
+  settings:
+    depguard:
+      rules:
+        # CLAUDE.md: core packages do not know the desktop shell exists.
+        wails-only-in-app:
+          list-mode: lax
+          files:
+            - "!**/internal/app/**"
+          deny:
+            - pkg: github.com/wailsapp/wails
+              desc: only internal/app may import Wails
+    funlen:
+      lines: 20
+      statements: -1
+      ignore-comments: true
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: context-as-argument
+        - name: error-naming
+        - name: error-strings
+        - name: receiver-naming
+        - name: unused-parameter
+    sloglint:
+      kv-only: true
+      static-msg: true
+      key-naming-case: snake
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [funlen, goconst]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/Gabrielsilvamagalhaes/Pegasus
+
+# Report everything: the defaults hide repeated findings.
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

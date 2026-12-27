@@ -1,0 +1,143 @@
+// Package ssh is the transport: it opens authenticated SSH connections and
+// interactive shells on them. It wraps golang.org/x/crypto/ssh, whose types do
+// not appear in its exported API.
+package ssh
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"strings"
+	"time"
+
+	gossh "golang.org/x/crypto/ssh"
+)
+
+// Timeouts of the two phases of a connection attempt.
+const (
+	// ConnectTimeout bounds the TCP connection.
+	ConnectTimeout = 15 * time.Second
+	// handshakeTimeout bounds key exchange plus authentication, without the
+	// time a HostKeyVerifier spends asking the user.
+	handshakeTimeout = 20 * time.Second
+)
+
+// Reasons a connection attempt fails that callers branch on with errors.Is.
+var (
+	// ErrUnreachable means no TCP connection could be established.
+	ErrUnreachable = errors.New("SSH server unreachable")
+	// ErrAuthRejected means the server refused the credential.
+	ErrAuthRejected = errors.New("SSH credential rejected")
+	// ErrHostKeyRejected means the HostKeyVerifier refused the server's key.
+	ErrHostKeyRejected = errors.New("SSH host key rejected")
+)
+
+// NetworkDialer opens the TCP connection under an SSH connection.
+// *net.Dialer implements it.
+//
+//	var network ssh.NetworkDialer = &net.Dialer{Timeout: ssh.ConnectTimeout}
+type NetworkDialer interface {
+	DialContext(ctx context.Context, network, address string) (net.Conn, error)
+}
+
+// Dialer opens SSH connections, checking every server with one HostKeyVerifier.
+//
+//	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, verifier)
+type Dialer struct {
+	network  NetworkDialer
+	verifier HostKeyVerifier
+}
+
+// NewDialer returns a Dialer that connects through network and trusts the
+// servers verifier accepts.
+//
+//	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.AcceptAnyHostKey{})
+func NewDialer(network NetworkDialer, verifier HostKeyVerifier) *Dialer {
+	return &Dialer{network: network, verifier: verifier}
+}
+
+// Dial makes one connection attempt with one credential. Trying another
+// credential after ErrAuthRejected means calling Dial again. Cancelling ctx
+// aborts the attempt; it has no effect on a connection already returned.
+//
+//	connection, err := dialer.Dial(ctx, target, ssh.Password(typed))
+func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential) (Connection, error) {
+	if err := target.Validate(); err != nil {
+		return nil, err
+	}
+	methods, err := credential.authMethods()
+	if err != nil {
+		return nil, fmt.Errorf("prepare credential for %s: %w", target.Endpoint, err)
+	}
+	conn, err := d.network.DialContext(ctx, "tcp", target.Endpoint.String())
+	if err != nil {
+		return nil, fmt.Errorf("connect to %s: %w: %w", target.Endpoint, ErrUnreachable, err)
+	}
+	client, err := d.handshake(ctx, conn, target, methods)
+	if err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("log in to %s as %q: %w", target.Endpoint, target.User, err)
+	}
+	return &clientConnection{client: client}, nil
+}
+
+func (d *Dialer) handshake(
+	ctx context.Context, conn net.Conn, target Target, methods []gossh.AuthMethod,
+) (*gossh.Client, error) {
+	// NewClientConn takes no context, so cancelling closes the connection under it.
+	stopWatching := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	deadline := handshakeDeadline{conn: conn, timeout: handshakeTimeout}
+	deadline.start()
+	config := &gossh.ClientConfig{
+		User:            target.User,
+		Auth:            methods,
+		HostKeyCallback: d.hostKeyCallback(ctx, target.Endpoint, deadline),
+	}
+	clientConn, channels, requests, err := gossh.NewClientConn(conn, target.Endpoint.String(), config)
+	if !stopWatching() {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, classifyHandshakeError(err)
+	}
+	deadline.clear()
+	return gossh.NewClient(clientConn, channels, requests), nil
+}
+
+func (d *Dialer) hostKeyCallback(
+	ctx context.Context, endpoint Endpoint, deadline handshakeDeadline,
+) gossh.HostKeyCallback {
+	return func(_ string, _ net.Addr, key gossh.PublicKey) error {
+		deadline.clear()
+		defer deadline.start()
+		if err := d.verifier.VerifyHostKey(ctx, endpoint, newHostKey(key)); err != nil {
+			return fmt.Errorf("%w: %w", ErrHostKeyRejected, err)
+		}
+		return nil
+	}
+}
+
+// classifyHandshakeError matches on text because x/crypto exports no error for
+// a client whose authentication failed. Message 51 is SSH_MSG_USERAUTH_FAILURE:
+// x/crypto calls it unexpected when a server refuses keyboard-interactive
+// without a prompt, as OpenSSH without PAM does.
+func classifyHandshakeError(err error) error {
+	reason := err.Error()
+	if strings.Contains(reason, "unable to authenticate") || strings.Contains(reason, "unexpected message type 51") {
+		return fmt.Errorf("%w: %w", ErrAuthRejected, err)
+	}
+	return err
+}
+
+// handshakeDeadline limits how long a silent server can hold a connection
+// attempt. Errors from SetDeadline are ignored: they only happen on a closed
+// connection, which the handshake itself reports.
+type handshakeDeadline struct {
+	conn    net.Conn
+	timeout time.Duration
+}
+
+func (h handshakeDeadline) start() { _ = h.conn.SetDeadline(time.Now().Add(h.timeout)) }
+
+func (h handshakeDeadline) clear() { _ = h.conn.SetDeadline(time.Time{}) }

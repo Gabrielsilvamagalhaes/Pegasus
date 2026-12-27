@@ -1,0 +1,44 @@
+# nfpm configuration of the .deb package: https://nfpm.goreleaser.com
+
+name: "pegasus"
+arch: ${GOARCH}
+platform: "linux"
+version: "0.1.0"
+section: "net"
+priority: "optional"
+maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
+description: "Desktop SSH client with an MCP bridge for Claude Code"
+vendor: "Pegasus"
+homepage: "https://github.com/Gabrielsilvamagalhaes/Pegasus"
+license: "MIT"
+release: "1"
+
+contents:
+  - src: "./bin/pegasus"
+    dst: "/usr/bin/pegasus"
+
+  - src: "./build/linux/icons/16x16.png"
+    dst: "/usr/share/icons/hicolor/16x16/apps/pegasus.png"
+  - src: "./build/linux/icons/32x32.png"
+    dst: "/usr/share/icons/hicolor/32x32/apps/pegasus.png"
+  - src: "./build/linux/icons/48x48.png"
+    dst: "/usr/share/icons/hicolor/48x48/apps/pegasus.png"
+  - src: "./build/linux/icons/64x64.png"
+    dst: "/usr/share/icons/hicolor/64x64/apps/pegasus.png"
+  - src: "./build/linux/icons/128x128.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/pegasus.png"
+  - src: "./build/linux/icons/256x256.png"
+    dst: "/usr/share/icons/hicolor/256x256/apps/pegasus.png"
+  - src: "./build/linux/icons/512x512.png"
+    dst: "/usr/share/icons/hicolor/512x512/apps/pegasus.png"
+
+  - src: "./build/linux/pegasus.desktop"
+    dst: "/usr/share/applications/pegasus.desktop"
+
+# Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
+depends:
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
+
+scripts:
+  postinstall: "./build/linux/nfpm/scripts/postinstall.sh"

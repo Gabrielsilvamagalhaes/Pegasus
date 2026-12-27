@@ -1,0 +1,21 @@
+import type { Component } from 'vue'
+import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
+
+/** The parts of the window a feature can put content in. */
+export type ShellRegion = 'header' | 'sidebar' | 'tabs' | 'workspace'
+
+/** One component placed in one region. */
+export interface ShellRegionEntry {
+  region: ShellRegion
+  content: Component
+}
+
+/**
+ * Everything the window shows. A feature adds one line here and keeps the rest
+ * in its own files (docs/adr/0001). Entries of a region render in this order.
+ *
+ * @example { region: 'sidebar', content: HostList },
+ */
+export const shellRegionEntries: readonly ShellRegionEntry[] = [
+  { region: 'workspace', content: TerminalWorkspace },
+]
