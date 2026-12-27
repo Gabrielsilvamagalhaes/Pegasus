@@ -3,6 +3,7 @@ package audit
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -137,5 +138,31 @@ func TestEntriesOfConcurrentClientsAreAllKept(t *testing.T) {
 	writing.Wait()
 	if got := len(listed(t, journal, Query{}).Entries); got != 20 {
 		t.Errorf("%d entries, want 20", got)
+	}
+}
+
+func TestCommandsOfAnEarlierRunAreNotRunningForever(t *testing.T) {
+	path, code := filepath.Join(t.TempDir(), "pegasus.db"), 0
+	results := []Result{{"approved", OutcomeRunning, nil}, {"approved", OutcomeCompleted, &code}, {"denied", OutcomeNotRun, nil}}
+	journal := openJournal(t, path)
+	for _, result := range results {
+		if err := journal.Finish(context.Background(), begin(t, journal, Attempt{}), result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin(t, journal, Attempt{})
+	reopened := openJournal(t, path)
+	if closed, err := reopened.CloseInterrupted(context.Background()); closed != 1 || err != nil {
+		t.Errorf("CloseInterrupted() = %d, %v; want one", closed, err)
+	}
+	got := []Outcome{}
+	for _, entry := range listed(t, reopened, Query{}).Entries {
+		got = append(got, entry.Outcome)
+		if entry.Outcome == OutcomeUnknown && entry.Decision != "approved" {
+			t.Errorf("entry = %+v, want its decision kept", entry)
+		}
+	}
+	if want := []Outcome{OutcomePending, OutcomeNotRun, OutcomeCompleted, OutcomeUnknown}; !slices.Equal(got, want) {
+		t.Errorf("outcomes = %q, want %q", got, want)
 	}
 }

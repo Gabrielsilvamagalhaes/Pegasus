@@ -9,7 +9,8 @@ import (
 )
 
 const (
-	insertEntry = `INSERT INTO audit_entries
+	closeRunning = `UPDATE audit_entries SET outcome = 'unknown' WHERE outcome = 'running'`
+	insertEntry  = `INSERT INTO audit_entries
 		(recorded_at, client_id, session_id, host_id, host_name, command, cut, invalid_input, decision, outcome)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 'pending')`
 	finishEntry = `UPDATE audit_entries SET decision = ?, outcome = ?, exit_code = ? WHERE seq = ?`
@@ -109,4 +110,21 @@ func (r *Repository) Finish(ctx context.Context, id EntryID, result Result) erro
 		return fmt.Errorf("write the result of audit entry %d: %w", id, err)
 	}
 	return nil
+}
+
+// CloseInterrupted gives the commands that an earlier run of the application left
+// running an unknown outcome: nobody hears how they end anymore. Call it on startup,
+// before the first Begin. It returns how many there were.
+//
+//	closed, err := journal.CloseInterrupted(ctx)
+func (r *Repository) CloseInterrupted(ctx context.Context) (int64, error) {
+	handle, err := r.database.Handle(ctx)
+	if err != nil {
+		return 0, err
+	}
+	written, err := handle.ExecContext(ctx, closeRunning)
+	if err != nil {
+		return 0, fmt.Errorf("close the audit entries of an earlier run: %w", err)
+	}
+	return written.RowsAffected()
 }

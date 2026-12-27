@@ -46,6 +46,22 @@ type auditLog interface {
 	Hosts(ctx context.Context) ([]audit.RecordedHost, error)
 }
 
+// interruptedLog is the part of audit.Repository that startup uses.
+type interruptedLog interface {
+	CloseInterrupted(ctx context.Context) (int64, error)
+}
+
+// closeInterruptedEntries runs before an agent can connect. A log that cannot be
+// written is no reason not to start: no command runs without it.
+func closeInterruptedEntries(ctx context.Context, log interruptedLog) {
+	closed, err := log.CloseInterrupted(ctx)
+	if err != nil {
+		slog.Error("audit_write_failed", "stage", "startup", "error", err.Error())
+		return
+	}
+	slog.Info("audit_entries_interrupted", "count", closed)
+}
+
 // AuditService is the frontend's read access to what agents did. It changes
 // nothing, and it has no MCP counterpart.
 //
