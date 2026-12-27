@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
+import { FakeResizeObserver } from '../../../composables/approval/__tests__/FakeResizeObserver'
 import { createTranslations } from '../../../locales/createTranslations'
 import {
   approvalRequest,
@@ -192,6 +193,35 @@ test('a command is approved only after its end was in view', async () => {
   await scrollTo(mounted, 0)
   await click(approve)
   expect(approvals.answers).toHaveLength(1)
+})
+
+test('a command is not read in a tab that is not on screen, nor at another size', async () => {
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+  const { wrapper, approvals } = await mountWindow([])
+  const tabs = useTabStore()
+  const [mine, agents] = tabs.tabs.map(({ tabId }) => tabId)
+  if (!mine || !agents)
+    throw new Error('missing tabs; expected one of the user and one of the agent')
+  tabs.activate(mine)
+  approvals.ask(approvalRequest('ls; rm x'))
+  await wait()
+  // The text fits while nobody sees it, and no longer when the tab is opened.
+  Object.assign(box, { shown: 100, content: 300 })
+  FakeResizeObserver.resize()
+  tabs.activate(agents)
+  await wait()
+  const button = wrapper.get<HTMLButtonElement>(approve).element
+  expect(button.disabled).toBe(true)
+  expect(wrapper.get('.approval').text()).toContain('Scroll to the end')
+  box.shown = 300
+  FakeResizeObserver.resize()
+  await flushPromises()
+  expect(button.disabled).toBe(false)
+  box.shown = 100
+  FakeResizeObserver.resize()
+  await flushPromises()
+  expect(button.disabled).toBe(true)
+  vi.unstubAllGlobals()
 })
 
 test('a command that was not read, or not even drawn, can be denied at once', async () => {

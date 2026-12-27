@@ -8,7 +8,12 @@ import type { ApprovalService } from '../../services/approval/approvalService'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import ApprovalText from './ApprovalText.vue'
 
-const props = defineProps<{ request: ApprovalRequest; service: ApprovalService }>()
+const props = defineProps<{
+  request: ApprovalRequest
+  service: ApprovalService
+  /** Whether the tab is on screen. */
+  shown: boolean
+}>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
@@ -29,7 +34,7 @@ const titleId = computed(() => `approval-${props.request.id}`)
   -->
   <section class="approval" :aria-labelledby="titleId">
     <h2 :id="titleId" role="alert">{{ t(`approval.${request.kind}.title`) }}</h2>
-    <ApprovalText :parts="request.parts" @read="isRead = true" />
+    <ApprovalText :parts="request.parts" :shown="shown" @read="isRead = $event" />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <div class="actions">
       <button type="button" name="deny-request" :disabled="answering" @click="answer(false)">

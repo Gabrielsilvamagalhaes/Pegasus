@@ -25,6 +25,10 @@ const (
 // traceOfPegasus is in the names of all that the integration defines.
 const traceOfPegasus = "__pegasus"
 
+// traceOfRefusal is how a shell quotes the last word of a loader that lost its
+// start, on a line without the loader itself.
+const traceOfRefusal = "`}'"
+
 // loadProgress is how far the shell got with the integration.
 type loadProgress struct {
 	// isAnswered is set once the loader asked for the script.
@@ -160,7 +164,7 @@ func (t *commandTerminal) endLoadEcho() []byte {
 func withoutTraces(output []byte) []byte {
 	kept := []byte(nil)
 	for line := range bytes.Lines(output) {
-		if !bytes.Contains(line, []byte(traceOfPegasus)) {
+		if !bytes.Contains(line, []byte(traceOfPegasus)) && !bytes.Contains(line, []byte(traceOfRefusal)) {
 			kept = append(kept, line...)
 			continue
 		}

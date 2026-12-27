@@ -2,27 +2,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { defineComponent, h, useTemplateRef } from 'vue'
 import { useSeenToEnd } from '../useSeenToEnd'
-
-/** Tells what it observes when the test changed its size. */
-class FakeResizeObserver implements ResizeObserver {
-  static readonly live = new Set<FakeResizeObserver>()
-
-  constructor(private readonly listener: () => void) {}
-
-  observe(): void {
-    FakeResizeObserver.live.add(this)
-  }
-
-  unobserve(): void {}
-
-  disconnect(): void {
-    FakeResizeObserver.live.delete(this)
-  }
-
-  static resize(): void {
-    for (const observer of FakeResizeObserver.live) observer.listener()
-  }
-}
+import { FakeResizeObserver } from './FakeResizeObserver'
 
 const box = { shown: 100, content: 300 }
 
@@ -38,12 +18,24 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mountBox() {
-  const Box = defineComponent(() => {
-    const seen = useSeenToEnd(useTemplateRef<HTMLElement>('box'))
-    return () => h('div', { ref: 'box' }, String(seen.value))
+/** `shown` is whether the user can see the box, `text` what it holds. */
+function mountBox(shown = true) {
+  const props = { shown: Boolean, text: String }
+  const Box = defineComponent({
+    props,
+    setup(given) {
+      const seen = useSeenToEnd(useTemplateRef<HTMLElement>('box'), () => given.shown)
+      return () => h('div', { ref: 'box', title: given.text }, String(seen.value))
+    },
   })
-  return mount(Box)
+  return mount(Box, { props: { shown, text: 'ls' } })
+}
+
+/** Gives the box another height and says so, as a browser does. */
+async function resize(wrapper: ReturnType<typeof mountBox>, shown: number): Promise<void> {
+  box.shown = shown
+  FakeResizeObserver.resize()
+  await wrapper.vm.$nextTick()
 }
 
 test('a text that fits was seen at once, and one that does not was not', async () => {
@@ -56,16 +48,47 @@ test('a text that fits was seen at once, and one that does not was not', async (
   expect(short.text()).toBe('true')
 })
 
-test('a window that grew can show the end, which stays seen', async () => {
+test('what the user saw of another size does not count', async () => {
   const wrapper = mountBox()
-  box.shown = 300
-  FakeResizeObserver.resize()
-  await wrapper.vm.$nextTick()
+  await resize(wrapper, 300)
   expect(wrapper.text()).toBe('true')
-  box.shown = 100
-  FakeResizeObserver.resize()
-  await wrapper.vm.$nextTick()
+  await resize(wrapper, 300)
   expect(wrapper.text()).toBe('true')
+  await resize(wrapper, 100)
+  expect(wrapper.text()).toBe('false')
   wrapper.unmount()
   expect([...FakeResizeObserver.live]).toHaveLength(0)
+})
+
+test('another text has not been seen', async () => {
+  box.content = 100
+  const wrapper = mountBox()
+  await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('true')
+  box.content = 300
+  await wrapper.setProps({ text: 'ls; rm x' })
+  await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('false')
+})
+
+test('a box nobody can see shows nothing, until it is on screen', async () => {
+  box.content = 100
+  const wrapper = mountBox(false)
+  await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('false')
+  await wrapper.setProps({ shown: true })
+  await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('true')
+})
+
+test('a window that is minimized shows nothing either', async () => {
+  box.content = 100
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  const wrapper = mountBox()
+  await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('false')
+  visibility.mockReturnValue('visible')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('true')
 })
