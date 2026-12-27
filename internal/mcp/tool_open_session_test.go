@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -27,6 +28,7 @@ type FakeShellServer struct {
 	// question about a host key is open.
 	DuringDial func()
 	Dialled    int
+	Shells     []*sshtest.FakeShell
 }
 
 func (f *FakeShellServer) Dial(context.Context, ssh.Target, ssh.Credential) (ssh.Connection, error) {
@@ -37,7 +39,9 @@ func (f *FakeShellServer) Dial(context.Context, ssh.Target, ssh.Credential) (ssh
 	if f.Err != nil {
 		return nil, f.Err
 	}
-	return &sshtest.FakeConnection{Shell: sshtest.NewFakeShell()}, nil
+	shell := sshtest.NewFakeShell()
+	f.Shells = append(f.Shells, shell)
+	return &sshtest.FakeConnection{Shell: shell}, nil
 }
 
 // FakeEmptyVault has no saved credential, so the user is always asked.
@@ -88,7 +92,7 @@ type agentDesk struct {
 	observer  *FakeClientObserver
 	closedTab []session.ID
 	// tabs counts the sessions the screen was told of.
-	tabs int
+	tabs atomic.Int64
 }
 
 func newAgentDesk(t *testing.T) *agentDesk {
@@ -101,7 +105,7 @@ func newAgentDesk(t *testing.T) *agentDesk {
 	t.Cleanup(desk.registry.Sessions().CloseAll)
 	sources := session.NewHostPasswords(FakeEmptyVault{}, desk.user)
 	desk.sessions = session.NewAgentSessions(desk.hosts, session.NewHostSessions(desk.hosts, desk.registry, sources), desk.registry)
-	desk.registry.OnOpened(func(session.Entry) { desk.tabs++ })
+	desk.registry.OnOpened(func(session.Entry) { desk.tabs.Add(1) })
 	desk.sessions.OnClosed(func(closed session.ClosedByAgent) { desk.closedTab = append(desk.closedTab, closed.SessionID) })
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{
@@ -287,8 +291,8 @@ var waysToDisable = map[string]func(*testing.T, *agentDesk, host.ID){
 
 func (d *agentDesk) expectNothingOpened(t *testing.T) {
 	t.Helper()
-	if d.tabs != 0 || len(d.registry.List()) != 0 {
-		t.Errorf("%d tabs were shown and %d sessions live, want none", d.tabs, len(d.registry.List()))
+	if d.tabs.Load() != 0 || len(d.registry.List()) != 0 {
+		t.Errorf("%d tabs were shown and %d sessions live, want none", d.tabs.Load(), len(d.registry.List()))
 	}
 }
 
@@ -320,6 +324,9 @@ func TestAHostDisabledDuringTheHostKeyQuestionShowsNoTab(t *testing.T) {
 			result := call(t, desk.connect(t), OpenSessionName, OpenSessionInput{HostID: enabled.ID})
 			expectRefusal(t, result, hostNotEnabledText)
 			desk.expectNothingOpened(t)
+			if _, err := desk.ssh.Shells[0].Write(nil); err == nil {
+				t.Error("the connection to a disabled host stayed open")
+			}
 		})
 	}
 }
@@ -405,6 +412,22 @@ func TestEightSessionsAreTheLimitEvenAfterReconnecting(t *testing.T) {
 		t.Fatal(err)
 	}
 	desk.open(t, again, enabled.ID)
+}
+
+func TestOpeningsInProgressCountAsSessions(t *testing.T) {
+	desk := newAgentDesk(t)
+	agent := desk.connect(t)
+	for number := range session.MaxAgentSessions - 1 {
+		desk.open(t, agent, desk.enabledHost(t, fmt.Sprint("live-", number)).ID)
+	}
+	last := startOpening(t, agent, desk.enabledHost(t, "last").ID)
+	receive(t, desk.user.Asked)
+	expectLimit(t, receive(t, startOpening(t, agent, desk.enabledHost(t, "one-too-many").ID)), "8 sessions")
+	desk.user.Outcomes <- nil
+	answered[OpenSessionOutput](t, receive(t, last))
+	if len(desk.user.Asked) != 0 {
+		t.Error("the user was asked about a session past the limit")
+	}
 }
 
 func TestAfterARefusalByTheUserTheHostIsLeftAlone(t *testing.T) {

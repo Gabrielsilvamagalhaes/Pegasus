@@ -247,16 +247,17 @@ func (r recheckedCredentials) Credential(ctx context.Context, request Credential
 }
 
 // show registers the session, which gives it a tab, and makes owner its owner.
+// In this order: an owner can close the session from another call, and nobody
+// may hear that a session closed before hearing that it opened (issue #13).
 func (a *AgentSessions) show(owner OwnerID, saved host.Host, id ID) {
 	entry := Entry{
 		SessionID: id, HostID: saved.ID, Label: saved.Name, Opener: OpenerAgent,
 		Address: saved.Address, Port: saved.Port, User: saved.User,
 	}
-	listeners := a.registry.register(entry)
-	a.claim(owner, id)
-	for _, listener := range listeners {
+	for _, listener := range a.registry.register(entry) {
 		listener(entry)
 	}
+	a.claim(owner, id)
 }
 
 // Find returns a live session of owner. It fails with ErrUnknownSession for one
