@@ -9,7 +9,11 @@ import { useAgentAccessSwitch } from '../useAgentAccessSwitch'
 /** Host `a` of the fixtures, in a form that can be saved. */
 async function openSwitch(service: FakeAgentAccessService, id: HostId | null) {
   const hooks: HostSavedHook[] = []
-  const state = useAgentAccessSwitch(service, { onSaved: (hook) => hooks.push(hook) }, id)
+  const state = useAgentAccessSwitch(
+    service,
+    { onSaved: (hook) => hooks.push(hook), beforeSave: () => {} },
+    id,
+  )
   await flushPromises()
   const [host] = savedHosts()
   if (!host) throw new Error('fixture is empty')

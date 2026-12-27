@@ -117,8 +117,11 @@ func readFailure(path string, err error) *KeyError {
 
 func parseFailure(path string, err error) *KeyError {
 	code := "keyauth.format"
-	if errors.Is(err, ssh.ErrWrongPassphrase) {
+	switch {
+	case errors.Is(err, ssh.ErrWrongPassphrase):
 		code = "keyauth.passphrase"
+	case errors.Is(err, ssh.ErrKeyUnsupported):
+		code = "keyauth.unsupported"
 	}
 	return &KeyError{code: code, path: path, cause: err}
 }

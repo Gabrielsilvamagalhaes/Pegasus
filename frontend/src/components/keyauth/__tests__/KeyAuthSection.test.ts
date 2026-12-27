@@ -14,7 +14,10 @@ const host = { id: 'h1', name: 'web-1', address: 'a', port: 22, user: 'u', tags:
 
 async function mountSection(service: FakeKeyAuthService) {
   const hooks: HostSavedHook[] = []
-  const form: HostFormSectionContext = { onSaved: (hook) => hooks.push(hook) }
+  const form: HostFormSectionContext = {
+    onSaved: (hook) => hooks.push(hook),
+    beforeSave: () => {},
+  }
   const provide = {
     [keyAuthServiceKey as symbol]: service,
     [hostFormSectionKey as symbol]: form,

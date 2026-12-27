@@ -10,6 +10,7 @@
     "missing": "There is no private key file at {path}.",
     "unreadable": "The private key file {path} could not be read: {detail}",
     "format": "{path} is not a private key Pegasus can read. Expected an OpenSSH or PEM private key file.",
+    "unsupported": "Pegasus cannot read the private key {path}: its format or cipher is not supported, or the file is damaged. Convert it, for example with ssh-keygen -p -f {path}, which rewrites the file in a format Pegasus reads.",
     "passphrase": "The passphrase does not open the private key {path}.",
     "rejected": "The server refused the private key {path} for this user.",
     "invalid_method": "Unknown authentication method: {value}",

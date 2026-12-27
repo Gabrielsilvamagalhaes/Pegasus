@@ -1,9 +1,13 @@
 package ssh
 
 import (
+	"bytes"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"log/slog"
+	"slices"
+	"strings"
 
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -17,7 +21,20 @@ var (
 	ErrWrongPassphrase = errors.New("the passphrase does not open the private key")
 	// ErrKeyFormat means the content is not a private key x/crypto reads.
 	ErrKeyFormat = errors.New("not a private key: expected an OpenSSH or PEM private key file")
+	// ErrKeyUnsupported means the file holds a private key x/crypto cannot
+	// read: its format or cipher, or damage.
+	ErrKeyUnsupported = errors.New("unsupported private key format or cipher: " +
+		"expected an unencrypted PKCS#8, or a PEM or OpenSSH key with AES-CTR or AES-CBC")
 )
+
+const (
+	encryptedPKCS8 = "ENCRYPTED PRIVATE KEY"
+	opensshBlock   = "OPENSSH PRIVATE KEY"
+	opensshMagic   = "openssh-key-v1\x00"
+)
+
+// opensshCiphers are the ones x/crypto decrypts, and "none".
+var opensshCiphers = []string{"none", "aes256-ctr", "aes256-cbc"}
 
 // PrivateKey authenticates with a parsed private key. It prints, logs and
 // encodes as "[redacted]".
@@ -29,32 +46,57 @@ type PrivateKey struct {
 }
 
 // ParsePrivateKey opens the content of a key file. An empty passphrase means
-// none. It fails with ErrPassphraseRequired, ErrWrongPassphrase or
-// ErrKeyFormat, before anything is sent to a server.
+// none. It fails with ErrPassphraseRequired, ErrWrongPassphrase, ErrKeyFormat
+// or ErrKeyUnsupported, before anything is sent to a server.
 //
 //	key, err := ssh.ParsePrivateKey(content, []byte(typed))
 func ParsePrivateKey(content, passphrase []byte) (PrivateKey, error) {
-	var signer gossh.Signer
-	var err error
-	if len(passphrase) == 0 {
-		signer, err = gossh.ParsePrivateKey(content)
-	} else {
-		signer, err = gossh.ParsePrivateKeyWithPassphrase(content, passphrase)
+	block, _ := pem.Decode(content)
+	// Told apart before parsing, so nobody is asked for a passphrase in vain.
+	if block != nil && undecryptable(block) {
+		return PrivateKey{}, ErrKeyUnsupported
 	}
+	signer, err := parseSigner(content, passphrase)
 	if err != nil {
-		return PrivateKey{}, keyFailure(err)
+		return PrivateKey{}, keyFailure(block, err)
 	}
 	return PrivateKey{signer: signer}, nil
 }
 
+func parseSigner(content, passphrase []byte) (gossh.Signer, error) {
+	if len(passphrase) == 0 {
+		return gossh.ParsePrivateKey(content)
+	}
+	return gossh.ParsePrivateKeyWithPassphrase(content, passphrase)
+}
+
+// undecryptable reports an encryption x/crypto has no code for.
+func undecryptable(block *pem.Block) bool {
+	if block.Type == encryptedPKCS8 {
+		return true
+	}
+	body, found := bytes.CutPrefix(block.Bytes, []byte(opensshMagic))
+	if block.Type != opensshBlock || !found {
+		return false
+	}
+	var header struct {
+		CipherName string
+		Rest       []byte `ssh:"rest"`
+	}
+	return gossh.Unmarshal(body, &header) == nil && !slices.Contains(opensshCiphers, header.CipherName)
+}
+
 // keyFailure replaces the library's error, whose text may quote the file.
-func keyFailure(err error) error {
+func keyFailure(block *pem.Block, err error) error {
 	var missing *gossh.PassphraseMissingError
 	if errors.As(err, &missing) {
 		return ErrPassphraseRequired
 	}
 	if errors.Is(err, x509.IncorrectPasswordError) {
 		return ErrWrongPassphrase
+	}
+	if block != nil && strings.HasSuffix(block.Type, "PRIVATE KEY") {
+		return ErrKeyUnsupported
 	}
 	return ErrKeyFormat
 }

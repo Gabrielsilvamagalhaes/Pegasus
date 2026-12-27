@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
 import type { Host } from '../../../types/hosts/host'
-import type { HostFormSectionContext, HostSavedHook } from '../../hosts/useHostForm'
+import type { HostFormSectionContext, HostSaveCheck, HostSavedHook } from '../../hosts/useHostForm'
 import { useHostAuthentication } from '../useHostAuthentication'
 
 const host: Host = { id: 'h1', name: 'web-1', address: 'a', port: 22, user: 'u', tags: [] }
@@ -10,11 +10,18 @@ const host: Host = { id: 'h1', name: 'web-1', address: 'a', port: 22, user: 'u',
 class FakeHostForm implements HostFormSectionContext {
   readonly hooks: HostSavedHook[] = []
 
+  readonly checks: HostSaveCheck[] = []
+
+  beforeSave(check: HostSaveCheck): void {
+    this.checks.push(check)
+  }
+
   onSaved(hook: HostSavedHook): void {
     this.hooks.push(hook)
   }
 
   async save(): Promise<void> {
+    for (const check of this.checks) check()
     for (const hook of this.hooks) await hook(host)
   }
 }
