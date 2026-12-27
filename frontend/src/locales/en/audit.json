@@ -17,7 +17,8 @@
     "allowed_by_policy": "Allowed by policy",
     "approved": "Approved",
     "denied": "Denied",
-    "approval_timed_out": "Approval timed out"
+    "approval_timed_out": "Approval timed out",
+    "blocked_by_user": "Blocked by you"
   },
   "outcome": {
     "pending": "No result recorded",

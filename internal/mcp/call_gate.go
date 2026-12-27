@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 )
 
 // CallDecision is who let a call through or stopped it, for the tools that need
@@ -26,6 +28,8 @@ const (
 	ApprovedByUser  CallDecision = "approved"
 	DeniedByUser    CallDecision = "denied"
 	ApprovalExpired CallDecision = "approval_timed_out"
+	// BlockedByUser is the panic button. No later decision replaces it.
+	BlockedByUser = CallDecision(audit.DecisionBlockedByUser)
 )
 
 // callRecord is shared by every copy of one ToolCall.
@@ -33,6 +37,8 @@ type callRecord struct {
 	mutex    sync.Mutex
 	decision CallDecision
 	input    ToolInput
+	// sealed is set by the block, which a call still on its way must not undo.
+	sealed bool
 }
 
 // Decide records the decision about this call with this exact input. The last
@@ -42,7 +48,21 @@ type callRecord struct {
 func (c ToolCall) Decide(decision CallDecision) {
 	c.record.mutex.Lock()
 	defer c.record.mutex.Unlock()
+	if c.record.sealed {
+		return
+	}
 	c.record.decision, c.record.input = decision, c.Input
+}
+
+// noteBlocked records that the block ended the call. Who allowed a command
+// stays, because it may have run.
+func (c ToolCall) noteBlocked() {
+	c.record.mutex.Lock()
+	defer c.record.mutex.Unlock()
+	if c.record.decision == AllowedByPolicy || c.record.decision == ApprovedByUser {
+		return
+	}
+	c.record.decision, c.record.sealed = BlockedByUser, true
 }
 
 // Decision returns the last decision about the call.

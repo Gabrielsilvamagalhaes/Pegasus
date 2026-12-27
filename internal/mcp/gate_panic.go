@@ -36,8 +36,17 @@ func wasBlocked(ctx context.Context) bool {
 
 // Pass implements Gate. A blocked call returns at once, also when what it waits
 // for does not look at its context. The abandoned step has a cancelled context
-// and Close waits for it.
+// and Close waits for it. The decision about the call says that it was blocked,
+// for the audit.
 func (g *PanicGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
+	output, err := g.answer(ctx, call, next)
+	if errors.Is(err, ErrAgentBlocked) {
+		call.noteBlocked()
+	}
+	return output, err
+}
+
+func (g *PanicGate) answer(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
 	guarded, answered, admitted := g.start(ctx, call, next)
 	if !admitted {
 		return nil, ErrAgentBlocked
