@@ -191,13 +191,17 @@ func (t *commandTerminal) pageOf(recorded *recording, before int, secret string)
 }
 
 // masked is for everything the agent reads: with the ID of a command, or the key
-// of the session, it could print a marker.
+// of the session, it could print a marker. A password that Pegasus typed may have
+// been read by something else than sudo.
 func (t *commandTerminal) masked(page OutputPage, commandID string) OutputPage {
 	for _, secret := range []string{commandID, t.key} {
 		if secret != "" {
-			page.Text = strings.ReplaceAll(page.Text, secret, "***")
+			page.Text = strings.ReplaceAll(page.Text, secret, maskedText)
 		}
 	}
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	page.Text = t.typed.mask(page.Text)
 	return page
 }
 

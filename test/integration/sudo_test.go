@@ -158,12 +158,30 @@ func TestSudoTypesTheSavedPasswordAfterTheApproval(t *testing.T) {
 		desk.expectRun(t, "id -un", user, 0)
 		for _, command := range []string{
 			"sudo -k; sudo id -un", "sudo -k; sudo id -un | cat", "sudo -k; ls /none 2>/dev/null; /usr/bin/sudo id -un",
-			"sh -c 'sudo -k; sudo id -un'", "sudo -k; sudo -S id -un", "sudo -k; sudo sh -c 'sleep 0.2; id -un'",
+			"sudo -k; sudo sh -c 'sleep 0.2; id -un'", "sudo true; sudo id -un", "sudo -k; sudo -u root -- id -un",
 		} {
 			desk.expectRoot(t, desk.approve(t, command))
 		}
 		if len(desk.prompts)+len(desk.asked)+len(desk.refused) != 0 {
 			t.Errorf("%d prompts, %d questions and %d refusals, want none", len(desk.prompts), len(desk.asked), len(desk.refused))
+		}
+	})
+}
+
+// A sudo that does not lead the terminal, or may read something else, is left to
+// the user.
+func TestSudoThatIsNotCertainToAskTheTerminalIsForTheUser(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
+		for _, command := range []string{"sh -c 'sudo id -un; :'", "sudo -S id -un", "true | sudo id -un"} {
+			results := desk.approve(t, command)
+			desk.expectPrompt(t, session.SudoUnconfirmed)
+			desk.press(t, string(TestPassword)+"\r")
+			if output := desk.output(t, results); output.Status != mcp.StatusUserInControl {
+				t.Errorf("%q: run_command = %+v, want the user in control", command, output)
+			}
+			desk.expectPrompt(t, session.SudoNotAsking)
+			check(t, WaitFor(t.Context(), "the end of the line", func(context.Context) error { return desk.agents.HandBack(desk.id) }))
 		}
 	})
 }

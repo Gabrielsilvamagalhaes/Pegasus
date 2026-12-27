@@ -2,11 +2,13 @@ package sessiontest
 
 import "strings"
 
+const sudoLook = "pegasus-settings:\n-echo\npegasus-processes:\n7 7 7 0 sudo sudo id\npegasus-parents:\n1\n"
+
 // SudoReadsTerminal is FakeIntegratedServer.AboutTerminal while sudo waits for a
-// password.
+// password. It also is the answer of a sudo that forgot its ticket.
 //
 //	server.AboutTerminal = sessiontest.SudoReadsTerminal
-const SudoReadsTerminal = "pegasus-settings:\n-echo\npegasus-processes:\nS+ 0 sudo\n"
+const SudoReadsTerminal = sudoLook + sudoLook + "pegasus-ticket:none\n"
 
 // RunsSudo makes every command with the word sudo ask once for password, at the
 // prompt that the integration of its shell set, and print "root" after it. Other

@@ -1,0 +1,160 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func (d *sudoDesk) awaitForgotten(t *testing.T, times int) {
+	t.Helper()
+	for limit := time.Now().Add(5 * time.Second); d.server.timesForgotten() != times; time.Sleep(time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatalf("sudo forgot %d times, want %d", d.server.timesForgotten(), times)
+		}
+	}
+}
+
+func (d *sudoDesk) expectTicket(t *testing.T, want ticketState) {
+	t.Helper()
+	got := ticketUnknown
+	for limit := time.Now().Add(5 * time.Second); time.Now().Before(limit); time.Sleep(time.Millisecond) {
+		if got, _ = d.ticketAndRun(); got == want {
+			return
+		}
+	}
+	t.Errorf("ticket = %d, want %d", got, want)
+}
+
+// However the command ends, and whether or not its call still waits for that.
+func TestSudoForgetsAfterEveryApprovedCommand(t *testing.T) {
+	for name, end := range map[string]func(*sudoDesk, context.CancelFunc){
+		"it completed": func(d *sudoDesk, _ context.CancelFunc) { d.prints("D;0", d.runID()) },
+		"it failed":    func(d *sudoDesk, _ context.CancelFunc) { d.prints("D;1", d.runID()) },
+		"nothing told": func(d *sudoDesk, _ context.CancelFunc) { d.prints("A;1", d.key) },
+		"taken over":   func(d *sudoDesk, _ context.CancelFunc) { _ = d.typeAsUser([]byte("x")); d.prints("D;130", d.runID()) },
+		"cancelled":    func(d *sudoDesk, cancel context.CancelFunc) { cancel(); d.prints("D;0", d.runID()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(WithApprovedSudo(t.Context(), sudoLine))
+			defer cancel()
+			desk := newSudoDesk(t, asIs)
+			desk.run(ctx, t)
+			time.Sleep(5 * time.Millisecond)
+			if times := desk.server.timesForgotten(); times != 0 {
+				t.Errorf("sudo forgot %d times while the command runs", times)
+			}
+			end(desk, cancel)
+			desk.awaitForgotten(t, 1)
+			desk.expectTicket(t, ticketGone)
+		})
+	}
+}
+
+func TestSudoForgetsNothingAfterOtherCommands(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	desk.run(t.Context(), t)
+	_ = desk.ends(t)
+	desk.clearTicket(t.Context(), sudoLine)
+	time.Sleep(5 * time.Millisecond)
+	if times := desk.server.timesForgotten(); times != 0 {
+		t.Errorf("sudo forgot %d times, want it left alone", times)
+	}
+}
+
+// A command that never reached the shell left no ticket, and holds nothing up.
+func TestAnApprovedCommandThatNeverRanOwesNothing(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	desk.start(WithApprovedSudo(t.Context(), sudoLine), sudoLine)
+	desk.awaitTyped(t, triggerKeys)
+	desk.mutex.Lock()
+	desk.commandTerminal.run.end(0, false)
+	isDue := desk.isTicketDue()
+	desk.mutex.Unlock()
+	if isDue {
+		t.Error("a command that was never sent owes a ticket")
+	}
+}
+
+// Otherwise the next command could use the ticket before it is gone.
+func TestTheNextCommandWaitsUntilSudoForgot(t *testing.T) {
+	forgetting, forgot := make(chan struct{}), make(chan struct{})
+	desk := newSudoDesk(t, func(d *sudoDesk) {
+		d.server.forgetting = func() { close(forgetting); <-forgot }
+	})
+	desk.runApproved(t)
+	desk.prints("D;0", desk.runID())
+	desk.prints("A;1", desk.key)
+	<-forgetting
+	if _, err := desk.begin(t.Context(), "one", "ls"); !errors.Is(err, ErrTerminalBusy) {
+		t.Errorf("begin() error = %v, want ErrTerminalBusy", err)
+	}
+	free := make(chan error, 1)
+	go func() { free <- desk.awaitPrompt(t.Context()) }()
+	select {
+	case err := <-free:
+		t.Fatalf("awaitPrompt() = %v before sudo forgot", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(forgot)
+	if err := <-free; err != nil {
+		t.Errorf("awaitPrompt() error = %v", err)
+	}
+}
+
+func TestTheUserIsToldAboutATicketThatStays(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer string
+		err    error
+	}{
+		"no channel": {err: errors.New("no channel"), answer: ticketMark}, "sudo failed": {answer: "sudo: cannot"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			desk := newSudoDesk(t, func(d *sudoDesk) { d.server.ticketAnswer, d.server.ticketErr = tc.answer, tc.err })
+			desk.runApproved(t)
+			_ = desk.ends(t)
+			if told := desk.expectState(t, SudoTicketLeft); told.Notify {
+				t.Error("a notification was sent, want only the tab to tell")
+			}
+			desk.expectTicket(t, ticketLeft)
+			// Any other command of the agent has to wait for one more try.
+			desk.server.mutex.Lock()
+			desk.server.ticketAnswer, desk.server.ticketErr = ticketMark, nil
+			desk.server.mutex.Unlock()
+			desk.clearTicket(t.Context(), "ls")
+			desk.expectState(t, SudoNotAsking)
+		})
+	}
+}
+
+// Another terminal of the user may have a ticket when the session opens.
+func TestSudoForgetsBeforeTheFirstApprovedCommand(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	approved := WithApprovedSudo(t.Context(), sudoLine)
+	desk.clearTicket(approved, sudoLine)
+	desk.expectTicket(t, ticketGone)
+	desk.clearTicket(approved, sudoLine)
+	if times := desk.server.timesForgotten(); times != 1 {
+		t.Errorf("sudo forgot %d times, want once", times)
+	}
+}
+
+func TestNewsOfATicketFromBeforeACommandAreDropped(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	before, run := desk.ticketAndRun()
+	desk.runApproved(t)
+	desk.noteTicket(before, run, ticketGone)
+	desk.noteTicket(ticketInUse, run, ticketGone)
+	desk.expectTicket(t, ticketInUse)
+}
+
+func TestTheEndOfTheCallOrTheSessionIsNoTicketLeft(t *testing.T) {
+	ctx, cancel := context.WithCancel(WithApprovedSudo(t.Context(), sudoLine))
+	desk := newSudoDesk(t, func(d *sudoDesk) { d.server.ticketErr, d.server.forgetting = context.Canceled, cancel })
+	desk.clearTicket(ctx, sudoLine)
+	desk.expectTicket(t, ticketUnknown)
+	desk.server.forgetting = desk.close
+	desk.clearTicket(WithApprovedSudo(t.Context(), sudoLine), sudoLine)
+	desk.expectTicket(t, ticketUnknown)
+}

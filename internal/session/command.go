@@ -76,6 +76,7 @@ func (a *AgentSessions) RunCommand(
 		return CommandReport{}, err
 	}
 	a.serveSudo(terminal, id)
+	terminal.clearTicket(ctx, command)
 	report, err := terminal.runCommand(ctx, owner, command)
 	if err != nil {
 		return CommandReport{}, err
@@ -120,7 +121,8 @@ func (a *AgentSessions) findTerminal(
 }
 
 // awaitPrompt returns nil once the shell is free. It waits for a session that
-// just opened and for a command that just ended, but not for a running one.
+// just opened and for a command that just ended, but not for a running one. After
+// a command with sudo it is free once the ticket of that is gone.
 func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 	limits := t.phaseLimits()
 	for {
@@ -128,7 +130,7 @@ func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 		if err := t.refusal(ctx, phase); err != nil {
 			return err
 		}
-		if phase == phaseIdle {
+		if phase == phaseIdle && !t.owesTicket() {
 			return t.awaitDrawnPrompt(ctx)
 		}
 		select {
@@ -227,7 +229,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 	if err := cmp.Or(ctx.Err(), t.refusal(ctx, t.phase)); err != nil {
 		return nil, err
 	}
-	if t.phase != phaseIdle {
+	if t.phase != phaseIdle || t.isTicketDue() {
 		return nil, ErrTerminalBusy
 	}
 	t.closeTurn()

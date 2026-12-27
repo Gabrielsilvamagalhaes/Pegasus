@@ -36,10 +36,15 @@ func (f *FakeSudoPasswords) NoteRefused(id host.ID) {
 }
 
 // newSudoSession is a commandDesk whose sudo wants the password "s3cret".
-func newSudoSession(t *testing.T, passwords *FakeSudoPasswords) (*commandDesk, <-chan session.SudoPrompt) {
+func newSudoSession(
+	t *testing.T, passwords *FakeSudoPasswords, prepare ...func(*commandDesk),
+) (*commandDesk, <-chan session.SudoPrompt) {
 	t.Helper()
 	desk := newCommandDesk(t, shortLimits(), nil)
 	desk.server.RunsSudo("s3cret")
+	for _, change := range prepare {
+		change(desk)
+	}
 	desk.WithSudoPasswords(passwords)
 	prompts := make(chan session.SudoPrompt, 9)
 	desk.OnSudoPrompt(func(changed session.SudoPrompt) { prompts <- changed })
@@ -90,4 +95,26 @@ func TestARefusedPasswordIsReportedOnceForItsHost(t *testing.T) {
 		defer passwords.mutex.Unlock()
 		return len(passwords.Refused) == 1 && passwords.Refused[0] == savedHostID
 	})
+}
+
+// The switch of the host may have been turned off since the approval.
+func TestAHostSwitchedOffMeanwhileKeepsItsPassword(t *testing.T) {
+	passwords := &FakeSudoPasswords{Password: "s3cret"}
+	desk, prompts := newSudoSession(t, passwords, func(desk *commandDesk) {
+		runs := desk.server.Run
+		desk.server.Run = func(command string, print func(string)) int {
+			desk.switches.AgentOff.Store(true)
+			return runs(command, print)
+		}
+	})
+	go func() {
+		_, _ = desk.RunCommand(session.WithApprovedSudo(t.Context(), "sudo id"), commandOwner, desk.id, "sudo id")
+	}()
+	if got := <-prompts; got.State != session.SudoPasswordWithheld {
+		t.Errorf("announced %+v, want the password withheld", got)
+	}
+	if len(passwords.Logins) != 0 {
+		t.Error("the password was read")
+	}
+	desk.press(t, "\x03")
 }
