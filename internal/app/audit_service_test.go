@@ -51,6 +51,26 @@ func TestAuditServiceListsTheRecordedHosts(t *testing.T) {
 	}
 }
 
+// FakeInterruptedLog counts the calls, which fail with Err.
+type FakeInterruptedLog struct {
+	Calls int
+	Err   error
+}
+
+func (f *FakeInterruptedLog) CloseInterrupted(context.Context) (int64, error) {
+	f.Calls++
+	return 0, f.Err
+}
+
+func TestStartupClosesTheEntriesOfAnEarlierRun(t *testing.T) {
+	for _, err := range []error{nil, errors.New("disk full")} {
+		log := &FakeInterruptedLog{Err: err}
+		if closeInterruptedEntries(t.Context(), log); log.Calls != 1 {
+			t.Errorf("%d calls, want one", log.Calls)
+		}
+	}
+}
+
 func TestAuditServiceFailuresCarryACode(t *testing.T) {
 	service := NewAuditService(&FakeAuditLog{Err: errors.New("disk full")})
 	_, listError := service.ListAuditEntries(t.Context(), "", 0)

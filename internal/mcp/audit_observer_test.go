@@ -218,6 +218,47 @@ func TestAnEntryEndsAsItsCommandDidInAnyOrder(t *testing.T) {
 	}
 }
 
+// The session has the last word about the exit code.
+func TestAnEndWithAnotherExitCodeIsWrittenAgain(t *testing.T) {
+	seen, journal := 0, &FakeAuditJournal{}
+	entry := &commandEntry{gate: &auditGate{journal: journal}}
+	entry.CommandGiven()
+	entry.callReturned(audit.Result{Outcome: audit.OutcomeCompleted, ExitCode: &seen})
+	entry.CommandEnded(session.CommandEnding{State: session.CommandCompleted, ExitCode: 7})
+	if got := journal.Results(); len(got) != 2 || *got[1].ExitCode != 7 {
+		t.Errorf("recorded %+v, want the exit code of the session last", got)
+	}
+}
+
+// FakeDeadlineJournal notes until when each result may be written.
+type FakeDeadlineJournal struct {
+	FakeAuditJournal
+	limits []time.Duration
+}
+
+func (f *FakeDeadlineJournal) Finish(ctx context.Context, id audit.EntryID, result audit.Result) error {
+	deadline, _ := ctx.Deadline()
+	f.limits = append(f.limits, time.Until(deadline))
+	return f.FakeAuditJournal.Finish(ctx, id, result)
+}
+
+// Closing a session waits for the write, which a locked database can hold.
+func TestTheWriteOfAResultHasALimit(t *testing.T) {
+	journal := &FakeDeadlineJournal{}
+	entry := &commandEntry{gate: &auditGate{journal: journal}}
+	entry.CommandGiven()
+	entry.callReturned(audit.Result{Outcome: audit.OutcomeRunning})
+	entry.CommandEnded(session.CommandEnding{State: session.CommandLost})
+	for _, limit := range journal.limits {
+		if limit <= 0 || limit > auditWriteLimit {
+			t.Errorf("limit = %s, want up to %s", limit, auditWriteLimit)
+		}
+	}
+	if len(journal.limits) != 2 {
+		t.Errorf("%d writes, want 2", len(journal.limits))
+	}
+}
+
 func TestAnEndThatTheCallKnewIsWrittenOnce(t *testing.T) {
 	code, journal := 0, &FakeAuditJournal{}
 	entry := &commandEntry{gate: &auditGate{journal: journal}}
