@@ -9,11 +9,9 @@ import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { Host, HostId } from '../../types/hosts/host'
 import type { TabId } from '../../types/tabs/tab'
+import { initialTerminalSize } from '../../types/terminal/initialSize'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
 import { useAwaitedTab } from '../tabs/useAwaitedTab'
-
-/** Where the PTY starts. The terminal sends its real size as soon as it is drawn. */
-const initialSize = { columns: 80, rows: 24 }
 
 /** The host picked in the list and how its connection is going. */
 export interface HostSessionState {
@@ -109,7 +107,7 @@ function useHostTab(
 ): (host: Host) => Promise<TabId> {
   const tabs = useTabStore()
   return async (host) =>
-    tabs.adopt(terminal, sessionOf(host, await service.openHost(host.id, initialSize)))
+    tabs.adopt(terminal, sessionOf(host, await service.openHost(host.id, initialTerminalSize)))
 }
 
 /** Connects a host and records how it went, one attempt per host at a time. */

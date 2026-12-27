@@ -37,6 +37,8 @@ type Connection interface {
 type clientConnection struct {
 	client       *gossh.Client
 	shellTimeout time.Duration
+	// inbound is the socket under client.
+	inbound *inboundConn
 }
 
 func (c *clientConnection) OpenShell(ctx context.Context, size WindowSize) (Shell, error) {

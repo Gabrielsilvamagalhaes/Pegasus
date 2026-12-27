@@ -21,7 +21,7 @@ const { t } = useI18n()
   </div>
 </template>
 
-<!-- Not scoped: the two forms of the button share it. -->
+<!-- Not scoped: both ways to reconnect share it, and it fits the dialog in. -->
 <style>
 /* In a corner: the last output of the session stays readable. */
 .reconnect {
@@ -50,7 +50,13 @@ const { t } = useI18n()
   color: var(--danger);
 }
 
-.reconnect button {
+/* SecretPrompt is laid out for the whole workspace: here it fills the card. */
+.reconnect form[role='dialog'] {
+  width: auto;
+  padding-top: 0;
+}
+
+.reconnect button[name='reconnect'] {
   justify-self: start;
   padding: 7px 14px;
   border: 0;
@@ -60,7 +66,7 @@ const { t } = useI18n()
   font-weight: 600;
 }
 
-.reconnect button:disabled {
+.reconnect button[name='reconnect']:disabled {
   opacity: 0.6;
 }
 </style>

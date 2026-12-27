@@ -80,12 +80,13 @@ func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential)
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w: %w", target.Endpoint, ErrUnreachable, err)
 	}
-	client, err := d.handshake(ctx, conn, target, methods)
+	inbound := &inboundConn{Conn: conn}
+	client, err := d.handshake(ctx, inbound, target, methods)
 	if err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("log in to %s as %q: %w", target.Endpoint, target.User, err)
 	}
-	return &clientConnection{client: client, shellTimeout: d.shellTimeout}, nil
+	return &clientConnection{client: client, shellTimeout: d.shellTimeout, inbound: inbound}, nil
 }
 
 func (d *Dialer) handshake(

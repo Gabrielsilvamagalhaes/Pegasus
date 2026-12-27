@@ -14,6 +14,7 @@
     "hint": "Reconnecting starts a new session. Nothing is sent again.",
     "password": "Password of {user}",
     "submit": "Reconnect",
+    "cancel": "Cancel",
     "connecting": "Connecting…"
   }
 }
