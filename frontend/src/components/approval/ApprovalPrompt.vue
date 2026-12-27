@@ -1,29 +1,35 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useApprovalAnswer } from '../../composables/approval/useApprovalAnswer'
-import { useStrayInputGuard } from '../../composables/hostkey/useStrayInputGuard'
+import { useSettledOnScreen } from '../../composables/approval/useSettledOnScreen'
 import { useFailureText } from '../../composables/useFailureText'
-import type { ApprovalService } from '../../services/approval/approvalService'
+import type { CallFailure } from '../../services/callFailure'
 import type { ApprovalRequest } from '../../types/approval/approval'
+import ApprovalActions from './ApprovalActions.vue'
 import ApprovalText from './ApprovalText.vue'
+import { approvalKindViews } from './approvalKinds'
 
 const props = defineProps<{
   request: ApprovalRequest
-  service: ApprovalService
-  /** Whether the tab is on screen. */
+  hostName: string
+  /** Whether the tab is on screen and nothing covers it. */
   shown: boolean
+  answering: boolean
+  failure: CallFailure | null
 }>()
+const emit = defineEmits<{ approve: []; always: []; deny: [message: string] }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { answering, failure, answer } = useApprovalAnswer(props.service, props.request.id)
-const ready = useStrayInputGuard()
-
+const settled = useSettledOnScreen(() => props.shown)
 const isRead = ref(false)
 
-const cannotApprove = computed(() => !ready.value || !isRead.value || answering.value)
-const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
+// A kind this window does not know can be denied only.
+const view = computed(() => approvalKindViews[props.request.kind] ?? null)
+const canApprove = computed(
+  () => view.value !== null && settled.value && isRead.value && !props.answering,
+)
+const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
 const titleId = computed(() => `approval-${props.request.id}`)
 </script>
 
@@ -33,17 +39,23 @@ const titleId = computed(() => `approval-${props.request.id}`)
     form that Enter could submit and no shortcut: the user goes to a button.
   -->
   <section class="approval" :aria-labelledby="titleId">
-    <h2 :id="titleId" role="alert">{{ t(`approval.${request.kind}.title`) }}</h2>
-    <ApprovalText :parts="request.parts" :shown="shown" @read="isRead = $event" />
+    <h2 :id="titleId" role="alert">{{ t(view?.title ?? 'approval.unknownKind') }}</h2>
+    <component
+      :is="view?.body ?? ApprovalText"
+      :request="request"
+      :shown="shown"
+      @read="isRead = $event"
+    />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-    <div class="actions">
-      <button type="button" name="deny-request" :disabled="answering" @click="answer(false)">
-        {{ t('approval.deny') }}
-      </button>
-      <button type="button" name="approve-request" :disabled="cannotApprove" @click="answer(true)">
-        {{ t('approval.approve') }}
-      </button>
-    </div>
+    <ApprovalActions
+      :host-name="hostName"
+      :no-always="request.noAlways"
+      :can-approve="canApprove"
+      :can-deny="!answering"
+      @approve="emit('approve')"
+      @always="emit('always')"
+      @deny="emit('deny', $event)"
+    />
   </section>
 </template>
 
@@ -76,26 +88,5 @@ h2 {
 .failure {
   color: var(--danger);
   overflow-wrap: anywhere;
-}
-
-.actions {
-  display: flex;
-  flex: none;
-  gap: 10px;
-}
-
-button {
-  padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
-button[name='approve-request'] {
-  border-color: var(--accent);
-}
-
-button:disabled {
-  opacity: 0.6;
 }
 </style>

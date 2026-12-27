@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { ApprovalTimeout } from '../../../types/approval/approval'
 import {
   type ApprovalBindings,
   type ApprovalEventPayloads,
@@ -9,14 +10,31 @@ import {
 
 class FakeApprovalBindings implements ApprovalBindings {
   waiting: BackendApproval[] | null = null
-  readonly answers: [string, boolean][] = []
+  readonly answers: string[][] = []
+  minutes = 5
 
   async ListApprovals(): Promise<BackendApproval[] | null> {
     return this.waiting
   }
 
-  async AnswerApproval(id: string, isApproved: boolean): Promise<void> {
-    this.answers.push([id, isApproved])
+  async ApproveOnce(id: string): Promise<void> {
+    this.answers.push(['once', id])
+  }
+
+  async AlwaysAllow(id: string): Promise<void> {
+    this.answers.push(['always', id])
+  }
+
+  async DenyRequest(id: string, message: string): Promise<void> {
+    this.answers.push(['deny', id, message])
+  }
+
+  async ApprovalTimeout(): Promise<ApprovalTimeout> {
+    return { minutes: this.minutes, min: 1, max: 60 }
+  }
+
+  async SetApprovalTimeout(minutes: number): Promise<void> {
+    this.minutes = minutes
   }
 }
 
@@ -35,7 +53,8 @@ class FakeApprovalEvents implements ApprovalEventSource {
   }
 }
 
-const sent = { id: 'r', kind: 'command', sessionId: 's', parts: [{ text: 'ls', escaped: false }] }
+const parts = [{ text: 'ls', escaped: false }]
+const sent = { id: 'r', kind: 'command', sessionId: 's', parts, noAlways: null }
 
 test('lists and answers requests', async () => {
   const bindings = new FakeApprovalBindings()
@@ -43,12 +62,35 @@ test('lists and answers requests', async () => {
   expect(await service.listRequests()).toEqual([])
   bindings.waiting = [sent, { ...sent, id: 'empty', parts: null }]
   expect(await service.listRequests()).toEqual([sent, { ...sent, id: 'empty', parts: [] }])
-  await service.answer('r', true)
-  await service.answer('r', false)
+  await service.approveOnce('r')
+  await service.alwaysAllow('r')
+  await service.deny('r', 'not now')
   expect(bindings.answers).toEqual([
-    ['r', true],
-    ['r', false],
+    ['once', 'r'],
+    ['always', 'r'],
+    ['deny', 'r', 'not now'],
   ])
+})
+
+test('says why a request cannot be always allowed, with or without params', async () => {
+  const bindings = new FakeApprovalBindings()
+  const service = createWailsApprovalService(bindings, new FakeApprovalEvents())
+  const plain = { code: 'policy.line_not_plain', detail: 'x' }
+  bindings.waiting = [
+    { ...sent, noAlways: plain },
+    { ...sent, noAlways: { ...plain, params: { value: '3' } } },
+  ]
+  const listed = await service.listRequests()
+  expect(listed.map(({ noAlways }) => noAlways)).toEqual([
+    { ...plain, params: {} },
+    { ...plain, params: { value: '3' } },
+  ])
+})
+
+test('reads and saves how long requests wait', async () => {
+  const service = createWailsApprovalService(new FakeApprovalBindings(), new FakeApprovalEvents())
+  await service.saveTimeout(10)
+  expect(await service.readTimeout()).toEqual({ minutes: 10, min: 1, max: 60 })
 })
 
 test('reports requests and their end until unsubscribed', () => {

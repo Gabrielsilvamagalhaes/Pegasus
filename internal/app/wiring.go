@@ -38,9 +38,12 @@ type dependencies struct {
 	hostSessions  *session.HostSessions
 	agentSessions *session.AgentSessions
 	approvals     *approval.Queue
-	notifier      *DesktopNotifier
-	journal       *audit.Repository
-	panicGate     *mcp.PanicGate
+	// approvalTimeout and approvalNotices belong to approvals.
+	approvalTimeout *approval.TimeoutSetting
+	approvalNotices *approvalNotices
+	notifier        *DesktopNotifier
+	journal         *audit.Repository
+	panicGate       *mcp.PanicGate
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -51,7 +54,7 @@ func composeDependencies(wails *application.App) dependencies {
 		host.Migrations(),
 		forward.Migrations(),
 		ssh.Migrations(), audit.Migrations(),
-		mcp.Migrations(),
+		mcp.Migrations(), approval.Migrations(),
 	)
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
@@ -62,7 +65,7 @@ func composeDependencies(wails *application.App) dependencies {
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
 	composeCredentials(&deps, database, wails.Event.Emit)
-	composeAgentBridge(&deps, database, wails.Event.Emit)
+	composeAgentBridge(&deps, database, wails)
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	return deps
 }
@@ -84,8 +87,12 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 // composeAgentBridge builds what stands between an agent and the sessions. The
 // panic gate reads the block of the user before the server can answer anybody
 // (issue #17).
-func composeAgentBridge(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
-	deps.approvals = newAnnouncedApprovals(emit)
+func composeAgentBridge(deps *dependencies, database *sqlitedb.Database, wails *application.App) {
+	deps.approvals = newAnnouncedApprovals(wails.Event.Emit)
+	deps.approvals.FollowControl(deps.agentSessions)
+	deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))
+	deps.approvalTimeout = approval.NewTimeoutSetting(context.Background(), database, deps.approvals)
+	deps.approvalNotices = newApprovalNotices(deps.approvals, deps.notifier, deps.registry, followWindowFocus(wails))
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
 	deps.agentServer = newAgentServer(*deps)
 }
@@ -103,7 +110,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
 		application.NewService(NewKeyAuthService(deps.hosts)),
-		application.NewService(NewApprovalService(deps.approvals)),
+		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)),

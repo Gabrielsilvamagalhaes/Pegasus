@@ -2,13 +2,47 @@
   "command": {
     "title": "The agent wants to run this command"
   },
-  "approve": "Approve",
+  "unknownKind": "The agent asks for something this version of Pegasus cannot show. You can only deny it.",
+  "approve": "Approve once",
   "deny": "Deny",
+  "message": "Message to the agent, if you deny it",
+  "always": {
+    "allow": "Always allow on this host",
+    "effect": "\"Always allow\" runs it now and adds exactly this line to the allowlist of {host}. The agent can then run it there again without asking, until you remove the line in the settings of the host.",
+    "unavailable": "It cannot be always allowed. {reason}"
+  },
   "size": "{characters} characters in {lines} line. | {characters} characters in {lines} lines.",
   "unread": "Scroll to the end to approve it.",
   "escaped": "The highlighted parts stand for characters you could not see otherwise, such as line ends (\\n).",
+  "mark": {
+    "text": "Approve?",
+    "explanation": "The agent waits for your approval in this tab"
+  },
+  "late": {
+    "title": "About your last answer:",
+    "dismiss": "Dismiss"
+  },
+  "overview": {
+    "title": "Approvals",
+    "button": "Approvals | Approvals: 1 waiting | Approvals: {count} waiting",
+    "empty": "The agent is not waiting for you.",
+    "show": "Show {name}"
+  },
+  "timeout": {
+    "label": "Deny a request I do not answer after",
+    "minutes": "{minutes} minute | {minutes} minutes",
+    "hint": "A change counts from the next request on. The agent is told that you did not answer."
+  },
   "errors": {
     "not_pending": "The agent is no longer waiting for this answer.",
-    "unknown": "The answer could not be delivered: {detail}"
+    "unknown": "The answer could not be delivered: {detail}",
+    "too_late_to_keep": "The request ended before your answer. The command did not run, and nothing was added to the allowlist.",
+    "left_behind": "The request ended before your answer and the command did not run, but its line was added to the allowlist and could not be removed. Remove it in the settings of the host.",
+    "not_kept": "The line could not be saved in the allowlist, so nothing ran. You can still approve the command once. {detail}",
+    "asked_every_time": "Pegasus asks about this kind of request every time.",
+    "host_changed": "The address, port or user of the host was changed after this session was opened.",
+    "always_unknown": "The allowlist of the host could not be read: {detail}",
+    "invalid_timeout": "Invalid time of {value} minutes: expected {min} to {max}.",
+    "timeout_storage": "The time could not be read or saved: {detail}"
   }
 }

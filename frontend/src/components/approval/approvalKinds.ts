@@ -1,0 +1,28 @@
+import type { Component } from 'vue'
+import type { ApprovalKind, ApprovalRequest } from '../../types/approval/approval'
+import { commandApproval } from './kinds/commandApproval'
+
+/**
+ * Shows what is asked. It gets the `request` and whether it is `shown`, and emits
+ * `read` with whether the user had all of it in view: until then nothing can be
+ * approved.
+ */
+export type ApprovalBody = Component<{ request: ApprovalRequest; shown: boolean }>
+
+/** How the requests of one kind are shown. */
+export interface ApprovalKindView {
+  /** The i18n key of the title. */
+  title: string
+  body: ApprovalBody
+}
+
+/**
+ * Every kind of request the prompt can show. A feature adds one file in `kinds/`
+ * and one line here (docs/adr/0001). The backend decides which kinds can be
+ * allowed for good.
+ *
+ * @example input: inputApproval,
+ */
+export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKindView>>> = {
+  command: commandApproval,
+}

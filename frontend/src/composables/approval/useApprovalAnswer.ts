@@ -1,35 +1,65 @@
-import { type Ref, ref, type ShallowRef, shallowRef } from 'vue'
+import { type ComputedRef, computed, ref, shallowRef } from 'vue'
 import type { ApprovalService } from '../../services/approval/approvalService'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ApprovalId } from '../../types/approval/approval'
 
-/** The one answer the user can give to a request. */
+/** The one answer the user can give to the request on screen. */
 export interface ApprovalAnswer {
-  answering: Ref<boolean>
-  /** Why the last answer did not reach the backend. */
-  failure: ShallowRef<CallFailure | null>
-  answer(isApproved: boolean): Promise<void>
+  answering: ComputedRef<boolean>
+  /** Why the last answer to this request did not count. */
+  failure: ComputedRef<CallFailure | null>
+  /** The same for a request that has left the screen, until it is dismissed. */
+  lateFailure: ComputedRef<CallFailure | null>
+  approveOnce(): Promise<void>
+  alwaysAllow(): Promise<void>
+  deny(message: string): Promise<void>
+  dismissLateFailure(): void
+}
+
+/** An answer that failed, and to what. */
+interface FailedAnswer {
+  id: ApprovalId
+  reason: CallFailure
 }
 
 /**
- * Answers one request. It leaves the screen when the backend says that it
- * settled, and stays with a failure otherwise.
+ * Answers the request that `current` names, once. It leaves the screen when the
+ * backend says that it settled. A failure outlives its request: the user must
+ * learn that the line they allowed was not saved, or that it was and nothing ran.
  *
- * @example const { answering, answer } = useApprovalAnswer(service, request.id)
+ * @example const { answering, approveOnce } = useApprovalAnswer(service, () => request.value?.id ?? null)
  */
-export function useApprovalAnswer(service: ApprovalService, id: ApprovalId): ApprovalAnswer {
-  const answering = ref(false)
-  const failure = shallowRef<CallFailure | null>(null)
-  async function answer(isApproved: boolean): Promise<void> {
-    if (answering.value) return
-    answering.value = true
-    failure.value = null
+export function useApprovalAnswer(
+  service: ApprovalService,
+  current: () => ApprovalId | null,
+): ApprovalAnswer {
+  const answered = ref<ApprovalId | null>(null)
+  const failed = shallowRef<FailedAnswer | null>(null)
+  const reasonFor = (isCurrent: boolean) =>
+    computed(() =>
+      failed.value && (failed.value.id === current()) === isCurrent ? failed.value.reason : null,
+    )
+  async function send(call: (id: ApprovalId) => Promise<void>): Promise<void> {
+    const id = current()
+    if (id === null || answered.value === id) return
+    answered.value = id
+    failed.value = null
     try {
-      await service.answer(id, isApproved)
+      await call(id)
     } catch (error) {
-      failure.value = readCallFailure(error)
-      answering.value = false
+      failed.value = { id, reason: readCallFailure(error) }
+      if (answered.value === id) answered.value = null
     }
   }
-  return { answering, failure, answer }
+  return {
+    answering: computed(() => answered.value !== null && answered.value === current()),
+    failure: reasonFor(true),
+    lateFailure: reasonFor(false),
+    approveOnce: () => send((id) => service.approveOnce(id)),
+    alwaysAllow: () => send((id) => service.alwaysAllow(id)),
+    deny: (message) => send((id) => service.deny(id, message)),
+    dismissLateFailure: () => {
+      failed.value = null
+    },
+  }
 }

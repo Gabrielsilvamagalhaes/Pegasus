@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { SessionTab } from '../../types/tabs/tab'
 import AgentTabMark from '../agenttab/AgentTabMark.vue'
 import ApprovalLayer from '../approval/ApprovalLayer.vue'
+import ApprovalMark from '../approval/ApprovalMark.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
 import TakeoverLayer from '../takeover/TakeoverLayer.vue'
@@ -14,7 +15,11 @@ export type TabExtension = Component<{ tab: SessionTab }>
  *
  * @example DisconnectedMark,
  */
-export const tabDecorationEntries: readonly TabExtension[] = [DisconnectedMark, AgentTabMark]
+export const tabDecorationEntries: readonly TabExtension[] = [
+  DisconnectedMark,
+  AgentTabMark,
+  ApprovalMark,
+]
 
 /**
  * Layers over the terminal of a tab. A feature adds one line here. Each layer

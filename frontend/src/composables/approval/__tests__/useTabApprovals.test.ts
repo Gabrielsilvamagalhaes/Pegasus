@@ -1,17 +1,20 @@
 import { flushPromises } from '@vue/test-utils'
 import { expect, test } from 'vitest'
-import { effectScope } from 'vue'
+import { effectScope, ref } from 'vue'
 import {
   approvalRequest,
   FakeApprovalService,
 } from '../../../services/approval/__tests__/FakeApprovalService'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import type { SessionTab } from '../../../types/tabs/tab'
 import { useTabApprovals } from '../useTabApprovals'
 
 function follow(service: FakeApprovalService) {
   const scope = effectScope()
-  const waiting = scope.run(() => useTabApprovals(service, () => 'agents'))
+  const tab = ref<SessionTab>({ ...liveSession('agents'), tabId: 't', endReason: null })
+  const waiting = scope.run(() => useTabApprovals(service, () => tab.value))
   if (!waiting) throw new Error('scope returned nothing; expected the requests')
-  return { scope, ids: () => waiting.value.map(({ id }) => id) }
+  return { scope, tab, ids: () => waiting.value.map(({ id }) => id) }
 }
 
 test('holds the requests of its session only, whenever they were asked', async () => {
@@ -40,4 +43,12 @@ test('stops listening with its scope', () => {
   expect(service.listening).toBe(2)
   scope.stop()
   expect(service.listening).toBe(0)
+})
+
+test('a session that ended waits for nothing', async () => {
+  const { tab, ids } = follow(new FakeApprovalService([approvalRequest('ls')]))
+  await flushPromises()
+  expect(ids()).toEqual(['request-ls'])
+  tab.value = { ...tab.value, endReason: 'exited' }
+  expect(ids()).toEqual([])
 })

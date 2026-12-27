@@ -1,9 +1,10 @@
+import type { CallFailure } from '../../services/callFailure'
 import type { TerminalSessionId } from '../terminal/terminal'
 
 /** Identifies one request of the agent. The backend creates it. */
 export type ApprovalId = string
 
-/** What a request is about. Each kind has its texts under `approval.<kind>`. */
+/** What a request is about. How each kind is shown is in `approvalKinds.ts`. */
 export type ApprovalKind = string
 
 /**
@@ -21,4 +22,16 @@ export interface ApprovalRequest {
   kind: ApprovalKind
   sessionId: TerminalSessionId
   parts: ApprovalPart[]
+  /** Why "always allow" is not offered, or null when it is. */
+  noAlways: CallFailure | null
+}
+
+/** How many characters of a denial reach the agent: MaxDenialMessage in Go. */
+export const maxDenialMessage = 500
+
+/** How long a request waits for the user, in minutes, and what can be chosen. */
+export interface ApprovalTimeout {
+  minutes: number
+  min: number
+  max: number
 }

@@ -1,13 +1,26 @@
-import type { ApprovalPart, ApprovalRequest } from '../../types/approval/approval'
+import type { ApprovalPart, ApprovalRequest, ApprovalTimeout } from '../../types/approval/approval'
+import type { CallFailure } from '../callFailure'
 import type { ApprovalService } from './approvalService'
 
 /** A request as the backend sends it: ApprovalAsked in Go. */
-export type BackendApproval = Omit<ApprovalRequest, 'parts'> & { parts: ApprovalPart[] | null }
+export type BackendApproval = Omit<ApprovalRequest, 'parts' | 'noAlways'> & {
+  parts: ApprovalPart[] | null
+  noAlways: BackendRefusal | null
+}
+
+/** CodedError in Go, which leaves out params it does not have. */
+type BackendRefusal = Pick<CallFailure, 'code' | 'detail'> & {
+  params?: Record<string, string | undefined> | null
+}
 
 /** The functions Wails generates for ApprovalService in internal/app. */
 export interface ApprovalBindings {
   ListApprovals(): PromiseLike<BackendApproval[] | null>
-  AnswerApproval(id: string, isApproved: boolean): PromiseLike<void>
+  ApproveOnce(id: string): PromiseLike<void>
+  AlwaysAllow(id: string): PromiseLike<void>
+  DenyRequest(id: string, message: string): PromiseLike<void>
+  ApprovalTimeout(): PromiseLike<ApprovalTimeout>
+  SetApprovalTimeout(minutes: number): PromiseLike<void>
 }
 
 /** Payloads of the events internal/app emits, by event name. */
@@ -24,8 +37,14 @@ export interface ApprovalEventSource {
   ): () => void
 }
 
+function toFailure({ code, detail, params }: BackendRefusal): CallFailure {
+  const given = Object.entries(params ?? {}).map(([name, value]) => [name, value ?? ''])
+  return { code, detail, params: Object.fromEntries(given) }
+}
+
 function toRequest(sent: BackendApproval): ApprovalRequest {
-  return { ...sent, parts: sent.parts ?? [] }
+  const noAlways = sent.noAlways && toFailure(sent.noAlways)
+  return { ...sent, parts: sent.parts ?? [], noAlways }
 }
 
 /**
@@ -41,6 +60,10 @@ export function createWailsApprovalService(
     listRequests: async () => ((await bindings.ListApprovals()) ?? []).map(toRequest),
     onAsked: (listener) => events.On('approval:asked', ({ data }) => listener(toRequest(data))),
     onSettled: (listener) => events.On('approval:settled', ({ data }) => listener(data.id)),
-    answer: async (id, isApproved) => bindings.AnswerApproval(id, isApproved),
+    approveOnce: async (id) => bindings.ApproveOnce(id),
+    alwaysAllow: async (id) => bindings.AlwaysAllow(id),
+    deny: async (id, message) => bindings.DenyRequest(id, message),
+    readTimeout: async () => bindings.ApprovalTimeout(),
+    saveTimeout: async (minutes) => bindings.SetApprovalTimeout(minutes),
   }
 }
