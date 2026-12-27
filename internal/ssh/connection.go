@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"time"
 
@@ -32,6 +33,10 @@ type Connection interface {
 	// over this connection. It returns when ctx ends, and the returned
 	// connection ends with this one (issue #25).
 	DialTCP(ctx context.Context, remote Endpoint) (net.Conn, error)
+	// OpenSubsystem starts a subsystem of the server, such as "sftp", and
+	// returns its standard input and output. It returns when ctx ends, and the
+	// stream ends with this connection (issue #24).
+	OpenSubsystem(ctx context.Context, name string) (io.ReadWriteCloser, error)
 	// Close ends the connection and every shell on it.
 	Close() error
 }
