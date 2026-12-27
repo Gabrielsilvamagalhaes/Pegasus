@@ -6,6 +6,7 @@ import ApprovalMark from '../approval/ApprovalMark.vue'
 import CommandStatusMark from '../commandstatus/CommandStatusMark.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
+import SudoPromptLayer from '../sudo/SudoPromptLayer.vue'
 import TakeoverLayer from '../takeover/TakeoverLayer.vue'
 
 /** A component told which tab it belongs to by its `tab` prop. */
@@ -33,5 +34,6 @@ export const tabDecorationEntries: readonly TabExtension[] = [
 export const tabOverlayEntries: readonly TabExtension[] = [
   ReconnectOverlay,
   TakeoverLayer,
+  SudoPromptLayer,
   ApprovalLayer,
 ]

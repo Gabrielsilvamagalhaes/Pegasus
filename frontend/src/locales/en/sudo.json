@@ -1,0 +1,33 @@
+{
+  "approval": {
+    "title": "The agent wants to run this command as root",
+    "effect": "It names sudo or a program like it, so it can run with the rights of another user, usually root, and change anything on the host. Pegasus asks about it every time, whatever the policy of the host allows.",
+    "password": "If sudo asks for the password, Pegasus types the one you saved for this host, or you type it in the terminal. The agent never gets it."
+  },
+  "prompt": {
+    "title": "sudo is waiting for your password.",
+    "doubt": "Do not type your sudo password yet.",
+    "missing": "Type it in the terminal and press Enter. The agent does not see it, and gets the result of the command.",
+    "rejected": "It refused the saved one, which Pegasus does not try again until you correct it. Type the right one in the terminal and press Enter.",
+    "unreadable": "The saved one could not be read from the system keyring. Type it in the terminal and press Enter.",
+    "spent": "Pegasus types the saved one only once for each approval, and sudo asks again. Type it in the terminal and press Enter.",
+    "withheld": "The call you approved is over, so Pegasus does not type the saved one. Type it in the terminal, or stop the command with Ctrl+C.",
+    "unconfirmed": "Something in this terminal asks for it, and Pegasus could not confirm that it is sudo itself. Look at the terminal first. Any key takes control from the agent.",
+    "not_approved": "A command that you did not approve as sudo asks for it. Pegasus types nothing here. Any key takes control from the agent, and Ctrl+C stops the command.",
+    "save": "Save it for next time",
+    "correct": "Correct the saved password"
+  },
+  "section": {
+    "password": "sudo password, optional",
+    "replace": "New sudo password, to replace the saved one",
+    "hint": "Kept in the keyring of your system, and nowhere else. When you approve a command with sudo, Pegasus types it once, and only if the server shows that sudo itself is asking. Otherwise you type it. It is removed when you change the address, the port or the user of the host.",
+    "risk": "A command you approve can still capture it: another program in the same line can read the terminal while sudo asks, and so can a script or function called sudo in this account. Changed startup files of the account can mislead Pegasus. Save it only if you read each command before you approve it.",
+    "root": "This host logs in as root, so it needs no sudo password.",
+    "saved": "A sudo password is saved.",
+    "forget": "Remove"
+  },
+  "errors": {
+    "invalid_password": "The sudo password was not saved: expected one line of 1 to 250 characters without control characters.",
+    "storage": "The saved sudo password could not be read or written: {detail}"
+  }
+}

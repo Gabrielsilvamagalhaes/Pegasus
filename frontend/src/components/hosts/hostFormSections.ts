@@ -3,6 +3,7 @@ import type { Host } from '../../types/hosts/host'
 import AgentAccessSection from '../agentaccess/AgentAccessSection.vue'
 import SavedPasswordSection from '../credentials/SavedPasswordSection.vue'
 import KeyAuthSection from '../keyauth/KeyAuthSection.vue'
+import SudoPasswordSection from '../sudo/SudoPasswordSection.vue'
 
 /** What every section of the host form receives: null until the host is saved. */
 export interface HostFormSectionProps {
@@ -19,4 +20,5 @@ export const hostFormSections: readonly Component[] = [
   KeyAuthSection,
   AgentAccessSection,
   SavedPasswordSection,
+  SudoPasswordSection,
 ]

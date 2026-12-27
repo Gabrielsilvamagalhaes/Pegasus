@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { ApprovalKind, ApprovalRequest } from '../../types/approval/approval'
 import { commandApproval } from './kinds/commandApproval'
 import { transferApproval } from './kinds/transferApproval'
+import { sudoApproval } from './kinds/sudoApproval'
 
 /**
  * Shows what is asked. It gets the `request` and whether it is `shown`, and emits
@@ -27,6 +28,7 @@ export interface ApprovalKindView {
 export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKindView>>> = {
   command: commandApproval,
   transfer: transferApproval,
+  sudo: sudoApproval,
 }
 
 /**

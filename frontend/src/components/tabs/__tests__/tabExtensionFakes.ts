@@ -11,6 +11,8 @@ import { FakeCredentialService } from '../../../services/credentials/__tests__/F
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
 import { FakeReconnectService } from '../../../services/reconnect/__tests__/FakeReconnectService'
 import { reconnectServiceKey } from '../../../services/reconnect/reconnectService'
+import { FakeSudoService } from '../../../services/sudo/__tests__/FakeSudoService'
+import { sudoServiceKey } from '../../../services/sudo/sudoService'
 import { FakeTakeoverService } from '../../../services/takeover/__tests__/FakeTakeoverService'
 import { takeoverServiceKey } from '../../../services/takeover/takeoverService'
 
@@ -34,6 +36,9 @@ export function tabExtensionFakes(): Record<symbol, object> {
     ]),
     [credentialServiceKey as symbol]: new FakeCredentialService(),
     [reconnectServiceKey as symbol]: new FakeReconnectService(),
+    [sudoServiceKey as symbol]: new FakeSudoService([
+      { sessionId: 'agent-a-null', state: 'missing' },
+    ]),
     [takeoverServiceKey as symbol]: new FakeTakeoverService(),
   }
 }
