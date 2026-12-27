@@ -16,13 +16,10 @@ export interface TerminalConnection {
 type FormState = { connecting: Ref<boolean>; failure: ShallowRef<CallFailure | null> }
 
 /** Shows the new tab only if the user did nothing since asking for it. */
-function useFormConnector(
-  openTab: OpenSessionTab,
-  { connecting, failure }: FormState,
-): TerminalConnection['connect'] {
+function useFormConnector(openTab: OpenSessionTab, { connecting, failure }: FormState) {
   const tabs = useTabStore()
   const awaitTab = useAwaitedTab()
-  return async (login) => {
+  return async (login: PasswordLogin): Promise<void> => {
     connecting.value = true
     failure.value = null
     const isStillAwaited = awaitTab()
