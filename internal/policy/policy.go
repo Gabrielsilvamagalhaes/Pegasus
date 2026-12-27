@@ -5,15 +5,18 @@
 // The text is what bash or zsh evaluates, and only what is certain to mean the
 // same to both is allowed. Everything else is for the user to decide.
 //
-// Two things about a host cannot be seen from here. An alias, a function or a
-// PATH of its shell can give another meaning to an allowed name, and a program
-// can differ from the one this package has in mind. The default list keeps to
-// names that people alias, if at all, only to change how the output looks. An
-// agent can only define such a name with a command the user approved, or while
-// the host was automatic, and it lasts until the session ends.
+// Three things about a host cannot be seen from here. A function or a PATH of
+// its shell can give another meaning to an allowed name, a program can differ
+// from the one this package has in mind, and an account can have the rights of
+// root under another name. The default list keeps to names that people redefine,
+// if at all, only to change how the output looks. An agent can only define such
+// a name with a command the user approved, or while the host was automatic, and
+// it lasts until the session ends. Aliases are up to the shell integration: this
+// package takes a word for what it says.
 package policy
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -30,7 +33,7 @@ const (
 	// Allowlist asks about every command that is not on the list. It is the
 	// default.
 	Allowlist Level = "allowlist"
-	// Automatic asks about nothing. A root login cannot have it.
+	// Automatic asks about nothing. Only a login that CanBeAutomatic has it.
 	Automatic Level = "automatic"
 )
 
@@ -39,8 +42,8 @@ const (
 //	chosen := policy.Policy{Level: policy.Allowlist, Allowlist: policy.DefaultAllowlist()}
 type Policy struct {
 	Level Level `json:"level"`
-	// Allowlist is kept at every level, and also counts for a root login that is
-	// found with the level Automatic.
+	// Allowlist is kept at every level, and also counts for a login that is found
+	// with the level Automatic and cannot have it.
 	Allowlist []Entry `json:"allowlist"`
 }
 
@@ -53,7 +56,7 @@ func (p Policy) Allows(loginUser, command string) bool {
 	switch {
 	case p.Validate() != nil || p.Level == ApproveAll:
 		return false
-	case p.Level == Automatic && !IsRoot(loginUser):
+	case p.Level == Automatic && CanBeAutomatic(loginUser):
 		return true
 	default:
 		return p.lists(command)
@@ -75,10 +78,18 @@ func (p Policy) lists(command string) bool {
 	return true
 }
 
-// IsRoot reports whether a login name is the one of root. Other accounts with
-// the rights of root cannot be told from here.
+// accountName is the form of a common account. SQLite repeats it in
+// 0014_policy.sql.
+var accountName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
+
+// CanBeAutomatic reports whether a login may have the level Automatic: a common
+// account name other than root. It takes no other form, because sshd cuts
+// "root:x" at the colon and Debian's also "root/x" at the slash, and both log
+// in as root. An account with the rights of root and another name (uid 0)
+// cannot be told from here.
 //
-//	policy.IsRoot("root") // true
-func IsRoot(loginUser string) bool {
-	return strings.EqualFold(strings.TrimSpace(loginUser), "root")
+//	policy.CanBeAutomatic("deploy") // true
+//	policy.CanBeAutomatic("root:x") // false
+func CanBeAutomatic(loginUser string) bool {
+	return accountName.MatchString(loginUser) && !strings.EqualFold(loginUser, "root")
 }

@@ -44,7 +44,7 @@ func TestPolicyServiceReturnsThePolicyAsStored(t *testing.T) {
 
 func TestPolicyServiceCodesItsFailures(t *testing.T) {
 	refusal := policy.Policy{Level: policy.Automatic}.ValidateFor("root")
-	for want, cause := range map[ErrorCode]error{codePolicyStorage: errors.New("disk full"), "policy.automatic_for_root": refusal} {
+	for want, cause := range map[ErrorCode]error{codePolicyStorage: errors.New("disk full"), "policy.automatic_unavailable": refusal} {
 		service := NewPolicyService(&FakeHostPolicies{Err: cause})
 		_, readErr := service.HostPolicy(t.Context(), "h")
 		_, writeErr := service.SetHostPolicy(t.Context(), "h", policy.Policy{})

@@ -21,11 +21,13 @@ type FakePolicedSessions struct {
 	Err     error
 	Login   string
 	Missing bool
+	Owners  []session.OwnerID
 	Ran     []string
 	Asked   []string
 }
 
-func (f *FakePolicedSessions) Find(_ context.Context, _ session.OwnerID, id session.ID) (session.AgentSession, error) {
+func (f *FakePolicedSessions) Find(_ context.Context, owner session.OwnerID, id session.ID) (session.AgentSession, error) {
+	f.Owners = append(f.Owners, owner)
 	return session.AgentSession{ID: id, HostID: "h1"}, f.Err
 }
 
@@ -138,6 +140,33 @@ func TestThePolicyGateDecidesNothingAboutASessionOfAnotherClient(t *testing.T) {
 	runPoliced(t, sessions, policies, "ls")
 	if len(sessions.Ran) != 0 || len(sessions.Asked) != 0 || len(policies.Logins) != 0 {
 		t.Errorf("ran %q, asked %q and read %d policies; want nothing", sessions.Ran, sessions.Asked, len(policies.Logins))
+	}
+}
+
+func TestThePolicyGateLooksForTheSessionAsTheClientOfTheCall(t *testing.T) {
+	seen := &FakeGate{Name: "outer", Journal: &[]string{}}
+	sessions := &FakePolicedSessions{Login: "deploy"}
+	policies := &FakeSessionPolicies{Policy: policy.Policy{Level: policy.Automatic}}
+	agent := serve(t, Setup{
+		Tools: []Tool{NewRunCommandTool(sessions)}, Gates: []Gate{seen, NewPolicyGate(sessions, sessions, policies)},
+	}).connect(t)
+	call(t, agent, RunCommandName, RunCommandInput{SessionID: policedSession, Command: "id"})
+	client := seen.Calls[0].Client
+	if client == "" || len(sessions.Owners) != 1 || sessions.Owners[0] != session.OwnerID(client) {
+		t.Errorf("the session was looked for as %q, want the client %q", sessions.Owners, client)
+	}
+}
+
+// The shell gets every byte, so what surrounds a command counts too.
+func TestThePolicyGateJudgesTheCommandByteByByte(t *testing.T) {
+	for _, command := range []string{"ls\n", "\nls", "ls\t", "\tls", "ls\r", "ls\u00a0", "ls\u0085"} {
+		sessions := &FakePolicedSessions{Login: "deploy"}
+		runPoliced(t, sessions, &FakeSessionPolicies{
+			Policy: policy.Policy{Level: policy.Allowlist, Allowlist: policy.DefaultAllowlist()},
+		}, command)
+		if len(sessions.Ran) != 0 || len(sessions.Asked) != 1 || sessions.Asked[0] != command {
+			t.Errorf("%q: ran %q and asked about %q, want only the question", command, sessions.Ran, sessions.Asked)
+		}
 	}
 }
 

@@ -12,13 +12,13 @@
     },
     "automatic": {
       "name": "All of them",
-      "hint": "The agent can change and delete anything this user can, and you are not asked."
+      "hint": "The agent can change and delete anything this user can, and you are not asked. Pegasus cannot tell an account that has the rights of root (uid 0) under another name."
     }
   },
-  "automaticForRoot": "Not available when the login user is root.",
+  "automaticUnavailable": "Not available for this login user: it is root, or not a common account name of letters, digits, \"_\", \".\" and \"-\". A server can take a name such as \"root:x\" for root.",
   "allowlist": {
     "label": "Allowlist, one command per line",
-    "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that command, with those arguments and nothing piped into it. Pegasus cannot see aliases or functions of the shell that change what a name does.",
+    "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that command, with those arguments and nothing piped into it. Pegasus cannot see functions or a PATH on the host that change what a name does.",
     "save": "Save allowlist",
     "restore": "Restore default"
   },
@@ -26,7 +26,7 @@
     "invalid_level": "Invalid level \"{value}\": expected approve everything, allowlist or automatic.",
     "invalid_entry": "Invalid entry \"{value}\": expected a command name without a path, or a whole command, without quotes, variables, wildcards, pipes or other shell syntax.",
     "too_many_entries": "The allowlist has {value} entries: expected at most 100.",
-    "automatic_for_root": "The agent cannot run everything without asking on a host whose login user is root.",
+    "automatic_unavailable": "The agent cannot run everything without asking on this host: its login user is root, or not a common account name.",
     "storage": "The agent policy of this host could not be read or saved: {detail}"
   }
 }

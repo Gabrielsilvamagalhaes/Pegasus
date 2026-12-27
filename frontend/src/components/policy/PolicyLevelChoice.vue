@@ -13,7 +13,7 @@ function isUnavailable(level: PolicyLevel): boolean {
 }
 
 function hintOf(level: PolicyLevel): string {
-  return t(isUnavailable(level) ? 'policy.automaticForRoot' : `policy.levels.${level}.hint`)
+  return t(isUnavailable(level) ? 'policy.automaticUnavailable' : `policy.levels.${level}.hint`)
 }
 
 function onLevelChange(event: Event, level: PolicyLevel): void {
