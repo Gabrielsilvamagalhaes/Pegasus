@@ -118,3 +118,106 @@ func (e *CLIMissingError) FailureCode() string { return "claudecode.cli_missing"
 //
 //	err.FailureParams()
 func (e *CLIMissingError) FailureParams() map[string]string { return nil }
+
+// NotRestorableError is a replacement refused because the entry could not be
+// added again if registering failed. Nothing was removed.
+//
+//	err := &claudecode.NotRestorableError{ReplaceBy: "claude mcp remove ... && claude mcp add ..."}
+type NotRestorableError struct {
+	// ReplaceBy replaces the entry from a terminal.
+	ReplaceBy string
+}
+
+// Error says why nothing was removed.
+//
+//	err.Error()
+func (e *NotRestorableError) Error() string {
+	return fmt.Sprintf("replace %s: its entry cannot be rebuilt exactly; expected one without arguments, "+
+		"variables, headers or other settings", serverName)
+}
+
+// FailureCode names the failure for the interface.
+//
+//	err.FailureCode() // "claudecode.not_restorable"
+func (e *NotRestorableError) FailureCode() string { return "claudecode.not_restorable" }
+
+// FailureParams returns the command that replaces the entry by hand.
+//
+//	err.FailureParams()["replaceBy"]
+func (e *NotRestorableError) FailureParams() map[string]string {
+	return map[string]string{"replaceBy": e.ReplaceBy}
+}
+
+// RestoredError is a replacement that failed and left the previous entry in
+// place.
+//
+//	err := &claudecode.RestoredError{Err: failedAdd}
+type RestoredError struct{ Err error }
+
+// Error says what failed and that the entry is back.
+//
+//	err.Error()
+func (e *RestoredError) Error() string {
+	return fmt.Sprintf("replace %s, previous entry restored: %v", serverName, e.Err)
+}
+
+// Unwrap returns the failure that stopped the replacement.
+//
+//	errors.Is(err, context.DeadlineExceeded)
+func (e *RestoredError) Unwrap() error { return e.Err }
+
+// FailureCode names the failure for the interface.
+//
+//	err.FailureCode() // "claudecode.restored"
+func (e *RestoredError) FailureCode() string { return "claudecode.restored" }
+
+// FailureParams returns the command that failed and its output.
+//
+//	err.FailureParams()["output"]
+func (e *RestoredError) FailureParams() map[string]string { return commandParams(e.Err) }
+
+// RestoreFailedError is a replacement that failed and may have left the user
+// without the previous entry.
+//
+//	err := &claudecode.RestoreFailedError{Restore: "claude mcp add ...", Err: failedAdd}
+type RestoreFailedError struct {
+	// Restore adds the previous entry again from a terminal.
+	Restore string
+	Err     error
+}
+
+// Error says what failed. It leaves out Restore, which may hold a URL with a
+// token.
+//
+//	err.Error()
+func (e *RestoreFailedError) Error() string {
+	return fmt.Sprintf("replace %s, previous entry not restored: %v", serverName, e.Err)
+}
+
+// Unwrap returns the failure that stopped the replacement.
+//
+//	errors.Is(err, context.DeadlineExceeded)
+func (e *RestoreFailedError) Unwrap() error { return e.Err }
+
+// FailureCode names the failure for the interface.
+//
+//	err.FailureCode() // "claudecode.restore_failed"
+func (e *RestoreFailedError) FailureCode() string { return "claudecode.restore_failed" }
+
+// FailureParams returns the failed command, its output and how to restore.
+//
+//	err.FailureParams()["restore"]
+func (e *RestoreFailedError) FailureParams() map[string]string {
+	params := commandParams(e.Err)
+	params["restore"] = e.Restore
+	return params
+}
+
+// commandParams are those of the CommandError in err, if there is one.
+func commandParams(err error) map[string]string {
+	var failed *CommandError
+	if errors.As(err, &failed) {
+		return failed.FailureParams()
+	}
+	return map[string]string{}
+}

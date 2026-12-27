@@ -11,6 +11,11 @@ export interface ClaudeCodeRegistrationState {
   busy: Ref<boolean>
   /** Why the last command or read failed. */
   failure: ShallowRef<CallFailure | null>
+  /**
+   * Adds back the entry a failed replacement removed, or ''. It outlasts
+   * `failure`, until that entry or the current relay is registered again.
+   */
+  restoreCommand: Ref<string>
   /** Registers, or removes the registration of the current relay. */
   toggle: () => Promise<void>
   /** Registers over the entry that runs `seen`. Call it after the user agreed. */
@@ -29,18 +34,31 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
   const agentConnected = ref(false)
   const busy = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
+  const restoreCommand = ref('')
+  let replaced = ''
+
+  function keepRestoreCommand(command: string | undefined): void {
+    if (command) restoreCommand.value = command
+  }
+
+  function forgetRestoredEntry(found: ClaudeCodeRegistration): void {
+    const back = found.state === 'other_command' && found.foundCommand === replaced
+    if (back || found.state === 'registered') restoreCommand.value = ''
+  }
 
   async function attempt(call: () => Promise<void>): Promise<void> {
     try {
       await call()
     } catch (error) {
       failure.value = readCallFailure(error)
+      keepRestoreCommand(failure.value.params.restore)
     }
   }
 
   const read = () =>
     attempt(async () => {
       registration.value = await service.registration()
+      forgetRestoredEntry(registration.value)
     })
 
   async function exclusively(work: () => Promise<void>): Promise<void> {
@@ -62,7 +80,11 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
     const remove = registration.value?.state === 'registered'
     return change(() => (remove ? service.unregister() : service.register()))
   }
-  const replace = (seen: string) => change(() => service.replace(seen))
+  const replace = (seen: string) =>
+    change(() => {
+      replaced = seen
+      return service.replace(seen)
+    })
 
   onScopeDispose(
     service.watchAgentConnection((connected) => {
@@ -70,5 +92,14 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
     }),
   )
   void refresh()
-  return { registration, agentConnected, busy, failure, toggle, replace, refresh }
+  return {
+    registration,
+    agentConnected,
+    busy,
+    failure,
+    restoreCommand,
+    toggle,
+    replace,
+    refresh,
+  }
 }

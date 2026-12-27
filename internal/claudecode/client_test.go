@@ -27,10 +27,12 @@ func installed() *claudecodetest.FakeCommandRunner {
 	}
 }
 
+const hint = "\nTo remove this server, run: claude mcp remove \"pegasus\" -s user"
+
 // entry is what `claude mcp get pegasus` prints.
 func entry(scope, command, args string) claudecodetest.Reply {
 	return claudecodetest.Reply{Output: "pegasus:\n  Scope: " + scope +
-		"\n  Status: - Not checked\n  Type: stdio\n  Command: " + command + "\n  Args: " + args + "\n  Environment:"}
+		"\n  Status: - Not checked\n  Type: stdio\n  Command: " + command + "\n  Args: " + args + "\n  Environment:\n" + hint}
 }
 
 func userEntry(command string) claudecodetest.Reply {

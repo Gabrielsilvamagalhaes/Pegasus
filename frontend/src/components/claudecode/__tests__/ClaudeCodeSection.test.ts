@@ -108,3 +108,35 @@ test('an unknown state shows the answer and the command to run by hand', async (
   expect(wrapper.get('[data-query]').text()).toBe('bad config')
   expect(wrapper.get('[data-command]').text()).toBe(service.state.manualCommand)
 })
+
+function replaceFailure(code: string, params: Record<string, string>): Error {
+  return new Error('x', { cause: { code, detail: 'exit status 1', params } })
+}
+
+async function confirmReplace(service: FakeClaudeCodeService) {
+  const section = await mountSection(service)
+  await section.click('claude-code-toggle')
+  await section.click('claude-code-confirm')
+  return section
+}
+
+test('a lost entry shows the command that restores it, also after checking again', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const restore = 'claude mcp add --scope user pegasus -- /old'
+  service.lostEntryError = replaceFailure('claudecode.restore_failed', { restore })
+  const { wrapper, clipboard, click } = await confirmReplace(service)
+  expect(wrapper.get('[role=alert]').text()).toContain('could not be restored')
+  await click('claude-code-check')
+  expect(wrapper.get('[data-command]').text()).toBe(restore)
+  await click('claude-code-copy')
+  expect(await clipboard.read()).toBe(restore)
+})
+
+test('a refused replacement shows the command that replaces by hand', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const replaceBy = 'claude mcp remove --scope user pegasus && claude mcp add'
+  service.commandError = replaceFailure('claudecode.not_restorable', { replaceBy })
+  const { wrapper } = await confirmReplace(service)
+  expect(wrapper.get('[role=alert]').text()).toContain('Nothing was removed')
+  expect(wrapper.get('[data-command]').text()).toBe(replaceBy)
+})
