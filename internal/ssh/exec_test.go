@@ -28,6 +28,16 @@ func TestExecReturnsTheOutputOfTheCommand(t *testing.T) {
 	}
 }
 
+// A server that closes the channel under a command, or a connection that drops, also
+// ends the output. That must not pass for a command that printed nothing: it
+// would decide the login shell (issue #22, f82).
+func TestExecFailsWhenTheCommandDidNotEndByItself(t *testing.T) {
+	output, err := connect(t, newServer(t)).Exec(t.Context(), "cut off")
+	if output != "" || !errors.Is(err, ssh.ErrConnectionLost) {
+		t.Errorf("Exec() = %q, %v; want ErrConnectionLost and no output", output, err)
+	}
+}
+
 func TestExecGivesUpWithItsContextAndKeepsTheConnection(t *testing.T) {
 	server := newServer(t)
 	server.Stall = sshtest.StallShell
