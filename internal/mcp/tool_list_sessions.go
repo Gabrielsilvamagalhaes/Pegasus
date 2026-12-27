@@ -17,7 +17,7 @@ const ListSessionsName ToolName = "list_sessions"
 //
 //	var sessions mcp.AgentSessionLister = session.NewAgentSessions(hosts, hostSessions, registry)
 type AgentSessionLister interface {
-	List(owner session.OwnerID) []session.AgentSession
+	List(ctx context.Context, owner session.OwnerID) ([]session.AgentSession, error)
 }
 
 // ListSessionsInput is empty: the tool takes no arguments.
@@ -54,11 +54,16 @@ func NewListSessionsTool(sessions AgentSessionLister) Tool {
 	text := toolText{
 		name: ListSessionsName,
 		description: "Lists your open terminal sessions, with their host and who controls each. " +
-			"A session that is missing has ended: the user can close its tab at any time.",
+			"A session that is missing has ended or is out of your reach: " +
+			"the user can close its tab or disable its host at any time.",
 		readOnly: true,
 	}
-	return newTool(text, func(_ context.Context, client ClientID, _ ListSessionsInput) (ListSessionsOutput, error) {
-		return ListSessionsOutput{Sessions: listedSessions(sessions.List(session.OwnerID(client)))}, nil
+	return newTool(text, func(ctx context.Context, client ClientID, _ ListSessionsInput) (ListSessionsOutput, error) {
+		owned, err := sessions.List(ctx, session.OwnerID(client))
+		if err != nil {
+			return ListSessionsOutput{}, err
+		}
+		return ListSessionsOutput{Sessions: listedSessions(owned)}, nil
 	})
 }
 

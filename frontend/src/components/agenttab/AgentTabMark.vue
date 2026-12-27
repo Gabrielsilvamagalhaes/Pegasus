@@ -1,20 +1,14 @@
 <script setup lang="ts">
-import { inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAgentTabClosing } from '../../composables/agenttab/useAgentTabClosing'
 import { agentTabServiceKey } from '../../services/agenttab/agentTabService'
 import { injectRequired } from '../../services/injectRequired'
-import { terminalServiceKey } from '../../services/terminal/terminalService'
 import type { SessionTab } from '../../types/tabs/tab'
 
 const props = defineProps<{ tab: SessionTab }>()
 
 const { t } = useI18n()
-const terminal = injectRequired(terminalServiceKey)
-// Optional, unlike other services: this mark is part of every tab bar, and one
-// mounted by itself, as other features' tests do, has no agent.
-const agentTabs = inject(agentTabServiceKey, null)
-if (agentTabs) useAgentTabClosing(agentTabs, terminal, () => props.tab)
+useAgentTabClosing(injectRequired(agentTabServiceKey), () => props.tab)
 </script>
 
 <template>

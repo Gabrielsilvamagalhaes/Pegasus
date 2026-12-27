@@ -42,12 +42,25 @@ func (u *typingUser) AskCredential(
 
 func (u *typingUser) CredentialNotSaved(session.CredentialQuestion, error) {}
 
+// interruptingUser is a scriptedUser during whose answer something else happens.
+type interruptingUser struct {
+	scriptedUser
+	whenAsked func()
+}
+
+func (u *interruptingUser) ConfirmHostKey(ctx context.Context, endpoint ssh.Endpoint, key ssh.HostKey) (bool, error) {
+	if u.whenAsked != nil {
+		u.whenAsked()
+	}
+	return u.scriptedUser.ConfirmHostKey(ctx, endpoint, key)
+}
+
 // agentDesk is the application without its window, as an agent reaches it.
 type agentDesk struct {
 	openedShell
 	hosts    *host.Repository
 	secrets  *vault.HostSecrets
-	keys     *scriptedUser
+	keys     *interruptingUser
 	typist   *typingUser
 	registry *session.Registry
 	agent    *mcpsdk.ClientSession
@@ -60,7 +73,7 @@ func newAgentDesk(t *testing.T) *agentDesk {
 	desk := &agentDesk{
 		hosts:   host.NewRepository(database),
 		secrets: vault.NewHostSecrets(host.NewSecretRefs(database), vaulttest.NewFakeSecretStore()),
-		keys:    &scriptedUser{trusts: true},
+		keys:    &interruptingUser{scriptedUser: scriptedUser{trusts: true}},
 		typist:  &typingUser{},
 	}
 	desk.observer = sessiontest.NewFakeObserver()
@@ -174,16 +187,44 @@ func TestAgentSessionOpensWithTheSavedPasswordAndCloses(t *testing.T) {
 func TestAgentSessionAsksTheUserForAMissingPassword(t *testing.T) {
 	server := Start(t.Context(), t)
 	desk := newAgentDesk(t)
-	id := desk.saveHost(t, server, true, "")
-	if text, failed := desk.call(t, server, mcp.OpenSessionName, mcp.OpenSessionInput{HostID: id}); !failed {
-		t.Errorf("open_session without a password = %s, want an error", text)
-	}
 	desk.typist.password = vault.Secret(TestPassword)
-	desk.open(t, server, id)
-	for _, question := range desk.typist.asked {
-		if question.Opener != session.OpenerAgent {
-			t.Errorf("question = %+v, want it marked as the agent's", question)
+	desk.open(t, server, desk.saveHost(t, server, true, ""))
+	if len(desk.typist.asked) != 1 || desk.typist.asked[0].Opener != session.OpenerAgent {
+		t.Errorf("questions = %+v, want one marked as the agent's", desk.typist.asked)
+	}
+}
+
+func TestAgentSessionLeavesAHostAloneAfterARefusedLogin(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newAgentDesk(t)
+	id := desk.saveHost(t, server, true, "stale")
+	for range 3 {
+		if text, failed := desk.call(t, server, mcp.OpenSessionName, mcp.OpenSessionInput{HostID: id}); !failed {
+			t.Errorf("open_session with a stale password = %s, want an error", text)
 		}
+	}
+	if len(desk.typist.asked) != 1 {
+		t.Errorf("%d logins were refused and asked about, want only the first", len(desk.typist.asked))
+	}
+}
+
+func TestAgentSessionDisabledDuringTheHostKeyQuestionShowsNothing(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newAgentDesk(t)
+	id := desk.saveHost(t, server, true, vault.Secret(TestPassword))
+	shown := 0
+	desk.registry.OnOpened(func(session.Entry) { shown++ })
+	desk.keys.whenAsked = func() {
+		if err := desk.hosts.SetAgentAllowed(context.Background(), id, false); err != nil {
+			t.Error(err)
+		}
+	}
+	text, failed := desk.call(t, server, mcp.OpenSessionName, mcp.OpenSessionInput{HostID: id})
+	if !failed || !strings.Contains(text, "not enabled for the agent") {
+		t.Errorf("open_session = %s, want the host to be refused", text)
+	}
+	if shown != 0 || len(desk.registry.List()) != 0 {
+		t.Errorf("%d tabs were shown and %d sessions live, want none", shown, len(desk.registry.List()))
 	}
 }
 

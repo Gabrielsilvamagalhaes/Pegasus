@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
@@ -21,6 +22,31 @@ var (
 	ErrHostNotEnabled = errors.New("host not enabled for the agent")
 	// ErrHostNotConnected means that the host is enabled and no session opened.
 	ErrHostNotConnected = errors.New("no session could be opened on the host")
+	// ErrHostAlreadyOpening means that MaxAgentOpeningsPerHost was reached.
+	ErrHostAlreadyOpening = errors.New("an agent is already opening a session on the host")
+	// ErrTooManyAgentOpenings means that MaxAgentOpenings was reached.
+	ErrTooManyAgentOpenings = errors.New("agents are opening too many sessions")
+	// ErrTooManyAgentSessions means that MaxAgentSessions was reached.
+	ErrTooManyAgentSessions = errors.New("agents have too many sessions open")
+	// ErrHostCoolingDown means that the last opening ended without a login less
+	// than AgentHostCooldown ago.
+	ErrHostCoolingDown = errors.New("the last login of an agent on the host failed a moment ago")
+)
+
+// Limits of what agents open, all clients together: a client that reconnects is
+// a new one, so a limit per client would be none. They keep an agent in a loop
+// from flooding the user with questions, and the account on the server from
+// being locked by refused logins.
+const (
+	// MaxAgentOpeningsPerHost and MaxAgentOpenings count the calls of Open that
+	// did not return yet, most of them waiting for the user.
+	MaxAgentOpeningsPerHost = 1
+	MaxAgentOpenings        = 3
+	// MaxAgentSessions counts the live sessions, those no client owns included.
+	MaxAgentSessions = 8
+	// AgentHostCooldown is how long a host is left alone after a login that the
+	// server or the user refused, or that the user did not answer.
+	AgentHostCooldown = time.Minute
 )
 
 // agentWindowSize is what a shell starts with until its tab, which knows the
@@ -48,7 +74,7 @@ const (
 // AgentSession is a live session as the agent that owns it may know it: the
 // address and the login user of the host stay out.
 //
-//	found, err := agentSessions.Find(owner, id)
+//	found, err := agentSessions.Find(ctx, owner, id)
 type AgentSession struct {
 	ID       ID
 	HostID   host.ID
@@ -72,6 +98,17 @@ type AgentAccess interface {
 	AgentAllowed(ctx context.Context, id host.ID) (bool, error)
 }
 
+// WallClock tells the time. The system clock is the default.
+//
+//	agentSessions := session.NewAgentSessions(hosts, hostSessions, registry).WithClock(clock)
+type WallClock interface {
+	Now() time.Time
+}
+
+type systemWallClock struct{}
+
+func (systemWallClock) Now() time.Time { return time.Now() }
+
 // AgentSessions opens sessions for agents and knows which client owns each. A
 // tool reaches a session only through it, so ownership is checked in one place.
 // It is safe for concurrent use.
@@ -82,10 +119,15 @@ type AgentSessions struct {
 	access   AgentAccess
 	hosts    *HostSessions
 	registry *Registry
+	clock    WallClock
 
 	mutex     sync.Mutex
 	owners    map[ID]OwnerID
 	listeners []func(ClosedByAgent)
+	// opening counts the calls of Open in progress on each host.
+	opening map[host.ID]int
+	// coolUntil holds the hosts that new openings must leave alone.
+	coolUntil map[host.ID]time.Time
 }
 
 // NewAgentSessions returns the AgentSessions that opens through hosts, which
@@ -93,7 +135,19 @@ type AgentSessions struct {
 //
 //	agentSessions := session.NewAgentSessions(hosts, hostSessions, registry)
 func NewAgentSessions(access AgentAccess, hosts *HostSessions, registry *Registry) *AgentSessions {
-	return &AgentSessions{access: access, hosts: hosts, registry: registry, owners: map[ID]OwnerID{}}
+	return &AgentSessions{
+		access: access, hosts: hosts, registry: registry, clock: systemWallClock{},
+		owners: map[ID]OwnerID{}, opening: map[host.ID]int{}, coolUntil: map[host.ID]time.Time{},
+	}
+}
+
+// WithClock changes the clock that AgentHostCooldown runs on. Call it before
+// the first Open.
+//
+//	agentSessions := session.NewAgentSessions(hosts, hostSessions, registry).WithClock(clock)
+func (a *AgentSessions) WithClock(clock WallClock) *AgentSessions {
+	a.clock = clock
+	return a
 }
 
 // OnClosed calls listener for every session an agent closes from now on, after
@@ -108,56 +162,152 @@ func (a *AgentSessions) OnClosed(listener func(ClosedByAgent)) {
 
 // Open opens a session that belongs to owner on an enabled host. It waits for
 // what the user is asked: a missing credential, an unknown host key. The switch
-// of the host is read on every call. It always opens as OpenerAgent, because
-// the interface gives the keyboard only to questions the user caused.
+// of the host is read on every call and again after each wait, so that a host
+// disabled meanwhile gets no session. It always opens as OpenerAgent, because
+// the interface gives the keyboard only to questions the user caused. Beyond
+// the limits above it fails at once, without a connection or a question.
 //
 //	id, err := agentSessions.Open(ctx, owner, hostID)
 func (a *AgentSessions) Open(ctx context.Context, owner OwnerID, id host.ID) (ID, error) {
 	if err := a.requireEnabled(ctx, id); err != nil {
 		return "", err
 	}
-	opened, err := a.hosts.Open(ctx, id, OpenerAgent, agentWindowSize)
+	if err := a.reserve(id); err != nil {
+		return "", err
+	}
+	opened, source, err := a.openReserved(ctx, owner, id)
+	if err != nil {
+		return "", err
+	}
+	// After the reservation ended: a locked keyring can hold this call.
+	source.Accepted(ctx)
+	return opened, nil
+}
+
+// openReserved gives the reservation of the host back.
+func (a *AgentSessions) openReserved(ctx context.Context, owner OwnerID, id host.ID) (ID, HostSource, error) {
+	defer a.unreserve(id)
+	saved, err := a.hosts.find(ctx, id)
 	if errors.Is(err, host.ErrNotFound) {
-		return "", hostNotEnabled(id)
+		return "", nil, hostNotEnabled(id)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	source := a.hosts.sources.SourceOf(saved, OpenerAgent)
+	opened, err := a.connect(ctx, saved, source)
+	if err != nil {
+		a.noteFailedLogin(ctx, id, err)
+		return "", nil, err
+	}
+	a.show(owner, saved, opened)
+	return opened, source, nil
+}
+
+// connect does not go through Registry.Open, which announces a session as soon
+// as it opens: nobody may hear of one whose host was disabled during the host
+// key question.
+func (a *AgentSessions) connect(ctx context.Context, saved host.Host, source HostSource) (ID, error) {
+	recheck := func(ctx context.Context) error { return a.requireEnabled(ctx, saved.ID) }
+	opened, err := a.registry.sessions.Open(ctx, OpenRequest{
+		Target:      ssh.Target{Endpoint: ssh.Endpoint{Address: saved.Address, Port: saved.Port}, User: saved.User},
+		Credentials: recheckedCredentials{source: source, recheck: recheck},
+		Size:        agentWindowSize,
+	})
+	if errors.Is(err, ErrHostNotEnabled) {
+		return "", err
 	}
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrHostNotConnected, err)
 	}
-	a.claim(owner, opened)
+	if err := recheck(ctx); err != nil {
+		_ = a.registry.sessions.Close(opened)
+		return "", err
+	}
 	return opened, nil
 }
 
+// recheckedCredentials withholds a credential when recheck fails, since the
+// user may have taken minutes to type it.
+type recheckedCredentials struct {
+	source  CredentialSource
+	recheck func(ctx context.Context) error
+}
+
+// Credential implements CredentialSource.
+func (r recheckedCredentials) Credential(ctx context.Context, request CredentialRequest) (ssh.Credential, error) {
+	credential, err := r.source.Credential(ctx, request)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.recheck(ctx); err != nil {
+		return nil, err
+	}
+	return credential, nil
+}
+
+// show registers the session, which gives it a tab, and makes owner its owner.
+func (a *AgentSessions) show(owner OwnerID, saved host.Host, id ID) {
+	entry := Entry{
+		SessionID: id, HostID: saved.ID, Label: saved.Name, Opener: OpenerAgent,
+		Address: saved.Address, Port: saved.Port, User: saved.User,
+	}
+	listeners := a.registry.register(entry)
+	a.claim(owner, id)
+	for _, listener := range listeners {
+		listener(entry)
+	}
+}
+
 // Find returns a live session of owner. It fails with ErrUnknownSession for one
-// that never existed, has ended or belongs to another client, without telling
-// which.
+// that never existed, has ended, belongs to another client or is on a host whose
+// "allow agent" switch is off by now, without telling which. The switch is read
+// on every call: turning it off takes the session from the agent at once and
+// leaves it to the user.
 //
-//	found, err := agentSessions.Find(owner, id)
-func (a *AgentSessions) Find(owner OwnerID, id ID) (AgentSession, error) {
+//	found, err := agentSessions.Find(ctx, owner, id)
+func (a *AgentSessions) Find(ctx context.Context, owner OwnerID, id ID) (AgentSession, error) {
 	entry, running := a.registry.runningEntry(id)
 	if !running || !a.owns(owner, id) {
-		return AgentSession{}, fmt.Errorf("%w: %q: expected the ID of an open session of this client", ErrUnknownSession, id)
+		return AgentSession{}, unknownToClient(id)
+	}
+	err := a.requireEnabled(ctx, entry.HostID)
+	if errors.Is(err, ErrHostNotEnabled) {
+		return AgentSession{}, unknownToClient(id)
+	}
+	if err != nil {
+		return AgentSession{}, err
 	}
 	return agentSessionOf(entry), nil
 }
 
-// List returns the live sessions of owner, oldest first.
+func unknownToClient(id ID) error {
+	return fmt.Errorf("%w: %q: expected the ID of an open session of this client", ErrUnknownSession, id)
+}
+
+// List returns the sessions Find would return to owner, oldest first.
 //
-//	for _, owned := range agentSessions.List(owner) { show(owned.HostName) }
-func (a *AgentSessions) List(owner OwnerID) []AgentSession {
+//	sessions, err := agentSessions.List(ctx, owner)
+func (a *AgentSessions) List(ctx context.Context, owner OwnerID) ([]AgentSession, error) {
 	owned := []AgentSession{}
 	for _, entry := range a.registry.List() {
-		if found, err := a.Find(owner, entry.SessionID); err == nil {
-			owned = append(owned, found)
+		found, err := a.Find(ctx, owner, entry.SessionID)
+		if errors.Is(err, ErrUnknownSession) {
+			continue
 		}
+		if err != nil {
+			return nil, err
+		}
+		owned = append(owned, found)
 	}
-	return owned
+	return owned, nil
 }
 
 // Close ends a session of owner and has its tab closed. It fails as Find does.
 //
-//	err := agentSessions.Close(owner, id)
-func (a *AgentSessions) Close(owner OwnerID, id ID) error {
-	if _, err := a.Find(owner, id); err != nil {
+//	err := agentSessions.Close(ctx, owner, id)
+func (a *AgentSessions) Close(ctx context.Context, owner OwnerID, id ID) error {
+	if _, err := a.Find(ctx, owner, id); err != nil {
 		return err
 	}
 	if err := a.registry.Sessions().Close(id); err != nil {
@@ -195,6 +345,62 @@ func (a *AgentSessions) requireEnabled(ctx context.Context, id host.ID) error {
 
 func hostNotEnabled(id host.ID) error {
 	return fmt.Errorf("%w: %q: expected the ID of a host with agent access", ErrHostNotEnabled, id)
+}
+
+// reserve counts a new opening, unless it would go past a limit.
+func (a *AgentSessions) reserve(id host.ID) error {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	maps.DeleteFunc(a.coolUntil, func(_ host.ID, until time.Time) bool { return !a.clock.Now().Before(until) })
+	pending := 0
+	for _, count := range a.opening {
+		pending += count
+	}
+	if err := a.limitReached(id, pending); err != nil {
+		return fmt.Errorf("open a session on host %q: %w", id, err)
+	}
+	a.opening[id]++
+	return nil
+}
+
+// limitReached runs under the mutex.
+func (a *AgentSessions) limitReached(id host.ID, pending int) error {
+	_, cooling := a.coolUntil[id]
+	switch {
+	case a.opening[id] >= MaxAgentOpeningsPerHost:
+		return ErrHostAlreadyOpening
+	case cooling:
+		return ErrHostCoolingDown
+	case pending >= MaxAgentOpenings:
+		return ErrTooManyAgentOpenings
+	case pending+a.registry.runningOf(OpenerAgent) >= MaxAgentSessions:
+		return ErrTooManyAgentSessions
+	default:
+		return nil
+	}
+}
+
+func (a *AgentSessions) unreserve(id host.ID) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.opening[id]--
+	if a.opening[id] == 0 {
+		delete(a.opening, id)
+	}
+}
+
+// noteFailedLogin starts the cooldown of a host. A call the agent abandoned
+// counts as unanswered: otherwise cancelling and calling again would reopen the
+// question on the screen of the user without end.
+func (a *AgentSessions) noteFailedLogin(ctx context.Context, id host.ID, reason error) {
+	refused := errors.Is(reason, ErrCredentialNotGiven) ||
+		errors.Is(reason, ssh.ErrAuthRejected) || errors.Is(reason, ssh.ErrHostKeyRejected)
+	if !refused && ctx.Err() == nil {
+		return
+	}
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.coolUntil[id] = a.clock.Now().Add(AgentHostCooldown)
 }
 
 // claim also drops the sessions that ended by themselves, so a client that
@@ -240,4 +446,17 @@ func (r *Registry) runningEntry(id ID) (Entry, bool) {
 		return Entry{}, false
 	}
 	return *entry, true
+}
+
+// runningOf counts the running sessions of an opener.
+func (r *Registry) runningOf(opener Opener) int {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	count := 0
+	for id, entry := range r.live {
+		if _, running := r.ends[id]; running && entry != nil && entry.Opener == opener {
+			count++
+		}
+	}
+	return count
 }

@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -28,6 +29,14 @@ const (
 		"and the user did not answer in time. Ask the user before trying again."
 	hostNotConnectedText = "No session was opened: the connection to the host failed. " +
 		"The user can connect to it in Pegasus to see why."
+	hostAlreadyOpeningText = "No session was opened: another session is still being opened on this host. " +
+		"Wait for that open_session to return."
+	tooManyOpeningsFormat = "No session was opened: %d sessions are being opened, which is the limit. " +
+		"Wait for one of those open_session calls to return."
+	tooManySessionsFormat = "No session was opened: agents have %d sessions open, which is the limit. " +
+		"Close one with close_session, or ask the user to close a tab."
+	hostCoolingDownFormat = "No session was opened: the last login on this host was refused or not answered. " +
+		"Pegasus accepts no new one on it for %.0f seconds. Ask the user before trying again."
 )
 
 // AgentSessionOpener opens sessions that belong to an agent client.
@@ -91,6 +100,22 @@ func openSessionFailure(err error) error {
 		return &AgentError{Message: hostKeyUnansweredText}
 	case errors.Is(err, session.ErrHostNotConnected):
 		return &AgentError{Message: hostNotConnectedText}
+	default:
+		return openingLimitFailure(err)
+	}
+}
+
+// openingLimitFailure tells the agent which limit of package session it hit.
+func openingLimitFailure(err error) error {
+	switch {
+	case errors.Is(err, session.ErrHostAlreadyOpening):
+		return &AgentError{Message: hostAlreadyOpeningText}
+	case errors.Is(err, session.ErrTooManyAgentOpenings):
+		return &AgentError{Message: fmt.Sprintf(tooManyOpeningsFormat, session.MaxAgentOpenings)}
+	case errors.Is(err, session.ErrTooManyAgentSessions):
+		return &AgentError{Message: fmt.Sprintf(tooManySessionsFormat, session.MaxAgentSessions)}
+	case errors.Is(err, session.ErrHostCoolingDown):
+		return &AgentError{Message: fmt.Sprintf(hostCoolingDownFormat, session.AgentHostCooldown.Seconds())}
 	default:
 		return err
 	}

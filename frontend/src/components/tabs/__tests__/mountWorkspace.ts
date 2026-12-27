@@ -15,6 +15,7 @@ import { terminalServiceKey } from '../../../services/terminal/terminalService'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
 import TabBar from '../TabBar.vue'
 import type { TabExtension } from '../tabExtensions'
+import { tabExtensionFakes } from './tabExtensionFakes'
 
 /** What a test may swap in a mounted workspace. */
 export interface WorkspaceSetup {
@@ -23,7 +24,7 @@ export interface WorkspaceSetup {
   overlays?: readonly TabExtension[]
 }
 
-/** The fakes a terminal window runs over, ready to provide. */
+/** The fakes a terminal window and its tab extensions run over, ready to provide. */
 export function terminalFakes() {
   const terminal = new FakeTerminalService()
   const clipboard = new FakeTerminalClipboard()
@@ -36,6 +37,7 @@ export function terminalFakes() {
     return screen
   }
   const provide = {
+    ...tabExtensionFakes(),
     [terminalServiceKey as symbol]: terminal,
     [terminalScreenKey as symbol]: openScreen,
     [terminalClipboardKey as symbol]: clipboard,
