@@ -10,6 +10,7 @@ import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhae
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
+import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
@@ -35,6 +36,8 @@ import { keyAuthServiceKey } from './keyauth/keyAuthService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
 import { panicServiceKey } from './panic/panicService'
 import { createWailsPanicService } from './panic/wailsPanicService'
+import { policyServiceKey } from './policy/policyService'
+import { createWailsPolicyService } from './policy/wailsPolicyService'
 import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
@@ -73,6 +76,7 @@ export function provideServices(app: App): void {
     createWailsShellIntegrationService(shellIntegrationBindings),
   )
   app.provide(panicServiceKey, createWailsPanicService(panicBindings))
+  app.provide(policyServiceKey, createWailsPolicyService(policyBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
