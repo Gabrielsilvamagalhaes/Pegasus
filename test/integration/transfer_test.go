@@ -48,7 +48,7 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 	desk.agent = connectAgent(t, mcp.Setup{
 		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewUploadFileTool(), mcp.NewDownloadFileTool()},
 		Gates: []mcp.Gate{
-			mcp.NewAuditGate(desk.journal, desk.registry), mcp.NewControlGate(desk.agents),
+			mcp.NewAuditGate(desk.journal, desk.registry, desk.agents), mcp.NewControlGate(desk.agents),
 			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
 			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue),
 			mcp.NewApprovalGate(desk.agents, desk.queue),

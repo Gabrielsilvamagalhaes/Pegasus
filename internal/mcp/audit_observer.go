@@ -37,6 +37,7 @@ type SessionDirectory interface {
 type auditGate struct {
 	journal   AuditJournal
 	directory SessionDirectory
+	shared    SharedTabs
 
 	mutex sync.Mutex
 	// opened is what tells the sessions of a client, see knownSession.
@@ -49,9 +50,9 @@ type auditGate struct {
 // How a command ends comes from its session and not from the agent, which may
 // cancel the call, never ask again or leave, see commandEntry.
 //
-//	gates := []mcp.Gate{mcp.NewAuditGate(journal, registry), mcp.NewApprovalGate(agentSessions, approvals)}
-func NewAuditGate(journal AuditJournal, directory SessionDirectory) Gate {
-	return &auditGate{journal: journal, directory: directory}
+//	gates := []mcp.Gate{mcp.NewAuditGate(journal, registry, agentSessions), mcp.NewApprovalGate(agentSessions, approvals)}
+func NewAuditGate(journal AuditJournal, directory SessionDirectory, shared SharedTabs) Gate {
+	return &auditGate{journal: journal, directory: directory, shared: shared}
 }
 
 // Pass implements Gate.
@@ -120,7 +121,7 @@ func (g *auditGate) attemptOf(call ToolCall) audit.Attempt {
 func (g *auditGate) nameHost(attempt *audit.Attempt) {
 	for _, live := range g.directory.List() {
 		if live.SessionID == attempt.SessionID && live.HostID != "" {
-			attempt.HostID, attempt.HostName = live.HostID, live.Label
+			attempt.HostID, attempt.HostName, attempt.Shared = live.HostID, live.Label, live.Shared
 			return
 		}
 	}

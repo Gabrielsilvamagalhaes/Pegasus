@@ -70,6 +70,9 @@ type Service struct {
 
 	mutex sync.Mutex
 	live  map[ID]*liveSession
+	// controlOfUser returns the control of a session that the user opens. It is nil
+	// without AgentSessions.
+	controlOfUser func() *terminalControl
 	// lanes bring news to those who listen to the sessions of agents.
 	lanes []closableLane
 	// running ends when CloseAll starts, which releases the pending Opens.
@@ -120,12 +123,19 @@ func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 		opened.terminal = newCommandTerminal(opened.id, shell, connection, s.commands)
 		opened.terminal.watching = commandWatch{clock: s.commandClock}
 	}
-	opened.useControl(request.control)
+	opened.useControl(s.controlFor(request))
 	if err := s.start(opened); err != nil {
 		_ = connection.Close()
 		return "", err
 	}
 	return opened.id, nil
+}
+
+func (s *Service) controlFor(request OpenRequest) *terminalControl {
+	if request.control != nil || s.controlOfUser == nil {
+		return request.control
+	}
+	return s.controlOfUser()
 }
 
 // Write types raw bytes into the session's shell.

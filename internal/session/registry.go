@@ -42,6 +42,9 @@ type Entry struct {
 	Port      int     `json:"port"`
 	User      string  `json:"user"`
 	Opener    Opener  `json:"opener"`
+	// Shared is set by List for a session of the user that an agent has. The
+	// interface hears of it as a ControlState.
+	Shared bool `json:"-"`
 }
 
 // Registry knows which host every live session belongs to and who opened it.
@@ -113,6 +116,16 @@ func (r *Registry) Open(ctx context.Context, origin Origin, request OpenRequest)
 //
 //	open := len(registry.List())
 func (r *Registry) List() []Entry {
+	entries := r.listed()
+	for index, entry := range entries {
+		// Without the mutex: a session that starts holds the one of sessions first.
+		live, err := r.sessions.find(entry.SessionID)
+		entries[index].Shared = err == nil && entry.Opener == OpenerUser && live.control.hasAgent()
+	}
+	return entries
+}
+
+func (r *Registry) listed() []Entry {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	entries := make([]Entry, 0, len(r.order))
@@ -167,4 +180,29 @@ func (r *Registry) SessionEnded(ctx context.Context, id ID, reason EndReason) {
 	defer r.mutex.Unlock()
 	delete(r.live, id)
 	r.order = slices.DeleteFunc(r.order, func(other ID) bool { return other == id })
+}
+
+// runningEntry leaves out a session whose shell ended while the next observer
+// still holds its end back: List shows that one, but nobody can type in it.
+func (r *Registry) runningEntry(id ID) (Entry, bool) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	entry := r.live[id]
+	if _, running := r.ends[id]; !running || entry == nil {
+		return Entry{}, false
+	}
+	return *entry, true
+}
+
+// runningOf counts the running sessions of an opener.
+func (r *Registry) runningOf(opener Opener) int {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	count := 0
+	for id, entry := range r.live {
+		if _, running := r.ends[id]; running && entry != nil && entry.Opener == opener {
+			count++
+		}
+	}
+	return count
 }

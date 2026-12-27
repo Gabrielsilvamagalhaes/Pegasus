@@ -39,6 +39,7 @@ type commandDesk struct {
 	server   *sessiontest.FakeIntegratedServer
 	observer *sessiontest.FakeObserver
 	registry *session.Registry
+	hosts    *session.HostSessions
 	id       session.ID
 }
 
@@ -59,7 +60,7 @@ func newCommandDesk(t *testing.T, limits session.CommandLimits, run sessiontest.
 	t.Cleanup(desk.registry.Sessions().CloseAll)
 	sources := session.NewHostPasswords(&FakeHostSecrets{Password: "saved"}, &FakeCredentialPrompter{})
 	hosts := session.NewHostSessions(FakeSavedHosts{}, desk.registry, sources).WithShellIntegration(desk.switches)
-	desk.AgentSessions = session.NewAgentSessions(desk.switches, hosts, desk.registry)
+	desk.AgentSessions, desk.hosts = session.NewAgentSessions(desk.switches, hosts, desk.registry), hosts
 	return desk
 }
 

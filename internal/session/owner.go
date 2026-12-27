@@ -103,9 +103,5 @@ func (a *AgentSessions) tellOwned() {
 // mayUse is the one rule of who reaches a session: the client that owns it, or one
 // the user shares it with. A session without an owner is out of reach of all.
 func (a *AgentSessions) mayUse(owner OwnerID, id ID) bool {
-	return a.owns(owner, id) || slices.Contains(sharedWith(owner), id)
+	return a.owns(owner, id)
 }
-
-// sharedWith returns the tabs of the user that they share with a client. There are
-// none before issue #22, which fills this in.
-func sharedWith(OwnerID) []ID { return nil }

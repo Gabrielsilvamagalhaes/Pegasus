@@ -76,7 +76,7 @@ func newApprovalDeskRunning(t *testing.T, run sessiontest.FakeCommand, prepare .
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{NewOpenSessionTool(desk.sessions), NewRunCommandTool(desk.sessions)},
 		Gates: []Gate{
-			NewAuditGate(desk.journal, desk.registry), desk.panic, NewControlGate(desk.sessions),
+			NewAuditGate(desk.journal, desk.registry, desk.sessions), desk.panic, NewControlGate(desk.sessions),
 			NewPolicyGate(desk.sessions, desk.registry, desk.hosts),
 			NewSudoGate(desk.sessions, desk.registry, desk.approvals), NewApprovalGate(desk.sessions, desk.approvals),
 		},

@@ -30,6 +30,7 @@ type AuditEntry struct {
 	Parts        []session.CommandPart `json:"parts"`
 	Cut          bool                  `json:"cut"`
 	InvalidInput bool                  `json:"invalidInput"`
+	Shared       bool                  `json:"shared"`
 	Decision     audit.Decision        `json:"decision"`
 	Outcome      audit.Outcome         `json:"outcome"`
 	ExitCode     *int                  `json:"exitCode"`
@@ -115,7 +116,7 @@ func shownEntry(entry audit.Entry) AuditEntry {
 	return AuditEntry{
 		ID: entry.ID, At: entry.At.UnixMilli(), ClientID: entry.ClientID, Session: session.VisibleCommand(string(entry.SessionID)),
 		HostID: entry.HostID, HostName: entry.HostName, Parts: session.VisibleCommand(entry.Command),
-		Cut: entry.Cut, InvalidInput: entry.InvalidInput,
+		Cut: entry.Cut, InvalidInput: entry.InvalidInput, Shared: entry.Shared,
 		Decision: entry.Decision, Outcome: entry.Outcome, ExitCode: entry.ExitCode,
 	}
 }

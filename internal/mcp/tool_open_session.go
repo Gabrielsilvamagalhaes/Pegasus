@@ -129,11 +129,13 @@ func openingLimitFailure(err error) error {
 	}
 }
 
-// AgentSessionReleaser forgets what an agent client owned.
-// *session.AgentSessions implements it.
+// AgentSessionReleaser knows which agent clients are connected, and forgets what one
+// owned. *session.AgentSessions implements it.
 //
 //	var sessions mcp.AgentSessionReleaser = session.NewAgentSessions(hosts, hostSessions, registry)
 type AgentSessionReleaser interface {
+	// Connect lets the user share tabs with the client until Release.
+	Connect(owner session.OwnerID)
 	Release(owner session.OwnerID)
 }
 
@@ -143,15 +145,18 @@ type sessionReleaser struct {
 }
 
 // NewSessionReleaser returns the observer that releases the sessions of agents
-// that disconnect. Their tabs stay open for the user.
+// that disconnect. Their tabs stay open for the user. Only while it knows of a client
+// can the user share a tab with it.
 //
 //	observers := []mcp.ClientObserver{mcp.NewSessionReleaser(agentSessions)}
 func NewSessionReleaser(sessions AgentSessionReleaser) ClientObserver {
 	return sessionReleaser{sessions: sessions}
 }
 
-// ClientConnected does nothing: a new client owns no session.
-func (sessionReleaser) ClientConnected(ClientID) {}
+// ClientConnected offers the client to the user, who may share a tab with it.
+func (s sessionReleaser) ClientConnected(client ClientID) {
+	s.sessions.Connect(session.OwnerID(client))
+}
 
 // ClientDisconnected releases the sessions. It runs after the last call of the
 // client, so none is claimed later.

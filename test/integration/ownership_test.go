@@ -78,7 +78,7 @@ func (d *ownershipDesk) serve(t *testing.T) {
 			mcp.NewRunCommandTool(d.agents), mcp.NewRunCommandOutputTool(d.agents), mcp.NewReadScreenTool(d.agents),
 		},
 		Gates: []mcp.Gate{
-			mcp.NewAuditGate(d.journal, d.registry), mcp.NewControlGate(d.agents),
+			mcp.NewAuditGate(d.journal, d.registry, d.agents), mcp.NewControlGate(d.agents),
 			mcp.NewPolicyGate(d.agents, d.registry, d.hosts), mcp.NewApprovalGate(d.agents, d.queue),
 		},
 		Observers: []mcp.ClientObserver{mcp.NewSessionReleaser(d.agents)},

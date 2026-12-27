@@ -1,0 +1,137 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// Failures of sharing a tab, translated under errors in locales/en/share.json. The
+// reasons in session.ShareRefusal bring their own codes.
+const (
+	codeShareNotOffered ErrorCode = "share.not_offered"
+	codeShareFailure    ErrorCode = "share.unknown"
+)
+
+// ShareAgent is a connected agent that the user can share a tab with.
+//
+//	ShareAgent{ID: "K7Q2...", ConnectedAt: 1798362000000, Sessions: 1}
+type ShareAgent struct {
+	ID session.OwnerID `json:"id"`
+	// ConnectedAt is in milliseconds since 1970.
+	ConnectedAt int64 `json:"connectedAt"`
+	Sessions    int   `json:"sessions"`
+}
+
+// sharedSessions is the part of session.AgentSessions this service uses.
+type sharedSessions interface {
+	Clients() []session.AgentClient
+	CheckShare(ctx context.Context, id session.ID) error
+	Share(ctx context.Context, owner session.OwnerID, id session.ID) error
+	StopSharing(id session.ID) error
+	OfferedTabs(anchor session.ID) session.TabChoice
+	ChooseTab(anchor, chosen session.ID) error
+}
+
+// ShareService is how the user shares their own tabs with an agent. Only the
+// interface calls it: no tool of the agent reaches it. Which tabs are shared the
+// frontend hears from ControlService: those of the user that have an agent.
+//
+//	service := NewShareService(deps.agentSessions)
+type ShareService struct{ sessions sharedSessions }
+
+// NewShareService returns the service over sessions.
+//
+//	application.NewService(NewShareService(deps.agentSessions))
+func NewShareService(sessions sharedSessions) *ShareService { return &ShareService{sessions: sessions} }
+
+// ListShareAgents returns the agents a tab can be shared with now, the longest
+// connected first. It fails when the tab cannot be shared at all.
+//
+//	agents, err := service.ListShareAgents(ctx, id)
+func (s *ShareService) ListShareAgents(ctx context.Context, id session.ID) ([]ShareAgent, error) {
+	if err := s.sessions.CheckShare(ctx, id); err != nil {
+		return nil, codeError(err, shareFailureCode)
+	}
+	agents := []ShareAgent{}
+	for _, client := range s.sessions.Clients() {
+		agents = append(agents, ShareAgent{
+			ID: client.ID, ConnectedAt: client.ConnectedAt.UnixMilli(), Sessions: client.Sessions,
+		})
+	}
+	return agents, nil
+}
+
+// ShareTab shares a tab of the user with one agent. The user stays in control. Only
+// a gesture of the user may cause the call.
+//
+//	err := service.ShareTab(ctx, id, agents[0].ID)
+func (s *ShareService) ShareTab(ctx context.Context, id session.ID, agent session.OwnerID) error {
+	if err := s.sessions.Share(ctx, agent, id); err != nil {
+		slog.Warn("session_not_shared", "session_id", id, "client_id", agent, "error", err.Error())
+		return codeError(err, shareFailureCode)
+	}
+	return nil
+}
+
+// StopSharingTab takes a shared tab from its agent.
+//
+//	err := service.StopSharingTab(id)
+func (s *ShareService) StopSharingTab(id session.ID) error {
+	if err := s.sessions.StopSharing(id); err != nil {
+		return codeError(err, shareFailureCode)
+	}
+	return nil
+}
+
+// OfferedTabs returns what the user can choose from in the request of an agent for a
+// tab, which is shown in anchor.
+//
+//	choice := service.OfferedTabs(asked.SessionID)
+func (s *ShareService) OfferedTabs(anchor session.ID) session.TabChoice {
+	return s.sessions.OfferedTabs(anchor)
+}
+
+// ChooseOfferedTab has that request be about chosen. It shares nothing yet.
+//
+//	err := service.ChooseOfferedTab(asked.SessionID, chosen)
+func (s *ShareService) ChooseOfferedTab(anchor, chosen session.ID) error {
+	if err := s.sessions.ChooseTab(anchor, chosen); err != nil {
+		return codeError(err, func(error) ErrorCode { return codeShareNotOffered })
+	}
+	return nil
+}
+
+func shareFailureCode(error) ErrorCode { return codeShareFailure }
+
+// hostSharingStopper is the part of session.AgentSessions that ends the sharing on a
+// host.
+type hostSharingStopper interface{ StopSharingHost(id host.ID) }
+
+// sharingAccess ends the sharing of the tabs on a host with the access of the agent.
+// Without that they would be shared again, unasked, once the host is enabled.
+type sharingAccess struct {
+	agentAccess
+	sessions hostSharingStopper
+}
+
+// SetAgentAllowed implements agentAccess.
+func (s sharingAccess) SetAgentAllowed(ctx context.Context, id host.ID, allowed bool) error {
+	if err := s.agentAccess.SetAgentAllowed(ctx, id, allowed); err != nil {
+		return err
+	}
+	if !allowed {
+		s.sessions.StopSharingHost(id)
+	}
+	return nil
+}
+
+// forgetSharing is the hostDeletionHook of the shared tabs.
+func forgetSharing(sessions hostSharingStopper) hostDeletionHook {
+	return func(_ context.Context, id host.ID) error {
+		sessions.StopSharingHost(id)
+		return nil
+	}
+}

@@ -92,6 +92,8 @@ type Attempt struct {
 	// IsTransfer means that Command describes a file transfer. Its entry is
 	// OutcomePending until the copy starts, and OutcomeRunning from then on.
 	IsTransfer bool
+	// Shared means that the user opened the session and shared it with the agent.
+	Shared bool
 }
 
 // Result is how an attempt ended.

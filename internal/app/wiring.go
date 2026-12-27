@@ -107,11 +107,10 @@ func composeAgentBridge(
 // boundServices lists every service the frontend can call.
 func boundServices(deps dependencies) []application.Service {
 	return []application.Service{
-		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay).
-			withRegistry(deps.registry).withSavedHosts(deps.hostSessions)),
+		application.NewService(composeTerminalService(deps)),
 		application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
-		application.NewService(NewAgentBridgeService(journaledServer{deps.agentServer, deps.journal}, deps.hosts, agentsocket.DefaultPath())),
+		application.NewService(composeBridgeService(deps)),
 		application.NewService(deps.forwards),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
@@ -120,12 +119,22 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(NewAgentClientsService(deps.agentServer, deps.agentSessions)),
+		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry)),
 		application.NewService(deps.sudo), application.NewService(deps.notifier),
 	}
+}
+
+func composeTerminalService(deps dependencies) *TerminalService {
+	return NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry).withSavedHosts(deps.hostSessions)
+}
+
+func composeBridgeService(deps dependencies) *AgentBridgeService {
+	server, access := journaledServer{deps.agentServer, deps.journal}, sharingAccess{deps.hosts, deps.agentSessions}
+	return NewAgentBridgeService(server, access, agentsocket.DefaultPath())
 }
 
 // registerEvents declares every event the backend emits, which types them in

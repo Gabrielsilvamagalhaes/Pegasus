@@ -40,6 +40,7 @@ func agentTools(deps dependencies) []mcp.Tool {
 		mcp.NewReadScreenTool(deps.agentSessions),
 		mcp.NewUploadFileTool(),
 		mcp.NewDownloadFileTool(),
+		mcp.NewAttachSessionTool(deps.agentSessions, deps.approvals),
 	}
 }
 
@@ -47,7 +48,7 @@ func agentTools(deps dependencies) []mcp.Tool {
 // outermost first. The order is in docs/adr/0001.
 func agentGates(deps dependencies) []mcp.Gate {
 	return []mcp.Gate{
-		mcp.NewAuditGate(deps.journal, deps.registry),
+		mcp.NewAuditGate(deps.journal, deps.registry, deps.agentSessions),
 		deps.panicGate,
 		mcp.NewControlGate(deps.agentSessions),
 		mcp.NewPolicyGate(deps.agentSessions, deps.registry, deps.hosts),

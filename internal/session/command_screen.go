@@ -27,14 +27,22 @@ func (a *AgentSessions) ReadScreen(ctx context.Context, owner OwnerID, id ID, be
 	if err != nil {
 		return ScreenReport{}, err
 	}
-	return terminal.readScreen(owner, before), nil
+	report := terminal.readScreen(owner, before)
+	// Somebody else may have the session by now.
+	if _, err := a.Find(ctx, owner, id); err != nil {
+		return ScreenReport{}, err
+	}
+	return report, nil
 }
 
 // recordShown keeps what the user is shown for the agent, and returns it. What
-// may be read of it is decided when it is read.
+// may be read of it is decided when it is read. Nothing is kept without an agent,
+// but the prompt of sudo is followed: the user may share the session right after it.
 func (t *commandTerminal) recordShown(drawn []byte) []byte {
-	if t.control != nil {
-		readable := t.passwordLine.readable(drawn)
+	if t.control == nil {
+		return drawn
+	}
+	if readable := t.passwordLine.readable(drawn); t.control.hasAgent() && !t.isUnseen {
 		t.recordTurn(readable)
 		t.shown.raw = append(t.shown.raw, readable...)
 	}

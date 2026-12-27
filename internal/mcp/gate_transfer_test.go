@@ -56,7 +56,7 @@ func newTransferDeskWith(t *testing.T, journal AuditJournal, outer ...Gate) *tra
 	desk.gate.limits.watch = time.Millisecond
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{NewOpenSessionTool(sessions), NewUploadFileTool(), NewDownloadFileTool()},
-		Gates: append(append([]Gate{NewAuditGate(journal, desk.registry)}, outer...),
+		Gates: append(append([]Gate{NewAuditGate(journal, desk.registry, sessions)}, outer...),
 			desk.gate,
 			NewApprovalGate(sessions, desk.approvals)),
 	})
