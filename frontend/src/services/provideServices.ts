@@ -1,12 +1,15 @@
 import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
+import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
+import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
+import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
 import { hostServiceKey } from './hosts/hostService'
@@ -35,4 +38,5 @@ export function provideServices(app: App): void {
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
+  app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
 }

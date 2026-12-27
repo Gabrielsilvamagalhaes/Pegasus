@@ -54,6 +54,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewHostService(deps.hosts)),
 		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
 		application.NewService(deps.forwards),
+		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 	}
 }
 
