@@ -224,6 +224,26 @@ test('a command is not read in a tab that is not on screen, nor at another size'
   vi.unstubAllGlobals()
 })
 
+test('a command that fits is read only while its tab is on screen and nothing covers it', async () => {
+  const { wrapper, approvals } = await mountWindow([])
+  const tabs = useTabStore()
+  const [mine, agents] = tabs.tabs.map(({ tabId }) => tabId)
+  if (!mine || !agents)
+    throw new Error('missing tabs; expected one of the user and one of the agent')
+  tabs.activate(mine)
+  approvals.ask(approvalRequest('ls; rm x'))
+  await wait()
+  const button = wrapper.get<HTMLButtonElement>(approve).element
+  expect(button.disabled).toBe(true)
+  tabs.covered = true
+  tabs.activate(agents)
+  await flushPromises()
+  expect(button.disabled).toBe(true)
+  tabs.covered = false
+  await flushPromises()
+  expect(button.disabled).toBe(false)
+})
+
 test('a command that was not read, or not even drawn, can be denied at once', async () => {
   box.content = 900
   const { approvals, click } = await mountWindow()

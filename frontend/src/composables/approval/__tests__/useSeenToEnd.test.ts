@@ -1,15 +1,16 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { defineComponent, h, useTemplateRef } from 'vue'
+import { defineComponent, h, nextTick, ref, useTemplateRef } from 'vue'
 import { useSeenToEnd } from '../useSeenToEnd'
 import { FakeResizeObserver } from './FakeResizeObserver'
 
-const box = { shown: 100, content: 300 }
+const box = { width: 80, shown: 100, content: 300 }
 
 beforeEach(() => {
   FakeResizeObserver.live.clear()
-  Object.assign(box, { shown: 100, content: 300 })
+  Object.assign(box, { width: 80, shown: 100, content: 300 })
   vi.stubGlobal('ResizeObserver', FakeResizeObserver)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => box.width)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => box.shown)
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => box.content)
 })
@@ -90,5 +91,39 @@ test('a window that is minimized shows nothing either', async () => {
   visibility.mockReturnValue('visible')
   document.dispatchEvent(new Event('visibilitychange'))
   await wrapper.vm.$nextTick()
+  expect(wrapper.text()).toBe('true')
+})
+
+// The lines break elsewhere, even if the box is as tall as before.
+test('what was seen at another width does not count', async () => {
+  const wrapper = mountBox()
+  wrapper.element.scrollTop = 200
+  FakeResizeObserver.resize()
+  await nextTick()
+  wrapper.element.scrollTop = 0
+  FakeResizeObserver.resize()
+  await nextTick()
+  expect(wrapper.text()).toBe('true')
+  box.width = 79
+  FakeResizeObserver.resize()
+  await nextTick()
+  expect(wrapper.text()).toBe('false')
+})
+
+// Nothing the component draws changes with the tab, so no update looks again.
+test('coming on screen is enough to look again', async () => {
+  box.content = 100
+  const isShown = ref(false)
+  const wrapper = mount(
+    defineComponent(() => {
+      const seen = useSeenToEnd(useTemplateRef<HTMLElement>('box'), () => isShown.value)
+      return () => h('div', { ref: 'box' }, String(seen.value))
+    }),
+  )
+  await nextTick()
+  expect(wrapper.text()).toBe('false')
+  isShown.value = true
+  await nextTick()
+  await nextTick()
   expect(wrapper.text()).toBe('true')
 })
