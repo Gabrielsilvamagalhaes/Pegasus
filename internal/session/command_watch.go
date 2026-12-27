@@ -183,15 +183,17 @@ func (t *commandTerminal) lookAtCommand() (news *CommandWaiting, wait time.Durat
 	return &changed, wait
 }
 
-// isWatched is false once the user took over: they see for themselves.
+// isWatched is false once the user took over: they see for themselves. It also is
+// while Pegasus is about to answer sudo.
 func (t *commandTerminal) isWatched() bool {
-	return t.phase == phaseRunning && !isClosed(t.run.ended) && !t.control.isUser()
+	return t.phase == phaseRunning && !isClosed(t.run.ended) && !t.control.isUser() && !t.isLookingIntoSudo()
 }
 
 // noticeAt returns whether the user is to be notified now, or how long to wait
-// before that. Each silence of a command is worth one notice.
+// before that. Each silence of a command is worth one notice, and none when the user
+// was told that sudo waits for them.
 func (t *commandTerminal) noticeAt(now time.Time) (isDue bool, wait time.Duration) {
-	if t.run.isNoticed {
+	if t.run.isNoticed || t.isToldOfSudo() {
 		return false, 0
 	}
 	if remaining := t.watching.noticed.Add(noticeSpacing).Sub(now); remaining > 0 {

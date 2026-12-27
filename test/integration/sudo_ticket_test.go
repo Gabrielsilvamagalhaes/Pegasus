@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -47,7 +48,7 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 			desk.press(t, "mine\r")
 			_ = desk.output(t, results)
 			desk.expect(t, "got mine")
-			check(t, WaitFor(t.Context(), "the end of the line", func(context.Context) error { return desk.agents.HandBack(desk.id) }))
+			desk.handBack(t) // with Ctrl+C: a program took the line (issue #20)
 			_ = desk.output(t, desk.startRun(t, "true"))
 		}
 	})
@@ -160,4 +161,45 @@ func TestSudoTwiceInALineIsNoRefusal(t *testing.T) {
 			t.Errorf("%d refusals and %d prompts, want none", len(desk.refused), len(desk.prompts))
 		}
 	})
+}
+
+// Issues #18 and #20: a call that returned because its command fell silent. sudo is
+// answered, followed and made to forget all the same, and tells the user once.
+func TestSudoThatOutlivesItsCallIsFollowedToItsEnd(t *testing.T) {
+	server := Start(t.Context(), t)
+	server.Exec(t.Context(), t, "sh", "-c", "echo 'Defaults pwfeedback' > /etc/sudoers.d/feedback")
+	for name, saved := range map[string]vault.Secret{"saved": vault.Secret(TestPassword), "typed by the user": ""} {
+		t.Run(name, func(t *testing.T) {
+			desk := newSudoDesk(t, server, SudoUser, saved)
+			desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 1500 * time.Millisecond})
+			desk.open(t, desk.hostID)
+			news := make(chan session.CommandWaiting, 9)
+			desk.agents.OnCommandWaiting(func(changed session.CommandWaiting) { news <- changed })
+			results := desk.approve(t, "sudo sh -c 'id -un; sleep 4; exit 3'")
+			if saved == "" {
+				if got := receiveWithin(t, desk.prompts); got.State != session.SudoPasswordMissing || !got.Notify {
+					t.Errorf("announced %+v, want the user notified", got)
+				}
+			}
+			output := desk.output(t, results)
+			if end := map[bool]string{true: "] password: ", false: "] password: \nroot"}[saved == ""]; output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, end) {
+				t.Errorf("run_command = %+v, want it maybe waiting after %q", output, end)
+			}
+			if got := receiveWithin(t, news); !got.Waiting || got.Notify != (saved != "") {
+				t.Errorf("news = %+v, want a notice only without one of sudo", got)
+			}
+			if saved == "" {
+				for _, key := range string(TestPassword) + "\r" {
+					desk.press(t, string(key))
+				}
+			}
+			output = desk.awaitExitCode(t, 3)
+			for _, read := range []string{output.Output, desk.readScreen(t, 0).Screen} {
+				if !strings.Contains(read, "] password: \nroot") || sudoFeedback.MatchString(read) || strings.Contains(read, string(TestPassword)) {
+					t.Errorf("the agent reads %q, want nothing on the line of the password", read)
+				}
+			}
+			check(t, WaitFor(t.Context(), "sudo to forget", ticketIsGone(t, server)))
+		})
+	}
 }

@@ -61,7 +61,8 @@ type commandTerminal struct {
 	// sudoPrompt is what sudo asks for a password with, for issue #18. Programs
 	// can read it from their environment, so it proves nothing by itself.
 	sudoPrompt string
-	sudo       sudoWatch
+	// sudo follows that prompt, to answer it.
+	sudo sudoWatch
 	// ticket is what sudo may still allow without a password, and typed holds the
 	// passwords that Pegasus typed, to keep them from the agent.
 	ticket ticketState
@@ -101,9 +102,9 @@ type commandTerminal struct {
 	lines   userLines
 	// shown is the output of the session as the user saw it.
 	shown recording
-	// sudo filters what goes in shown and in turn.
-	sudo     sudoFilter
-	watching commandWatch
+	// passwordLine filters what goes in shown and in turn.
+	passwordLine sudoFilter
+	watching     commandWatch
 	// unreported are the commands that ended and whose observer did not hear yet.
 	unreported []*commandRun
 }
@@ -112,9 +113,10 @@ func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits C
 	sudoPrompt := "[pegasus sudo " + rand.Text()[:10] + "] password: "
 	return &commandTerminal{
 		session: session, shell: shell, server: server, limits: limits.withDefaults(),
-		key: rand.Text(), loadID: rand.Text(), sudoPrompt: sudoPrompt, sudo: sudoFilter{prompt: []byte(sudoPrompt)},
-		watching: commandWatch{clock: systemCommandClock{}},
-		work:     make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
+		key: rand.Text(), loadID: rand.Text(), sudoPrompt: sudoPrompt,
+		passwordLine: sudoFilter{prompt: []byte(sudoPrompt)},
+		watching:     commandWatch{clock: systemCommandClock{}},
+		work:         make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
 }
 

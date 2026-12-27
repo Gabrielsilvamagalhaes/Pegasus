@@ -78,7 +78,7 @@ type SudoPasswords interface {
 // that guards listeners, and passwords is set before the first command.
 type sudoFollowers struct {
 	passwords SudoPasswords
-	listeners []func(SudoPrompt)
+	listeners []*newsLane[SudoPrompt]
 }
 
 // WithSudoPasswords types the saved password for the commands that the user
@@ -92,13 +92,15 @@ func (a *AgentSessions) WithSudoPasswords(passwords SudoPasswords) *AgentSession
 }
 
 // OnSudoPrompt calls listener from now on whenever the user has to type a sudo
-// password for an agent, and when that is over. It must not block.
+// password for an agent, and when that is over. No terminal waits for it.
 //
 //	agentSessions.OnSudoPrompt(func(changed session.SudoPrompt) { showBanner(changed) })
 func (a *AgentSessions) OnSudoPrompt(listener func(SudoPrompt)) {
+	lane := &newsLane[SudoPrompt]{sessionOf: func(changed SudoPrompt) ID { return changed.SessionID }, tell: listener}
+	a.registry.sessions.addLane(lane)
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	a.sudo.listeners = append(a.sudo.listeners, listener)
+	a.sudo.listeners = append(a.sudo.listeners, lane)
 }
 
 // SudoPrompts returns the sessions with something to tell about sudo, oldest
@@ -174,9 +176,9 @@ func (a *AgentSessions) sudoPasswordOf(ctx context.Context, entry Entry) (vault.
 
 func (a *AgentSessions) announceSudo(changed SudoPrompt) {
 	a.mutex.Lock()
-	listeners := slices.Clone(a.sudo.listeners)
+	lanes := slices.Clone(a.sudo.listeners)
 	a.mutex.Unlock()
-	for _, listener := range listeners {
-		listener(changed)
+	for _, lane := range lanes {
+		lane.post(changed)
 	}
 }

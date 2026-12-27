@@ -76,16 +76,25 @@ func (t *commandTerminal) takeSudoQuestion() (asked sudoQuestion, isOpen bool) {
 		t.sudo.state = SudoNotApproved
 		return sudoQuestion{}, false
 	}
+	t.sudo.isAnswering = true
 	asked = sudoQuestion{run: t.run, prompt: t.sudo.prompts, source: t.sudo.source, typedTo: t.sudo.typedTo}
+	asked.state = t.withheldState()
+	return asked, true
+}
+
+// withheldState returns why the saved password is out of the question for this
+// command, if it is. It runs under the mutex.
+func (t *commandTerminal) withheldState() SudoPromptState {
 	switch {
 	case t.sudo.isRefused:
-		asked.state = SudoPasswordRejected
+		return SudoPasswordRejected
 	case t.sudo.typedTo != "":
-		asked.state = SudoPasswordSpent
+		return SudoPasswordSpent
 	case t.run.isCalledOff():
-		asked.state = SudoPasswordWithheld
+		return SudoPasswordWithheld
+	default:
+		return SudoNotAsking
 	}
-	return asked, true
 }
 
 // savedPassword returns the password, or why there is none to type.
@@ -137,8 +146,9 @@ func (t *commandTerminal) spendSudoApproval(asked sudoQuestion, password vault.S
 	if !t.isStillAsked(asked) || asked.run.isCalledOff() || isClosed(t.closed) {
 		return false
 	}
-	t.sudo.typedTo, t.sudo.isSecret = reader, true
+	t.sudo.typedTo, t.sudo.isAnswering = reader, false
 	t.typed.add(password)
+	t.restartSilence()
 	return true
 }
 
@@ -155,7 +165,8 @@ func (t *commandTerminal) settleSudo(asked sudoQuestion, state SudoPromptState) 
 		return
 	}
 	isConfirmed := state != SudoUnconfirmed
-	t.sudo.state, t.sudo.isConfirmed, t.sudo.isSecret = state, isConfirmed, isConfirmed
+	t.sudo.state, t.sudo.isConfirmed, t.sudo.isAnswering = state, isConfirmed, false
+	t.wake() // the silence counts from now on, see isLookingIntoSudo
 	if isConfirmed && asked.typedTo != "" {
 		t.sudo.isSettled = true
 		t.sudo.isRefused = state == SudoPasswordRejected
