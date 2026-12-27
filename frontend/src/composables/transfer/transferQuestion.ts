@@ -44,8 +44,9 @@ const textOf = (line: ApprovalPart[]): string => line.map((part) => part.text).j
  * @example const question = readTransferQuestion(request.parts)
  */
 export function readTransferQuestion(parts: ApprovalPart[]): TransferQuestion | null {
-  const [first, from, to, sizeLine, destinationLine, ...host] = splitLines(parts)
-  if (!first || !from || !to || !sizeLine || !destinationLine || host.length === 0) return null
+  const [first, from, to, sizeLine, destinationLine, askedRemote, ...host] = splitLines(parts)
+  if (!first || !from || !to || !sizeLine || !destinationLine) return null
+  if (!askedRemote || host.length === 0) return null
   const direction = textOf(first)
   const destination = textOf(destinationLine)
   const size = Number(textOf(sizeLine))
@@ -53,5 +54,6 @@ export function readTransferQuestion(parts: ApprovalPart[]): TransferQuestion | 
   if (destination !== 'new' && destination !== 'overwrite') return null
   if (!Number.isInteger(size) || size < 0) return null
   const hostName = host.map(textOf).join(' ')
-  return { direction, from, to, size, overwrites: destination === 'overwrite', hostName }
+  const overwrites = destination === 'overwrite'
+  return { direction, from, to, size, overwrites, askedRemote, hostName }
 }

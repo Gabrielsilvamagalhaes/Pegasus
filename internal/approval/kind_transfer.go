@@ -19,7 +19,10 @@ type TransferSummary struct {
 	To         string
 	Size       int64
 	Overwrites bool
-	HostName   string
+	// AskedRemote is the remote path as the agent sent it, when the server says
+	// that it leads to another one. It is empty when they are the same.
+	AskedRemote string
+	HostName    string
 }
 
 // Text returns the summary one field a line, in the order the interface reads
@@ -32,6 +35,6 @@ func (s TransferSummary) Text() string {
 		destination = "overwrite"
 	}
 	return strings.Join([]string{
-		s.Direction, s.From, s.To, strconv.FormatInt(s.Size, 10), destination, s.HostName,
+		s.Direction, s.From, s.To, strconv.FormatInt(s.Size, 10), destination, s.AskedRemote, s.HostName,
 	}, "\n")
 }

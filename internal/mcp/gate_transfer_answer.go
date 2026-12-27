@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -20,7 +21,9 @@ const (
 		"its own data and system directories are off limits."
 	unusableFormat     = notTransferred + ": %s %q cannot be used: expected a regular file that exists, or a new one in an existing directory."
 	directoryFormat    = notTransferred + ": %s %q is a directory: only single files are supported."
+	symlinkFormat      = notTransferred + ": %s %q goes through a symbolic link: send the path it leads to."
 	tooLargeFormat     = notTransferred + ": %s %q is too large: expected at most %d bytes."
+	transferFailedText = notTransferred + ": the call failed or was cancelled before anything was copied."
 	transferQuitting   = notTransferred + ": Pegasus is closing."
 	transferPending    = notTransferred + " and the user was not asked: another request is waiting for the user."
 	transferAskedAgain = notTransferred + " and the user was not asked: a request in this session was denied, " +
@@ -33,20 +36,28 @@ const (
 )
 
 // prepareFailure names the path that could not be opened, as the agent sent it.
-func prepareFailure(request transfer.Request, err error) error {
+func prepareFailure(ctx context.Context, request transfer.Request, err error) error {
+	if ctx.Err() != nil {
+		return &AgentError{Message: fmt.Sprintf(transferNothingFormat, failureReason(ctx, err), partRemoved)}
+	}
 	var failed *transfer.PathError
 	if !errors.As(err, &failed) {
-		return &AgentError{Message: transferFailedText}
+		return &AgentError{Message: noSFTPText}
 	}
-	field, path := "remote_path", request.RemotePath
 	if failed.Local {
-		field, path = "local_path", request.LocalPath
+		return pathFailure("local_path", request.LocalPath, err)
 	}
+	return pathFailure("remote_path", request.RemotePath, err)
+}
+
+func pathFailure(field, path string, err error) error {
 	switch {
 	case errors.Is(err, transfer.ErrInvalidPath):
 		return &AgentError{Message: fmt.Sprintf(invalidPathFormat, field, path)}
 	case errors.Is(err, transfer.ErrProtected):
 		return &AgentError{Message: fmt.Sprintf(protectedFormat, field, path)}
+	case errors.Is(err, transfer.ErrSymlink):
+		return &AgentError{Message: fmt.Sprintf(symlinkFormat, field, path)}
 	case errors.Is(err, transfer.ErrDirectory):
 		return &AgentError{Message: fmt.Sprintf(directoryFormat, field, path)}
 	case errors.Is(err, transfer.ErrTooLarge):

@@ -12,6 +12,8 @@
     "from": "Read this file of the host:",
     "to": "Write it on your computer:"
   },
+  "askedRemote": "The agent asked for this path of the host, which leads to the one above:",
+  "hostLimit": "Where the path leads is what the host says. Pegasus checks it again before the end, but cannot rule out that the host changes it at the last moment.",
   "size": "Size: {bytes} bytes",
   "overwrites": "A file is already there and will be overwritten.",
   "newFile": "A new file: nothing is overwritten."

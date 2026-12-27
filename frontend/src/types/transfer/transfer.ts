@@ -11,5 +11,7 @@ export interface TransferQuestion {
   /** In bytes. */
   size: number
   overwrites: boolean
+  /** The remote path as the agent sent it, or empty when it leads nowhere else. */
+  askedRemote: ApprovalPart[]
   hostName: string
 }

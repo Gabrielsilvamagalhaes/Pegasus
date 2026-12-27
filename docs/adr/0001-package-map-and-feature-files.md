@@ -166,6 +166,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
 | Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
+| Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
 Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
@@ -364,6 +365,21 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
 - Without shell integration nothing is typed for the agent, and the terminal goes back at any time.
 - A key before the first prompt with markers leaves the session without shell integration, also after
   the hand-back.
+
+### What a file transfer guarantees
+
+- On this computer: a path is opened in one step that follows no symbolic link (`openat2`), and the
+  path that the rules check and the user reads is the one the kernel gives for the open file. A
+  download is written and renamed relative to its open directory. Nothing swapped meanwhile counts.
+- On the server: SFTP takes only paths, and the server can lie. The user reads the path the server
+  resolves, and what the agent sent when that differs. It is resolved again before writing and before
+  the rename, and nothing is put in place when it changed. A swap in the last instant cannot be ruled
+  out, and the request says so.
+- A copy ends with the panic button, a cancelled call, the "allow agent" switch, a takeover, the end
+  of the session and after an hour. The partial file is removed, or the agent is told that one may be
+  left, as when the connection is gone.
+- "No file was transferred" is said, and `not_run` recorded, only when nothing of the source was read.
+  Otherwise the agent and the audit get the number of bytes that left it, and the outcome `unknown`.
 
 ### Errors and events that cross to the frontend
 

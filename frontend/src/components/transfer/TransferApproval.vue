@@ -6,18 +6,22 @@ import type { ApprovalRequest } from '../../types/approval/approval'
 import ApprovalText from '../approval/ApprovalText.vue'
 
 const props = defineProps<{ request: ApprovalRequest; shown: boolean }>()
-/** Whether both paths were in view, or all of a request that cannot be read. */
+/** Whether every path was in view, or all of a request that cannot be read. */
 const emit = defineEmits<{ read: [isRead: boolean] }>()
 
 const { t } = useI18n()
 const question = computed(() => readTransferQuestion(props.request.parts))
 const paths = computed(() => {
   if (!question.value) return []
-  const { from, to } = question.value
-  return [
-    { field: 'from', request: { ...props.request, parts: from } },
-    { field: 'to', request: { ...props.request, parts: to } },
+  const { direction, from, to, askedRemote } = question.value
+  const shownPaths = [
+    { field: 'from', label: `transfer.${direction}.from`, parts: from },
+    { field: 'to', label: `transfer.${direction}.to`, parts: to },
+    { field: 'askedRemote', label: 'transfer.askedRemote', parts: askedRemote },
   ]
+  return shownPaths
+    .filter(({ parts }) => parts.length > 0)
+    .map(({ field, label, parts }) => ({ field, label, request: { ...props.request, parts } }))
 })
 const readFields = ref<Record<string, boolean>>({})
 const onPathRead = (field: string, isRead: boolean): void => {
@@ -33,7 +37,7 @@ watch(readFields, (read) => emit('read', paths.value.every((path) => read[path.f
       {{ t(`transfer.direction.${question.direction}`, { host: question.hostName }) }}
     </p>
     <template v-for="path in paths" :key="path.field">
-      <p>{{ t(`transfer.${question.direction}.${path.field}`) }}</p>
+      <p>{{ t(path.label) }}</p>
       <div :data-path="path.field">
         <ApprovalText :request="path.request" :shown="shown" @read="onPathRead(path.field, $event)" />
       </div>
@@ -42,6 +46,7 @@ watch(readFields, (read) => emit('read', paths.value.every((path) => read[path.f
     <p data-field="destination" :class="{ overwrites: question.overwrites }">
       {{ t(question.overwrites ? 'transfer.overwrites' : 'transfer.newFile') }}
     </p>
+    <p data-field="host-limit">{{ t('transfer.hostLimit') }}</p>
   </template>
 </template>
 
