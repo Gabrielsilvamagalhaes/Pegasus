@@ -17,15 +17,24 @@ import (
 )
 
 // FakeSudoApprover denies every request and records its kind.
-type FakeSudoApprover struct{ Kinds []approval.Kind }
+type FakeSudoApprover struct {
+	Kinds   []approval.Kind
+	Reasons []approval.Reason
+}
 
 func (f *FakeSudoApprover) Ask(_ context.Context, request approval.Request) (approval.Decision, error) {
-	f.Kinds = append(f.Kinds, request.Kind)
+	f.Kinds, f.Reasons = append(f.Kinds, request.Kind), append(f.Reasons, request.Reason)
 	return approval.Decision{Verdict: approval.Denied}, nil
 }
 
 // kindsAsked returns the kinds of what the user is asked about a command.
 func kindsAsked(t *testing.T, login string, chosen policy.Policy, command string) (kinds []approval.Kind, ran []string) {
+	t.Helper()
+	asked, ran := whatIsAsked(t, login, chosen, command)
+	return asked.Kinds, ran
+}
+
+func whatIsAsked(t *testing.T, login string, chosen policy.Policy, command string) (asked *FakeSudoApprover, ran []string) {
 	t.Helper()
 	sessions, approver := &FakePolicedSessions{Login: login}, &FakeSudoApprover{}
 	agent := serve(t, Setup{
@@ -36,7 +45,7 @@ func kindsAsked(t *testing.T, login string, chosen policy.Policy, command string
 		},
 	}).connect(t)
 	call(t, agent, RunCommandName, RunCommandInput{SessionID: policedSession, Command: command})
-	return approver.Kinds, sessions.Ran
+	return approver, sessions.Ran
 }
 
 func TestSudoIsAskedAboutAtEveryLevel(t *testing.T) {
@@ -62,6 +71,29 @@ func TestTheSudoGateLeavesOtherCommandsToThePolicy(t *testing.T) {
 	}
 }
 
+// Issue #18: each of these ran as root on an automatic host, and nobody was asked.
+func TestAnAutomaticHostAsksAboutACommandItCannotSee(t *testing.T) {
+	automatic := policy.Policy{Level: policy.Automatic}
+	for _, command := range []string{"/usr/bin/s[[:lower:]]do id", "x=s;x+=udo;$x id", "x=xsudo;${x#x} id", "$(printf s%s udo) id"} {
+		asked, ran := whatIsAsked(t, "deploy", automatic, command)
+		if len(asked.Kinds) != 1 || len(ran) != 0 {
+			t.Errorf("%q: asked %q and ran %q, want one question", command, asked.Kinds, ran)
+		}
+		if asked.Kinds[0] == approval.CommandKind && asked.Reasons[0] != approval.HiddenCommand {
+			t.Errorf("%q: the reason is %q, want %q", command, asked.Reasons[0], approval.HiddenCommand)
+		}
+	}
+	for _, chosen := range []policy.Policy{{Level: policy.ApproveAll}, {Level: policy.Allowlist}} {
+		if asked, _ := whatIsAsked(t, "deploy", chosen, "$x id"); !slices.Equal(asked.Reasons, []approval.Reason{""}) {
+			t.Errorf("%s: the reasons are %q, want none where all is asked about", chosen.Level, asked.Reasons)
+		}
+	}
+	// The kind says why already.
+	if asked, _ := whatIsAsked(t, "deploy", automatic, "$x; sudo id"); !slices.Equal(asked.Reasons, []approval.Reason{""}) {
+		t.Errorf("the reasons are %q, want none for sudo", asked.Reasons)
+	}
+}
+
 // A root login has nothing to escalate to, and only that exact name is one.
 func TestSudoAsRootIsACommandLikeAnyOther(t *testing.T) {
 	listed := policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"sudo id"}}
@@ -72,6 +104,46 @@ func TestSudoAsRootIsACommandLikeAnyOther(t *testing.T) {
 		if kinds, _ := kindsAsked(t, login, listed, "sudo id"); !slices.Equal(kinds, []approval.Kind{approval.SudoKind}) {
 			t.Errorf("%q: asked %q, want the question about sudo", login, kinds)
 		}
+	}
+}
+
+// FakeLostSession is found by the approval gate, and not by the sudo gate before it.
+type FakeLostSession struct {
+	FakePolicedSessions
+	found int
+}
+
+func (f *FakeLostSession) Find(_ context.Context, _ session.OwnerID, id session.ID) (session.AgentSession, error) {
+	if f.found++; f.found == 1 {
+		return session.AgentSession{ID: id}, session.ErrUnknownSession
+	}
+	return session.AgentSession{ID: id, HostID: "h1"}, nil
+}
+
+func (f *FakeLostSession) CheckCommand(ctx context.Context, owner session.OwnerID, id session.ID, _ string) (session.AgentSession, error) {
+	return f.Find(ctx, owner, id)
+}
+
+// When the login is not known it may be one that can escalate.
+func TestSudoIsAskedAboutWhenTheLoginIsNotKnown(t *testing.T) {
+	unregistered := &FakePolicedSessions{Login: "root", Missing: true}
+	lost := &FakeLostSession{FakePolicedSessions: FakePolicedSessions{Login: "root"}}
+	for name, tc := range map[string]struct {
+		sessions SudoSessions
+		logins   SessionLogins
+	}{"not registered": {unregistered, unregistered}, "not found": {lost, lost}} {
+		t.Run(name, func(t *testing.T) {
+			approver := &FakeSudoApprover{}
+			gate := NewSudoGate(tc.sessions, tc.logins, approver)
+			call := ToolCall{Tool: RunCommandName, Input: RunCommandInput{SessionID: policedSession, Command: "sudo id"}, record: &callRecord{}}
+			_, err := gate.Pass(t.Context(), call, func(context.Context, ToolCall) (ToolOutput, error) {
+				t.Error("the command went on without a question")
+				return RunCommandOutput{}, nil
+			})
+			if err != nil || !slices.Equal(approver.Kinds, []approval.Kind{approval.SudoKind}) {
+				t.Errorf("asked %q, %v; want the question about sudo", approver.Kinds, err)
+			}
+		})
 	}
 }
 

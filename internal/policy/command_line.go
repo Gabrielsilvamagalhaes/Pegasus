@@ -7,7 +7,13 @@ type word struct {
 	text string
 	// isQuoted tells that a part of it was in quotes, even an empty one.
 	isQuoted bool
+	// isBuilt tells that the shell computes a part of it, which is a "*" in text.
+	// Only readShellLine finds such words.
+	isBuilt bool
 }
+
+// isName holds for a word that says by itself what it is.
+func (w word) isName() bool { return !w.isQuoted && !w.isBuilt }
 
 // stage is one command of a pipeline. It has at least one word.
 type stage []word
@@ -43,6 +49,8 @@ type lineReader struct {
 	words  stage
 	// open is the word being read, nil between words.
 	open *word
+	// isTarget is set while the next word is the file of a redirection.
+	isTarget bool
 }
 
 // step reads one character or one quoted text.
@@ -74,9 +82,10 @@ func (r *lineReader) word() *word {
 }
 
 func (r *lineReader) endWord() {
-	if r.open != nil {
-		r.words, r.open = append(r.words, *r.open), nil
+	if r.open != nil && !r.isTarget {
+		r.words = append(r.words, *r.open)
 	}
+	r.isTarget, r.open = r.isTarget && r.open == nil, nil
 }
 
 // endStage refuses an empty one, which also refuses "||".

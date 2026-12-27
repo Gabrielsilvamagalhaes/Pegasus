@@ -27,6 +27,14 @@ func ExamplePolicy_WithLine() {
 	// true false
 }
 
+func ExampleMayHideCommand() {
+	fmt.Println(policy.MayHideCommand("a=s; b=udo; $a$b id"))
+	fmt.Println(policy.MayHideCommand("ls $HOME | wc -l"))
+	// Output:
+	// true
+	// false
+}
+
 func ExampleInvokesOtherUser() {
 	for _, command := range []string{"ls && sudo reboot", "sh -c 'sudo reboot'", "ls /etc | grep sudo", "make deploy"} {
 		fmt.Println(command, policy.InvokesOtherUser(command))

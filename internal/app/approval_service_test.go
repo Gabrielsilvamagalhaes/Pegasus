@@ -62,7 +62,7 @@ func askInBackground(t *testing.T, queue *approval.Queue, text string) <-chan ap
 	t.Helper()
 	decisions := make(chan approval.Decision, 1)
 	go func() {
-		decision, _ := queue.Ask(t.Context(), approval.Request{Kind: approval.CommandKind, SessionID: "s", Text: text})
+		decision, _ := queue.Ask(t.Context(), approval.Request{Kind: approval.CommandKind, SessionID: "s", Text: text, Reason: approval.HiddenCommand})
 		decision.Conclude(t.Context(), text != "never runs")
 		decisions <- decision
 	}()
@@ -90,6 +90,9 @@ func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
 			decisions := askInBackground(t, queue, "ls\x1b")
 			asked := <-events.Asked
 			parts := []session.CommandPart{{Text: "ls"}, {Text: `\x1b`, Escaped: true}}
+			if asked.Reason != approval.HiddenCommand {
+				t.Errorf("the reason is %q, want that of the request", asked.Reason)
+			}
 			if asked.SessionID != "s" || asked.Kind != approval.CommandKind || !reflect.DeepEqual(asked.Parts, parts) || asked.NoAlways != nil {
 				t.Errorf("asked %+v, want the visible command for the session", asked)
 			}

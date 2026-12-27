@@ -100,7 +100,7 @@ func (g approvalGate) ask(ctx context.Context, client ClientID, input RunCommand
 		return approval.Decision{}, commandFailure(err)
 	}
 	decision, err := g.askWhileOpen(ctx, approval.Request{
-		Kind: approval.CommandKind, SessionID: found.ID, HostID: found.HostID, Text: input.Command,
+		Kind: approval.CommandKind, SessionID: found.ID, HostID: found.HostID, Text: input.Command, Reason: askReasonOf(ctx),
 	})
 	if err != nil {
 		return approval.Decision{}, approvalFailure(err)

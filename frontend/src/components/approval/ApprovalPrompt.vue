@@ -40,6 +40,7 @@ const titleId = computed(() => `approval-${props.request.id}`)
   -->
   <section class="approval" :aria-labelledby="titleId">
     <h2 :id="titleId" role="alert">{{ t(view?.title ?? 'approval.unknownKind') }}</h2>
+    <p v-if="request.reason">{{ t(`approval.reasons.${request.reason}`) }}</p>
     <component
       :is="view?.body ?? ApprovalText"
       :request="request"

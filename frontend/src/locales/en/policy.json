@@ -12,7 +12,7 @@
     },
     "automatic": {
       "name": "All of them",
-      "hint": "The agent can change and delete anything this user can, and you are not asked. Pegasus cannot tell an account that has the rights of root (uid 0) under another name."
+      "hint": "The agent can change and delete anything this user can, and you are not asked, except about sudo and programs like it, and about a line that can build a command Pegasus does not see. A script can still run sudo without a question where that needs no password. Pegasus cannot tell an account that has the rights of root (uid 0) under another name."
     }
   },
   "automaticUnavailable": "Not available for this login user: it is root, or not a common account name of letters, digits, \"_\", \".\" and \"-\". A server can take a name such as \"root:x\" for root.",

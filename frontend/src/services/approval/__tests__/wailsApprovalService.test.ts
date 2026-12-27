@@ -54,7 +54,7 @@ class FakeApprovalEvents implements ApprovalEventSource {
 }
 
 const parts = [{ text: 'ls', escaped: false }]
-const sent = { id: 'r', kind: 'command', sessionId: 's', parts, noAlways: null }
+const sent = { id: 'r', kind: 'command', sessionId: 's', parts, reason: '', noAlways: null }
 
 test('lists and answers requests', async () => {
   const bindings = new FakeApprovalBindings()
@@ -70,6 +70,14 @@ test('lists and answers requests', async () => {
     ['always', 'r'],
     ['deny', 'r', 'not now'],
   ])
+})
+
+test('passes on the reasons this window can explain', async () => {
+  const bindings = new FakeApprovalBindings()
+  const service = createWailsApprovalService(bindings, new FakeApprovalEvents())
+  bindings.waiting = ['hidden_command', 'new_reason', ''].map((reason) => ({ ...sent, reason }))
+  const listed = await service.listRequests()
+  expect(listed.map(({ reason }) => reason)).toEqual(['hidden_command', '', ''])
 })
 
 test('says why a request cannot be always allowed, with or without params', async () => {
