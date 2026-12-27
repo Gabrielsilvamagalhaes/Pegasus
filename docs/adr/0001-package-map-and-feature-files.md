@@ -167,6 +167,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
 | Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
 | Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
+| Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
@@ -392,8 +393,19 @@ On a host whose login is not exactly `root`, `mcp.NewSudoGate` asks about every 
 is kept. The function reads the text the shell evaluates. It takes every program for one that runs its
 arguments, unless all stages of a plain pipeline are programs that only read, and looks through quotes,
 escapes, substitutions and patterns. `otherUsers` in `policy/other_user.go` is the one list of such
-programs. An alias, a function, a script or an encoded text that leads to sudo is not in the text: the
-prompt then appears without an approval, and Pegasus types nothing.
+programs. It also has those that run a command with other rights in a namespace or a unit, such as
+`unshare`, `nsenter` and `systemd-run`. An alias, a function, a script or an encoded text that leads to
+sudo is not in the text: the prompt then appears without an approval, and Pegasus types nothing.
+
+The shell can also put the name together: `a=s;b=udo;$a$b id`. Pegasus does not try to expand that. At
+the levels that ask about shell syntax anyway nothing is missing. On an automatic host a line runs without
+a question only if `policy.MayHideCommand` does not hold: every simple command in it, also in a
+substitution, a group or a loop, starts with a plain literal name. A variable, substitution, pattern,
+brace, tilde or quote in that place is asked about, and so are `source`, a shell that reads commands from
+its input, and a text for `eval` or `sh -c` that is not literal or does not pass the same test. Syntax
+that the reader (`command_line_shell.go`) does not know is asked about too. Arguments may be anything. It
+is the usual question about a command, with `approval.HiddenCommand` as its reason. A script file, or a
+program with a way of its own to run something (`git -c alias...`, `python -c`), is not looked into.
 
 The saved password is a `host.SudoSecret`. A trigger takes it out of use with any change of the
 address, the port or the user of the host, and `hostsWithSecrets` removes the keyring entry after that.
@@ -406,14 +418,24 @@ the password if all of this holds:
    blocked, cancelled or returned is over.
 2. The prompt is the very end of the output of that command, and nothing came after it.
 3. The agent has the terminal, in a session that it opened.
-4. A second channel shows a process called sudo, with the effective user root, in the foreground of the
-   terminal of the session, and the echo off. A server without `ps`, such as one with BusyBox, cannot
-   show it. SSH itself tells the client nothing about the echo.
-5. The password was not typed for this approval yet, and sudo did not refuse it since it was saved.
+4. A second channel shows, twice with 0.2 seconds in between, the same sudo that still asks: it leads the
+   foreground group of the terminal of the session, its effective user is root, it has no child process,
+   its command line has none of `-S`, `-A`, `-n` and `-e` or their long forms, and the echo is off. A sudo
+   that authenticated, by a ticket or `NOPASSWD`, waits for its child, which could print the prompt and
+   read the password. The second look is for the moment before it starts that child. `sudoedit`, and a sudo
+   inside `sh -c` or behind another program of a pipe, are left to the user. A server without `ps`, such
+   as one with BusyBox, cannot show it. SSH itself tells the client nothing about the echo. The question
+   is a constant: nothing of the host or of the agent gets into it.
+5. The password was not typed for this approval yet, and sudo did not refuse it since it was saved. It
+   refused it when the same process asks again, or gives up. Another sudo of the line is a question of
+   its own, for the user.
 
-It goes from the keyring to one write to the terminal, is in no field and no event, and the bytes of
-that write are cleared. The copies in Go strings, of the keyring library too, are left to the garbage
-collector.
+It goes from the keyring to one write to the terminal, is in no event, and the bytes of that write are
+cleared. The copies in Go strings, of the keyring library too, are left to the garbage collector. The
+terminal keeps what it typed until the session ends (`typedPasswords`), only to replace it by `***` in all
+the agent reads: the output of commands and the screen of the user. That is a second barrier and no more.
+It does not find a password that was encoded or cut in pieces, and an agent that prints guesses can see
+which one is masked.
 
 In any other case the user types it in the terminal. The interface explains why, a notification names
 the host, and the terminal gets the focus only if the prompt is confirmed, its tab is on screen in the
@@ -421,11 +443,36 @@ window in use and no field, other terminal or secret has the keyboard. At a conf
 up to Enter do not take the terminal: the command ends as any other and the agent reads its output, but
 nothing of the line of the password. Any other key does, and so does every key at an unconfirmed prompt.
 
-What is left: the account is the boundary. Whatever runs in it can open the terminal and read it at the
-same time as sudo, in the same line, from an earlier command or from another session. A script or
-function called sudo can call the real one and do that. A program can end sudo in the milliseconds
-between the look and the write. Changed startup files of the shell can forge the answer of the second
-channel. The host form says so where the password is saved.
+sudo asks for nothing for some minutes after a password. That ticket must not outlive the approval, or a
+script of the next command runs as root unseen. So `sudo_prompt_ticket.go` runs `sudo -K` on the second
+channel when a command approved as sudo ends, also after a takeover, the panic button, a cancelled call
+or the status `running`, and before the first one of a session. The next command of the agent waits for
+that, five seconds at most. The first time comes before the command and not before the password: a sudo
+that already asks writes its ticket to the file that `sudo -K` removes, and a second sudo of the line
+would ask again. `sudo -K` removes the tickets of the account in every terminal of the host, so the other
+terminals of the user ask again too. If it fails, that is logged and the tab says that sudo may stay
+unlocked for a few minutes, and Pegasus tries again before the next command. A server without sudo has
+nothing to remove.
+
+What is left: the account is the boundary.
+
+- Whatever runs in it can open the terminal and read it at the same time as sudo, in the same line, from
+  an earlier command or from another session. A program or function called sudo can call the real one and
+  do that. The same happens to a user who types the password. A program can end sudo in the milliseconds
+  between the look and the write.
+- A process that an earlier command left in the terminal can use the ticket while the approved command
+  runs. So can any process of the account where `timestamp_type` is `global`. When the connection ends
+  first, nothing is left to run `sudo -K` with.
+- Pegasus runs no `sudo -K` for a password that the user typed on their own after they took the terminal,
+  so its ticket is still there when they hand it back.
+- Changed startup files of the shell can forge the answers of the second channel, and keep `sudo -K` from
+  working.
+- Scripts, aliases and functions that call sudo are not seen. Where sudo asks for no password
+  (`NOPASSWD`) they run as root without a question.
+- A container with the disk or the processes of the host (`docker run --privileged`, `-v /:/x`,
+  `--pid=host`) and `ssh root@localhost` are not on the list.
+
+The host form says so where the password is saved.
 
 ### Errors and events that cross to the frontend
 
