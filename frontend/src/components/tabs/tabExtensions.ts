@@ -4,6 +4,7 @@ import AgentTabMark from '../agenttab/AgentTabMark.vue'
 import ApprovalLayer from '../approval/ApprovalLayer.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
+import TakeoverLayer from '../takeover/TakeoverLayer.vue'
 
 /** A component told which tab it belongs to by its `tab` prop. */
 export type TabExtension = Component<{ tab: SessionTab }>
@@ -22,4 +23,8 @@ export const tabDecorationEntries: readonly TabExtension[] = [DisconnectedMark, 
  *
  * @example ReconnectOverlay,
  */
-export const tabOverlayEntries: readonly TabExtension[] = [ReconnectOverlay, ApprovalLayer]
+export const tabOverlayEntries: readonly TabExtension[] = [
+  ReconnectOverlay,
+  TakeoverLayer,
+  ApprovalLayer,
+]

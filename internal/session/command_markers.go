@@ -10,14 +10,17 @@ import (
 // receive takes output of the shell in and returns what the user is shown, in
 // memory of its own.
 func (t *commandTerminal) receive(chunk []byte) []byte {
-	shown, run := t.take(chunk)
+	shown, run, turn := t.take(chunk)
 	if run != nil {
 		t.readOutput(run)
+	}
+	if turn != nil {
+		t.digest(turn, func() {})
 	}
 	return shown
 }
 
-func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun) {
+func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun, turn *recording) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.lastOutput = time.Now()
@@ -25,24 +28,29 @@ func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun) {
 		t.screen.note(chunk)
 		t.wake()
 	}
-	shown = t.late
+	shown = t.recordTurn(t.late)
 	t.late = nil
 	for _, piece := range t.parser.Parse(chunk) {
-		if piece.Marker != nil {
-			if drawn, isOurs := t.obey(*piece.Marker); isOurs {
-				shown = append(shown, drawn...)
-				continue
-			}
-		}
-		shown = append(shown, t.show(piece.Raw)...)
+		shown = append(shown, t.recordTurn(t.draw(piece))...)
 	}
-	return shown, t.run
+	return shown, t.run, t.turn
 }
 
-// show also records the output of the running command. A marker that is not
+// draw returns what the user sees of a piece of output.
+func (t *commandTerminal) draw(piece osc133.Piece) []byte {
+	if piece.Marker != nil {
+		if drawn, isOurs := t.obey(*piece.Marker); isOurs {
+			return drawn
+		}
+	}
+	return t.show(piece.Raw)
+}
+
+// show also records the output of the running command, up to where the user took
+// the terminal: the agent does not read what they type. A marker that is not
 // from the integration is output as any other.
 func (t *commandTerminal) show(raw []byte) []byte {
-	if t.phase == phaseRunning {
+	if t.phase == phaseRunning && !t.control.isUser() {
 		t.run.raw = append(t.run.raw, raw...)
 	}
 	if !t.hiding {
@@ -117,7 +125,7 @@ func (t *commandTerminal) giveCommand() {
 		return
 	}
 	t.run.sent = true
-	t.typeSoon(commandPayload(t.run.id, t.run.command))
+	t.typeForAgent(commandPayload(t.run.id, t.run.command))
 }
 
 func (t *commandTerminal) startOutput() []byte {

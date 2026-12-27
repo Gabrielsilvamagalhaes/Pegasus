@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 
@@ -40,11 +41,6 @@ const maxHidden = 256 * 1024
 // entersLine holds the keys that can make a shell leave its prompt: Enter,
 // Ctrl+J, Ctrl+O, Ctrl+D, and Ctrl+X, which starts key sequences.
 const entersLine = "\r\n\x0f\x04\x18"
-
-// terminalReply matches what a terminal emulator sends by itself to answer a
-// program, which is not the user typing.
-var terminalReply = regexp.MustCompile(
-	`^(?:\x1b\[[?>=]?[0-9;]*[cnRyIO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$`)
 
 // modeSwitch matches the sequences that switch a mode of the terminal, which
 // must reach it even when they come among output that is hidden.
@@ -88,7 +84,7 @@ type commandTerminal struct {
 	// late is output that turned out not to be for hiding.
 	late []byte
 	// outbox is what serve types next, held what the user typed meanwhile.
-	outbox []byte
+	outbox []outgoingKeys
 	held   []byte
 	// heldSince is when the first of the held keys was typed.
 	heldSince time.Time
@@ -97,6 +93,10 @@ type commandTerminal struct {
 	promptLines int
 	run         *commandRun
 	lastOutput  time.Time
+	// control is nil in a session of the user. turn records the terminal since
+	// the user last took it, until the next command of the agent.
+	control *terminalControl
+	turn    *recording
 	// lineAhead is set when the user entered a line right before a prompt,
 	// which the shell runs as soon as it shows that prompt.
 	lineAhead bool
@@ -128,13 +128,35 @@ func (t *commandTerminal) wake() {
 	}
 }
 
+// outgoingKeys are on their way to the shell. Those for the agent put a command
+// or the integration in it, and are taken back when the user takes over.
+type outgoingKeys struct {
+	keys     string
+	forAgent bool
+}
+
 func (t *commandTerminal) typeSoon(keys string) {
-	t.outbox = append(t.outbox, keys...)
+	t.outbox = append(t.outbox, outgoingKeys{keys: keys})
 	t.wake()
 }
 
+func (t *commandTerminal) typeForAgent(keys string) {
+	t.outbox = append(t.outbox, outgoingKeys{keys: keys, forAgent: true})
+	t.wake()
+}
+
+// takeBack returns whether something for the agent was not typed yet, and now
+// never will be.
+func (t *commandTerminal) takeBack() bool {
+	before := len(t.outbox)
+	t.outbox = slices.DeleteFunc(t.outbox, func(waiting outgoingKeys) bool { return waiting.forAgent })
+	return len(t.outbox) < before
+}
+
 // typeAsUser passes on what the user typed, or keeps it until the shell is
-// done reading from Pegasus.
+// done reading from Pegasus. It first takes the terminal from the agent. typing
+// makes it wait for what is being typed, so whatever is still in the outbox then
+// has not reached the shell.
 func (t *commandTerminal) typeAsUser(keys []byte) error {
 	t.typing.Lock()
 	defer t.typing.Unlock()
@@ -148,8 +170,12 @@ func (t *commandTerminal) typeAsUser(keys []byte) error {
 func (t *commandTerminal) holdsBack(keys []byte) bool {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
+	isTyped := t.control.isTyped(keys)
+	if isTyped && t.control.take() {
+		t.yieldToUser()
+	}
 	isReading := t.phase == phaseLoading || t.phase == phaseSending
-	if terminalReply.Match(keys) {
+	if !isTyped {
 		// While the shell reads from Pegasus no program waits for a reply, and
 		// one that came late would end up in what the shell reads.
 		return isReading

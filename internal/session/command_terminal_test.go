@@ -58,10 +58,6 @@ func (p *playedTerminal) awaitTyped(t *testing.T, end string) {
 	}
 }
 
-func (p *playedTerminal) prints(marker, id string) {
-	p.receive([]byte("\x1b]133;" + marker + ";aid=" + id + "\x07"))
-}
-
 func (p *playedTerminal) runID() string {
 	p.mutex.Lock()
 	defer p.mutex.Unlock()

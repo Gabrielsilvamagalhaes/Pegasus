@@ -25,6 +25,8 @@ type liveSession struct {
 	unanswered atomic.Bool
 	// terminal is nil without shell integration.
 	terminal *commandTerminal
+	// control is nil unless an agent opened the session.
+	control *terminalControl
 	// relaying keeps the calls to the observer in order: the shell integration
 	// shows output it had held back from a goroutine of its own.
 	relaying sync.Mutex
@@ -68,6 +70,7 @@ func (l *liveSession) relayChunk(observer Observer, chunk []byte) {
 		chunk = l.terminal.receive(chunk)
 	}
 	if len(chunk) > 0 {
+		l.control.noteShown(chunk)
 		observer.SessionOutput(l.ctx, l.id, chunk)
 	}
 }
@@ -85,16 +88,9 @@ func (l *liveSession) relayLate(observer Observer) {
 	l.relaying.Lock()
 	defer l.relaying.Unlock()
 	if late := l.terminal.takeLate(); len(late) > 0 && !l.isOver {
+		l.control.noteShown(late)
 		observer.SessionOutput(l.ctx, l.id, late)
 	}
-}
-
-func (l *liveSession) typeIn(keys []byte) error {
-	if l.terminal != nil {
-		return l.terminal.typeAsUser(keys)
-	}
-	_, err := l.shell.Write(keys)
-	return err
 }
 
 // serveTerminal runs the shell integration until the session ends. The returned

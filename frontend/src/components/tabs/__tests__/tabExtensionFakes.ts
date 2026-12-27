@@ -9,6 +9,8 @@ import { FakeCredentialService } from '../../../services/credentials/__tests__/F
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
 import { FakeReconnectService } from '../../../services/reconnect/__tests__/FakeReconnectService'
 import { reconnectServiceKey } from '../../../services/reconnect/reconnectService'
+import { FakeTakeoverService } from '../../../services/takeover/__tests__/FakeTakeoverService'
+import { takeoverServiceKey } from '../../../services/takeover/takeoverService'
 
 /**
  * The fakes of every service the components in `tabDecorationEntries` and
@@ -27,5 +29,6 @@ export function tabExtensionFakes(): Record<symbol, object> {
     ]),
     [credentialServiceKey as symbol]: new FakeCredentialService(),
     [reconnectServiceKey as symbol]: new FakeReconnectService(),
+    [takeoverServiceKey as symbol]: new FakeTakeoverService(),
   }
 }

@@ -161,7 +161,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | --- | --- | --- |
 | Audit | #16 | Calls `next`, then records `call.Input`, `call.Decision()` and the exit code in the `RunCommandOutput` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
-| Takeover | #19 | Answers `run_command` with the status of a user in control. `AgentSession.Control` says who that is |
+| Takeover | #19 | Answers `run_command` with the status `user_in_control`, and refuses `close_session`, while the user has the terminal. It only spares a question: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
 | Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
@@ -171,8 +171,10 @@ and before every gate that decides or runs anything, so no tool runs while the a
 new gate goes after Panic. The block is kept in SQLite; a database that cannot be read starts
 blocked, and only the user lifts the block, in the interface. The session layer looks at the context
 of a command once more right before it types (`commandTerminal.takeOutbox`), so a cancelled call
-types nothing. In the window, the panic control moves into whatever modal dialog is on top, because
-everything outside it is inert: a new dialog needs to do nothing for that.
+types nothing. Takeover comes after Panic: a blocked agent does not learn who has a terminal. The
+audit records a command that the user took over while it ran as running, not as one that did not
+run. In the window, the panic control moves into whatever modal dialog is on top, because everything
+outside it is inert: a new dialog needs to do nothing for that.
 
 A gate that panics or fails before `next` refuses the call. One that fails after `next` succeeded
 cannot undo what the tool did: the agent then reads `ResultLostText`, which tells it not to repeat
@@ -220,6 +222,11 @@ the user too, since #22 shares them with the agent.
 4. The shell marks the start of the output and the end of the command, with its exit code, with that
    ID (OSC 133 `C` and `D`). Other markers in the output are output.
 
+Aliases do not apply to a command, so that what runs is what the user approved. Zsh gets its option
+`aliases` turned off, and bash its aliases put aside, because it ignores a change of `expand_aliases`
+made after Ctrl+C. Both are back before the next prompt. A function of the user with the name of a
+command still replaces it.
+
 The ID is known to nobody but the shell, and is replaced in what the agent reads. Output, files and
 programs that the command starts cannot forge the end of a command. Code that the shell itself
 evaluates can, for instance a sourced script, and so can a program allowed to read the memory of the
@@ -235,6 +242,28 @@ no other command until it ends, and `run_command_output` tells when that is.
 The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
 session, which `commandTerminal.sudoPrompt` holds for #18. Programs started in the shell can read it
 from their environment, so it must only be answered while an approved command runs.
+
+### Who controls a terminal
+
+A session that an agent opened has a `terminalControl`. It starts with the agent. The first key of the
+user takes it, and only `AgentSessions.HandBack` returns it, which the interface calls and no tool
+reaches. An agent that disconnects leaves its terminals to the user for good.
+
+- What decides is `commandTerminal`, not the gate. Control changes, and a command starts, under one
+  mutex. The keys of the user also wait for what is being typed at that moment, so everything decided
+  for the agent and not typed yet is taken back, by the same `dropCommand` that a cancelled call goes
+  through. A shell that already waits for a command gets an
+  empty one, and a loader that waits for the script gets `shell_integration_undo.sh`.
+- A key is whatever the terminal emulator sends that `terminalReply` does not match: letters, pastes,
+  Ctrl+C, clicks and the wheel. Answers to a program, the focus, the pointer passing over and a new
+  size are none. The Ctrl+C that the panic control offers is one: it goes to every tab the agent
+  opened, also where the user is in control already, because a command of the agent may still run
+  there. Those tabs are the user's until they hand them back.
+- The output of a command is recorded for the agent up to that key. What the terminal shows from
+  then on is kept apart, and readable as `Screen` only once the user handed the terminal back, until
+  the next command starts.
+- A key before the first prompt with markers leaves the session without shell integration, also after
+  the hand-back.
 
 ### Errors and events that cross to the frontend
 

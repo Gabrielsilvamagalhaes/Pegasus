@@ -87,6 +87,13 @@ func (d *commandDesk) refuses(t *testing.T, want error) {
 	}
 }
 
+func (d *commandDesk) handBack(t *testing.T) {
+	t.Helper()
+	if err := d.HandBack(d.id); err != nil {
+		t.Fatalf("HandBack() error = %v", err)
+	}
+}
+
 func eventually(t *testing.T, what string, isTrue func() bool) {
 	t.Helper()
 	for limit := time.Now().Add(5 * time.Second); time.Now().Before(limit); time.Sleep(time.Millisecond) {
@@ -233,6 +240,11 @@ func TestTheUserKeepsTheTerminalTheyUse(t *testing.T) {
 	}
 	before := strings.Count(shell.Typed(), "\x18\x1f")
 	eventually(t, "the empty command", func() bool { return strings.Contains(shell.Typed(), "vim\x18\x1f\n0\n.\n") })
+	desk.refuses(t, session.ErrUserInControl)
+	if after := strings.Count(shell.Typed(), "\x18\x1f"); after != before {
+		t.Errorf("%d commands were typed after the user's, want none", after-before)
+	}
+	desk.handBack(t)
 	desk.runs(t, "pwd", "got pwd", 3)
 	if after := strings.Count(shell.Typed(), "\x18\x1f"); after != before+1 {
 		t.Errorf("%d commands were typed after the user's, want 1", after-before)
@@ -246,6 +258,8 @@ func TestATerminalTheUserStartedSomethingInIsBusy(t *testing.T) {
 	if err := desk.registry.Sessions().Write(desk.id, []byte("\x04")); err != nil {
 		t.Fatal(err)
 	}
+	desk.refuses(t, session.ErrUserInControl)
+	desk.handBack(t)
 	desk.refuses(t, session.ErrTerminalBusy)
 }
 

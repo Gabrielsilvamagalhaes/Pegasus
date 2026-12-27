@@ -46,6 +46,7 @@ func agentGates(deps dependencies) []mcp.Gate {
 	return []mcp.Gate{
 		mcp.NewAuditGate(deps.journal, deps.registry),
 		deps.panicGate,
+		mcp.NewControlGate(deps.agentSessions),
 		mcp.NewApprovalGate(deps.agentSessions, deps.approvals),
 	}
 }

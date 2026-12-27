@@ -78,6 +78,7 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
+	announceControl(deps.agentSessions, emit)
 }
 
 // composeAgentBridge builds what stands between an agent and the sessions. The
@@ -103,6 +104,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
 		application.NewService(NewKeyAuthService(deps.hosts)),
 		application.NewService(NewApprovalService(deps.approvals)),
+		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(deps.notifier),
 		application.NewService(NewAuditService(deps.journal)),
@@ -126,6 +128,7 @@ func registerEvents() {
 	application.RegisterEvent[CredentialNotSaved]("credentials:not-saved")
 	application.RegisterEvent[ApprovalAsked]("approval:asked")
 	application.RegisterEvent[ApprovalSettled]("approval:settled")
+	application.RegisterEvent[session.ControlState]("session:control-changed")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {

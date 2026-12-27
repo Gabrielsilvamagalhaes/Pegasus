@@ -29,7 +29,7 @@ func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 func (t *commandTerminal) takeLate() []byte {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	late := t.late
+	late := t.recordTurn(t.late)
 	t.late = nil
 	return late
 }
@@ -39,7 +39,7 @@ func (t *commandTerminal) typeOutbox() {
 	t.typing.Lock()
 	defer t.typing.Unlock()
 	if keys := t.takeOutbox(); len(keys) > 0 {
-		_, _ = t.shell.Write(keys)
+		_, _ = t.shell.Write([]byte(keys))
 	}
 }
 

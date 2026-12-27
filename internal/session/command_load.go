@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"regexp"
 	"time"
 )
 
@@ -25,15 +26,26 @@ const (
 // traceOfPegasus is in the names of all that the integration defines.
 const traceOfPegasus = "__pegasus"
 
-// traceOfRefusal is how a shell quotes the last word of a loader that lost its
-// start, on a line without the loader itself.
-const traceOfRefusal = "`}'"
+// traceOfRefusal is how a shell quotes the word where it gives up on a loader
+// that lost its start, on a line without the loader itself.
+var traceOfRefusal = regexp.MustCompile("`(?:[});&]|&&)'")
+
+// loaderTaken and scriptEchoed are the ends of the echo of the loader and of what
+// answers it. The terminal of the server shows a line end as ^J when the shell
+// was reading the script by then, which depends on how fast both are.
+var (
+	loaderTaken  = regexp.MustCompile(regexp.QuoteMeta(editorOff))
+	scriptEchoed = regexp.MustCompile(`(?:\n|\^J)` + scriptEnd + `(?:\r\n|\^J)`)
+)
 
 // loadProgress is how far the shell got with the integration.
 type loadProgress struct {
 	// isAnswered is set once the loader asked for the script.
 	isAnswered bool
-	started    time.Time
+	// isAbandoned is set when the user took over before the loader asked. It
+	// then gets nothing to load.
+	isAbandoned bool
+	started     time.Time
 	// taken is when a line editor took the line of the loader.
 	taken  time.Time
 	gaveUp time.Time
@@ -47,7 +59,7 @@ func (t *commandTerminal) beginLoad(shell loginShell) {
 	t.screen = firstPrompt{}
 	t.hide()
 	t.load.started = time.Now()
-	t.typeSoon(loader(shell, t.loadID))
+	t.typeForAgent(loader(shell, t.loadID))
 }
 
 // loadScript types what the shell asks for until it shows a prompt with
@@ -97,12 +109,16 @@ func (t *commandTerminal) noteTaken() {
 // interrupted, and the keys it would have read are typed again.
 func (t *commandTerminal) giveScript() {
 	t.load.isAnswered = true
-	if t.phase == phaseLoading {
-		t.typeSoon(integrationScript(t.key, t.sudoPrompt))
-		return
+	switch {
+	case t.phase != phaseLoading:
+		t.typeSoon(interruptKey + string(t.load.unread))
+		t.load.unread = nil
+	case t.load.isAbandoned:
+		t.typeSoon(undoScript())
+		t.giveUp("the user took control while it was loading")
+	default:
+		t.typeForAgent(integrationScript(t.key, t.sudoPrompt))
 	}
-	t.typeSoon(interruptKey + string(t.load.unread))
-	t.load.unread = nil
 }
 
 // noteUnreadKeys remembers keys only for as long as the loader may still run.
@@ -142,14 +158,13 @@ func (t *commandTerminal) refuseLoad() []byte {
 // editor says when it took the loader, and the echo of the script ends with its
 // last line. Output that follows is not from Pegasus.
 func (t *commandTerminal) endLoadEcho() []byte {
-	end, shown := editorOff, "\r\n"
+	end, shown := loaderTaken, "\r\n"
 	if t.load.isAnswered {
-		end, shown = "\n"+scriptEnd+"\r\n", t.erasePrompt()
+		end, shown = scriptEchoed, t.erasePrompt()
 	}
 	rest := []byte(nil)
-	at := bytes.Index(t.hidden, []byte(end))
-	if at >= 0 {
-		rest = t.hidden[at+len(end):]
+	if at := end.FindIndex(t.hidden); at != nil {
+		rest = t.hidden[at[1]:]
 	} else if time.Since(t.load.gaveUp) < lateEcho && len(t.hidden) <= maxHidden {
 		return nil
 	}
@@ -164,11 +179,15 @@ func (t *commandTerminal) endLoadEcho() []byte {
 func withoutTraces(output []byte) []byte {
 	kept := []byte(nil)
 	for line := range bytes.Lines(output) {
-		if !bytes.Contains(line, []byte(traceOfPegasus)) && !bytes.Contains(line, []byte(traceOfRefusal)) {
+		if !isTraceOfPegasus(line) {
 			kept = append(kept, line...)
 			continue
 		}
 		kept = append(kept, bytes.Join(modeSwitch.FindAll(line, -1), nil)...)
 	}
 	return kept
+}
+
+func isTraceOfPegasus(line []byte) bool {
+	return bytes.Contains(line, []byte(traceOfPegasus)) || traceOfRefusal.Match(line)
 }

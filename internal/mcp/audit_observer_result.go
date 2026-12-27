@@ -39,7 +39,7 @@ func auditResult(call ToolCall, output ToolOutput, err error) audit.Result {
 	switch {
 	case isCommand && answer.Status == StatusCompleted:
 		result.Outcome, result.ExitCode = audit.OutcomeCompleted, answer.ExitCode
-	case isCommand && answer.Status == StatusRunning:
+	case isCommand && (answer.Status == StatusRunning || answer.isTakenOver):
 		result.Outcome = audit.OutcomeRunning
 	}
 	return result

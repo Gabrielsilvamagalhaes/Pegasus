@@ -52,7 +52,10 @@ func (a *AgentSessions) SessionEnd(id ID) <-chan struct{} {
 // RunCommand types a command in a session of owner, where the user sees it, and
 // waits for it to end, up to a minute. A command that takes longer keeps
 // running in the terminal and is reported as such, and the session takes no
-// other until it ends. The end of ctx only ends the wait. Ownership and the
+// other until it ends. While the user controls the terminal it types nothing and
+// fails with ErrUserInControl. When they take it from a command that already
+// runs, it returns at once with CommandTakenOver and the output so far. The end
+// of ctx only ends the wait. Ownership and the
 // switch of the host are read again before the command is typed and before its
 // output is returned.
 //
@@ -80,6 +83,8 @@ func (a *AgentSessions) RunCommand(
 
 // CommandOutput returns the state of the last command owner ran in a session,
 // with the lines of its output before the line before, or the last ones for 0.
+// What the terminal showed since the user took it is in Screen once they handed
+// it back, also when the client ran no command yet.
 //
 //	earlier, err := agentSessions.CommandOutput(ctx, owner, id, report.Output.FirstLine)
 func (a *AgentSessions) CommandOutput(ctx context.Context, owner OwnerID, id ID, before int) (CommandReport, error) {
@@ -114,7 +119,7 @@ func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 	limits := t.phaseLimits()
 	for {
 		changed, phase := t.watch()
-		if err := refusal(phase); err != nil {
+		if err := t.refusal(phase); err != nil {
 			return err
 		}
 		if phase == phaseIdle {
@@ -142,7 +147,10 @@ func (t *commandTerminal) phaseLimits() map[terminalPhase]<-chan time.Time {
 }
 
 // refusal returns why waiting for the prompt is of no use, or nil.
-func refusal(phase terminalPhase) error {
+func (t *commandTerminal) refusal(phase terminalPhase) error {
+	if t.control.isUser() {
+		return ErrUserInControl
+	}
 	switch phase {
 	case phaseUnavailable:
 		return ErrNoShellIntegration
@@ -191,6 +199,7 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 	defer limit.Stop()
 	select {
 	case <-run.ended:
+	case <-run.seized:
 	case <-limit.C:
 	case <-t.closed:
 	case <-ctx.Done():
@@ -200,21 +209,22 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 }
 
 // begin takes the terminal for one command. The shell gets it when it says that
-// it is ready to read: keys typed at a program would do something else.
+// it is ready to read: keys typed at a program would do something else. Whether
+// the user has the terminal is decided here, whatever was seen before.
 func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command string) (*commandRun, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if err := cmp.Or(ctx.Err(), refusal(t.phase)); err != nil {
+	if err := cmp.Or(ctx.Err(), t.refusal(t.phase)); err != nil {
 		return nil, err
 	}
 	if t.phase != phaseIdle {
 		return nil, ErrTerminalBusy
 	}
-	t.run = newCommandRun(rand.Text(), owner, command)
+	t.run, t.turn = newCommandRun(rand.Text(), owner, command), nil
 	t.run.isCalledOff = func() bool { return ctx.Err() != nil }
 	t.enter(phaseSending)
 	t.hide()
-	t.typeSoon(triggerKeys)
+	t.typeForAgent(triggerKeys)
 	return t.run, nil
 }
 
@@ -263,11 +273,21 @@ func (t *commandTerminal) startOf(run *commandRun) error {
 	if run.sent {
 		return ErrCommandOutcomeUnknown
 	}
+	if isClosed(run.seized) {
+		return ErrUserInControl
+	}
 	// The phase says that nobody wants the command when the shell asks for it.
 	return ErrCommandNotStarted
 }
 
+// reportOf keeps saying that the user took over, even if they handed the
+// terminal back since: the call was interrupted.
 func (t *commandTerminal) reportOf(run *commandRun) (CommandReport, error) {
+	if isClosed(run.seized) {
+		report := t.report(run, 0)
+		report.State, report.ExitCode = CommandTakenOver, 0
+		return report, nil
+	}
 	if (isClosed(run.ended) || isClosed(t.closed)) && !t.hasCompleted(run) {
 		return CommandReport{}, ErrCommandOutcomeUnknown
 	}
@@ -281,14 +301,31 @@ func (t *commandTerminal) hasCompleted(run *commandRun) bool {
 }
 
 func (t *commandTerminal) lastReport(owner OwnerID, before int) (CommandReport, error) {
+	report, err := t.reportOfLast(owner, before)
+	turn := t.readableTurn()
+	if turn == nil {
+		return report, err
+	}
+	t.digest(turn, func() {})
+	report.Screen = t.pageOf(turn, 0)
+	return report, nil
+}
+
+// reportOfLast fails for a command there is nothing to tell about, with the
+// state that stands for that.
+func (t *commandTerminal) reportOfLast(owner OwnerID, before int) (CommandReport, error) {
 	t.mutex.Lock()
-	run := t.run
+	run, isUser := t.run, t.control.isUser()
 	t.mutex.Unlock()
 	if run == nil || run.owner != owner || !run.hasStarted() {
-		return CommandReport{}, ErrNoCommandYet
+		if isUser {
+			return CommandReport{State: CommandTakenOver}, nil
+		}
+		return CommandReport{State: CommandNone}, ErrNoCommandYet
 	}
-	if isClosed(run.ended) && !t.hasCompleted(run) {
-		return CommandReport{}, ErrCommandOutcomeUnknown
+	isTheirs := isUser && isClosed(run.seized)
+	if isClosed(run.ended) && !t.hasCompleted(run) && !isTheirs {
+		return CommandReport{State: CommandLost}, ErrCommandOutcomeUnknown
 	}
 	return t.report(run, before), nil
 }

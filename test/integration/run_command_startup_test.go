@@ -32,6 +32,7 @@ func (d *commandDesk) expectNoTrace(t *testing.T) {
 
 func (d *commandDesk) expectNoIntegration(t *testing.T) {
 	t.Helper()
+	d.handBack(t)
 	failure := d.call(t, mcp.RunCommandName, mcp.RunCommandInput{SessionID: d.id, Command: "ls"}, &mcp.RunCommandOutput{})
 	if !strings.Contains(failure, "cannot follow commands in this session") {
 		t.Errorf("run_command = %q, want it to say that the session cannot run commands", failure)

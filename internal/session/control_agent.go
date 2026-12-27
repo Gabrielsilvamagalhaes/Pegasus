@@ -1,0 +1,70 @@
+package session
+
+import "slices"
+
+// OnControlChanged calls listener whenever a terminal of an agent changes hands
+// from now on. What it is told last is how things are. It must not call back.
+//
+//	agentSessions.OnControlChanged(func(changed session.ControlState) { showBanner(changed) })
+func (a *AgentSessions) OnControlChanged(listener func(ControlState)) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.controlListeners = append(a.controlListeners, listener)
+}
+
+// Controls returns who controls each live session that an agent opened, oldest
+// first.
+//
+//	for _, control := range agentSessions.Controls() { showBanner(control) }
+func (a *AgentSessions) Controls() []ControlState {
+	controls := []ControlState{}
+	for _, entry := range a.registry.List() {
+		live, err := a.registry.sessions.find(entry.SessionID)
+		if err == nil && live.control != nil {
+			controls = append(controls, live.control.current())
+		}
+	}
+	return controls
+}
+
+// HandBack returns the terminal of a session to the agent. It is for a gesture
+// of the user in the interface alone: no tool may reach it, or the agent could
+// take back what the user took. It fails with ErrUnknownSession, or with
+// ErrNoAgentInSession when there is no agent to give the terminal to.
+//
+//	err := agentSessions.HandBack(id)
+func (a *AgentSessions) HandBack(id ID) error {
+	live, err := a.registry.sessions.find(id)
+	if err != nil {
+		return err
+	}
+	return live.handBack()
+}
+
+func (a *AgentSessions) announceControl(changed ControlState) {
+	a.mutex.Lock()
+	listeners := slices.Clone(a.controlListeners)
+	a.mutex.Unlock()
+	for _, listener := range listeners {
+		listener(changed)
+	}
+}
+
+// controllerOf returns the user for a session that ended meanwhile, or that no
+// agent opened: nobody types in it for the agent.
+func (a *AgentSessions) controllerOf(id ID) Controller {
+	live, err := a.registry.sessions.find(id)
+	if err != nil || live.control.current().Controller != ControllerAgent {
+		return ControllerUser
+	}
+	return ControllerAgent
+}
+
+// leaveToUser gives the user the terminals whose agent disconnected.
+func (a *AgentSessions) leaveToUser(ids []ID) {
+	for _, id := range ids {
+		if live, err := a.registry.sessions.find(id); err == nil {
+			live.leaveToUser()
+		}
+	}
+}

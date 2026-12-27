@@ -37,7 +37,9 @@ type commandDesk struct {
 	runningServer
 	hosts     *host.Repository
 	ssh       *sessiontest.FakeIntegratedServer
+	screen    *sessiontest.FakeObserver
 	registry  *session.Registry
+	sessions  *session.AgentSessions
 	approvals *approval.Queue
 	asked     chan approval.Pending
 	settled   chan approval.ID
@@ -52,23 +54,25 @@ type commandDesk struct {
 func newCommandDesk(t *testing.T, run sessiontest.FakeCommand, gates ...Gate) *commandDesk {
 	t.Helper()
 	desk := &commandDesk{
-		hosts: openHosts(t), ssh: &sessiontest.FakeIntegratedServer{Run: run},
+		hosts: openHosts(t), ssh: &sessiontest.FakeIntegratedServer{Run: run}, screen: sessiontest.NewFakeObserver(),
 		asked: make(chan approval.Pending, 9), settled: make(chan approval.ID, 9), alarm: make(chan time.Time, 1),
 	}
-	desk.registry = session.NewRegistry(desk.ssh, sessiontest.NewFakeObserver())
+	desk.registry = session.NewRegistry(desk.ssh, desk.screen)
 	desk.registry.Sessions().WithCommandLimits(session.CommandLimits{Run: 200 * time.Millisecond})
 	t.Cleanup(desk.registry.Sessions().CloseAll)
 	sources := session.NewHostPasswords(FakeSavedVault{}, nil)
 	hostSessions := session.NewHostSessions(desk.hosts, desk.registry, sources).WithShellIntegration(desk.hosts)
 	sessions := session.NewAgentSessions(desk.hosts, hostSessions, desk.registry)
+	desk.sessions = sessions
 	desk.approvals = approval.NewQueue().WithClock(FakeStoppedClock{alarm: desk.alarm})
 	desk.approvals.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.approvals.OnSettled(func(id approval.ID) { desk.settled <- id })
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{
 			NewOpenSessionTool(sessions), NewCloseSessionTool(sessions), NewRunCommandTool(sessions), NewRunCommandOutputTool(sessions),
+			NewListSessionsTool(sessions),
 		},
-		Gates: append(gates, NewApprovalGate(sessions, desk.approvals)),
+		Gates: append(gates, NewControlGate(sessions), NewApprovalGate(sessions, desk.approvals)),
 	})
 	desk.agent = desk.connect(t)
 	return desk
@@ -172,8 +176,9 @@ func TestTheSessionIsLookedAtAgainAfterTheApproval(t *testing.T) {
 				t.Error(err)
 			}
 		}, unknownSessionText},
-		"terminal in use": {func(_ *testing.T, d *commandDesk) {
+		"terminal in use again": {func(_ *testing.T, d *commandDesk) {
 			_ = d.registry.Sessions().Write(d.id, []byte("\x04"))
+			_ = d.sessions.HandBack(d.id)
 		}, terminalBusyText},
 	}
 	for name, tc := range changes {

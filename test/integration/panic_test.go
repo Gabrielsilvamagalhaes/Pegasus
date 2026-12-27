@@ -84,11 +84,12 @@ func (d *panicDesk) connect(t *testing.T, database *sqlitedb.Database, approvals
 	hostSessions := session.NewHostSessions(d.hosts, d.registry, session.NewHostPasswords(secrets, typist)).
 		WithShellIntegration(d.hosts)
 	sessions := session.NewAgentSessions(d.hosts, hostSessions, d.registry)
+	d.agents = sessions
 	d.agent = connectAgent(t, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
 		},
-		Gates: []mcp.Gate{d.gate, mcp.NewApprovalGate(sessions, approvals)},
+		Gates: []mcp.Gate{d.gate, mcp.NewControlGate(sessions), mcp.NewApprovalGate(sessions, approvals)},
 	})
 }
 
@@ -167,6 +168,11 @@ func TestPanicStopsTheAgentUntilTheUserAllowsIt(t *testing.T) {
 		}
 
 		check(t, desk.gate.Unblock(t.Context()))
+		// The Ctrl+C was the user's, so the tab is too until they hand it back.
+		if output := desk.run(t, "touch /tmp/after-panic"); output.Status != mcp.StatusUserInControl {
+			t.Errorf("run_command = %+v after the Ctrl+C, want the user in control", output)
+		}
+		desk.handBack(t)
 		desk.expectRun(t, "test -e /tmp/after-panic || echo untouched", "untouched", 0)
 		if strings.Contains(desk.observer.Output(), "never-4") {
 			t.Error("Ctrl+C did not stop the command of the agent")

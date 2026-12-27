@@ -1,0 +1,20 @@
+{
+  "agent": {
+    "title": "The agent controls this terminal.",
+    "detail": "Press any key in it to take control. The key goes to the terminal as usual."
+  },
+  "user": {
+    "title": "You control this terminal.",
+    "detail": "The agent types nothing here and reads nothing from your first key on. Once you hand it back, the agent can read everything the terminal showed since that key, with what you typed, and its next command clears a line you left unfinished."
+  },
+  "gone": {
+    "title": "You control this terminal.",
+    "detail": "The agent that opened it has disconnected."
+  },
+  "handBack": "Hand back to the agent",
+  "errors": {
+    "session_over": "This terminal has already ended.",
+    "no_agent": "The agent that opened this terminal has disconnected.",
+    "unknown": "The terminal could not be handed back: {detail}"
+  }
+}
