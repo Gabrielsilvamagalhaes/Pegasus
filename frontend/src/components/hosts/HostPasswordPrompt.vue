@@ -9,8 +9,10 @@ const props = defineProps<{
   host: Host
   connecting: boolean
   failure: CallFailure | null
+  /** The session is open: the password is not asked for again. */
+  connected: boolean
 }>()
-const emit = defineEmits<{ connect: [password: string]; cancel: [] }>()
+const emit = defineEmits<{ connect: [password: string]; show: []; cancel: [] }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
@@ -36,17 +38,31 @@ function onPasswordSubmit(): void {
   <form class="prompt" @submit.prevent="onPasswordSubmit">
     <h1>{{ t('hosts.connect.title', { name: host.name }) }}</h1>
     <p>{{ t('hosts.list.target', { ...host }) }}</p>
-    <label>
-      {{ t('hosts.connect.password') }}
-      <input ref="passwordInput" name="host-password" type="password" autocomplete="off" />
-    </label>
-    <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-    <div class="actions">
-      <button type="submit" :disabled="connecting">{{ submitText }}</button>
-      <button type="button" name="cancel" :disabled="connecting" @click="emit('cancel')">
-        {{ t('hosts.connect.cancel') }}
-      </button>
-    </div>
+    <!-- No button takes the focus here: a key still being typed must not press it. -->
+    <template v-if="connected">
+      <p role="status">{{ t('hosts.connect.opened') }}</p>
+      <div class="actions">
+        <button type="button" name="show-session" @click="emit('show')">
+          {{ t('hosts.connect.show') }}
+        </button>
+        <button type="button" name="cancel" @click="emit('cancel')">
+          {{ t('hosts.connect.close') }}
+        </button>
+      </div>
+    </template>
+    <template v-else>
+      <label>
+        {{ t('hosts.connect.password') }}
+        <input ref="passwordInput" name="host-password" type="password" autocomplete="off" />
+      </label>
+      <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
+      <div class="actions">
+        <button type="submit" :disabled="connecting">{{ submitText }}</button>
+        <button type="button" name="cancel" :disabled="connecting" @click="emit('cancel')">
+          {{ t('hosts.connect.cancel') }}
+        </button>
+      </div>
+    </template>
   </form>
 </template>
 

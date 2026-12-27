@@ -19,6 +19,9 @@ export interface HostSessionState {
   connecting: ComputedRef<boolean>
   /** The failure of the requested host, never of another. */
   failure: ComputedRef<CallFailure | null>
+  /** Whether the requested host's session opened while the prompt stayed. */
+  connected: ComputedRef<boolean>
+  showSession(): void
   connectWith(password: string): Promise<void>
   cancel(): void
 }
@@ -27,16 +30,24 @@ export interface HostSessionState {
 interface HostAttempts {
   connecting: Set<HostId>
   failures: Map<HostId, CallFailure>
+  /** Sessions opened that did not show themselves. */
+  arrived: Map<HostId, TabId>
   connectWith(password: string): Promise<void>
 }
 
-/** Shows the new tab only if the user is still looking at its prompt, untouched. */
-function useArrivedTab(): (hostId: HostId, tabId: TabId, isStillAwaited: boolean) => void {
+/**
+ * Shows the new tab only if the user is still looking at its prompt, untouched.
+ * Otherwise a prompt of the same host says so, and no terminal takes the keys.
+ */
+function useArrivedTab(arrived: HostAttempts['arrived']) {
   const store = useHostStore()
   const tabs = useTabStore()
-  return (hostId, tabId, isStillAwaited) => {
-    const onItsPrompt = store.requested?.id === hostId && store.editing === null
-    if (!isStillAwaited || !onItsPrompt) return
+  return (hostId: HostId, tabId: TabId, isStillAwaited: boolean): void => {
+    if (store.requested?.id !== hostId) return
+    if (!isStillAwaited || store.editing !== null) {
+      arrived.set(hostId, tabId)
+      return
+    }
     store.dismissRequest()
     tabs.activate(tabId)
   }
@@ -47,16 +58,18 @@ function loginOf({ id, name, address, port, user }: Host, password: string): Pas
   return { hostId: id, label: name, address, port, user, password, size: initialSize }
 }
 
-type AttemptOutcomes = Pick<HostAttempts, 'connecting' | 'failures'>
+type AttemptOutcomes = Pick<HostAttempts, 'connecting' | 'failures' | 'arrived'>
 
 /** Connects one host to a tab and records how it went. */
-function useHostDialer(service: TerminalService, { connecting, failures }: AttemptOutcomes) {
+function useHostDialer(service: TerminalService, outcomes: AttemptOutcomes) {
+  const { connecting, failures, arrived } = outcomes
   const openTab = useOpenSessionTab(service)
   const awaitTab = useAwaitedTab()
-  const showArrived = useArrivedTab()
+  const showArrived = useArrivedTab(arrived)
   return async (host: Host, password: string): Promise<void> => {
     connecting.add(host.id)
     failures.delete(host.id)
+    arrived.delete(host.id)
     const isStillAwaited = awaitTab()
     try {
       showArrived(host.id, await openTab(loginOf(host, password)), isStillAwaited())
@@ -86,8 +99,30 @@ function useHostConnector(
 function useHostAttempts(service: TerminalService): HostAttempts {
   const connecting = reactive(new Set<HostId>())
   const failures = reactive(new Map<HostId, CallFailure>())
-  const connectWith = useHostConnector(service, { connecting, failures })
-  return { connecting, failures, connectWith }
+  const arrived = reactive(new Map<HostId, TabId>())
+  const connectWith = useHostConnector(service, { connecting, failures, arrived })
+  return { connecting, failures, arrived, connectWith }
+}
+
+/** The open tab announced on the requested host's prompt, and the way to it. */
+function useAnnouncedSession(
+  arrived: HostAttempts['arrived'],
+): Pick<HostSessionState, 'connected' | 'showSession'> {
+  const store = useHostStore()
+  const tabs = useTabStore()
+  const announced = computed(() => {
+    const tabId = store.requested && arrived.get(store.requested.id)
+    return tabs.tabs.find((tab) => tab.tabId === tabId)?.tabId ?? null
+  })
+  // By ID: editing the host must not bring the password field back.
+  const forget = (_: unknown, previous?: HostId) => previous && arrived.delete(previous)
+  watch(() => store.requested?.id, forget)
+  return {
+    connected: computed(() => announced.value !== null),
+    showSession: () => {
+      if (announced.value) tabs.activate(announced.value)
+    },
+  }
 }
 
 /** A failure is forgotten on leaving its prompt; picking a tab leaves it. */
@@ -123,6 +158,12 @@ export function useHostSession(service: TerminalService): HostSessionState {
     () => (requested.value && attempts.failures.get(requested.value.id)) ?? null,
   )
   useLeavingPrompt(attempts)
-  const { connectWith } = attempts
-  return { requested, connecting, failure, connectWith, cancel: () => store.dismissRequest() }
+  return {
+    ...useAnnouncedSession(attempts.arrived),
+    requested,
+    connecting,
+    failure,
+    connectWith: attempts.connectWith,
+    cancel: () => store.dismissRequest(),
+  }
 }
