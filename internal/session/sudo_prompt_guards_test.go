@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -72,9 +71,10 @@ func TestOutputDuringTheLookIsNotTakenForThePassword(t *testing.T) {
 	desk.runApproved(t)
 	desk.output(desk.sudoPrompt)
 	desk.expectNoPassword(t)
-	desk.output("yz\r\n")
-	if report := desk.ends(t); !strings.HasSuffix(report.Output.Text, "xyz") {
-		t.Errorf("output = %q, want all of it", report.Output.Text)
+	desk.output("yz\r\nmore\r\n")
+	// The line of a prompt is never recorded (issue #20), and what follows it is.
+	if report := desk.ends(t); report.Output.Text != desk.sudoPrompt+"\nmore" {
+		t.Errorf("output = %q, want all but the line of the prompt", report.Output.Text)
 	}
 }
 
@@ -132,5 +132,18 @@ func TestNothingIsTypedAfterTheSessionClosed(t *testing.T) {
 	defer desk.mutex.Unlock()
 	if len(desk.typed.values) != 0 {
 		t.Error("the password is kept after the end of the session")
+	}
+}
+
+// Issue #20: between Enter and the line end that sudo answers with, a command that
+// was silent for an hour is none that waits for input.
+func TestTheSilenceStartsAgainWithThePassword(t *testing.T) {
+	desk := asksWithoutPassword(t)
+	desk.mutex.Lock()
+	desk.commandTerminal.run.lastOutput = time.Now().Add(-time.Hour)
+	desk.mutex.Unlock()
+	_ = desk.typeAsUser([]byte("mine\r"))
+	if news, wait := desk.lookAtCommand(); news != nil || wait <= 0 {
+		t.Errorf("lookAtCommand() = %+v, %s; want nothing for a while", news, wait)
 	}
 }

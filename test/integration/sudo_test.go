@@ -45,6 +45,7 @@ type sudoDesk struct {
 	asked   chan approval.Pending
 	prompts chan session.SudoPrompt
 	refused chan host.ID
+	hostID  host.ID
 }
 
 // sudoUser is a user of the sudo group with that login shell.
@@ -64,15 +65,15 @@ func newSudoDesk(t *testing.T, server *Server, user string, saved vault.Secret) 
 	desk.agents.WithSudoPasswords(oneSudoPassword{saved, desk.refused})
 	desk.agents.OnSudoPrompt(func(changed session.SudoPrompt) { desk.prompts <- changed })
 	desk.agent = connectAgent(t, mcp.Setup{
-		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents)},
+		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents), mcp.NewReadScreenTool(desk.agents)},
 		Gates: []mcp.Gate{
 			desk.gate, mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
 			mcp.NewSudoGate(desk.agents, desk.registry, desk.queue), mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
 	})
-	id := desk.save(t, user)
-	desk.choose(t, id, policy.Automatic)
-	desk.open(t, id)
+	desk.hostID = desk.save(t, user)
+	desk.choose(t, desk.hostID, policy.Automatic)
+	desk.open(t, desk.hostID)
 	return desk
 }
 
@@ -181,7 +182,7 @@ func TestSudoThatIsNotCertainToAskTheTerminalIsForTheUser(t *testing.T) {
 				t.Errorf("%q: run_command = %+v, want the user in control", command, output)
 			}
 			desk.expectPrompt(t, session.SudoNotAsking)
-			check(t, WaitFor(t.Context(), "the end of the line", func(context.Context) error { return desk.agents.HandBack(desk.id) }))
+			desk.handBack(t) // with Ctrl+C: a program took the line (issue #20)
 		}
 	})
 }
@@ -258,7 +259,7 @@ func TestSudoPromptOfAnotherProgramGetsNoPassword(t *testing.T) {
 			desk.approve(t, command)
 			desk.expectPrompt(t, session.SudoUnconfirmed)
 			desk.press(t, "mine\r")
-			check(t, WaitFor(t.Context(), "the end of the line", func(context.Context) error { return desk.agents.HandBack(desk.id) }))
+			desk.handBack(t) // with Ctrl+C: a program took the line (issue #20)
 			if got := server.Exec(t.Context(), t, "cat", stolen); got != "mine" {
 				t.Errorf("%q read %q, want only what the user typed", command, got)
 			}

@@ -118,8 +118,8 @@ type commandRun struct {
 	// isCalledOff tells whether the call that asked for the command ended.
 	isCalledOff func() bool
 	recording
-	// sudo filters what goes in the recording.
-	sudo sudoFilter
+	// passwordLine filters what goes in the recording.
+	passwordLine sudoFilter
 	// sent is set once the shell was given the command, and withdrawn when the
 	// caller stopped waiting before that. Never both.
 	sent      bool

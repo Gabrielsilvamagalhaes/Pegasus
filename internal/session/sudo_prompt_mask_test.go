@@ -42,6 +42,25 @@ func TestATypedPasswordIsMaskedInAllTheAgentReads(t *testing.T) {
 	}
 }
 
+// Issues #18 and #20: read_screen goes through both, the line of the prompt first
+// and the mask over what is left.
+func TestTheScreenHasNothingOfATypedPassword(t *testing.T) {
+	desk := newSudoDesk(t, asIs)
+	desk.runApproved(t)
+	desk.output(desk.sudoPrompt)
+	desk.typesPassword(t)
+	for _, char := range savedSudoPassword[:4] + "***" {
+		desk.output(string(char))
+	}
+	desk.expectScreen(t, CommandStillRunning, sudoLine+"\n"+desk.sudoPrompt)
+	desk.output("\r\ngot " + savedSudoPassword + "\r\n")
+	want := desk.sudoPrompt + "\ngot " + maskedText
+	desk.expectScreen(t, CommandStillRunning, sudoLine+"\n"+want)
+	if got := desk.ends(t).Output.Text; got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
 func TestOnlyWhatPegasusTypedIsMasked(t *testing.T) {
 	passwords := typedPasswords{}
 	if got := passwords.mask("one two"); got != "one two" {

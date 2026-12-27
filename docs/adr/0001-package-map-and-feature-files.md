@@ -284,7 +284,7 @@ Pegasus says that it does not know and types nothing. The goroutine that types f
 at the clock (`command_watch.go`), so nothing outlives the session. `AgentSessions.OnCommandWaiting`
 tells the interface, which marks the tab, and the user by a notification with the name of the host
 alone: one for each silence, a minute apart at least in one session, and three in five minutes over
-all sessions.
+all sessions. A sudo that waits for the user is silent too: see "The sudo password".
 
 No terminal waits for the interface or the desktop. What `AgentSessions` tells its listeners goes
 through a queue and a goroutine for each listener (`command_watch_news.go`), so a desktop that hangs
@@ -301,6 +301,8 @@ output of a command, and as much of it is kept. It gives nothing out while the u
 All that an agent reads is masked in one place, `commandTerminal.masked`, which hides the secrets of
 the markers. What comes after the prompt of sudo, up to the end of the line, is not even recorded
 (`command_sudo.go`): sudo can show a sign for each letter of a password and wipe them with blanks.
+That comes first, on the stream, for the output of a command, the turn of the user and the screen alike.
+`masked` then works on the lines that are left, and also hides a sudo password that Pegasus typed.
 A terminal shows nothing of what is typed with the echo off.
 
 An entry of the audit that an earlier run of the application left as running becomes unknown on
@@ -384,6 +386,7 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
 - The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
   crash the next start turns the first into `not_run` and the second into `unknown`. The partial file
   of such a copy stays, as nothing was there to remove it.
+
 ### The sudo password
 
 On a host whose login is not exactly `root`, `mcp.NewSudoGate` asks about every command for which
@@ -441,10 +444,17 @@ window in use and no field, other terminal or secret has the keyboard. At a conf
 up to Enter do not take the terminal: the command ends as any other and the agent reads its output, but
 nothing of the line of the password. Any other key does, and so does every key at an unconfirmed prompt.
 
+A sudo that asks prints nothing more, so the watch over silent commands sees it (`sudo_prompt_silence.go`).
+While Pegasus looks for the password that does not count: the keyring may wait for the user to unlock it,
+and the end of the call would take the approval back. Once it is the turn of the user, the call returns
+`running_or_waiting_for_input` and the tab is marked as for any silent command, with no second notification
+beside the one of sudo. The silence starts again with the password. A command that was silent for
+`CommandLimits.Quiet` before it got to sudo has lost its call, so the user types the password.
+
 sudo asks for nothing for some minutes after a password. That ticket must not outlive the approval, or a
 script of the next command runs as root unseen. So `sudo_prompt_ticket.go` runs `sudo -K` on the second
 channel when a command approved as sudo ends, also after a takeover, the panic button, a cancelled call
-or the status `running`, and before the first one of a session. The next command of the agent waits for
+or a call that returned before the end, and before the first one of a session. The next command of the agent waits for
 that, five seconds at most. The first time comes before the command and not before the password: a sudo
 that already asks writes its ticket to the file that `sudo -K` removes, and a second sudo of the line
 would ask again. `sudo -K` removes the tickets of the account in every terminal of the host, so the other

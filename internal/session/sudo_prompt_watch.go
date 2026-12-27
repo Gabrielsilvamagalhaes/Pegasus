@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"regexp"
-	"slices"
 )
 
 // sudoWatch follows the prompt of sudo through the output of one command of an
@@ -39,10 +38,10 @@ type sudoWatch struct {
 	// isConfirmed means that sudo itself reads the terminal and waits for the
 	// user, whose keys are a password then.
 	isConfirmed bool
-	// isSecret is set from there, or from typing the password, to the end of the
-	// line: the agent reads nothing of that.
-	isSecret bool
-	state    SudoPromptState
+	// isAnswering is set while followSudo looks for the password and for who reads
+	// the terminal.
+	isAnswering bool
+	state       SudoPromptState
 }
 
 // maxAfterUse is far more than what sudo says about a wrong password.
@@ -60,32 +59,17 @@ func (t *commandTerminal) beginSudo(ctx context.Context) {
 	}
 }
 
-// showWatched is show, which records the output for the agent, without what is on
-// the line of a password.
+// showWatched is show, which records the output for the agent and leaves the line of
+// the password out, see sudoFilter. It then looks for the prompt in all of it.
 func (t *commandTerminal) showWatched(raw []byte) []byte {
 	if t.phase != phaseRunning || t.control == nil || t.control.isUser() {
 		return t.show(raw)
 	}
-	before, secret := len(t.run.raw), t.sudo.secretPart(raw)
 	shown := t.show(raw)
-	t.run.raw = slices.Delete(t.run.raw, before, before+secret)
 	if t.sudo.note(raw, t.sudoPrompt) {
 		t.enter(t.phase) // wakes followSudo
 	}
 	return shown
-}
-
-// secretPart returns how much of the output is still on the line of a password.
-func (s *sudoWatch) secretPart(raw []byte) int {
-	if !s.isSecret {
-		return 0
-	}
-	end := bytes.IndexAny(raw, "\r\n")
-	if end < 0 {
-		return len(raw)
-	}
-	s.isSecret = false
-	return end
 }
 
 // note returns whether something changed that somebody has to look at.
@@ -159,6 +143,7 @@ func (t *commandTerminal) takesPassword(keys []byte) bool {
 	}
 	if isEntered {
 		t.sudo.isConfirmed, t.sudo.state = false, SudoNotAsking
+		t.restartSilence()
 		t.enter(t.phase)
 	}
 	return true

@@ -10,13 +10,7 @@ import (
 func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 	defer t.followSudo(ctx)()
 	defer t.followTicket(ctx)()
-	shell, err := findLoginShell(ctx, t.server)
-	if err != nil {
-		t.fail("the login shell is not known to be bash or zsh")
-	} else {
-		t.awaitFirstPrompt(ctx, shell)
-		t.loadScript(ctx)
-	}
+	t.integrate(ctx)
 	for {
 		silence := t.watchCommand()
 		select {
@@ -29,6 +23,16 @@ func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 			return
 		}
 	}
+}
+
+func (t *commandTerminal) integrate(ctx context.Context) {
+	shell, err := findLoginShell(ctx, t.server)
+	if err != nil {
+		t.fail("the login shell is not known to be bash or zsh")
+		return
+	}
+	t.awaitFirstPrompt(ctx, shell)
+	t.loadScript(ctx)
 }
 
 func (t *commandTerminal) takeLate() []byte {

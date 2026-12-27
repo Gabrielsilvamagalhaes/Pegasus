@@ -34,7 +34,7 @@ func (a *AgentSessions) ReadScreen(ctx context.Context, owner OwnerID, id ID, be
 // may be read of it is decided when it is read.
 func (t *commandTerminal) recordShown(drawn []byte) []byte {
 	if t.control != nil {
-		readable := t.sudo.readable(drawn)
+		readable := t.passwordLine.readable(drawn)
 		t.recordTurn(readable)
 		t.shown.raw = append(t.shown.raw, readable...)
 	}

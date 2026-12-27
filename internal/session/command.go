@@ -234,7 +234,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 	}
 	t.closeTurn()
 	t.run = newCommandRun(rand.Text(), owner, command)
-	t.run.sudo.prompt = []byte(t.sudoPrompt)
+	t.run.passwordLine.prompt = []byte(t.sudoPrompt)
 	t.run.observeRun(ctx)
 	t.run.isCalledOff = func() bool { return ctx.Err() != nil }
 	t.enter(phaseSending)
