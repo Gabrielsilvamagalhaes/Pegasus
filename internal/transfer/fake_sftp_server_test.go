@@ -2,7 +2,9 @@ package transfer_test
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"path/filepath"
 	"sync"
@@ -18,6 +20,7 @@ const (
 	sftpOpen     = 3
 	sftpClose    = 4
 	sftpWrite    = 6
+	sftpLstat    = 7
 	sftpFstat    = 8
 	sftpRemove   = 13
 	sftpRmdir    = 15
@@ -149,8 +152,12 @@ func appendText(to []byte, text string) []byte {
 }
 
 func refusal(id []byte, reason error) []byte {
-	const failure = 4
-	answer := binary.BigEndian.AppendUint32(append([]byte{sftpStatus}, id...), failure)
+	const noSuchFile, failure = 2, 4
+	code := uint32(failure)
+	if errors.Is(reason, fs.ErrNotExist) {
+		code = noSuchFile
+	}
+	answer := binary.BigEndian.AppendUint32(append([]byte{sftpStatus}, id...), code)
 	return appendText(appendText(answer, reason.Error()), "en")
 }
 

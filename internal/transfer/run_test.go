@@ -50,6 +50,20 @@ func TestAnEndedContextIsNamedByItsCause(t *testing.T) {
 	}
 }
 
+func TestAContextThatEndsAfterTheLastByteKeepsTheFileOut(t *testing.T) {
+	local, remote := transfertest.NewFakeFiles(map[string]string{"/l": "abc"}), transfertest.NewFakeFiles(nil)
+	ctx, stop := context.WithCancel(t.Context())
+	local.OnRead = func(number int) {
+		if number == 2 {
+			stop()
+		}
+	}
+	read, err := openFake(t, transfer.Upload, local, remote).Run(ctx)
+	if _, exists := remote.Content("/r"); read != 3 || !errors.Is(err, context.Canceled) || exists {
+		t.Errorf("Run() = %d, %v, destination exists = %t; want 3, cancelled and nothing", read, err, exists)
+	}
+}
+
 // The server has every byte when it fails the last write (issue #24).
 func TestAnUploadThatFailsAtItsEndCountsWhatItSent(t *testing.T) {
 	directory := temporary(t)

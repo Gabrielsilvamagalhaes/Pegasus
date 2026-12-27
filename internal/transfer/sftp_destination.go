@@ -51,9 +51,6 @@ func (s *SFTP) Destination(_ context.Context, remotePath string) (Destination, e
 		remote: s, client: s.client, askedParent: parentOf(remotePath), parent: parent,
 		path: path.Join(parent, path.Base(remotePath)),
 	}
-	if err := checkRemote(destination.path); err != nil {
-		return nil, err
-	}
 	destination.replaced, err = destination.present()
 	return destination, err
 }
