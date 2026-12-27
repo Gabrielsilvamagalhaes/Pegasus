@@ -22,7 +22,7 @@ const (
 	// one shell. "command -p" leaves the PATH of the user out.
 	readerQuestion = `exec 2>/dev/null; ` +
 		`tty=$(command -p ps -A -o ppid= -o tty= | while read -r parent tty; do ` +
-		`case "$parent $tty" in "$PPID ?"*) case "$tty" in "?"*) ;; *) echo "$tty"; break ;; esac ;; esac; done); ` +
+		`if [ "$parent" = "$PPID" ]; then case "$tty" in ("?"*) ;; (*) echo "$tty"; break ;; esac; fi; done); ` +
 		`echo "` + settingsMark + `"; command -p stty -a < "/dev/$tty"; ` +
 		`echo "` + processesMark + `"; command -p ps -t "$tty" -o stat= -o uid= -o comm=`
 )
