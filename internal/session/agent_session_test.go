@@ -63,6 +63,7 @@ type agentFixture struct {
 	access   *FakeAgentAccess
 	server   *FakeShellServer
 	prompter *FakeCredentialPrompter
+	secrets  *FakeHostSecrets
 	registry *session.Registry
 	closed   []session.ID
 }
@@ -72,11 +73,12 @@ func newAgentFixture(t *testing.T, observer session.Observer) *agentFixture {
 	f := &agentFixture{
 		clock:  &FakeWallClock{now: time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)},
 		access: &FakeAgentAccess{Allowed: true}, server: &FakeShellServer{}, prompter: &FakeCredentialPrompter{},
+		secrets: &FakeHostSecrets{},
 	}
 	f.registry = session.NewRegistry(f.server, observer)
 	t.Cleanup(f.registry.Sessions().CloseAll)
 	f.prompter.Answers = slices.Repeat([]session.CredentialAnswer{{Secret: "typed"}}, 9)
-	sources := session.NewHostPasswords(&FakeHostSecrets{}, f.prompter)
+	sources := session.NewHostPasswords(f.secrets, f.prompter)
 	hosts := session.NewHostSessions(FakeSavedHosts{}, f.registry, sources)
 	f.AgentSessions = session.NewAgentSessions(f.access, hosts, f.registry).WithClock(f.clock)
 	f.OnClosed(func(closed session.ClosedByAgent) { f.closed = append(f.closed, closed.SessionID) })
@@ -349,4 +351,34 @@ func TestSessionsOfTheUserDoNotCountAsTheAgents(t *testing.T) {
 		}
 	}
 	f.open(t, "one")
+}
+
+// The client knows the ID as soon as it can list its sessions, so another call
+// of it can close a session that is still being announced (issue #13).
+func TestASessionCannotCloseBeforeItWasAnnounced(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	events := []string{}
+	f.OnClosed(func(session.ClosedByAgent) { events = append(events, "closed") })
+	f.registry.OnOpened(func(entry session.Entry) {
+		if err := f.Close(t.Context(), "one", entry.SessionID); !errors.Is(err, session.ErrUnknownSession) {
+			t.Errorf("Close() during the announcement error = %v, want ErrUnknownSession", err)
+		}
+		events = append(events, "opened")
+	})
+	id := f.open(t, "one")
+	if err := f.Close(t.Context(), "one", id); err != nil {
+		t.Errorf("Close() error = %v", err)
+	}
+	if !slices.Equal(events, []string{"opened", "closed"}) {
+		t.Errorf("the screen heard %q, want opened and then closed", events)
+	}
+}
+
+func TestAPasswordTheServerTookIsSavedWhenTheUserAsked(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	f.prompter.Answers = []session.CredentialAnswer{{Secret: "typed", Save: true}}
+	f.open(t, "one")
+	if f.secrets.Password != "typed" {
+		t.Errorf("saved password = %q, want the typed one", f.secrets.Password)
+	}
 }
