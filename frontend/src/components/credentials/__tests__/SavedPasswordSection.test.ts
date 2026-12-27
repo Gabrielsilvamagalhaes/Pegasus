@@ -23,7 +23,7 @@ test('without a keyring it explains why, and an empty password still saves the h
   credentials.error = codedError('credentials.keyring_unavailable', 'no service')
   await submit('.editor form')
   const explained = wrapper.get('.editor [role=alert]').text()
-  expect(explained).toContain('Pegasus never writes passwords to a file')
+  expect(explained).toContain('Pegasus never writes secrets to a file')
   expect(explained).not.toContain('s3cret')
   await wrapper.get(password).setValue('')
   await submit('.editor form')

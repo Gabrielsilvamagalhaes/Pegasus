@@ -10,8 +10,8 @@ const store = useCredentialStore()
 
 const noticeText = computed(() => {
   if (!store.notSaved) return ''
-  const { label, failure } = store.notSaved
-  return t('credentials.notSaved.message', { name: label, reason: textOf(failure) })
+  const { label, kind, failure } = store.notSaved
+  return t(`credentials.kind.${kind}.notSaved`, { name: label, reason: textOf(failure) })
 })
 </script>
 

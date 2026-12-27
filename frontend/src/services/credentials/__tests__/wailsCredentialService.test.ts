@@ -97,6 +97,7 @@ test('turns events into what the screen knows', () => {
   events.emit('credentials:not-saved', {
     hostId: 'a',
     label: 'db-1',
+    kind: 'password',
     code,
     detail: 'no',
     params: null,
@@ -104,6 +105,6 @@ test('turns events into what the screen knows', () => {
   expect(asked).toEqual([questionFixture({ opener: 'agent' })])
   expect(settled).toEqual(['q1'])
   expect(notSaved).toEqual([
-    { hostId: 'a', label: 'db-1', failure: { code, detail: 'no', params: {} } },
+    { hostId: 'a', label: 'db-1', kind: 'password', failure: { code, detail: 'no', params: {} } },
   ])
 })

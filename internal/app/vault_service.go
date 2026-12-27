@@ -49,12 +49,13 @@ type CredentialSettled struct {
 }
 
 // CredentialNotSaved is the payload of "credentials:not-saved": the session is
-// open, but the keyring did not take the password.
+// open, but the keyring did not take the secret of this kind.
 //
 //	emit("credentials:not-saved", CredentialNotSaved{Label: "web-1", Code: "credentials.keyring_locked"})
 type CredentialNotSaved struct {
 	HostID host.ID           `json:"hostId"`
 	Label  string            `json:"label"`
+	Kind   host.SecretKind   `json:"kind"`
 	Code   ErrorCode         `json:"code"`
 	Detail string            `json:"detail"`
 	Params map[string]string `json:"params"`
@@ -218,7 +219,8 @@ func (p *credentialPrompts) AskCredential(
 func (p *credentialPrompts) CredentialNotSaved(question session.CredentialQuestion, reason error) {
 	coded := codeError(reason, credentialFailureCode)
 	p.emit("credentials:not-saved", CredentialNotSaved{
-		HostID: question.HostID, Label: question.Label, Code: coded.Code, Detail: coded.Detail, Params: coded.Params,
+		HostID: question.HostID, Label: question.Label, Kind: question.Kind,
+		Code: coded.Code, Detail: coded.Detail, Params: coded.Params,
 	})
 }
 

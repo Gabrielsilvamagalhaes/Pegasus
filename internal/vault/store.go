@@ -15,6 +15,9 @@ var (
 	ErrUnavailable error = &Failure{code: "credentials.keyring_unavailable", problem: "no OS keyring available"}
 	// ErrLocked means the keyring exists and was not unlocked.
 	ErrLocked error = &Failure{code: "credentials.keyring_locked", problem: "the OS keyring is locked"}
+	// ErrRefused means the keyring reported success but did not make the change,
+	// as when the user dismisses its confirmation dialog.
+	ErrRefused error = &Failure{code: "credentials.keyring_refused", problem: "the OS keyring did not make the change"}
 	// ErrNotForgotten means a secret could not be removed from the keyring.
 	ErrNotForgotten error = &Failure{code: "credentials.not_forgotten", problem: "secret still in the OS keyring"}
 	// ErrOrphaned means an entry stayed in the keyring that no host refers to.

@@ -3,18 +3,23 @@ import { useCredentialQuestions } from '../../composables/credentials/useCredent
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
+import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
+import CredentialInterrupted from './CredentialInterrupted.vue'
 import CredentialPrompt from './CredentialPrompt.vue'
 
 const store = useCredentialStore()
+const entries = useSecretEntryStore()
 const hosts = useHostStore()
 useCredentialQuestions(injectRequired(credentialServiceKey))
 </script>
 
 <template>
   <!-- Under the host editor, which a question must not close or type into. -->
-  <div v-if="store.current" class="credential-layer" :inert="hosts.editing !== null">
-    <CredentialPrompt :key="store.current.questionId" :question="store.current" />
+  <div v-if="store.current || entries.interrupted" class="credential-layer" :inert="hosts.editing !== null">
+    <!-- First: the next question must not appear under the keys meant for the last. -->
+    <CredentialInterrupted v-if="entries.interrupted" :name="entries.interrupted.name" />
+    <CredentialPrompt v-else-if="store.current" :key="store.current.questionId" :question="store.current" />
   </div>
 </template>
 

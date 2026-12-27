@@ -34,6 +34,7 @@ export interface CredentialEventPayloads {
   'credentials:not-saved': {
     hostId: string
     label: string
+    kind: string
     code: string
     detail: string
     params: { [name: string]: string | undefined } | null
@@ -59,11 +60,11 @@ function toQuestion(sent: BackendQuestion): CredentialQuestion {
 }
 
 function toNotSaved(sent: CredentialEventPayloads['credentials:not-saved']): CredentialNotSaved {
-  const { hostId, label, code, detail } = sent
+  const { hostId, label, kind, code, detail } = sent
   const params = Object.fromEntries(
     Object.entries(sent.params ?? {}).map(([name, value]) => [name, value ?? '']),
   )
-  return { hostId, label, failure: { code, detail, params } }
+  return { hostId, label, kind, failure: { code, detail, params } }
 }
 
 type Subscriptions = Pick<CredentialService, 'onAsked' | 'onSettled' | 'onNotSaved'>

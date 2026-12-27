@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
 import { type AttachedTerminal, useTerminalStream } from '../../composables/terminal/useTerminalStream'
+import { isFieldInUse } from '../../services/credentials/fieldInUse'
 import { injectRequired } from '../../services/injectRequired'
 import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
@@ -21,8 +22,10 @@ const stream = useTerminalStream(
 )
 let attached: AttachedTerminal | null = null
 
+// The terminal can get the keyboard by itself, as when what covered it goes
+// away: never take the focus of a field (issue #5).
 function focusIfMine(): void {
-  if (props.focused) attached?.focus()
+  if (props.focused && !isFieldInUse()) attached?.focus()
 }
 
 onMounted(() => {

@@ -1,8 +1,10 @@
 import { type ComputedRef, computed, reactive, watch } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { CredentialService } from '../../services/credentials/credentialService'
+import { dismissLeftQuestion } from '../../services/credentials/dismissLeftQuestion'
 import type { TerminalService } from '../../services/terminal/terminalService'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
+import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { Host, HostId } from '../../types/hosts/host'
@@ -43,10 +45,12 @@ interface HostAttempts {
 function useArrivedTab(arrived: HostAttempts['arrived']) {
   const store = useHostStore()
   const credentials = useCredentialStore()
+  const entries = useSecretEntryStore()
   const tabs = useTabStore()
+  const isCovered = () => store.editing || credentials.current || entries.held
   return (hostId: HostId, tabId: TabId, isStillAwaited: boolean): void => {
     if (store.requested?.id !== hostId) return
-    if (!isStillAwaited || store.editing !== null || credentials.current !== null) {
+    if (!isStillAwaited || isCovered()) {
       arrived.set(hostId, tabId)
       return
     }
@@ -113,6 +117,7 @@ function useHostDialer(
   openTab: (host: Host) => Promise<TabId>,
   { connecting, failures, arrived }: HostAttempts,
 ): (host: Host) => Promise<void> {
+  const credentials = useCredentialStore()
   const waits = useHostWaits()
   const showArrived = useArrivedTab(arrived)
   const noteFailure = useFailedAttempt(failures)
@@ -130,6 +135,7 @@ function useHostDialer(
     } finally {
       waits.finish(id)
       connecting.delete(id)
+      credentials.returnToHost(id)
     }
   }
 }
@@ -158,17 +164,21 @@ function useAnnouncedSession(
   }
 }
 
-/** Gives up on the question of a host the user left. The agent's are not theirs to leave. */
-function useLeftQuestion(service: CredentialService): (id: HostId) => void {
+/**
+ * Gives up on the question of a host the user left, or on the one it may still
+ * ask: the saved password can be rejected later. The agent's are not theirs to leave.
+ */
+function useLeftQuestion(
+  service: CredentialService,
+  connecting: HostAttempts['connecting'],
+): (id: HostId) => void {
   const credentials = useCredentialStore()
   return (id) => {
+    if (connecting.has(id)) credentials.leaveHost(id)
     const left = credentials.questions.find(
       (question) => question.hostId === id && question.opener === 'user',
     )
-    if (!left) return
-    service.dismiss(left.questionId).catch((error) => {
-      console.info(JSON.stringify({ event: 'credential_dismiss_failed', reason: String(error) }))
-    })
+    if (left) dismissLeftQuestion(service, left.questionId)
   }
 }
 
@@ -176,7 +186,7 @@ function useLeftQuestion(service: CredentialService): (id: HostId) => void {
 function useLeavingHost(attempts: HostAttempts, service: CredentialService): void {
   const store = useHostStore()
   const tabs = useTabStore()
-  const dismissQuestion = useLeftQuestion(service)
+  const dismissQuestion = useLeftQuestion(service, attempts.connecting)
   // By ID: editing the host is not leaving it.
   watch(
     () => store.requested?.id,
@@ -203,6 +213,7 @@ function useConnectOnRequest(connect: (host: Host) => Promise<void>): void {
     after(() => {
       const host = store.requested
       if (!host) return
+      credentials.returnToHost(host.id)
       credentials.showHost(host.id)
       void connect(host)
     })

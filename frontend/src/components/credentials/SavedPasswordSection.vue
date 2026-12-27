@@ -2,6 +2,7 @@
 import { computed, onMounted, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSavedPassword } from '../../composables/credentials/useSavedPassword'
+import { useSecretEntry } from '../../composables/credentials/useSecretEntry'
 import { useHostFormSection } from '../../composables/hosts/useHostForm'
 import { useFailureText } from '../../composables/useFailureText'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
@@ -16,6 +17,7 @@ const { saved, failure, load, save, forget } = useSavedPassword(
   injectRequired(credentialServiceKey),
 )
 // Read from the element on save so the password never becomes reactive state.
+const section = useTemplateRef<HTMLElement>('section')
 const passwordInput = useTemplateRef<HTMLInputElement>('passwordInput')
 
 const labelText = computed(() =>
@@ -23,6 +25,10 @@ const labelText = computed(() =>
 )
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 
+useSecretEntry(section, () => ({
+  id: 'saved-password',
+  name: props.host?.name ?? '',
+}))
 useHostFormSection().onSaved(async (host) => {
   const typed = passwordInput.value?.value
   if (typed) await save(host.id, typed)
@@ -37,7 +43,7 @@ async function onForgetClick(): Promise<void> {
 </script>
 
 <template>
-  <div class="section">
+  <div ref="section" class="section">
     <label>
       {{ labelText }}
       <input ref="passwordInput" name="saved-password" type="password" autocomplete="off" />

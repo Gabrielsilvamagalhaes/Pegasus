@@ -1,5 +1,6 @@
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { afterEach } from 'vitest'
 import { type Component, defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
@@ -17,6 +18,9 @@ import TabBar from '../../tabs/TabBar.vue'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
 import HostList from '../HostList.vue'
 import HostWorkspaceLayer from '../HostWorkspaceLayer.vue'
+
+// A window left from another test would keep the focus and hear the gestures.
+enableAutoUnmount(afterEach)
 
 /** The fakes behind a mounted window, and how to drive it. */
 export interface MountedHosts {
@@ -48,6 +52,7 @@ export async function mountHosts(
   service?: FakeTerminalService,
   layer: Component = HostWorkspaceLayer,
   terminals = false,
+  translations = createTranslations(),
 ): Promise<MountedHosts> {
   const hosts = new FakeHostService(savedHosts())
   const credentials = new FakeCredentialService()
@@ -62,7 +67,7 @@ export async function mountHosts(
     [credentialServiceKey as symbol]: credentials,
     [terminalServiceKey as symbol]: terminal,
   }
-  const global = { plugins: [createPinia(), createTranslations()], provide }
+  const global = { plugins: [createPinia(), translations], provide }
   const wrapper = mount(window, { global, attachTo: document.body })
   await flushPromises()
   return { hosts, credentials, terminal, screens: fakes.screens, wrapper, ...driverOf(wrapper) }

@@ -49,6 +49,9 @@ type keyringCall struct {
 	// abandoned means its caller stopped waiting, so whoever comes next fails at
 	// once instead of waiting for a dialog nobody answers.
 	abandoned bool
+	// finished means the outcome is on its way to the caller, who can no longer
+	// give up. It and abandoned exclude each other.
+	finished bool
 }
 
 // NewKeyring returns the keyring of the desktop session. It connects on the
@@ -61,21 +64,15 @@ func newKeyring(library keyringLibrary, limit time.Duration) *Keyring {
 	return &Keyring{library: library, limit: limit, turn: make(chan struct{}, 1)}
 }
 
-// Save implements SecretStore.
+// Save implements SecretStore. A write that ends after the caller was told that
+// it failed is reverted (issue #5): nothing would refer to the entry.
 //
 //	err := store.Save(ctx, ref, secret)
 func (k *Keyring) Save(ctx context.Context, ref host.SecretRef, secret Secret) error {
-	_, err := k.call(ctx, func(ctx context.Context) (string, error) {
-		// Reading first makes the unlock dialog appear before anything is written.
-		// If the caller gave up meanwhile, it was told that nothing was saved.
-		_, err := k.library.Get(keyringService, string(ref))
-		if err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			return "", err
-		}
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		return "", k.library.Set(keyringService, string(ref), string(secret))
+	entry := &keyringEntry{library: k.library, ref: ref}
+	_, err := k.call(ctx, keyringOperation{
+		run:    func(ctx context.Context) (string, error) { return "", entry.replace(ctx, string(secret)) },
+		revert: entry.revertUnclaimed,
 	})
 	return err
 }
@@ -84,20 +81,26 @@ func (k *Keyring) Save(ctx context.Context, ref host.SecretRef, secret Secret) e
 //
 //	secret, err := store.Read(ctx, ref)
 func (k *Keyring) Read(ctx context.Context, ref host.SecretRef) (Secret, error) {
-	found, err := k.call(ctx, func(context.Context) (string, error) {
-		return k.library.Get(keyringService, string(ref))
-	})
+	entry := &keyringEntry{library: k.library, ref: ref}
+	found, err := k.call(ctx, keyringOperation{run: func(context.Context) (string, error) { return entry.read() }})
 	return Secret(found), err
 }
 
-// Delete implements SecretStore.
+// Delete implements SecretStore. One that ends after the caller gave up is not
+// reverted: the reference then leads to nothing, which reads as not saved.
 //
 //	err := store.Delete(ctx, ref)
 func (k *Keyring) Delete(ctx context.Context, ref host.SecretRef) error {
-	_, err := k.call(ctx, func(context.Context) (string, error) {
-		return "", k.library.Delete(keyringService, string(ref))
-	})
+	entry := &keyringEntry{library: k.library, ref: ref}
+	_, err := k.call(ctx, keyringOperation{run: func(context.Context) (string, error) { return "", entry.remove() }})
 	return err
+}
+
+// keyringOperation is what one call does with the library.
+type keyringOperation struct {
+	run func(ctx context.Context) (string, error)
+	// revert takes back a run that succeeded too late, or is nil.
+	revert func()
 }
 
 type keyringReply struct {
@@ -105,36 +108,43 @@ type keyringReply struct {
 	err   error
 }
 
-// call runs one library call and waits for it up to the limit. The library
-// cannot be interrupted, so a call given up on keeps its goroutine until the
+// call runs one operation and waits for it up to the limit. The library cannot
+// be interrupted, so an operation given up on keeps its goroutine until the
 // dialog is answered; holding the turn keeps that to one goroutine.
-func (k *Keyring) call(
-	ctx context.Context, operation func(context.Context) (string, error),
-) (string, error) {
+func (k *Keyring) call(ctx context.Context, operation keyringOperation) (string, error) {
 	limited, cancel := context.WithTimeout(ctx, k.limit)
 	defer cancel()
 	running, err := k.takeTurn(limited)
 	if err != nil {
 		return "", gaveUp(ctx, err)
 	}
+	replies := k.start(limited, running, operation)
 	select {
-	case reply := <-k.start(limited, operation):
+	case reply := <-replies:
 		return reply.found, classifyKeyringError(reply.err)
 	case <-limited.Done():
-		k.abandon(running)
-		return "", gaveUp(ctx, limited.Err())
+		if k.abandon(running) {
+			return "", gaveUp(ctx, limited.Err())
+		}
+		reply := <-replies
+		return reply.found, classifyKeyringError(reply.err)
 	}
 }
 
-// start needs the turn, which it gives back when operation returns.
-func (k *Keyring) start(
-	ctx context.Context, operation func(context.Context) (string, error),
-) <-chan keyringReply {
+// start needs the turn, which it gives back when the operation is over,
+// reverting included.
+func (k *Keyring) start(ctx context.Context, running *keyringCall, operation keyringOperation) <-chan keyringReply {
 	replies := make(chan keyringReply, 1)
 	go func() {
 		defer k.endTurn()
-		found, err := operation(ctx)
-		replies <- keyringReply{found: found, err: err}
+		found, err := operation.run(ctx)
+		if k.finish(running) {
+			replies <- keyringReply{found: found, err: err}
+			return
+		}
+		if err == nil && operation.revert != nil {
+			operation.revert()
+		}
 	}()
 	return replies
 }
@@ -160,10 +170,21 @@ func (k *Keyring) isStuck() bool {
 	return k.current != nil && k.current.abandoned
 }
 
-func (k *Keyring) abandon(given *keyringCall) {
+// abandon reports whether the caller may stop waiting. False means the outcome
+// was decided just before.
+func (k *Keyring) abandon(running *keyringCall) bool {
 	k.mutex.Lock()
 	defer k.mutex.Unlock()
-	given.abandoned = true
+	running.abandoned = !running.finished
+	return running.abandoned
+}
+
+// finish reports whether the caller is still there to receive the outcome.
+func (k *Keyring) finish(running *keyringCall) bool {
+	k.mutex.Lock()
+	defer k.mutex.Unlock()
+	running.finished = !running.abandoned
+	return running.finished
 }
 
 func (k *Keyring) endTurn() {
@@ -184,9 +205,10 @@ func gaveUp(ctx context.Context, cause error) error {
 // classifyKeyringError goes by text because the library exports one error
 // only. Anything unknown counts as no keyring: the secret is then asked for.
 func classifyKeyringError(err error) error {
+	var failure *Failure
 	switch {
-	case err == nil:
-		return nil
+	case err == nil, errors.As(err, &failure):
+		return err
 	case errors.Is(err, keyring.ErrNotFound):
 		return ErrNotFound
 	case errors.Is(err, context.Canceled):

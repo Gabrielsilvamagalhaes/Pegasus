@@ -337,3 +337,14 @@ func TestDeletingAHostRemovesItsKeyringEntries(t *testing.T) {
 	app.assertKeyringHolds(t)
 	assertCode(t, receive(t, app.open(t.Context())), codeHostNotFound)
 }
+
+// Regression for issue #5: the notice did not say what kind of secret it was
+// about, so another kind would have been called a password.
+func TestTheNoticeOfAnUnsavedSecretSaysItsKind(t *testing.T) {
+	events := newFakeEventBus()
+	question := session.CredentialQuestion{HostID: "h1", Label: "web-1", Kind: "passphrase"}
+	newCredentialPrompts(events.emit).CredentialNotSaved(question, vault.ErrLocked)
+	if sent := events.all(); !strings.Contains(sent, `"kind":"passphrase"`) {
+		t.Errorf("event = %s, want the kind", sent)
+	}
+}
