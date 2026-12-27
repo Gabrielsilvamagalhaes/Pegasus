@@ -7,7 +7,7 @@ import type { CallFailure } from '../../services/callFailure'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import ApprovalActions from './ApprovalActions.vue'
 import ApprovalText from './ApprovalText.vue'
-import { approvalKindViews } from './approvalKinds'
+import { viewOfKind } from './approvalKinds'
 
 const props = defineProps<{
   request: ApprovalRequest
@@ -25,7 +25,7 @@ const settled = useSettledOnScreen(() => props.shown)
 const isRead = ref(false)
 
 // A kind this window does not know can be denied only.
-const view = computed(() => approvalKindViews[props.request.kind] ?? null)
+const view = computed(() => viewOfKind(props.request.kind))
 const canApprove = computed(
   () => view.value !== null && settled.value && isRead.value && !props.answering,
 )

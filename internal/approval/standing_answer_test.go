@@ -9,32 +9,28 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 )
 
-// FakeStandingAnswers keeps texts in memory. Refusal fails Check and Keep,
-// UndoErr fails the undo, and OnKeep runs while Keep does.
+// FakeStandingAnswers keeps texts in memory. Refusal fails Check, Failure fails
+// Keep, and OnCheck runs while Check does.
 type FakeStandingAnswers struct {
 	Refusal error
-	UndoErr error
-	OnKeep  func()
+	Failure error
+	OnCheck func()
 	Kept    []string
 }
 
-func (f *FakeStandingAnswers) Check(context.Context, approval.Request) error { return f.Refusal }
-
-func (f *FakeStandingAnswers) Keep(_ context.Context, request approval.Request) (func(context.Context) error, error) {
-	if f.OnKeep != nil {
-		f.OnKeep()
+func (f *FakeStandingAnswers) Check(context.Context, approval.Request) error {
+	if f.OnCheck != nil {
+		f.OnCheck()
 	}
-	if f.Refusal != nil {
-		return nil, f.Refusal
+	return f.Refusal
+}
+
+func (f *FakeStandingAnswers) Keep(ctx context.Context, request approval.Request) error {
+	if f.Failure != nil || ctx.Err() != nil {
+		return errors.Join(f.Failure, ctx.Err())
 	}
 	f.Kept = append(f.Kept, request.Text)
-	return func(ctx context.Context) error {
-		if f.UndoErr != nil {
-			return f.UndoErr
-		}
-		f.Kept = slices.DeleteFunc(f.Kept, func(kept string) bool { return kept == request.Text })
-		return ctx.Err()
-	}, nil
+	return nil
 }
 
 func newKeepingDesk(t *testing.T) (*desk, *FakeStandingAnswers) {
@@ -44,28 +40,68 @@ func newKeepingDesk(t *testing.T) (*desk, *FakeStandingAnswers) {
 	return d, answers
 }
 
-func TestAnswerAlwaysKeepsTheAnswerAndApprovesTheRequest(t *testing.T) {
+func (d *desk) answerAlways(ctx context.Context, id approval.ID) <-chan error {
+	results := make(chan error, 1)
+	go func() { results <- d.AnswerAlways(ctx, id) }()
+	return results
+}
+
+func TestAnAnswerIsKeptOnlyOnceWhatWasApprovedRan(t *testing.T) {
+	full := errors.New("disk full")
+	for name, tc := range map[string]struct {
+		hasRun  bool
+		failure error
+		want    error
+		kept    []string
+	}{
+		"ran":            {true, nil, nil, []string{"make"}},
+		"did not run":    {false, nil, approval.ErrNotRun, nil},
+		"cannot be kept": {true, full, approval.ErrNotKept, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, answers := newKeepingDesk(t)
+			answers.Failure = tc.failure
+			waiting := d.ask(t.Context(), command("a", "make"))
+			asked := receive(t, d.asked)
+			if asked.NoAlways != nil {
+				t.Errorf("NoAlways = %v, want it offered", asked.NoAlways)
+			}
+			result := d.answerAlways(t.Context(), asked.ID)
+			approved := receive(t, waiting)
+			expect(t, approved, approval.Approved, nil)
+			if len(answers.Kept) != 0 || len(result) != 0 {
+				t.Errorf("kept %q before anything ran", answers.Kept)
+			}
+			// An agent that leaves does not cost the user their answer.
+			left, leave := context.WithCancel(t.Context())
+			leave()
+			approved.decision.Conclude(left, tc.hasRun)
+			approved.decision.Conclude(left, true)
+			if err := receive(t, result); !errors.Is(err, tc.want) || tc.failure != nil && !errors.Is(err, tc.failure) {
+				t.Errorf("AnswerAlways() error = %v, want %v", err, tc.want)
+			}
+			if !slices.Equal(answers.Kept, tc.kept) {
+				t.Errorf("kept %q, want %q", answers.Kept, tc.kept)
+			}
+		})
+	}
+}
+
+func TestAnAnswerForOnceKeepsNothing(t *testing.T) {
 	d, answers := newKeepingDesk(t)
 	waiting := d.ask(t.Context(), command("a", "make"))
-	asked := receive(t, d.asked)
-	if asked.NoAlways != nil {
-		t.Errorf("NoAlways = %v, want it offered", asked.NoAlways)
+	if err := d.Answer(receive(t, d.asked).ID, approval.Decision{Verdict: approval.Approved}); err != nil {
+		t.Fatal(err)
 	}
-	if err := d.AnswerAlways(t.Context(), asked.ID); err != nil {
-		t.Errorf("AnswerAlways() error = %v", err)
-	}
-	expect(t, receive(t, waiting), approval.Approved, nil)
-	if err := d.AnswerAlways(t.Context(), asked.ID); !errors.Is(err, approval.ErrNotPending) {
-		t.Errorf("second AnswerAlways() error = %v, want ErrNotPending", err)
-	}
-	if !slices.Equal(answers.Kept, []string{"make"}) {
-		t.Errorf("kept %q, want the command once", answers.Kept)
+	receive(t, waiting).decision.Conclude(t.Context(), true)
+	if len(answers.Kept) != 0 {
+		t.Errorf("kept %q, want nothing", answers.Kept)
 	}
 }
 
 func TestAnAnswerThatCannotBeKeptLeavesTheRequestWaiting(t *testing.T) {
 	d, answers := newKeepingDesk(t)
-	answers.Refusal = errors.New("disk full")
+	answers.Refusal = errors.New("not plain")
 	waiting := d.ask(t.Context(), command("a", "make"))
 	asked := receive(t, d.asked)
 	if !errors.Is(asked.NoAlways, answers.Refusal) {
@@ -114,7 +150,7 @@ func TestNothingIsKeptForARequestThatEndsMeanwhile(t *testing.T) {
 			defer cancel()
 			waiting := d.ask(ctx, command("a", "make"))
 			asked := receive(t, d.asked)
-			answers.OnKeep = func() {
+			answers.OnCheck = func() {
 				tc.end(d, asked.ID, cancel)
 				receive(t, d.settled)
 			}
@@ -128,25 +164,34 @@ func TestNothingIsKeptForARequestThatEndsMeanwhile(t *testing.T) {
 	}
 }
 
-func TestAnAnswerLeftBehindIsReported(t *testing.T) {
-	d, answers := newKeepingDesk(t)
-	d.ask(t.Context(), command("a", "make"))
-	asked := receive(t, d.asked)
-	answers.OnKeep, answers.UndoErr = func() { d.DenyAll() }, errors.New("disk full")
-	err := d.AnswerAlways(t.Context(), asked.ID)
-	if !errors.Is(err, approval.ErrAnswerLeftBehind) || !errors.Is(err, answers.UndoErr) {
-		t.Errorf("AnswerAlways() error = %v, want ErrAnswerLeftBehind and why", err)
+// The answer and the end of the call arrive together, and either can win.
+func TestAnAnswerNobodyTakesIsNotLeftWaiting(t *testing.T) {
+	for range 200 {
+		d, answers := newKeepingDesk(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		waiting := d.ask(ctx, command("a", "make"))
+		asked := receive(t, d.asked)
+		result := d.answerAlways(t.Context(), asked.ID)
+		cancel()
+		if got := receive(t, waiting); got.err == nil {
+			got.decision.Conclude(ctx, false)
+		}
+		err := receive(t, result)
+		if !errors.Is(err, approval.ErrNotRun) && !errors.Is(err, approval.ErrNotPending) || len(answers.Kept) != 0 {
+			t.Fatalf("AnswerAlways() error = %v with %q kept, want nothing kept", err, answers.Kept)
+		}
 	}
 }
 
-// The window may close the call at the moment the request ends.
-func TestTheAnswerIsTakenBackForACallerThatLeft(t *testing.T) {
-	d, answers := newKeepingDesk(t)
+func TestAWindowThatStopsWaitingGetsAnswered(t *testing.T) {
+	d, _ := newKeepingDesk(t)
 	d.ask(t.Context(), command("a", "make"))
 	asked := receive(t, d.asked)
 	ctx, leave := context.WithCancel(t.Context())
-	answers.OnKeep = func() { d.DenyAll(); leave() }
-	if err := d.AnswerAlways(ctx, asked.ID); errors.Is(err, approval.ErrAnswerLeftBehind) || len(answers.Kept) != 0 {
-		t.Errorf("AnswerAlways() error = %v with %q kept, want nothing left", err, answers.Kept)
+	result := d.answerAlways(ctx, asked.ID)
+	receive(t, d.settled)
+	leave()
+	if err := receive(t, result); !errors.Is(err, context.Canceled) {
+		t.Errorf("AnswerAlways() error = %v, want context.Canceled", err)
 	}
 }

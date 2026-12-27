@@ -24,8 +24,9 @@ interface FailedAnswer {
 
 /**
  * Answers the request that `current` names, once. It leaves the screen when the
- * backend says that it settled. A failure outlives its request: the user must
- * learn that the line they allowed was not saved, or that it was and nothing ran.
+ * backend says that it settled. An answer for good is told of later, once its
+ * command ran, so a failure outlives its request: the user must learn that the
+ * line they allowed was not added.
  *
  * @example const { answering, approveOnce } = useApprovalAnswer(service, () => request.value?.id ?? null)
  */
@@ -34,20 +35,18 @@ export function useApprovalAnswer(
   current: () => ApprovalId | null,
 ): ApprovalAnswer {
   const answered = ref<ApprovalId | null>(null)
-  const failed = shallowRef<FailedAnswer | null>(null)
+  const failed = shallowRef<FailedAnswer[]>([])
   const reasonFor = (isCurrent: boolean) =>
-    computed(() =>
-      failed.value && (failed.value.id === current()) === isCurrent ? failed.value.reason : null,
-    )
+    computed(() => failed.value.find(({ id }) => (id === current()) === isCurrent)?.reason ?? null)
   async function send(call: (id: ApprovalId) => Promise<void>): Promise<void> {
     const id = current()
     if (id === null || answered.value === id) return
     answered.value = id
-    failed.value = null
+    failed.value = failed.value.filter((earlier) => earlier.id !== id)
     try {
       await call(id)
     } catch (error) {
-      failed.value = { id, reason: readCallFailure(error) }
+      failed.value = [...failed.value, { id, reason: readCallFailure(error) }]
       if (answered.value === id) answered.value = null
     }
   }
@@ -59,7 +58,8 @@ export function useApprovalAnswer(
     alwaysAllow: () => send((id) => service.alwaysAllow(id)),
     deny: (message) => send((id) => service.deny(id, message)),
     dismissLateFailure: () => {
-      failed.value = null
+      const shown = failed.value.find(({ id }) => id !== current())
+      failed.value = failed.value.filter((failure) => failure !== shown)
     },
   }
 }

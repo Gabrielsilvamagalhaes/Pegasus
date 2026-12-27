@@ -188,7 +188,7 @@ the call. An `*AgentError` returned after `next` is taken as a decision to withh
 `Decision` with `Approved`, `Denied`, `Expired` or `Withdrawn`. The interface answers by ID, and an
 answer is good for that request only. `DenyAll` denies whatever waits. Limits: one request per
 session and eight in all, and a time to answer that the user sets from 1 to 60 minutes, five by
-default. After a denial the session can request nothing for a minute. After a request that nobody
+default. After a denial without a message the session can request nothing for a minute. After a request that nobody
 answered or the agent dropped, the same one cannot come back for a minute, and a drop also pauses
 the session for ten seconds.
 
@@ -203,15 +203,24 @@ A new kind of request (#18, #21, #24) is one file and one line on each side:
 
 "Always allow" is refused for every kind that has no `KeepAnswers` line in `composeAgentBridge`, by
 the backend and not only in the window. `Queue.AnswerAlways` asks the `approval.StandingAnswers` of
-the kind to keep the answer and approves the request, or does neither: when saving fails nothing runs
-and the request still waits, and when the request ends meanwhile what was saved is taken back.
+the kind whether the answer can be kept, and approves the request. The answer is kept only once the
+request was carried out: whoever asked calls `Decision.Conclude`, and until then no other call profits
+from it. When nothing shows that it ran, nothing is kept. So the call of the window returns late, and
+what it says can be about a request that has left the screen.
 
 For a command, what is kept is the exact command as one entry of the allowlist of the host.
-`policy.Policy.WithLine` decides whether an entry can stand for it. It cannot when the command has
-quotes or shell syntax, is longer than 200 characters, or is a bare name of the default list, which
-stands for more than itself, and it is not offered where the host asks about every command. An entry
-off the default list allows its own bytes and no pipeline with it. The write is bound to the login
-the session was opened with.
+`policy.Policy.WithLine` decides whether an entry can stand for it. It cannot when the command
+
+- has quotes or shell syntax, or is longer than 200 characters;
+- is a bare name of the default list, which stands for more than itself;
+- starts with a builtin or word of bash or zsh that can run other text or change what a later line
+  means, such as `fc`, `eval`, `alias`, `cd` or `export` (`policy/shell_words.go`);
+- names a shell without a script, or `sudo`, `su`, `doas`, `pkexec`, `run0` or `sudoedit`, anywhere.
+
+It is not offered where the host asks about every command. An entry off the default list allows its
+own bytes and no pipeline with it. It is for the login it was allowed for: a trigger takes these
+entries off when the address, port or user of the host changes. The trigger repeats the default list,
+so a name that joins that list needs a migration.
 
 A denial can carry a message. `Queue.Answer` replaces its controls and cuts it to 500 characters, and
 the agent reads it in `user_message`, a field in the output schema of every tool with
@@ -227,8 +236,8 @@ before the end of the text was in view, nor in the first 700 ms after it came on
 over when it was covered, in another tab or in a window without the focus. A denial works at once.
 
 `approval.Notifier` is how a request reaches a user who looks elsewhere. `app.approvalNotices` calls
-it once for each request that arrives while the window does not have the focus, with the name of the
-host and nothing of the request.
+it once for each request that waits while the window does not have the focus, also when the user
+leaves the window with the question open, with the name of the host and nothing of the request.
 
 ### Commands and shell integration
 

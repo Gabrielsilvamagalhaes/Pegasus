@@ -2,7 +2,7 @@ package app
 
 import (
 	"fmt"
-	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -21,29 +21,58 @@ const (
 	approvalNoticeText   = "The agent is waiting for your approval."
 )
 
+// focusedWindow is the part of the Wails window whose focus is followed.
+type focusedWindow interface {
+	onFocusChanged(listener func(hasFocus bool))
+}
+
 // windowFocus follows the focus of the window through its events. Asking the
 // window instead waits for the main thread, which waits for the agent when the
 // application quits.
-type windowFocus struct{ hasFocus atomic.Bool }
+type windowFocus struct {
+	hasFocus atomic.Bool
+	// onLost is set before there is a window.
+	onLost func()
+}
 
 // followWindowFocus follows the windows created from now on.
 func followWindowFocus(wails *application.App) *windowFocus {
 	focus := &windowFocus{}
-	wails.Window.OnCreate(func(created application.Window) {
-		created.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { focus.hasFocus.Store(true) })
-		created.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { focus.hasFocus.Store(false) })
-	})
+	wails.Window.OnCreate(func(created application.Window) { focus.watch(wailsFocusedWindow{window: created}) })
 	return focus
 }
 
-// approvalNotices tells a user who looks elsewhere that the agent waits, once
-// for each request. A slow desktop holds neither the agent nor the queue up.
+func (w *windowFocus) watch(window focusedWindow) {
+	window.onFocusChanged(func(hasFocus bool) {
+		w.hasFocus.Store(hasFocus)
+		if !hasFocus && w.onLost != nil {
+			w.onLost()
+		}
+	})
+}
+
+// wailsFocusedWindow adapts a Wails window to focusedWindow.
+type wailsFocusedWindow struct{ window application.Window }
+
+func (w wailsFocusedWindow) onFocusChanged(listener func(hasFocus bool)) {
+	w.window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { listener(true) })
+	w.window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { listener(false) })
+}
+
+// approvalNotices tells a user who looks elsewhere that the agent waits: when it
+// asks, or when they leave the window with the question open. It tells once for
+// each request. A slow desktop holds neither the agent nor the queue up.
 type approvalNotices struct {
 	notifier approval.Notifier
 	sessions sessionLister
 	focus    *windowFocus
 
-	waiting chan session.ID
+	mutex sync.Mutex
+	// untold holds the requests that wait and that no notification told of,
+	// oldest first.
+	untold []approval.Pending
+
+	wake    chan struct{}
 	closed  chan struct{}
 	closing sync.Once
 	sending sync.WaitGroup
@@ -55,21 +84,32 @@ func newApprovalNotices(
 ) *approvalNotices {
 	notices := &approvalNotices{
 		notifier: notifier, sessions: sessions, focus: focus,
-		waiting: make(chan session.ID, approval.MaxPending), closed: make(chan struct{}),
+		wake: make(chan struct{}, 1), closed: make(chan struct{}),
 	}
-	notices.sending.Go(notices.send)
+	focus.onLost = notices.wakeUp
 	queue.OnAsked(notices.onAsked)
+	queue.OnSettled(notices.onSettled)
+	notices.sending.Go(notices.send)
 	return notices
 }
 
 func (a *approvalNotices) onAsked(pending approval.Pending) {
-	if a.focus.hasFocus.Load() {
-		return
-	}
+	a.mutex.Lock()
+	a.untold = append(a.untold, pending)
+	a.mutex.Unlock()
+	a.wakeUp()
+}
+
+func (a *approvalNotices) onSettled(id approval.ID) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.untold = slices.DeleteFunc(a.untold, func(pending approval.Pending) bool { return pending.ID == id })
+}
+
+func (a *approvalNotices) wakeUp() {
 	select {
-	case a.waiting <- pending.SessionID:
+	case a.wake <- struct{}{}:
 	default:
-		slog.Warn("approval_notice_dropped", "session_id", pending.SessionID)
 	}
 }
 
@@ -78,10 +118,24 @@ func (a *approvalNotices) send() {
 		select {
 		case <-a.closed:
 			return
-		case id := <-a.waiting:
-			a.notifier.Notify(approvalNoticeTitle, a.textFor(id))
+		case <-a.wake:
+		}
+		for pending, isAway := a.next(); isAway; pending, isAway = a.next() {
+			a.notifier.Notify(approvalNoticeTitle, a.textFor(pending.SessionID))
 		}
 	}
+}
+
+// next takes the oldest request to tell of, or none while the window has the
+// focus.
+func (a *approvalNotices) next() (pending approval.Pending, isAway bool) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if a.focus.hasFocus.Load() || len(a.untold) == 0 {
+		return approval.Pending{}, false
+	}
+	pending, a.untold = a.untold[0], a.untold[1:]
+	return pending, true
 }
 
 // textFor names a saved host only: the label of any other session can hold an

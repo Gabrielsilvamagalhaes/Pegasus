@@ -319,11 +319,41 @@ test('the message goes with the denial, and Enter in it answers nothing', async 
   expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'deny', message: 'use staging' }])
 })
 
+test('no button takes a second answer while the first is on its way', async () => {
+  const { wrapper, approvals, click } = await mountWindow()
+  await wait()
+  approvals.answering = new Promise(() => {})
+  await click(always)
+  for (const button of [approve, always, deny]) {
+    expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
+  }
+})
+
+test('the buttons wait for 700 ms on screen, again after the window was hidden', async () => {
+  const { wrapper } = await mountWindow()
+  const disabled = () => wrapper.get<HTMLButtonElement>(always).element.disabled
+  await wait(699)
+  expect(disabled()).toBe(true)
+  await wait(1)
+  expect(disabled()).toBe(false)
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await wait(5000)
+  expect(disabled()).toBe(true)
+  visibility.mockReturnValue('visible')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await wait(699)
+  expect(disabled()).toBe(true)
+  await wait(1)
+  expect(disabled()).toBe(false)
+})
+
 test('always allow says what it does, on which host', async () => {
   const { wrapper } = await mountWindow()
   const text = wrapper.get('.approval').text()
   expect(text).toContain('adds exactly this line to the allowlist of web-1')
   expect(text).toContain('until you remove the line in the settings of the host')
+  expect(text).toContain('The same line can do something else later: a script can change')
 })
 
 test('where always allow is not offered, the reason stands in its place', async () => {
@@ -349,15 +379,18 @@ test('the most dangerous button comes last, and where no other one is', async ()
   expect(names()).toEqual(['deny-request', 'approve-request'])
   const grid = /\.actions \{([^}]*)\}/.exec(actionsSource)?.[1]
   expect(grid).toContain('grid-template-columns: auto auto 1fr;')
+  const last = /name='always-allow'\] \{([^}]*)\}/.exec(actionsSource)?.[1]
+  expect(last).toContain('justify-self: end;')
+  expect(last).toContain('margin-left: 48px;')
 })
 
-test('a line that could not be saved leaves the request waiting', async () => {
+test('an answer that was refused leaves the request waiting', async () => {
   const { wrapper, approvals, click } = await mountWindow()
-  const cause = { code: 'approval.not_kept', detail: 'disk full' }
+  const cause = { code: 'policy.line_not_plain', detail: 'x' }
   approvals.error = new Error('x', { cause })
   await wait()
   await click(always)
-  expect(wrapper.get('.approval .failure').text()).toContain('so nothing ran')
+  expect(wrapper.get('.approval .failure').text()).toContain('cannot stand for this command')
   approvals.error = null
   await click(approve)
   expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'once' }])
@@ -365,7 +398,7 @@ test('a line that could not be saved leaves the request waiting', async () => {
 
 test('what became of an answer is told after its request left', async () => {
   const { wrapper, approvals, click } = await mountWindow()
-  const cause = { code: 'approval.left_behind', detail: 'x' }
+  const cause = { code: 'approval.not_kept', detail: 'disk full' }
   approvals.error = new Error('x', { cause })
   await wait()
   approvals.answering = new Promise((resolve) => setTimeout(resolve, 100))
@@ -373,21 +406,25 @@ test('what became of an answer is told after its request left', async () => {
   approvals.drop('request-ls')
   await wait(100)
   expect(wrapper.find('.approval').exists()).toBe(false)
-  expect(wrapper.get('.late-failure').text()).toContain('Remove it in the settings of the host.')
+  expect(wrapper.get('.late-failure').text()).toContain('The command ran, but its line')
   await click('[name=dismiss-late-failure]')
   expect(wrapper.find('.late-failure').exists()).toBe(false)
 })
 
-test('a kind this window cannot show can only be denied', async () => {
-  const { wrapper, approvals, click } = await mountWindow([approvalRequest('x', { kind: 'new' })])
-  await wait()
-  expect(wrapper.get('.approval h2').text()).toContain('You can only deny it.')
-  for (const button of [approve, always]) {
-    expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
-  }
-  await click(deny)
-  expect(approvals.answers).toHaveLength(1)
-})
+// An object also answers for the names it inherits.
+test.each(['new', 'constructor', 'toString', '__proto__', 'hasOwnProperty', ''])(
+  'the kind "%s", which this window cannot show, can only be denied',
+  async (kind) => {
+    const { wrapper, approvals, click } = await mountWindow([approvalRequest('x', { kind })])
+    await wait()
+    expect(wrapper.get('.approval h2').text()).toContain('You can only deny it.')
+    for (const button of [approve, always]) {
+      expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
+    }
+    await click(deny)
+    expect(approvals.answers).toHaveLength(1)
+  },
+)
 
 test('a box without a height shows nothing of the command', async () => {
   Object.assign(box, { shown: 0, content: 0 })

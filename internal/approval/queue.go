@@ -24,9 +24,6 @@ type Queue struct {
 	// standing and terminals are set before the first Ask.
 	standing  map[Kind]StandingAnswers
 	terminals ControlledTerminals
-	// keeping is held by AnswerAlways, so that two of them never keep and take
-	// back the same answer. It is taken before mutex.
-	keeping sync.Mutex
 
 	mutex   sync.Mutex
 	timeout time.Duration
@@ -74,8 +71,9 @@ func (q *Queue) OnAsked(listener func(Pending)) {
 	q.onAsked = append(q.onAsked, listener)
 }
 
-// OnSettled calls listener when a request ends, however it ends, and always
-// after OnAsked told of it.
+// OnSettled calls listener when a request ends, however it ends. OnAsked told of
+// it before, unless it ended before anybody could see it: Pending may have listed
+// it all the same.
 //
 //	queue.OnSettled(func(id approval.ID) { hide(id) })
 func (q *Queue) OnSettled(listener func(ID)) {
@@ -100,12 +98,12 @@ func (q *Queue) Ask(ctx context.Context, request Request) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
+	defer q.tellSettled(waiting.ID)
 	if q.withdrawIfTaken(request.SessionID) {
 		return <-waiting.decision, nil
 	}
 	expired := q.clock.After(q.currentTimeout())
 	q.tellAsked(waiting.Pending)
-	defer q.tellSettled(waiting.ID)
 	return q.await(ctx, waiting, expired)
 }
 
@@ -119,9 +117,22 @@ func (q *Queue) await(ctx context.Context, waiting waitingRequest, expired <-cha
 		return <-waiting.decision, nil
 	case <-ctx.Done():
 		q.drop(waiting.Pending)
+		discard(ctx, waiting)
 		return Decision{}, ctx.Err()
 	case <-q.closed:
+		q.drop(waiting.Pending)
+		discard(ctx, waiting)
 		return Decision{}, ErrClosed
+	}
+}
+
+// discard is for an answer that arrived together with the end of the request,
+// which counts. The request was dropped, so none comes after it.
+func discard(ctx context.Context, waiting waitingRequest) {
+	select {
+	case decision := <-waiting.decision:
+		decision.Conclude(ctx, false)
+	default:
 	}
 }
 
@@ -235,7 +246,9 @@ func (q *Queue) settle(id ID, decision Decision) error {
 	}
 	switch decision.Verdict {
 	case Denied:
-		q.paused[taken.SessionID] = q.clock.Now().Add(RepeatCooldown)
+		if decision.Message == "" {
+			q.paused[taken.SessionID] = q.clock.Now().Add(RepeatCooldown)
+		}
 	case Expired:
 		q.refused[taken.Request] = q.clock.Now().Add(RepeatCooldown)
 	}

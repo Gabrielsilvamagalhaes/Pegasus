@@ -29,9 +29,23 @@ async function pass(milliseconds: number): Promise<void> {
 
 test('settles a moment after it is on screen', async () => {
   const wrapper = mountThing()
-  await pass(600)
+  await pass(699)
   expect(wrapper.text()).toBe('false')
-  await pass(100)
+  await pass(1)
+  expect(wrapper.text()).toBe('true')
+})
+
+test('a window that is hidden settles nothing', async () => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const wrapper = mountThing()
+  await pass(700)
+  visibility.mockReturnValue('hidden')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await pass(5000)
+  expect(wrapper.text()).toBe('false')
+  visibility.mockReturnValue('visible')
+  document.dispatchEvent(new Event('visibilitychange'))
+  await pass(700)
   expect(wrapper.text()).toBe('true')
 })
 

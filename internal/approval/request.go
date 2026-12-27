@@ -20,8 +20,9 @@ const (
 	// chose another time with TimeoutSetting.
 	DefaultTimeout = 5 * time.Minute
 	// RepeatCooldown is how long a session may request nothing at all after the
-	// user denied a request, and how long the same request is refused after the
-	// user did not answer it or the agent dropped it.
+	// user denied a request without a message, and how long the same request is
+	// refused after the user did not answer it or the agent dropped it. A message
+	// tells the agent what to ask for instead, so it may ask at once.
 	RepeatCooldown = time.Minute
 	// AbandonCooldown is how long a session may request nothing at all after
 	// the agent dropped a request.
@@ -95,6 +96,8 @@ type Decision struct {
 	// Message is what the user tells the agent with a denial, in at most
 	// MaxDenialMessage characters without controls. It belongs in no log.
 	Message string
+	// standing is set by AnswerAlways, see Conclude.
+	standing *standingAnswer
 }
 
 // Clock tells the time and wakes up. The system clock is the default.

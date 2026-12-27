@@ -17,26 +17,35 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
-// FakeAllowlists passes on to the real hosts. Err fails what writes, and OnAdded
-// runs right after a line was added.
+// FakeAllowlists passes on to the real hosts. Err fails what writes, OnRead runs
+// right after a policy was read, and OnAdd right before a line is added.
 type FakeAllowlists struct {
 	*host.Repository
-	Err     error
-	OnAdded func()
+	Err    error
+	OnRead func()
+	OnAdd  func()
 }
 
-func (f *FakeAllowlists) AllowLine(ctx context.Context, id host.ID, login ssh.Target, command string) (bool, error) {
+func (f *FakeAllowlists) SessionPolicy(ctx context.Context, id host.ID, login ssh.Target) (policy.Policy, error) {
+	chosen, err := f.Repository.SessionPolicy(ctx, id, login)
+	if f.OnRead != nil {
+		f.OnRead()
+	}
+	return chosen, err
+}
+
+func (f *FakeAllowlists) AllowLine(ctx context.Context, id host.ID, login ssh.Target, command string) error {
+	if f.OnAdd != nil {
+		f.OnAdd()
+	}
 	if f.Err != nil {
-		return false, f.Err
+		return f.Err
 	}
-	isNew, err := f.Repository.AllowLine(ctx, id, login, command)
-	if f.OnAdded != nil {
-		f.OnAdded()
-	}
-	return isNew, err
+	return f.Repository.AllowLine(ctx, id, login, command)
 }
 
 // approvalDesk is a commandDesk with every gate of the application, in its
@@ -50,7 +59,12 @@ type approvalDesk struct {
 
 func newApprovalDesk(t *testing.T) *approvalDesk {
 	t.Helper()
-	inner := newCommandDesk(t, repeating)
+	return newApprovalDeskRunning(t, repeating)
+}
+
+func newApprovalDeskRunning(t *testing.T, run sessiontest.FakeCommand) *approvalDesk {
+	t.Helper()
+	inner := newCommandDesk(t, run)
 	desk := &approvalDesk{
 		commandDesk: inner, allowlists: &FakeAllowlists{Repository: inner.hosts}, journal: openAuditJournal(t),
 		panic: NewPanicGate(t.Context(), &FakeBlockStore{}, inner.approvals),
@@ -180,38 +194,56 @@ func TestAlwaysAllowIsNotForAHostThatWasEditedMeanwhile(t *testing.T) {
 	desk.expectList(t)
 }
 
-func TestNothingRunsWhenAlwaysAllowCannotBeSaved(t *testing.T) {
+func TestAlwaysAllowThatCannotBeSavedRunsOnceAndSaysSo(t *testing.T) {
 	desk := newApprovalDesk(t)
 	desk.allowlists.Err = errors.New("disk full")
 	results := desk.start(t.Context(), "make")
-	asked := receive(t, desk.asked)
-	if err := desk.approvals.AnswerAlways(t.Context(), asked.ID); !errors.Is(err, desk.allowlists.Err) {
+	err := desk.approvals.AnswerAlways(t.Context(), receive(t, desk.asked).ID)
+	if !errors.Is(err, approval.ErrNotKept) || !errors.Is(err, desk.allowlists.Err) {
 		t.Errorf("AnswerAlways() error = %v, want why it was not saved", err)
 	}
-	desk.expectNothingTyped(t)
-	desk.expectList(t)
-	if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}); err != nil {
-		t.Errorf("Answer() error = %v, want the request to take another answer", err)
-	}
 	if output := answered[RunCommandOutput](t, receive(t, results)); output.Status != StatusCompleted {
-		t.Errorf("run_command = %+v, want it approved this once", output)
+		t.Errorf("run_command = %+v, want it run this once", output)
 	}
+	desk.expectList(t)
+	desk.approved(t, "make")
 }
 
-// Whatever ends the request while the line is being saved wins.
+// Until its own call ran, the line must not let any other call through.
+func TestTheLineIsAddedOnlyOnceItsCommandRan(t *testing.T) {
+	desk := newApprovalDesk(t)
+	results := desk.start(t.Context(), "make")
+	asked := receive(t, desk.asked)
+	desk.allowlists.OnAdd = func() {
+		if !strings.Contains(desk.screen.Output(), "ran make") || len(desk.approvals.Pending()) != 0 {
+			t.Error("the line is added before its command ran")
+		}
+	}
+	desk.always(t, asked.ID)
+	receive(t, results)
+	desk.expectList(t, "make")
+}
+
+// The answer is on its way when something else ends the request.
 func TestAlwaysAllowLosesToWhatEndsTheRequest(t *testing.T) {
-	for name, end := range map[string]func(*testing.T, *approvalDesk){
-		"panic":          func(t *testing.T, d *approvalDesk) { block(t, d.panic) },
-		"takeover":       func(t *testing.T, d *approvalDesk) { d.press(t, "k") },
-		"session closed": func(_ *testing.T, d *approvalDesk) { _ = d.registry.Sessions().Close(d.id) },
-		"timeout":        func(_ *testing.T, d *approvalDesk) { d.alarm <- time.Time{} },
+	for name, end := range map[string]func(*testing.T, *approvalDesk, approval.ID){
+		"denial": func(t *testing.T, d *approvalDesk, id approval.ID) {
+			if err := d.approvals.Answer(id, approval.Decision{Verdict: approval.Denied, Message: "no"}); err != nil {
+				t.Error(err)
+			}
+		},
+		"panic":          func(t *testing.T, d *approvalDesk, _ approval.ID) { block(t, d.panic) },
+		"takeover":       func(t *testing.T, d *approvalDesk, _ approval.ID) { d.press(t, "k") },
+		"session closed": func(_ *testing.T, d *approvalDesk, _ approval.ID) { _ = d.registry.Sessions().Close(d.id) },
+		"timeout":        func(_ *testing.T, d *approvalDesk, _ approval.ID) { d.alarm <- time.Time{} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			desk := newApprovalDesk(t)
 			results := desk.start(t.Context(), "make")
 			asked := receive(t, desk.asked)
-			desk.allowlists.OnAdded = func() {
-				end(t, desk)
+			desk.allowlists.OnRead = func() {
+				desk.allowlists.OnRead = nil
+				end(t, desk, asked.ID)
 				receive(t, desk.settled)
 			}
 			if err := desk.approvals.AnswerAlways(t.Context(), asked.ID); !errors.Is(err, approval.ErrNotPending) {
@@ -224,14 +256,40 @@ func TestAlwaysAllowLosesToWhatEndsTheRequest(t *testing.T) {
 	}
 }
 
-func TestAlwaysAllowDoesNotRunOnAHostThatWasSwitchedOff(t *testing.T) {
-	desk := newApprovalDesk(t)
+// An approval is not enough: the command has to have run.
+func TestTheLineOfACommandThatDidNotRunIsNotKept(t *testing.T) {
+	for name, stop := range map[string]func(*testing.T, *approvalDesk){
+		"host switched off": func(t *testing.T, d *approvalDesk) { setAgentAllowed(t, d.hosts, d.hostID, false) },
+		"takeover": func(t *testing.T, d *approvalDesk) {
+			// The withdrawal comes too late for an answer that was given.
+			d.approvals.OnSettled(func(approval.ID) { d.press(t, "k") })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			desk := newApprovalDesk(t)
+			results := desk.start(t.Context(), "make")
+			asked := receive(t, desk.asked)
+			stop(t, desk)
+			if err := desk.approvals.AnswerAlways(t.Context(), asked.ID); !errors.Is(err, approval.ErrNotRun) {
+				t.Errorf("AnswerAlways() error = %v, want ErrNotRun", err)
+			}
+			receive(t, results)
+			desk.expectNothingTyped(t)
+			desk.expectList(t)
+		})
+	}
+}
+
+func TestTheLineOfALongCommandIsKeptWhileItRuns(t *testing.T) {
+	finish := make(chan struct{})
+	defer close(finish)
+	desk := newApprovalDeskRunning(t, func(string, func(string)) int { <-finish; return 0 })
 	results := desk.start(t.Context(), "make")
-	asked := receive(t, desk.asked)
-	setAgentAllowed(t, desk.hosts, desk.hostID, false)
-	desk.always(t, asked.ID)
-	expectRefusal(t, receive(t, results), unknownSessionText)
-	desk.expectNothingTyped(t)
+	desk.always(t, receive(t, desk.asked).ID)
+	if output := answered[RunCommandOutput](t, receive(t, results)); output.Status != StatusRunning {
+		t.Errorf("run_command = %+v, want it running", output)
+	}
+	desk.expectList(t, "make")
 }
 
 // FakeLogFile keeps what is logged, also while servers of the test still write.
@@ -276,6 +334,21 @@ func TestTheMessageOfADenialReachesTheAgentAsData(t *testing.T) {
 	if log := logged.String(); strings.Contains(log, "Friday") || !strings.Contains(log, "session_opened") {
 		t.Errorf("log = %s, want it without the message", log)
 	}
+}
+
+func TestTheAgentCanAskAtOnceForWhatTheMessageSays(t *testing.T) {
+	desk := newApprovalDesk(t)
+	results := desk.start(t.Context(), "make prod")
+	denial := approval.Decision{Verdict: approval.Denied, Message: "use make staging"}
+	if err := desk.approvals.Answer(receive(t, desk.asked).ID, denial); err != nil {
+		t.Fatal(err)
+	}
+	receive(t, results)
+	desk.approved(t, "make staging")
+	results = desk.start(t.Context(), "make prod")
+	desk.answer(t, approval.Denied)
+	receive(t, results)
+	expectLimit(t, receive(t, desk.start(t.Context(), "make x")), "a moment ago")
 }
 
 func TestADenialWithoutAMessageHasNoSuchField(t *testing.T) {

@@ -16,8 +16,7 @@ import (
 //	var hosts mcp.HostAllowlists = host.NewRepository(database)
 type HostAllowlists interface {
 	SessionPolicies
-	AllowLine(ctx context.Context, id host.ID, login ssh.Target, command string) (isNew bool, err error)
-	DisallowLine(ctx context.Context, id host.ID, login ssh.Target, command string) error
+	AllowLine(ctx context.Context, id host.ID, login ssh.Target, command string) error
 }
 
 type allowlistAnswers struct {
@@ -49,21 +48,12 @@ func (a allowlistAnswers) Check(ctx context.Context, request approval.Request) e
 }
 
 // Keep implements approval.StandingAnswers.
-func (a allowlistAnswers) Keep(ctx context.Context, request approval.Request) (func(context.Context) error, error) {
+func (a allowlistAnswers) Keep(ctx context.Context, request approval.Request) error {
 	login, err := a.loginFor(request)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	isNew, err := a.hosts.AllowLine(ctx, request.HostID, login, request.Text)
-	if err != nil {
-		return nil, err
-	}
-	return func(ctx context.Context) error {
-		if !isNew {
-			return nil
-		}
-		return a.hosts.DisallowLine(ctx, request.HostID, login, request.Text)
-	}, nil
+	return a.hosts.AllowLine(ctx, request.HostID, login, request.Text)
 }
 
 // loginFor returns the login of the session and not that of the host, which may
