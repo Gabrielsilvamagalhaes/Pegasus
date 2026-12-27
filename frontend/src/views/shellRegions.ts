@@ -1,4 +1,6 @@
 import type { Component } from 'vue'
+import HostList from '../components/hosts/HostList.vue'
+import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
 
 /** The parts of the window a feature can put content in. */
@@ -18,4 +20,6 @@ export interface ShellRegionEntry {
  */
 export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'workspace', content: TerminalWorkspace },
+  { region: 'sidebar', content: HostList },
+  { region: 'workspace', content: HostWorkspaceLayer },
 ]

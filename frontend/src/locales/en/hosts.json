@@ -1,0 +1,49 @@
+{
+  "list": {
+    "title": "Hosts",
+    "add": "Add host",
+    "edit": "Edit",
+    "delete": "Delete",
+    "empty": "No saved hosts yet.",
+    "noMatch": "No host matches the filters.",
+    "target": "{user}{'@'}{address}:{port}"
+  },
+  "filter": {
+    "name": "Filter by name",
+    "tag": "Filter by tag",
+    "allTags": "All tags"
+  },
+  "delete": {
+    "question": "Delete {name}?",
+    "confirm": "Delete host",
+    "cancel": "Keep"
+  },
+  "form": {
+    "newTitle": "New host",
+    "editTitle": "Edit host",
+    "name": "Name",
+    "address": "Address",
+    "port": "Port",
+    "user": "User",
+    "tags": "Tags, separated by commas",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "connect": {
+    "title": "Connect to {name}",
+    "password": "Password",
+    "submit": "Connect",
+    "connecting": "Connecting…",
+    "cancel": "Cancel",
+    "busy": "Disconnect this session to connect to {name}."
+  },
+  "errors": {
+    "invalid_name": "Invalid name \"{value}\": expected 1 to 100 characters.",
+    "invalid_address": "Invalid address \"{value}\": expected a host name or IP alone, without user, port or brackets.",
+    "invalid_port": "Invalid port \"{value}\": expected a number from 1 to 65535.",
+    "invalid_user": "Invalid user \"{value}\": expected a login name.",
+    "invalid_tag": "Invalid tag \"{value}\": expected at most 40 characters.",
+    "not_found": "This host no longer exists.",
+    "storage": "The saved hosts could not be read or written: {detail}"
+  }
+}

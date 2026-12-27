@@ -5,7 +5,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
@@ -16,12 +18,17 @@ import (
 type dependencies struct {
 	terminalRelay *terminalRelay
 	sessions      *session.Service
+	hosts         *host.Repository
 }
 
 // composeDependencies builds the core objects, in dependency order.
 func composeDependencies(wails *application.App) dependencies {
 	var deps dependencies
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
+	database := sqlitedb.New(sqlitedb.DefaultPath(),
+		host.Migrations(),
+	)
+	deps.hosts = host.NewRepository(database)
 	deps.sessions = session.NewService(newSSHDialer(ssh.AcceptAnyHostKey{}), deps.terminalRelay)
 	return deps
 }
@@ -30,6 +37,7 @@ func composeDependencies(wails *application.App) dependencies {
 func boundServices(deps dependencies) []application.Service {
 	return []application.Service{
 		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay)),
+		application.NewService(NewHostService(deps.hosts)),
 	}
 }
 
