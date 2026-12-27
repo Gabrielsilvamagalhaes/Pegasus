@@ -27,7 +27,7 @@ const title = computed(() => props.tab.label || t('tabs.bar.target', { ...props.
       :aria-label="t('tabs.bar.close', { name: title })"
       @click="emit('close')"
     >
-      ×
+      {{ t('tabs.bar.closeSymbol') }}
     </button>
   </div>
 </template>

@@ -32,7 +32,7 @@ const store = useTabStore()
       :aria-label="t('tabs.bar.new')"
       @click="store.showNewConnection()"
     >
-      +
+      {{ t('tabs.bar.newSymbol') }}
     </button>
   </div>
 </template>

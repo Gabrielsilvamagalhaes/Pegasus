@@ -55,7 +55,7 @@ export async function mountHosts(
     [terminalServiceKey as symbol]: terminal,
   }
   const global = { plugins: [createPinia(), createTranslations()], provide }
-  const wrapper = mount(window, { global })
+  const wrapper = mount(window, { global, attachTo: document.body })
   await flushPromises()
   return { hosts, terminal, screens: fakes.screens, wrapper, ...driverOf(wrapper) }
 }

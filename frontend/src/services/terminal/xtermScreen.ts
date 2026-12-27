@@ -70,6 +70,22 @@ function listenToTerminal(terminal: Terminal): Pick<TerminalScreen, 'onInput' | 
   }
 }
 
+type Appearance = Pick<TerminalScreen, 'setFontSize' | 'focus' | 'dispose'>
+
+function controlsOf(terminal: Terminal, fitting: ReturnType<typeof fitToContainer>): Appearance {
+  return {
+    setFontSize: (pixels) => {
+      terminal.options.fontSize = pixels
+      fitting.refit()
+    },
+    focus: () => terminal.focus(),
+    dispose: () => {
+      fitting.stop()
+      terminal.dispose()
+    },
+  }
+}
+
 /**
  * Draws an xterm.js terminal inside `container`.
  *
@@ -82,18 +98,10 @@ export function openXtermScreen(container: HTMLElement): TerminalScreen {
   const fitting = fitToContainer(terminal, container)
   return {
     ...listenToTerminal(terminal),
+    ...controlsOf(terminal, fitting),
     write: (chunk, onParsed) => terminal.write(chunk, onParsed),
     onShortcut: (listener) => takeShortcuts(terminal, listener),
     selection: () => terminal.getSelection(),
     paste: (text) => terminal.paste(text),
-    setFontSize: (pixels) => {
-      terminal.options.fontSize = pixels
-      fitting.refit()
-    },
-    focus: () => terminal.focus(),
-    dispose: () => {
-      fitting.stop()
-      terminal.dispose()
-    },
   }
 }

@@ -14,7 +14,9 @@
     "closeTab": "Close tab",
     "fontSmaller": "Smaller font",
     "fontLarger": "Larger font",
-    "clipboardHint": "Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V."
+    "clipboardHint": "Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V.",
+    "fontSmallerSymbol": "A−",
+    "fontLargerSymbol": "A+"
   },
   "ended": {
     "closed": "Session closed.",

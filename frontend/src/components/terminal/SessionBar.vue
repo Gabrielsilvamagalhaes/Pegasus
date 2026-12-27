@@ -23,7 +23,7 @@ const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
       :aria-label="t('terminal.session.fontSmaller')"
       @click="fontSize.apply('fontSmaller')"
     >
-      A−
+      {{ t('terminal.session.fontSmallerSymbol') }}
     </button>
     <button
       type="button"
@@ -31,7 +31,7 @@ const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
       :aria-label="t('terminal.session.fontLarger')"
       @click="fontSize.apply('fontLarger')"
     >
-      A+
+      {{ t('terminal.session.fontLargerSymbol') }}
     </button>
     <template v-if="tab.endReason">
       <span role="status">{{ t(`terminal.ended.${tab.endReason}`) }}</span>

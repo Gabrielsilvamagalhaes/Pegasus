@@ -1,15 +1,41 @@
-import { type Ref, readonly, ref, shallowRef } from 'vue'
+import { type Ref, readonly, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { PasswordLogin } from '../../types/terminal/terminal'
+import { useAwaitedTab } from '../tabs/useAwaitedTab'
 import type { OpenSessionTab } from '../tabs/useOpenSessionTab'
 
 /** The state of the connection form. */
 export interface TerminalConnection {
   connecting: Readonly<Ref<boolean>>
   failure: Readonly<Ref<CallFailure | null>>
-  /** Opens a tab, shown unless the user moved to another one meanwhile. */
+  /** Opens a tab, shown only if the user did nothing meanwhile and nothing covers it. */
   connect(login: PasswordLogin): Promise<void>
+}
+
+type FormState = { connecting: Ref<boolean>; failure: ShallowRef<CallFailure | null> }
+
+/** Shows the new tab only if the user did nothing since asking for it. */
+function useFormConnector(
+  openTab: OpenSessionTab,
+  { connecting, failure }: FormState,
+): TerminalConnection['connect'] {
+  const tabs = useTabStore()
+  const awaitTab = useAwaitedTab()
+  return async (login) => {
+    connecting.value = true
+    failure.value = null
+    const isStillAwaited = awaitTab()
+    try {
+      const tabId = await openTab(login)
+      if (isStillAwaited() && !tabs.covered) tabs.activate(tabId)
+    } catch (error) {
+      failure.value = readCallFailure(error)
+    } finally {
+      isStillAwaited()
+      connecting.value = false
+    }
+  }
 }
 
 /**
@@ -18,26 +44,11 @@ export interface TerminalConnection {
  * @example const { connect } = useTerminalConnection(useOpenSessionTab(service))
  */
 export function useTerminalConnection(openTab: OpenSessionTab): TerminalConnection {
-  const tabs = useTabStore()
   const connecting = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
-
-  async function connect(login: PasswordLogin): Promise<void> {
-    connecting.value = true
-    failure.value = null
-    try {
-      const tabId = await openTab(login)
-      if (tabs.activeTabId === null) tabs.activate(tabId)
-    } catch (error) {
-      failure.value = readCallFailure(error)
-    } finally {
-      connecting.value = false
-    }
-  }
-
   return {
     connecting: readonly(connecting),
     failure: readonly(failure) as Readonly<Ref<CallFailure | null>>,
-    connect,
+    connect: useFormConnector(openTab, { connecting, failure }),
   }
 }

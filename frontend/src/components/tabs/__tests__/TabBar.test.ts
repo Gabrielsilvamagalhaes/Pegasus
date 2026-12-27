@@ -1,5 +1,8 @@
+import { flushPromises } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import { defineComponent, h, type PropType } from 'vue'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useTabStore } from '../../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../../types/tabs/tab'
 import { mountWorkspace, submitLogin } from './mountWorkspace'
 
@@ -67,4 +70,16 @@ test('features mark tabs and lay over their terminals', async () => {
   await submitLogin(wrapper)
   expect(wrapper.get('[data-tab] em').text()).toBe('fake-session')
   expect(wrapper.get('[data-panel] .overlays em').text()).toBe('fake-session')
+})
+
+test.each([true, false])('a terminal drawn anew takes focus only if free (%s)', async (typing) => {
+  const { wrapper, terminal, screens } = await mountWorkspace()
+  await submitLogin(wrapper)
+  const field = document.body.appendChild(document.createElement('input'))
+  if (typing) field.focus()
+  else (document.activeElement as HTMLElement | null)?.blur()
+  useTabStore().replaceSession(terminal, 'tab-1', liveSession('next'))
+  await flushPromises()
+  expect(screens[1]?.focused).toBe(!typing)
+  field.remove()
 })

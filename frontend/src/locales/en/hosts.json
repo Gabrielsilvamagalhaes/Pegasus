@@ -34,9 +34,7 @@
     "password": "Password",
     "submit": "Connect",
     "connecting": "Connecting…",
-    "cancel": "Cancel",
-    "waiting": "Still connecting to {name}…",
-    "busy": "Disconnect this session to connect to {name}."
+    "cancel": "Cancel"
   },
   "errors": {
     "invalid_name": "Invalid name \"{value}\": expected 1 to 100 characters.",
