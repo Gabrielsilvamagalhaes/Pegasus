@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	gossh "golang.org/x/crypto/ssh"
 
@@ -39,7 +40,9 @@ func openShell(t *testing.T, server *Server, user string, verifier ssh.HostKeyVe
 	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, verifier)
 	sessions := session.NewService(dialer, observer)
 	t.Cleanup(sessions.CloseAll)
-	id, err := sessions.Open(t.Context(), session.OpenRequest{
+	ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+	defer cancel()
+	id, err := sessions.Open(ctx, session.OpenRequest{
 		Target:      server.Target(user),
 		Credentials: session.TypedPassword{Password: TestPassword},
 		Size:        ssh.WindowSize{Columns: 80, Rows: 24},
@@ -69,13 +72,15 @@ func (o openedShell) expect(t *testing.T, wanted string) {
 
 func (o openedShell) expectEnd(t *testing.T, wanted session.EndReason) {
 	t.Helper()
+	// t.Context() ends only after the test returns, so it cannot bound a wait.
+	limit := time.After(waitLimit)
 	select {
 	case reason := <-o.observer.Ended:
 		if reason != wanted {
 			t.Errorf("session ended with %q, want %q", reason, wanted)
 		}
-	case <-t.Context().Done():
-		t.Fatalf("session did not end, want %q", wanted)
+	case <-limit:
+		t.Fatalf("session did not end within %s, want %q", waitLimit, wanted)
 	}
 }
 
@@ -133,19 +138,30 @@ func TestSessionOpenSurvivesAPausedServer(t *testing.T) {
 	shell.expect(t, "back-2")
 }
 
+// dialWithKey logs in as KeyUser. The deadline on the socket bounds the
+// handshake and everything read through the client afterwards.
+func dialWithKey(t *testing.T, server *Server, signer gossh.Signer) *gossh.Client {
+	t.Helper()
+	network := net.Dialer{Timeout: ssh.ConnectTimeout}
+	conn, err := network.DialContext(t.Context(), "tcp", server.Endpoint.String())
+	check(t, err)
+	check(t, conn.SetDeadline(time.Now().Add(waitLimit)))
+	clientConn, channels, requests, err := gossh.NewClientConn(conn, server.Endpoint.String(), &gossh.ClientConfig{
+		User:            KeyUser,
+		Auth:            []gossh.AuthMethod{gossh.PublicKeys(signer)},
+		HostKeyCallback: gossh.InsecureIgnoreHostKey(),
+	})
+	check(t, err)
+	return gossh.NewClient(clientConn, channels, requests)
+}
+
 // Key login is not part of the session service until issue #6, so the harness
 // accounts are checked with x/crypto directly. Port forwarding (#25) likewise.
 func TestSessionOpenPreconditionsForKeysAndForwarding(t *testing.T) {
 	server := Start(t.Context(), t)
 	signer, err := gossh.ParsePrivateKeyWithPassphrase(server.ClientKey.EncryptedPrivateKey, []byte(KeyPassphrase))
 	check(t, err)
-	client, err := gossh.Dial("tcp", server.Endpoint.String(), &gossh.ClientConfig{
-		User:            KeyUser,
-		Auth:            []gossh.AuthMethod{gossh.PublicKeys(signer)},
-		HostKeyCallback: gossh.InsecureIgnoreHostKey(),
-		Timeout:         ssh.ConnectTimeout,
-	})
-	check(t, err)
+	client := dialWithKey(t, server, signer)
 	defer func() { _ = client.Close() }()
 	remote := server.StartTCPService(t.Context(), t, 7000)
 	echo, err := client.Dial("tcp", remote.String())

@@ -57,7 +57,8 @@ Frontend tests sit in `__tests__/` beside the code.
 
 Integration tests run the core against a real `sshd` in a Docker container. They build the image in
 `test/integration/sshd/` (the first build downloads Debian packages), start one container per test
-on a random port of `127.0.0.1` and remove it afterwards. `-count=1` stops Go from reusing a cached
+on a random port of `127.0.0.1` and remove it afterwards. A container whose test process was killed
+removes itself ten minutes after it started. `-count=1` stops Go from reusing a cached
 result. The container has these accounts, with secrets that are only valid inside it:
 
 | User | Logs in with | Note |
