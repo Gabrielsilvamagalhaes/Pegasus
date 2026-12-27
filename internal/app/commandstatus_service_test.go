@@ -8,10 +8,10 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
-// FakeNotifier keeps what the user would see.
-type FakeNotifier struct{ Notices []string }
+// FakeNoticeLog keeps what the user would see.
+type FakeNoticeLog struct{ Notices []string }
 
-func (f *FakeNotifier) Notify(title, body string) { f.Notices = append(f.Notices, title+" | "+body) }
+func (f *FakeNoticeLog) Notify(title, body string) { f.Notices = append(f.Notices, title+" | "+body) }
 
 // FakeWaitingCommandSource tells its listeners one after the other.
 type FakeWaitingCommandSource struct {
@@ -34,7 +34,7 @@ type FakeWatchedCommands struct{ Waiting []session.CommandWaiting }
 func (f FakeWatchedCommands) WaitingCommands() []session.CommandWaiting { return f.Waiting }
 
 func TestAWaitingCommandReachesTheFrontendAndTheUser(t *testing.T) {
-	notifier, emitted := &FakeNotifier{}, []string{}
+	notifier, emitted := &FakeNoticeLog{}, []string{}
 	source := &FakeWaitingCommandSource{}
 	announceWaitingCommands(source, notifier, func(name string, data ...any) bool {
 		emitted = append(emitted, fmt.Sprintf("%s %+v", name, data))
