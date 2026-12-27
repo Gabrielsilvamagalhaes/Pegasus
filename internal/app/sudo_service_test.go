@@ -269,13 +269,14 @@ func TestNoMethodOfTheSudoServiceReturnsASecret(t *testing.T) {
 	}
 }
 
-// agentGates is where a missing gate would go unnoticed.
-func TestTheSudoGateComesBetweenThePolicyAndTheApproval(t *testing.T) {
+// agentGates is where a missing gate would go unnoticed. The sudo gate takes the
+// decision of the policy back, so nothing may act on that decision in between.
+func TestTheSudoGateComesRightAfterThePolicy(t *testing.T) {
 	names := []string{}
 	for _, gate := range agentGates(dependencies{}) {
 		names = append(names, fmt.Sprintf("%T", gate))
 	}
-	if got := strings.Join(names[len(names)-3:], " "); got != "mcp.policyGate mcp.sudoGate mcp.approvalGate" {
+	if got := strings.Join(names[len(names)-4:], " "); got != "mcp.policyGate mcp.sudoGate *mcp.transferGate mcp.approvalGate" {
 		t.Errorf("the last gates are %s", got)
 	}
 }

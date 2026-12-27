@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
@@ -68,6 +69,24 @@ func TestTheSudoGateLeavesOtherCommandsToThePolicy(t *testing.T) {
 	}
 	if kinds, _ := kindsAsked(t, "deploy", policy.Policy{Level: policy.ApproveAll}, "rm x"); !slices.Equal(kinds, []approval.Kind{approval.CommandKind}) {
 		t.Errorf("asked %q, want the usual question", kinds)
+	}
+}
+
+// Issue #24: the transfer gate behind it asks about these by itself.
+func TestTheSudoGateLetsEveryOtherToolPass(t *testing.T) {
+	for _, input := range []ToolInput{
+		UploadFileInput{LocalPath: "/sudo", RemotePath: "/usr/bin/sudo"}, DownloadFileInput{RemotePath: "/etc/sudoers"},
+		ReadScreenInput{}, ReadCommandInput{}, RefusedInput{},
+	} {
+		approver, sessions := &FakeSudoApprover{}, &FakePolicedSessions{Login: "deploy"}
+		call, passed := ToolCall{Input: input, record: &callRecord{}}, 0
+		_, err := NewSudoGate(sessions, sessions, approver).Pass(t.Context(), call, func(context.Context, ToolCall) (ToolOutput, error) {
+			passed++
+			return nil, nil
+		})
+		if err != nil || passed != 1 || len(approver.Kinds) != 0 {
+			t.Errorf("%T passed %d times and asked %q, %v; want it left alone", input, passed, approver.Kinds, err)
+		}
 	}
 }
 
@@ -157,12 +176,13 @@ func (f FakeSudoVault) SudoPassword(context.Context, host.ID, ssh.Target) (vault
 func (FakeSudoVault) NoteRefused(host.ID) {}
 
 // newSudoApprovalDesk has a host that lets the agent do all but sudo.
-func newSudoApprovalDesk(t *testing.T) *approvalDesk {
+func newSudoApprovalDesk(t *testing.T, prepare ...func(*approvalDesk)) *approvalDesk {
 	t.Helper()
-	desk := newApprovalDeskRunning(t, repeating, func(d *approvalDesk) {
+	runsSudo := func(d *approvalDesk) {
 		d.ssh.RunsSudo("s3cret")
 		d.sessions.WithSudoPasswords(FakeSudoVault{Password: "s3cret"})
-	})
+	}
+	desk := newApprovalDeskRunning(t, repeating, append([]func(*approvalDesk){runsSudo}, prepare...)...)
 	if err := desk.hosts.SetAgentPolicy(t.Context(), desk.hostID, policy.Policy{Level: policy.Automatic}); err != nil {
 		t.Fatal(err)
 	}
@@ -192,6 +212,28 @@ func TestAnApprovedSudoRunsWithoutThePasswordAnywhere(t *testing.T) {
 	if strings.Contains(string(everything)+log.String()+desk.screen.Output(), "s3cret") {
 		t.Error("the password is in the result, the audit, the log or on the screen")
 	}
+}
+
+// Issue #16: the entry is closed by the command, also when nobody waits for it.
+func TestTheEndOfASudoIsRecordedWithoutItsCall(t *testing.T) {
+	release := make(chan struct{})
+	desk := newSudoApprovalDesk(t, func(d *approvalDesk) {
+		asks := d.ssh.Run
+		d.ssh.Run = func(command string, print func(string)) int {
+			defer func() { <-release }()
+			return asks(command, print)
+		}
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	desk.start(ctx, "sudo id")
+	desk.answer(t, approval.Approved)
+	desk.awaitShown(t, "root\r\n")
+	cancel()
+	awaitOutcome(t, desk.journal, audit.OutcomeRunning)
+	close(release)
+	awaitOutcome(t, desk.journal, audit.OutcomeCompleted)
+	expectEntry(t, recorded(t, desk.journal)[0], ApprovedByUser, audit.OutcomeCompleted, 0)
 }
 
 func TestADeniedSudoTypesNothing(t *testing.T) {

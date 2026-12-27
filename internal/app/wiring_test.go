@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -101,6 +102,15 @@ func TestBoundServicesHaveDistinctInstances(t *testing.T) {
 	}
 	if len(seen) == 0 {
 		t.Error("boundServices() is empty, want at least the terminal service")
+	}
+}
+
+// Wails stops the last one first. The others wait for their notification on its way,
+// and the one of a desktop that hangs ends with the notifier alone (issue #20).
+func TestTheNotifierIsStoppedBeforeWhoeverWaitsForIt(t *testing.T) {
+	services := boundServices(dependencies{})
+	if last := services[len(services)-1].Instance(); reflect.TypeOf(last) != reflect.TypeFor[*DesktopNotifier]() {
+		t.Errorf("the last service is %T, want the notifier", last)
 	}
 }
 
