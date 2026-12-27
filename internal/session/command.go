@@ -262,28 +262,32 @@ func (t *commandTerminal) startOf(run *commandRun) error {
 	if run.sent {
 		return ErrCommandOutcomeUnknown
 	}
-	run.withdrawn = true
+	// The phase says that nobody wants the command when the shell asks for it.
 	return ErrCommandNotStarted
 }
 
 func (t *commandTerminal) reportOf(run *commandRun) (CommandReport, error) {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	isOver := isClosed(run.ended) || isClosed(t.closed)
-	if isOver && !run.completed {
+	if (isClosed(run.ended) || isClosed(t.closed)) && !t.hasCompleted(run) {
 		return CommandReport{}, ErrCommandOutcomeUnknown
 	}
-	return run.report(0, t.key), nil
+	return t.report(run, 0), nil
+}
+
+func (t *commandTerminal) hasCompleted(run *commandRun) bool {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	return run.completed
 }
 
 func (t *commandTerminal) lastReport(owner OwnerID, before int) (CommandReport, error) {
 	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	if t.run == nil || t.run.owner != owner || !t.run.hasStarted() {
+	run := t.run
+	t.mutex.Unlock()
+	if run == nil || run.owner != owner || !run.hasStarted() {
 		return CommandReport{}, ErrNoCommandYet
 	}
-	if isClosed(t.run.ended) && !t.run.completed {
+	if isClosed(run.ended) && !t.hasCompleted(run) {
 		return CommandReport{}, ErrCommandOutcomeUnknown
 	}
-	return t.run.report(before, t.key), nil
+	return t.report(run, before), nil
 }

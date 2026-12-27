@@ -35,9 +35,13 @@ const (
 	// and not typed, so it is in no history. The space in front keeps the line
 	// itself out of the history of shells set up for that; the script and
 	// zshHistoryKeys take care of the others.
-	loaderLine = ` builtin printf '\033]133;R\007'; __pegasus_script=; ` +
-		`while IFS= builtin read -r __pegasus_part && [ "$__pegasus_part" != . ]; do ` +
-		`__pegasus_script=$__pegasus_script$__pegasus_part$'\n'; done; eval "$__pegasus_script"` + "\r"
+	// Its marker carries an ID, so that no other output gets the script.
+	loaderLine = ` builtin printf '\033]133;R;aid=@LOAD@\007'; __pegasus_script=; ` +
+		`while IFS= builtin read -r __pegasus_part && [ "$__pegasus_part" != ` + scriptEnd + ` ]; do ` +
+		`__pegasus_script=$__pegasus_script$__pegasus_part$'\n'; done; builtin eval "$__pegasus_script"` + "\r"
+
+	// scriptEnd is the line after the script. The user never types it.
+	scriptEnd = "__pegasus_script_ends"
 
 	// zshHistoryKeys makes zsh ignore lines that start with a space before it
 	// reads loaderLine: it decides that before it runs the line, when no script
@@ -55,12 +59,14 @@ const (
 	maxPayloadLine = 1000
 )
 
-// loader returns the keys that make a shell wait for the integration script.
-func loader(shell loginShell) string {
+// loader returns the keys that make a shell wait for the integration script,
+// which it asks for with a marker that carries id.
+func loader(shell loginShell, id string) string {
+	line := strings.Replace(loaderLine, "@LOAD@", id, 1)
 	if shell == zshShell {
-		return zshHistoryKeys + loaderLine
+		return zshHistoryKeys + line
 	}
-	return loaderLine
+	return line
 }
 
 // integrationScript returns the script for one session, with its end mark.
@@ -72,7 +78,7 @@ func integrationScript(key, sudoPrompt string) string {
 			script.WriteString(line)
 		}
 	}
-	script.WriteString(".\n")
+	script.WriteString(scriptEnd + "\n")
 	return strings.NewReplacer("@KEY@", key, "@SUDO@", sudoPrompt).Replace(script.String())
 }
 

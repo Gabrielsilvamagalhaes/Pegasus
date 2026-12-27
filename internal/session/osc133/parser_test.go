@@ -66,6 +66,7 @@ func TestParse(t *testing.T) {
 		"exit code out of range":  {"\x1b]133;D;99999999999999999999\x07", "|", []string{"D - "}},
 		"input wanted":            {"\x1b]133;R;aid=k\x07", "|", []string{"R - k"}},
 		"prompt lines":            {"\x1b]133;L;2;aid=k\x07", "|", []string{"L 2 k"}},
+		"load refused":            {"\x1b]133;F;aid=k\x07", "|", []string{"F - k"}},
 		"prompt inside output":    {"\x1b]133;C\x07user@web:~$ ls\r\n\x1b]133;D;1\x07", "|user@web:~$ ls\r\n|", []string{"C - ", "D 1 "}},
 		"markers in a row":        {"\x1b]133;D;0\x07\x1b]133;A\x07", "||", []string{"D 0 ", "A - "}},
 		"other OSC":               {"\x1b]0;title\x07x", "\x1b]0;title\x07x", nil},

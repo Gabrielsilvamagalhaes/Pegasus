@@ -194,7 +194,7 @@ func (s *Service) start(opened *liveSession) error {
 	s.live[opened.id] = opened
 	s.observer.SessionOpened(opened.id)
 	slog.Info("session_opened", "session_id", opened.id)
-	waitLiveness, waitTerminal := s.watchLiveness(opened), opened.serveTerminal()
+	waitLiveness, waitTerminal := s.watchLiveness(opened), opened.serveTerminal(s.observer)
 	go func() {
 		defer close(opened.done)
 		defer waitLiveness()

@@ -39,8 +39,9 @@ const (
 	approvalTimedOutNotice = "The user did not answer in time and the command did not run. Ask the user before trying again."
 
 	noShellIntegrationText = "The command did not run: Pegasus cannot follow commands in this session. Either shell " +
-		"integration is switched off for the host, its login shell is not bash or zsh, or the shell did not answer. " +
-		"Ask the user to check the settings of the host in Pegasus, and then open a new session."
+		"integration is switched off for the host, or its login shell is not bash or zsh, is older than version 5.1, has " +
+		"bracketed paste turned off, is still busy with its startup files or did not let itself be prepared. " +
+		"Ask the user to check the shell and the settings of the host in Pegasus, and then open a new session."
 	commandRunningText = "The command did not run: an earlier command is still running in this session. " +
 		"Use run_command_output to follow it, or open another session."
 	terminalBusyText = "The command did not run: the user started something in this terminal that has not ended. " +

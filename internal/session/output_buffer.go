@@ -16,6 +16,9 @@ const (
 	maxKeptBytes    = 1 << 20
 	// maxLineRunes is where a line is cut in two, for output without line ends.
 	maxLineRunes = 32 * 1024
+	// maxBlankColumns is how far right of the text the cursor moves. Terminals
+	// are not wider, and each column passed over costs a blank.
+	maxBlankColumns = 512
 )
 
 // OutputPage is a run of lines of the output of a command, as clean text: no
@@ -42,6 +45,8 @@ type outputBuffer struct {
 	// cells is the line being drawn, and column where the next rune goes.
 	cells  []rune
 	column int
+	// blank is how many cells at the start of the line are known to be erased.
+	blank int
 }
 
 func (b *outputBuffer) write(raw []byte) { b.escapes.feed(raw, b) }
@@ -88,6 +93,7 @@ func (b *outputBuffer) put(char rune) {
 	}
 	b.padTo(b.column + 1)
 	b.cells[b.column] = char
+	b.blank = min(b.blank, b.column)
 	b.column++
 }
 
@@ -99,7 +105,7 @@ func (b *outputBuffer) padTo(length int) {
 
 func (b *outputBuffer) endLine() {
 	line := string(b.cells)
-	b.cells, b.column = b.cells[:0], 0
+	b.cells, b.column, b.blank = b.cells[:0], 0, 0
 	b.lines = append(b.lines, line)
 	b.keptBytes += len(line) + 1
 	for len(b.lines) > maxKeptLines || b.keptBytes > maxKeptBytes {
@@ -110,7 +116,9 @@ func (b *outputBuffer) endLine() {
 	}
 }
 
-func (b *outputBuffer) moveTo(column int) { b.column = min(max(0, column), maxLineRunes-1) }
+func (b *outputBuffer) moveTo(column int) {
+	b.column = min(max(0, column), max(len(b.cells), maxBlankColumns-1))
+}
 
 // erase blanks part of the line: 0 from the cursor on, 1 up to it, 2 all.
 func (b *outputBuffer) erase(part int) {
@@ -118,10 +126,13 @@ func (b *outputBuffer) erase(part int) {
 	case 0:
 		b.cells = b.cells[:min(b.column, len(b.cells))]
 	case 1:
-		for index := range min(b.column+1, len(b.cells)) {
+		end := min(b.column+1, len(b.cells))
+		for index := b.blank; index < end; index++ {
 			b.cells[index] = ' '
 		}
+		b.blank = max(b.blank, end)
 	case 2:
 		b.cells = b.cells[:0]
 	}
+	b.blank = min(b.blank, len(b.cells))
 }

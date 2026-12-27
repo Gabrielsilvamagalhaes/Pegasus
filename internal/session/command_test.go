@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -306,9 +307,11 @@ func openSilent(t *testing.T, limits session.CommandLimits) (*sshtest.FakeShell,
 
 func TestNothingIsTypedBeforeTheShellReads(t *testing.T) {
 	for name, screen := range map[string]string{
-		"a question":     "This is the Z Shell configuration function.\r\n--- Type one of the keys in parentheses --- ",
-		"a full screen":  "\x1b[?2004h\x1b[?1049h$ ",
-		"a guess in zsh": "web% ",
+		"a question":               "This is the Z Shell configuration function.\r\n--- Type one of the keys in parentheses --- ",
+		"a full screen":            "\x1b[?2004h\x1b[?1049h$ ",
+		"a zsh without an editor":  "web% ",
+		"what looks like a prompt": "Delete old logs> ",
+		"a token":                  "Vault token # ",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -322,26 +325,67 @@ func TestNothingIsTypedBeforeTheShellReads(t *testing.T) {
 	}
 }
 
-func TestAShellThatDoesNotAnswerIsLeftToTheUser(t *testing.T) {
-	limits := shortLimits()
-	limits.Ready = 100 * time.Millisecond
-	shell, observer, typeKeys := openSilent(t, limits)
+// typedLoader waits for the loader and returns its marker.
+func typedLoader(t *testing.T, shell *sshtest.FakeShell) string {
+	t.Helper()
+	eventually(t, "the loader", func() bool { return strings.Contains(shell.Typed(), "\r") })
+	id := regexp.MustCompile(`133;R;aid=\w+`).FindString(shell.Typed())
+	if id == "" {
+		t.Fatalf("typed %q, want a loader with an ID", shell.Typed())
+	}
+	return "\x1b]" + id + "\x07"
+}
+
+func TestAShellThatIsSlowGetsTheKeysOfTheUserInOrder(t *testing.T) {
+	shell, observer, typeKeys := openSilent(t, shortLimits())
 	shell.Print("\x1b[?2004h% ")
-	eventually(t, "the loader", func() bool { return strings.Contains(shell.Typed(), "__pegasus_script") })
+	marker := typedLoader(t, shell)
+	typed := time.Now()
 	typeKeys("early ")
-	shell.Print("strange echo")
-	if strings.Contains(observer.Output(), "strange echo") || strings.Contains(shell.Typed(), "early") {
-		t.Error("the echo was shown or the keys of the user were mixed with the loader")
+	if strings.Contains(shell.Typed(), "early") {
+		t.Error("the keys of the user were mixed with the loader")
 	}
 	eventually(t, "the keys held back", func() bool { return strings.HasSuffix(shell.Typed(), "\rearly ") })
-	typeKeys("ls\r")
-	shell.Print("late")
-	if output := observer.Output(); !strings.HasSuffix(output, "% strange echolate") {
-		t.Errorf("screen = %q, want what was hidden to be shown", output)
+	if took := time.Since(typed); took > 2500*time.Millisecond {
+		t.Errorf("the keys were held for %s, want 2s", took)
 	}
-	// It answers after all: an interruption gives the prompt back.
-	shell.Print("\x1b]133;R\x07")
-	eventually(t, "the interruption", func() bool { return strings.HasSuffix(shell.Typed(), "ls\r\x03") })
+	typeKeys("ls\r")
+	// Only now the shell gets to it: the loader reads what was typed after it.
+	shell.Print("% printf __pegasus_script=\r\n\x1b[?2004l" + marker)
+	eventually(t, "the keys typed again", func() bool { return strings.HasSuffix(shell.Typed(), "\x03early ls\r") })
+	shell.Print("^C\r\n\x1b[?2004h% ")
+	shell.Print(marker) // it asks once: a second time is output
+	time.Sleep(20 * time.Millisecond)
+	if !strings.HasSuffix(shell.Typed(), "\x03early ls\r") {
+		t.Errorf("typed %q, want nothing more", shell.Typed())
+	}
+	if screen := observer.Output(); strings.Contains(screen, "__pegasus") || !strings.HasSuffix(screen, "^C\r\n\x1b[?2004h% "+marker) {
+		t.Errorf("screen = %q, want nothing of the loader", screen)
+	}
+}
+
+func TestWhatFollowsAnAnswerThatWasNotTheShellsIsShownByItself(t *testing.T) {
+	shell, observer, _ := openSilent(t, shortLimits())
+	shell.Print("\x1b[?2004hName: ")
+	typedLoader(t, shell)
+	shell.Print(" builtin printf __pegasus_script=\r\n\x1b[?2004l\rhello __pegasus_script\r\nnext question: ")
+	eventually(t, "the output after the answer", func() bool {
+		return strings.HasSuffix(observer.Output(), "Name: \x1b[?2004l\r\nnext question: ")
+	})
+}
+
+func TestAShellThatRefusesTheIntegrationKeepsItsPrompt(t *testing.T) {
+	shell, observer, typeKeys := openSilent(t, shortLimits())
+	shell.Print("\x1b[?2004h% ")
+	shell.Print(" builtin printf\r\n\x1b[?2004l" + typedLoader(t, shell))
+	eventually(t, "the script", func() bool { return strings.HasSuffix(shell.Typed(), "\n__pegasus_script_ends\n") })
+	key := regexp.MustCompile(`__pegasus_key=(\w+)`).FindStringSubmatch(shell.Typed())[1]
+	typeKeys("ls")
+	shell.Print("__pegasus_key=x\r\n__pegasus_script_ends\r\n\x1b]133;F;aid=" + key + "\x07\x1b[?2004h% ")
+	eventually(t, "the keys", func() bool { return strings.HasSuffix(shell.Typed(), "ls") })
+	if screen := observer.Output(); !strings.HasSuffix(screen, "\r\x1b[J\x1b[?2004h% ") || strings.Contains(screen, "__pegasus") {
+		t.Errorf("screen = %q, want a prompt in place of the first", screen)
+	}
 }
 
 // Such a reply can come late, and would become part of what the shell reads.

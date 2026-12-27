@@ -243,6 +243,13 @@ func TestRunCommandReplacesAPromptOfTwoLines(t *testing.T) {
 		server.Exec(t.Context(), t, "sh", "-c", `printf '%b\n' "$1" | tee `+home+"/.zshrc > "+home+"/.bashrc", "sh", strings.ReplaceAll(prompt, `\n`, `\\n`))
 		desk := login(t, server, user)
 		desk.expectRun(t, "echo $((6*7))", "42", 0)
+		// The command ends before the shell shows its next prompt.
+		check(t, WaitFor(t.Context(), "the prompt after the command", func(context.Context) error {
+			if shown := strings.Count(desk.observer.Output(), "bottom$"); shown < 3 {
+				return fmt.Errorf("%d prompts shown", shown)
+			}
+			return nil
+		}))
 		before, after, isErased := strings.Cut(desk.observer.Output(), "\r\x1b[1A\x1b[J")
 		if !isErased || strings.Count(before, "bottom$") != 1 || strings.Count(after, "bottom$") != 2 {
 			t.Errorf("screen = %q, want the first prompt erased", desk.observer.Output())
@@ -306,13 +313,6 @@ func TestRunCommandSurvivesWhatCommandsDoToTheShell(t *testing.T) {
 		desk.expectRun(t, "echo $((2+2)); stty -echo", "4", 0)
 		desk.expectRun(t, "stty echo; echo end", "end", 0)
 	})
-}
-
-// Older versions of bash do not say when their line editor reads.
-func TestRunCommandWorksWithoutBracketedPaste(t *testing.T) {
-	server := Start(t.Context(), t)
-	server.Exec(t.Context(), t, "sh", "-c", "echo 'set enable-bracketed-paste off' > /home/"+PasswordUser+"/.inputrc")
-	login(t, server, PasswordUser).expectRun(t, "echo $((6*7))", "42", 0)
 }
 
 func TestRunCommandNeedsIntegrationOnTheHost(t *testing.T) {

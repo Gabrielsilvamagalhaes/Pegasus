@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -86,12 +87,14 @@ type CommandReport struct {
 	Output   OutputPage
 }
 
-// commandRun is one command of an agent. The mutex of its terminal guards it.
+// commandRun is one command of an agent. The mutex of its terminal guards it,
+// except for output.
 type commandRun struct {
 	id      string
 	owner   OwnerID
 	command string
-	output  outputBuffer
+	// raw is output of the command that is not in output yet.
+	raw []byte
 	// sent is set once the shell was given the command, and withdrawn when the
 	// caller stopped waiting before that. Never both.
 	sent      bool
@@ -101,6 +104,11 @@ type commandRun struct {
 	completed bool
 	started   chan struct{}
 	ended     chan struct{}
+
+	// reading guards output, which takes long to read compared to a key press.
+	// It is taken before the mutex of the terminal.
+	reading sync.Mutex
+	output  outputBuffer
 }
 
 func newCommandRun(id string, owner OwnerID, command string) *commandRun {
@@ -119,15 +127,32 @@ func (c *commandRun) end(exitCode int, completed bool) {
 
 // report leaves the secrets of the markers out: a command can print the
 // variables of the shell, and whoever knows a secret could forge its marker.
-func (c *commandRun) report(before int, secrets ...string) CommandReport {
-	report := CommandReport{State: CommandStillRunning, Output: c.output.page(before)}
-	if c.completed {
-		report.State, report.ExitCode = CommandCompleted, c.exitCode
+func (t *commandTerminal) report(run *commandRun, before int) CommandReport {
+	t.readOutput(run)
+	run.reading.Lock()
+	report := CommandReport{State: CommandStillRunning, Output: run.output.page(before)}
+	run.reading.Unlock()
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if run.completed {
+		report.State, report.ExitCode = CommandCompleted, run.exitCode
 	}
-	for _, secret := range append(secrets, c.id) {
+	for _, secret := range []string{t.key, run.id} {
 		report.Output.Text = strings.ReplaceAll(report.Output.Text, secret, "***")
 	}
 	return report
+}
+
+// readOutput turns what a command printed into lines, without holding up the
+// keys of the user.
+func (t *commandTerminal) readOutput(run *commandRun) {
+	run.reading.Lock()
+	defer run.reading.Unlock()
+	t.mutex.Lock()
+	raw := run.raw
+	run.raw = nil
+	t.mutex.Unlock()
+	run.output.write(raw)
 }
 
 func isClosed(channel <-chan struct{}) bool {

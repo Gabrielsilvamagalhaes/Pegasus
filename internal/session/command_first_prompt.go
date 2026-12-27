@@ -2,41 +2,36 @@ package session
 
 import (
 	"bytes"
-	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 const (
-	// editorOn is what a line editor prints when it starts reading, in zsh 5.1,
-	// bash 5.1 and later.
+	// editorOn and editorOff are what a line editor prints when it starts and
+	// stops reading, in zsh 5.1, bash 5.1 and later.
 	editorOn  = "\x1b[?2004h"
 	editorOff = "\x1b[?2004l"
 
-	// editorQuiet and guessQuiet are how long the output must have stopped. A
-	// prompt that is only guessed from its looks gets more time.
+	// editorQuiet lets the prompt be drawn before the loader is typed at it.
 	editorQuiet = 100 * time.Millisecond
-	guessQuiet  = time.Second
 
-	// promptEnds are the last characters of common prompts. "Password:" and
-	// questions are not among them.
-	promptEnds = "$#%>❯➜»λ"
-	// keptScreen is more than a prompt, colours included.
-	keptScreen = 4096
+	// keptSwitch is more than the longest sequence firstPrompt looks for.
+	keptSwitch = 16
 )
 
 // fullScreenSwitches start what surrounds a program that takes the screen over,
 // such as tmux started by the profile of the user.
 var fullScreenSwitches = [...]string{"\x1b[?1049", "\x1b[?1047", "\x1b[?47"}
 
-// firstPrompt tells from the output of a new session whether its shell waits at
-// a prompt. Typing any earlier could answer a question of a startup file, as
-// the one zsh asks users without a configuration.
+// firstPrompt tells from the output of a new session whether a line editor
+// reads. It never guesses from what the screen looks like: a startup file that
+// asks "Delete old logs> " would take what is typed for the answer.
+//
+// It cannot tell whose line editor it is. A shell that a startup file starts,
+// and a question asked with "read -e" or vared, print the same.
 type firstPrompt struct {
 	recent     []byte
 	fullScreen bool
-	// editing is whether a line editor is reading.
-	editing bool
+	editing    bool
 }
 
 func (p *firstPrompt) note(chunk []byte) {
@@ -51,28 +46,9 @@ func (p *firstPrompt) note(chunk []byte) {
 	if on != off {
 		p.editing = on > off
 	}
-	if excess := len(p.recent) - keptScreen; excess > 0 {
+	if excess := len(p.recent) - keptSwitch; excess > 0 {
 		p.recent = append([]byte(nil), p.recent[excess:]...)
 	}
 }
 
-// quiet returns how long the output must stop for the shell to be ready, and
-// false while what is on screen is no prompt.
-func (p *firstPrompt) quiet(shell loginShell) (time.Duration, bool) {
-	if p.fullScreen {
-		return 0, false
-	}
-	if p.editing {
-		return editorQuiet, true
-	}
-	// Every zsh that runs the integration says when it reads.
-	return guessQuiet, shell == bashShell && p.looksLikePrompt()
-}
-
-func (p *firstPrompt) looksLikePrompt() bool {
-	screen := outputBuffer{}
-	screen.write(p.recent)
-	line := strings.TrimRight(string(screen.cells), " ")
-	last, _ := utf8.DecodeLastRuneInString(line)
-	return line != "" && strings.ContainsRune(promptEnds, last)
-}
+func (p *firstPrompt) isReading() bool { return p.editing && !p.fullScreen }

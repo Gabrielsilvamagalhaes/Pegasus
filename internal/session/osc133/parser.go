@@ -16,8 +16,8 @@ import (
 type Kind byte
 
 // The markers this package knows. The letters are the ones terminals agree on,
-// except InputWanted and PromptLines, which only Pegasus uses and terminals
-// ignore.
+// except InputWanted, PromptLines and LoadRefused, which only Pegasus uses and
+// terminals ignore.
 const (
 	PromptStart Kind = 'A'
 	PromptEnd   Kind = 'B'
@@ -25,13 +25,14 @@ const (
 	CommandEnd  Kind = 'D'
 	InputWanted Kind = 'R'
 	PromptLines Kind = 'L'
+	LoadRefused Kind = 'F'
 )
 
 const (
 	escape     = 0x1b
 	bell       = 0x07
 	prefix     = "\x1b]133;"
-	knownKinds = "ABCDRL"
+	knownKinds = "ABCDRLF"
 	idOption   = "aid="
 	// maxBody keeps a sequence that never ends from holding output back.
 	maxBody = 256
