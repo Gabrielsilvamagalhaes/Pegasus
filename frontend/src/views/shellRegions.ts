@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import AuditSection from '../components/audit/AuditSection.vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
@@ -31,6 +32,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'tabs', content: TabBar },
   { region: 'tabs', content: CloseWindowDialog },
   { region: 'header', content: ClaudeCodeSection },
+  { region: 'header', content: AuditSection },
   { region: 'workspace', content: HostKeyPrompt },
   { region: 'workspace', content: CredentialLayer },
   { region: 'tabs', content: CredentialNotice },

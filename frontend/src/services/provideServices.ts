@@ -2,6 +2,7 @@ import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
+import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
@@ -16,6 +17,8 @@ import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessSer
 import { agentTabServiceKey, createWailsAgentTabService } from './agenttab/agentTabService'
 import { approvalServiceKey } from './approval/approvalService'
 import { createWailsApprovalService } from './approval/wailsApprovalService'
+import { auditServiceKey } from './audit/auditService'
+import { createWailsAuditService } from './audit/wailsAuditService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { credentialServiceKey } from './credentials/credentialService'
@@ -66,6 +69,7 @@ export function provideServices(app: App): void {
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
+  app.provide(auditServiceKey, createWailsAuditService(auditBindings))
   app.provide(
     credentialServiceKey,
     createWailsCredentialService(vaultBindings, terminalBindings, Events),

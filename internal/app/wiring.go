@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -37,6 +38,7 @@ type dependencies struct {
 	agentSessions *session.AgentSessions
 	approvals     *approval.Queue
 	notifier      *DesktopNotifier
+	journal       *audit.Repository
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -46,9 +48,9 @@ func composeDependencies(wails *application.App) dependencies {
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(),
 		forward.Migrations(),
-		ssh.Migrations(),
+		ssh.Migrations(), audit.Migrations(),
 	)
-	deps.hosts = host.NewRepository(database)
+	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
 	deps.hostKeyPrompt = newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
 	verifier := ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt)
@@ -92,6 +94,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewApprovalService(deps.approvals)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(deps.notifier),
+		application.NewService(NewAuditService(deps.journal)),
 	}
 }
 

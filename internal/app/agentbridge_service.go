@@ -44,6 +44,7 @@ func agentTools(deps dependencies) []mcp.Tool {
 // outermost first. The order is in docs/adr/0001.
 func agentGates(deps dependencies) []mcp.Gate {
 	return []mcp.Gate{
+		mcp.NewAuditGate(deps.journal, deps.registry),
 		mcp.NewApprovalGate(deps.agentSessions, deps.approvals),
 	}
 }

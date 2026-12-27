@@ -1,0 +1,64 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+)
+
+// FakeAuditLog returns what it holds, or fails with Err.
+type FakeAuditLog struct {
+	Page     audit.Page
+	Recorded []audit.RecordedHost
+	Err      error
+	Asked    audit.Query
+}
+
+func (f *FakeAuditLog) List(_ context.Context, query audit.Query) (audit.Page, error) {
+	f.Asked = query
+	return f.Page, f.Err
+}
+
+func (f *FakeAuditLog) Hosts(context.Context) ([]audit.RecordedHost, error) {
+	return f.Recorded, f.Err
+}
+
+func TestAuditServiceShowsCommandsWithNothingHidden(t *testing.T) {
+	code := 2
+	log := &FakeAuditLog{Page: audit.Page{More: true, Entries: []audit.Entry{{
+		ID: 3, At: time.UnixMilli(1000), Attempt: audit.Attempt{HostName: "web-1", Command: "ls\u202e"},
+		Result: audit.Result{Outcome: audit.OutcomeCompleted, ExitCode: &code},
+	}}}}
+	page, err := NewAuditService(log).ListAuditEntries(t.Context(), "h", 9)
+	if err != nil || !page.More || log.Asked != (audit.Query{HostID: host.ID("h"), Before: 9}) {
+		t.Fatalf("ListAuditEntries() = %+v, %v after asking %+v", page, err, log.Asked)
+	}
+	got := page.Entries[0]
+	if got.At != 1000 || *got.ExitCode != 2 || len(got.Parts) != 2 || got.Parts[1].Text != `\u202e` || !got.Parts[1].Escaped {
+		t.Errorf("entry = %+v", got)
+	}
+}
+
+func TestAuditServiceListsTheRecordedHosts(t *testing.T) {
+	log := &FakeAuditLog{Recorded: []audit.RecordedHost{{ID: "h", Name: "web-1"}}}
+	recorded, err := NewAuditService(log).ListAuditHosts(t.Context())
+	if err != nil || len(recorded) != 1 || recorded[0].Name != "web-1" {
+		t.Errorf("ListAuditHosts() = %+v, %v", recorded, err)
+	}
+}
+
+func TestAuditServiceFailuresCarryACode(t *testing.T) {
+	service := NewAuditService(&FakeAuditLog{Err: errors.New("disk full")})
+	_, listError := service.ListAuditEntries(t.Context(), "", 0)
+	_, hostError := service.ListAuditHosts(t.Context())
+	for _, err := range []error{listError, hostError} {
+		var coded *CodedError
+		if !errors.As(err, &coded) || coded.Code != codeAuditStorage {
+			t.Errorf("error = %v, want the code %q", err, codeAuditStorage)
+		}
+	}
+}
