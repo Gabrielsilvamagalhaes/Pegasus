@@ -1,0 +1,21 @@
+{
+  "connect": "Connect to Claude Code",
+  "disconnect": "Disconnect from Claude Code",
+  "working": "Running claude…",
+  "registered": "Registered in Claude Code",
+  "notRegistered": "Not registered in Claude Code",
+  "agentConnected": "Agent connected",
+  "noAgent": "No agent connected",
+  "cliMissing": "The claude command was not found. Run this in a terminal where Claude Code is installed:",
+  "relayMissing": "The pegasus-mcp relay was not found. Searched: {searched}",
+  "copy": "Copy command",
+  "copied": "Copied",
+  "checkAgain": "Check again",
+  "errors": {
+    "command_failed": "The command failed: {command}",
+    "timed_out": "The command took too long and was stopped: {command}",
+    "relay_missing": "The pegasus-mcp relay was not found. Searched: {searched}",
+    "cli_missing": "The claude command was not found.",
+    "unknown": "Claude Code could not be reached: {detail}"
+  }
+}
