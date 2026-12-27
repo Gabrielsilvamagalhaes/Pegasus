@@ -93,7 +93,6 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 func composeAgentBridge(
 	deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool, focus *windowFocus,
 ) {
-	closeInterruptedEntries(context.Background(), deps.journal)
 	deps.approvals = newAnnouncedApprovals(emit)
 	deps.approvals.FollowControl(deps.agentSessions)
 	deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))
@@ -112,7 +111,7 @@ func boundServices(deps dependencies) []application.Service {
 			withRegistry(deps.registry).withSavedHosts(deps.hostSessions)),
 		application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
-		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
+		application.NewService(NewAgentBridgeService(journaledServer{deps.agentServer, deps.journal}, deps.hosts, agentsocket.DefaultPath())),
 		application.NewService(deps.forwards),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),

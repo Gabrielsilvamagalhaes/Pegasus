@@ -3,11 +3,15 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 )
 
 // FakeAuditLog returns what it holds, or fails with Err.
@@ -68,6 +72,24 @@ func TestStartupClosesTheEntriesOfAnEarlierRun(t *testing.T) {
 		if closeInterruptedEntries(t.Context(), log); log.Calls != 1 {
 			t.Errorf("%d calls, want one", log.Calls)
 		}
+	}
+}
+
+// f87: the commands of the first application still run, and it hears how they end.
+func TestASecondApplicationLeavesTheEntriesOfTheFirstAlone(t *testing.T) {
+	socket := filepath.Join(t.TempDir(), "p", "mcp.sock")
+	for number, want := range []int{1, 0} {
+		log := &FakeInterruptedLog{}
+		service := NewAgentBridgeService(journaledServer{mcp.NewServer(mcp.Setup{}), log}, &FakeAgentAccess{}, socket)
+		if err := service.ServiceStartup(context.Background(), application.ServiceOptions{}); err != nil {
+			t.Fatalf("ServiceStartup() error = %v", err)
+		}
+		defer func() {
+			_ = service.ServiceShutdown()
+			if log.Calls != want {
+				t.Errorf("application %d closed the entries %d times, want %d", number+1, log.Calls, want)
+			}
+		}()
 	}
 }
 

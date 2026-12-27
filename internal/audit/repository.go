@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	closeInterrupted = `UPDATE audit_entries SET outcome = CASE outcome WHEN 'running' THEN 'unknown' ELSE 'not_run' END
-		WHERE outcome = 'running' OR (outcome = 'pending' AND is_transfer = 1)`
+	closeInterrupted = `UPDATE audit_entries
+		SET outcome = CASE WHEN outcome = 'pending' AND is_transfer = 1 THEN 'not_run' ELSE 'unknown' END
+		WHERE outcome IN ('running', 'pending')`
 	insertEntry = `INSERT INTO audit_entries
 		(recorded_at, client_id, session_id, host_id, host_name, command, cut, invalid_input, is_transfer, decision, outcome)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'pending')`
@@ -114,10 +115,12 @@ func (r *Repository) Finish(ctx context.Context, id EntryID, result Result) erro
 }
 
 // CloseInterrupted gives the commands that an earlier run of the application left
-// running an unknown outcome: nobody hears how they end anymore. So it does with a
-// file transfer that was being copied, and one that never started did not run
-// (issue #24). Call it on startup, before the first Begin. It returns how many
-// there were.
+// running an unknown outcome: nobody hears how they end anymore. The same goes for
+// those whose call was still in progress, which may have run (issue #22, f87), and
+// for a file transfer that was being copied; one that never started did not run
+// (issue #24). Call it before the first Begin, and only in the one application that
+// serves agents: the commands of another one still run. It returns how many there
+// were.
 //
 //	closed, err := journal.CloseInterrupted(ctx)
 func (r *Repository) CloseInterrupted(ctx context.Context) (int64, error) {
