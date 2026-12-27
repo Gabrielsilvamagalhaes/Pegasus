@@ -1,13 +1,20 @@
 import { mount } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
-import type { ApprovalPart } from '../../../types/approval/approval'
+import type { ApprovalPart, ApprovalRequest } from '../../../types/approval/approval'
 import TransferApproval from '../TransferApproval.vue'
 
 const plain = (text: string): ApprovalPart => ({ text, escaped: false })
 
 function show(parts: ApprovalPart[]) {
-  const request = { id: 'r', kind: 'transfer', sessionId: 's', parts, noAlways: null }
+  const request: ApprovalRequest = {
+    id: 'r',
+    kind: 'transfer',
+    sessionId: 's',
+    parts,
+    reason: '',
+    noAlways: null,
+  }
   return mount(TransferApproval, {
     props: { request, shown: true },
     global: { plugins: [createTranslations()] },
