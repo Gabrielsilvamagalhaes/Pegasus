@@ -38,16 +38,16 @@ var (
 		basename cat dirname echo false head help id kill logname printenv seq true
 		tty type uname whence where which whoami`)
 	programsOfOtherUsers = strings.Fields(`
-		chpst doas gksu gksudo gosu kdesu kdesudo ksu newgrp pkexec run0 runuser
-		s6-setuidgid setuidgid sg su su-exec su-rs sudo sudo-rs sudo.ws sudoedit
-		sudoedit-rs sudoedit.ws`)
+		capsh chpst chroot doas gksu gksudo gosu kdesu kdesudo ksu machinectl newgrp
+		nsenter pkexec run0 runuser s6-setuidgid setpriv setuidgid sg su su-exec su-rs
+		sudo sudo-rs sudo.ws sudoedit sudoedit-rs sudoedit.ws systemd-run unshare`)
 	shellPrograms      = strings.Fields("ash bash bash-static csh dash fish ksh mksh pwsh rbash sash sh static-sh tcsh yash zsh zsh-static")
 	runnersOfArguments = strings.Fields(`
-		bwrap busybox chroot chrt dbus-run-session docker entr env expect fakechroot
-		fakeroot firejail flock gdb ionice kubectl ltrace nice nohup nsenter numactl
-		parallel podman prlimit proot proxychains rlwrap screen script setarch setpriv
-		setsid ssh start-stop-daemon stdbuf strace systemd-inhibit systemd-run taskset
-		timeout tini tmux toybox torsocks unbuffer unshare valgrind watch xargs xvfb-run`)
+		bwrap busybox chrt dbus-run-session docker entr env expect fakechroot
+		fakeroot firejail flock gdb ionice kubectl ltrace nice nohup numactl
+		parallel podman prlimit proot proxychains rlwrap screen script setarch
+		setsid ssh start-stop-daemon stdbuf strace systemd-inhibit taskset
+		timeout tini tmux toybox torsocks unbuffer valgrind watch xargs xvfb-run`)
 )
 
 func expectForGood(t *testing.T, isTaken bool, commands ...string) {

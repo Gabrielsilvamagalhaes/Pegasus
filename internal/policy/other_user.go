@@ -8,13 +8,15 @@ import (
 	"strings"
 )
 
-// otherUsers run a command with the rights of another user, which is a question
-// of its own each time (issue #18). They are all the package knows about that:
-// the allowlist and the sudo gate of package mcp judge with InvokesOtherUser.
+// otherUsers run a command with other rights, those of another user as a rule, which
+// is a question of its own each time (issue #18). They are all the package knows
+// about that: the allowlist and the sudo gate of package mcp judge with
+// InvokesOtherUser. A container that gets the disk of the host, as from docker with
+// --privileged, and a login as root over ssh are not here.
 var otherUsers = strings.Fields(`
-	chpst doas gksu gksudo gosu kdesu kdesudo ksu newgrp pkexec run0 runuser
-	s6-setuidgid setuidgid sg su su-exec su-rs sudo sudo-rs sudo.ws sudoedit
-	sudoedit-rs sudoedit.ws`)
+	capsh chpst chroot doas gksu gksudo gosu kdesu kdesudo ksu machinectl newgrp
+	nsenter pkexec run0 runuser s6-setuidgid setpriv setuidgid sg su su-exec su-rs
+	sudo sudo-rs sudo.ws sudoedit sudoedit-rs sudoedit.ws systemd-run unshare`)
 
 // readers take a name for a text or a file, and run nothing, whatever their
 // arguments are. sort is not one: it has --compress-program.
@@ -54,7 +56,8 @@ var (
 // does. Only plain calls of programs that just read or print may name one.
 //
 // It sees the text and nothing else. A name that comes out of an alias, a
-// function, a script or an encoded text is not in it.
+// function, a script or an encoded text is not in it. MayHideCommand holds for a
+// line that puts a name together in a way of the shell.
 //
 //	policy.InvokesOtherUser("ls && sudo reboot") // true
 //	policy.InvokesOtherUser("ls /etc | grep sudo") // false

@@ -58,16 +58,16 @@ var shells = strings.Fields("ash bash bash-static csh dash fish ksh mksh pwsh rb
 // argumentRunners run the program that is named somewhere in their arguments.
 // InvokesOtherUser does not need them: it takes every program for one.
 var argumentRunners = strings.Fields(`
-	bwrap busybox catchsegv cgexec chroot chronic chrt choom cpulimit
+	bwrap busybox catchsegv cgexec chronic chrt choom cpulimit
 	dbus-launch dbus-run-session distrobox docker doppler entr env eatmydata expect
 	fakechroot fakeroot faketime firejail flatpak flock gdb hyperfine incus ionice
-	kubectl linux32 linux64 logsave ltrace lxc machinectl mosh mpirun nerdctl nice nohup
-	nsenter numactl parallel perf podman poetry pipenv prlimit proot proxychains
+	kubectl linux32 linux64 logsave ltrace lxc mosh mpirun nerdctl nice nohup
+	numactl parallel perf podman poetry pipenv prlimit proot proxychains
 	proxychains4 qemu-user rlwrap rr rush runcon runit sandbox schroot screen script
-	sem setarch setlock setpriv setsid softlimit srun ssh sshpass start-stop-daemon
-	stdbuf strace systemd-cat systemd-inhibit systemd-run systemd-nspawn taskset
+	sem setarch setlock setsid softlimit srun ssh sshpass start-stop-daemon
+	stdbuf strace systemd-cat systemd-inhibit systemd-nspawn taskset
 	timelimit timeout tini tmux torify torsocks toybox trickle tsocks unbuffer
-	unshare uv valgrind watch watchexec winpty with-contenv xargs xvfb-run zellij`)
+	uv valgrind watch watchexec winpty with-contenv xargs xvfb-run zellij`)
 
 var (
 	// historyFile is where a shell keeps the lines that ran before, also those
@@ -110,11 +110,16 @@ func runsUnreadText(called []string) bool {
 	switch {
 	case name == "env":
 		return slices.ContainsFunc(arguments, isSplitByEnv)
-	case slices.Contains(shells, strings.TrimRight(name, "0123456789.-")):
+	case isShell(name):
 		return len(arguments) == 0 || !isScript(arguments[0])
 	default:
 		return false
 	}
+}
+
+// isShell also takes the names that carry a version, such as bash5.2.
+func isShell(name string) bool {
+	return slices.Contains(shells, strings.TrimRight(name, "0123456789.-"))
 }
 
 // isSplitByEnv holds for the option of env that cuts its value into words, as in
