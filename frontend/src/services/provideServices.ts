@@ -1,6 +1,9 @@
 import { Events } from '@wailsio/runtime'
 import type { App } from 'vue'
+import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
+import { hostServiceKey } from './hosts/hostService'
+import { createWailsHostService } from './hosts/wailsHostService'
 import { terminalScreenKey } from './terminal/terminalScreen'
 import { terminalServiceKey } from './terminal/terminalService'
 import { createWailsTerminalService } from './terminal/wailsTerminalService'
@@ -16,4 +19,5 @@ import { openXtermScreen } from './terminal/xtermScreen'
 export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
+  app.provide(hostServiceKey, createWailsHostService(hostBindings))
 }
