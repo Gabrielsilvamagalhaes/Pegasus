@@ -17,3 +17,12 @@ func ExamplePolicy_Allows() {
 	// docker rm web false
 	// ls > files false
 }
+
+func ExamplePolicy_WithLine() {
+	extended, err := policy.Policy{Level: policy.Allowlist}.WithLine("deploy", "docker ps")
+	fmt.Println(extended.Allowlist, err)
+	fmt.Println(extended.Allows("deploy", "docker ps"), extended.Allows("deploy", "docker ps -a"))
+	// Output:
+	// [docker ps] <nil>
+	// true false
+}

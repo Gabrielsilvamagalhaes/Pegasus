@@ -127,19 +127,23 @@ func TestOptionsThatWriteRunOrRevealAreNotAllowed(t *testing.T) {
 func TestAnEntryWithoutArgumentRulesAllowsExactlyWhatItSays(t *testing.T) {
 	chosen := listing("docker ps", "uptime", "ps aux", "journalctl --no-pager --unit=nginx", "bash", "make")
 	expectAllowed(t, chosen, true,
-		"docker ps", "docker  ps ", "docker 'ps'", "uptime", "uptime -p", "ps aux", "journalctl --no-pager --unit=nginx", "bash", "make",
+		"docker ps", "uptime", "uptime -p", "ps aux", "journalctl --no-pager --unit=nginx", "bash", "make",
 	)
 	expectAllowed(t, chosen, false,
+		"docker  ps", "docker ps ", " docker ps", "docker 'ps'", "docker p's'", "docker ps\n", "docker\tps", "docker ps\u00a0", "Docker ps",
 		"docker", "docker ps -a", "docker rm x", "docker 'ps -a'", "'docker ps'", "ps", "ps aux e", "ls", "journalctl", "make install",
 		"bash -c id", "bash x", "journalctl --unit=nginx --no-pager", "docker ps; id", "A=1 docker ps", "docker ps > x",
 	)
 }
 
-// Input from a pipe is something the user did not type in the entry.
-func TestAnEntryWithoutArgumentRulesTakesNoInputFromAPipe(t *testing.T) {
-	chosen := listing("bash", "ls", "wc", "docker ps", "grep x")
-	expectAllowed(t, chosen, true, "docker ps | wc -l", "ls | wc -l")
-	expectAllowed(t, chosen, false, "ls | bash", "docker ps | bash", "ls | docker ps", "ls | grep x")
+// What feeds a command can be a script, and a filter that ends early kills what
+// writes to it: neither is the line the user allowed.
+func TestAnEntryWithoutArgumentRulesIsNeverPartOfAPipeline(t *testing.T) {
+	chosen := listing("bash", "ls", "wc", "head", "docker ps", "grep x", "make deploy")
+	expectAllowed(t, chosen, true, "docker ps", "make deploy", "ls | wc -l")
+	expectAllowed(t, chosen, false,
+		"ls | bash", "docker ps | bash", "ls | docker ps", "ls | grep x", "docker ps | wc -l", "make deploy | head -1", "docker ps|wc",
+	)
 }
 
 func TestAnEmptyListAllowsNothing(t *testing.T) {

@@ -111,9 +111,12 @@ func (r *Repository) readPolicy(ctx context.Context, id ID) (stored policy.Polic
 	if err != nil {
 		return stored, login, err
 	}
+	return scanPolicy(handle.QueryRowContext(ctx, selectPolicy, id), id)
+}
+
+func scanPolicy(row *sql.Row, id ID) (stored policy.Policy, login ssh.Target, err error) {
 	var lines sql.Null[string]
-	err = handle.QueryRowContext(ctx, selectPolicy, id).
-		Scan(&stored.Level, &lines, &login.Endpoint.Address, &login.Endpoint.Port, &login.User)
+	err = row.Scan(&stored.Level, &lines, &login.Endpoint.Address, &login.Endpoint.Port, &login.User)
 	if errors.Is(err, sql.ErrNoRows) {
 		return stored, login, notFound(id)
 	}
