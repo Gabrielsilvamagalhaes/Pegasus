@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, useTemplateRef } from 'vue'
+import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCredentialAnswer } from '../../composables/credentials/useCredentialAnswer'
+import { useSecretEntry } from '../../composables/credentials/useSecretEntry'
 import { useFailureText } from '../../composables/useFailureText'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
@@ -17,12 +18,19 @@ const { answering, failure, answer, dismiss } = useCredentialAnswer(
 )
 // Read from the elements on submit so the secret never becomes reactive state.
 const secretInput = useTemplateRef<HTMLInputElement>('secretInput')
+const promptForm = useTemplateRef<HTMLFormElement>('promptForm')
 const saveInput = useTemplateRef<HTMLInputElement>('saveInput')
 
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 const saveText = computed(() =>
   t(props.question.saved ? 'credentials.prompt.replace' : 'credentials.prompt.save'),
 )
+
+const { hold, release } = useSecretEntry(promptForm, () => ({
+  id: props.question.questionId,
+  name: props.question.label,
+}))
+watch(failure, (failed) => failed && hold())
 
 onMounted(() => {
   if (props.question.takesFocus) secretInput.value?.focus()
@@ -34,16 +42,24 @@ function onCredentialSubmit(): void {
   void answer(input.value, saveInput.value?.checked ?? false)
   input.value = ''
 }
+
+function onDismissClick(): void {
+  release()
+  void dismiss()
+}
 </script>
 
 <template>
-  <form role="dialog" aria-labelledby="credential-title" @submit.prevent="onCredentialSubmit">
+  <form ref="promptForm" role="dialog" aria-labelledby="credential-title" @submit.prevent="onCredentialSubmit">
     <h1 id="credential-title">{{ t('credentials.prompt.title', { name: question.label }) }}</h1>
     <p>{{ t('credentials.prompt.target', { ...question }) }}</p>
+    <p v-if="question.previous" class="other-host">
+      {{ t('credentials.prompt.otherHost', { previous: question.previous }) }}
+    </p>
     <p v-if="question.opener === 'agent'">{{ t('credentials.prompt.agent') }}</p>
-    <p role="status">{{ t(`credentials.reason.${question.reason}`) }}</p>
+    <p role="status">{{ t(`credentials.kind.${question.kind}.${question.reason}`) }}</p>
     <label class="secret">
-      {{ t(`credentials.kind.${question.kind}`) }}
+      {{ t(`credentials.kind.${question.kind}.label`) }}
       <input ref="secretInput" name="credential" type="password" autocomplete="off" />
     </label>
     <label>
@@ -53,7 +69,7 @@ function onCredentialSubmit(): void {
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <div class="actions">
       <button type="submit" :disabled="answering">{{ t('credentials.prompt.submit') }}</button>
-      <button type="button" name="dismiss-credential" :disabled="answering" @click="dismiss">
+      <button type="button" name="dismiss-credential" :disabled="answering" @click="onDismissClick">
         {{ t('credentials.prompt.cancel') }}
       </button>
     </div>
@@ -91,6 +107,10 @@ input[type='password'] {
   border-radius: 6px;
   background: var(--surface-raised);
   color: var(--text);
+}
+
+.other-host {
+  font-weight: 600;
 }
 
 .failure {

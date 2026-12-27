@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { watchEffect } from 'vue'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
+import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import HostEditor from './HostEditor.vue'
@@ -8,17 +9,18 @@ import HostSession from './HostSession.vue'
 
 const store = useHostStore()
 const credentials = useCredentialStore()
+const entries = useSecretEntryStore()
 const tabs = useTabStore()
 
 // A terminal under the editor or a prompt must not take the keyboard.
 watchEffect(() => {
   const coveredByHost = store.editing !== null || store.requested !== null
-  tabs.covered = coveredByHost || credentials.current !== null
+  tabs.covered = coveredByHost || credentials.current !== null || entries.held !== null
 })
 </script>
 
 <template>
-  <HostSession :inert="store.editing !== null || credentials.current !== null" />
+  <HostSession :inert="store.editing !== null || credentials.current !== null || entries.held !== null" />
   <HostEditor
     v-if="store.editing"
     :key="store.editing.host?.id ?? 'new'"

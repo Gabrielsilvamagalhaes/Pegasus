@@ -165,3 +165,21 @@ test('an editor open over the panel stays, and the panel under it is told', asyn
   await click('[data-tab] [name=close-tab]')
   expect(wrapper.find(panel).exists()).toBe(false)
 })
+
+// Regression for issue #5: the question of a host the user had left opened anyway.
+test.each([
+  ['closing its panel', `${panel} [name=cancel]`],
+  ['picking another host', '[data-host=b] [name=connect]'],
+])('after %s, a rejected saved password asks nothing', async (_, leave) => {
+  const { credentials, wrapper, click } = await mountWindow()
+  await click('[data-host=a] [name=connect]')
+  await click(leave)
+  credentials.ask({ attempt: 2, reason: 'rejected', saved: true })
+  await flushPromises()
+  expect(wrapper.find(prompt).exists()).toBe(false)
+  expect(credentials.dismissed).toEqual(['q1'])
+  await click('[data-host=a] [name=connect]')
+  credentials.ask({ questionId: 'q2' })
+  await flushPromises()
+  expect(wrapper.find(prompt).exists()).toBe(true)
+})

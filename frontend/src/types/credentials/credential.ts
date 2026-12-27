@@ -14,7 +14,10 @@ export interface CredentialQuestion extends TerminalTarget {
   hostId: HostId
   /** The name of the host. */
   label: string
-  /** What is asked for: `password`, for one. */
+  /**
+   * What is asked for: `password`, for one. Its texts are under
+   * `credentials.kind.<kind>`, so a new kind adds those and nothing else.
+   */
   kind: string
   opener: SessionOpener
   /** Counts the connection attempts from 1. */
@@ -26,13 +29,17 @@ export interface CredentialQuestion extends TerminalTarget {
 
 /** A question on screen. */
 export interface OpenCredentialQuestion extends CredentialQuestion {
-  /** False when the user was typing elsewhere as it came: those keys are not for it. */
+  /** False unless the keys pressed as it appears can only be meant for it. */
   takesFocus: boolean
+  /** The other host whose question it replaced on screen, or null. */
+  previous: string | null
 }
 
-/** Why the password of an open session did not reach the keyring. */
+/** Why the credential of an open session did not reach the keyring. */
 export interface CredentialNotSaved {
   hostId: HostId
   label: string
+  /** As in `CredentialQuestion`. */
+  kind: string
   failure: CallFailure
 }
