@@ -1,0 +1,92 @@
+import { expect, test } from 'vitest'
+import type { PasswordLogin, TerminalSize } from '../../../types/terminal/terminal'
+import {
+  createWailsTerminalService,
+  type TerminalBindings,
+  type TerminalEventPayloads,
+  type TerminalEventSource,
+} from '../wailsTerminalService'
+
+class FakeTerminalBindings implements TerminalBindings {
+  readonly calls: unknown[][] = []
+
+  async OpenWithPassword(login: PasswordLogin): Promise<string> {
+    this.calls.push(['open', login.address])
+    return 'backend-id'
+  }
+
+  async Write(id: string, typed: string): Promise<void> {
+    this.calls.push(['write', id, typed])
+  }
+
+  async Resize(id: string, size: TerminalSize): Promise<void> {
+    this.calls.push(['resize', id, size])
+  }
+
+  async GrantOutputCredit(id: string, bytes: number): Promise<void> {
+    this.calls.push(['credit', id, bytes])
+  }
+
+  async Close(id: string): Promise<void> {
+    this.calls.push(['close', id])
+  }
+}
+
+type EventName = keyof TerminalEventPayloads
+
+class FakeTerminalEventSource implements TerminalEventSource {
+  private listeners = new Map<EventName, Set<(event: { data: never }) => void>>()
+
+  On<Name extends EventName>(
+    name: Name,
+    listener: (event: { data: TerminalEventPayloads[Name] }) => void,
+  ): () => void {
+    const registered = this.listeners.get(name) ?? new Set()
+    this.listeners.set(name, registered.add(listener))
+    return () => registered.delete(listener)
+  }
+
+  emit<Name extends EventName>(name: Name, data: TerminalEventPayloads[Name]): void {
+    for (const listener of this.listeners.get(name) ?? []) listener({ data: data as never })
+  }
+}
+
+function createFixture() {
+  const bindings = new FakeTerminalBindings()
+  const events = new FakeTerminalEventSource()
+  return { bindings, events, service: createWailsTerminalService(bindings, events) }
+}
+
+test('encodes typed bytes and forwards the other calls as they are', async () => {
+  const { bindings, service } = createFixture()
+  await service.write('one', new TextEncoder().encode('ls\r'))
+  await service.resize('one', { columns: 90, rows: 20 })
+  await service.grantOutputCredit('one', 512)
+  await service.close('one')
+  expect(bindings.calls).toEqual([
+    ['write', 'one', 'bHMN'],
+    ['resize', 'one', { columns: 90, rows: 20 }],
+    ['credit', 'one', 512],
+    ['close', 'one'],
+  ])
+})
+
+test('delivers decoded output of the subscribed session only, until unsubscribed', () => {
+  const { events, service } = createFixture()
+  const received: Uint8Array[] = []
+  const unsubscribe = service.onOutput('one', (chunk) => received.push(chunk))
+  events.emit('terminal:output', { sessionId: 'two', chunk: 'bm8=' })
+  events.emit('terminal:output', { sessionId: 'one', chunk: 'aGk=' })
+  unsubscribe()
+  events.emit('terminal:output', { sessionId: 'one', chunk: 'bGF0ZQ==' })
+  expect(received).toEqual([new TextEncoder().encode('hi')])
+})
+
+test('delivers the end of the subscribed session only', () => {
+  const { events, service } = createFixture()
+  const reasons: string[] = []
+  service.onEnded('one', (reason) => reasons.push(reason))
+  events.emit('terminal:ended', { sessionId: 'two', reason: 'closed' })
+  events.emit('terminal:ended', { sessionId: 'one', reason: 'exited' })
+  expect(reasons).toEqual(['exited'])
+})

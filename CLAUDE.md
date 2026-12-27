@@ -4,7 +4,7 @@ Desktop SSH client (Termius-style) with an MCP bridge that lets Claude Code work
 
 ## Architecture rules
 
-- **Core** packages live in `internal/`: `ssh`, `session`, `policy`, `audit`, `vault`, `mcp`. Core imports the standard library, other core packages and the one third-party lib it wraps. Wails is imported by `internal/app` alone, which wires core to the frontend.
+- **Core** packages live in `internal/`: `ssh`, `session` (with the OSC 133 parser in `session/osc133`), `policy`, `audit`, `vault`, `mcp`, `host`, `sqlitedb`, `approval`, `forward`, `transfer`, `claudecode`. Core imports the standard library, other core packages and the one third-party lib it wraps. Wails is imported by `internal/app` alone, which wires core to the frontend.
 - `policy` (the command classifier) and the OSC 133 marker parser are pure logic: values in, values out, no I/O.
 - Two binaries: `cmd/pegasus` is the app and hosts the MCP server; `cmd/pegasus-mcp` is a stdio-to-Unix-socket relay with no logic of its own.
 - **Secrets** (passwords, passphrases, key material) exist only in the OS keyring and in memory on their way to the SSH connection. SQLite, logs, error messages, MCP tool results and frontend state hold references to a secret, never its value.
@@ -62,14 +62,15 @@ Desktop SSH client (Termius-style) with an MCP bridge that lets Claude Code work
 cmd/pegasus/         app entry point
 cmd/pegasus-mcp/     stdio relay
 internal/app/        Wails services, the only package that imports Wails
-internal/<core>/     ssh, session, policy, audit, vault, mcp
+internal/<core>/     ssh, session, session/osc133, policy, audit, vault, mcp,
+                     host, sqlitedb, approval, forward, transfer, claudecode
 test/integration/    Docker sshd tests, build tag `integration`
 frontend/src/        views/, components/, composables/, stores/, services/, types/, locales/
 ```
 
 - Go tests sit beside the code as `_test.go`. Frontend tests sit in `__tests__/` beside the code.
 - Prefer small, focused modules to god files.
-- UI text goes through vue-i18n keys in `locales/en.json`. Components hold keys, never literal user-facing strings.
+- UI text goes through vue-i18n keys in `locales/en/<feature>.json`. Components hold keys, never literal user-facing strings.
 
 ## Formatting
 

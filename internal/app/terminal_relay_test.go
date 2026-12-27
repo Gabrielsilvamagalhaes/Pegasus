@@ -1,0 +1,90 @@
+package app
+
+import (
+	"context"
+	"testing"
+	"testing/synctest"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+const relayedID session.ID = "relayed"
+
+func newRelayFixture() (*terminalRelay, *FakeTerminalEvents) {
+	events := newFakeTerminalEvents()
+	relay := newTerminalRelay(events)
+	relay.SessionOpened(relayedID)
+	return relay, events
+}
+
+func TestRelayHoldsOutputUntilCreditIsGranted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		relay, events := newRelayFixture()
+		go relay.SessionOutput(t.Context(), relayedID, []byte("first"))
+		synctest.Wait()
+		if len(events.Outputs) != 0 {
+			t.Fatal("output was emitted without credit")
+		}
+		relay.grantCredit(relayedID, 1)
+		if got := <-events.Outputs; string(got.Chunk) != "first" || got.SessionID != relayedID {
+			t.Errorf("output = %+v, want %q from %q", got, "first", relayedID)
+		}
+	})
+}
+
+func TestRelayPausesWhenCreditRunsOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		relay, events := newRelayFixture()
+		relay.grantCredit(relayedID, 3)
+		relay.SessionOutput(t.Context(), relayedID, []byte("12345"))
+		go relay.SessionOutput(t.Context(), relayedID, []byte("next"))
+		relay.grantCredit(relayedID, 2) // back to zero: still nothing to spend
+		synctest.Wait()
+		if len(events.Outputs) != 1 {
+			t.Fatalf("%d chunks were emitted, want 1", len(events.Outputs))
+		}
+		relay.grantCredit(relayedID, 1)
+		synctest.Wait()
+		if len(events.Outputs) != 2 {
+			t.Errorf("%d chunks were emitted after a new grant, want 2", len(events.Outputs))
+		}
+	})
+}
+
+func TestRelayCopiesChunksTheSessionReuses(t *testing.T) {
+	relay, events := newRelayFixture()
+	relay.grantCredit(relayedID, 10)
+	buffer := []byte("kept")
+	relay.SessionOutput(t.Context(), relayedID, buffer)
+	copy(buffer, "lost")
+	if got := <-events.Outputs; string(got.Chunk) != "kept" {
+		t.Errorf("chunk = %q, want %q", got.Chunk, "kept")
+	}
+}
+
+func TestRelayReportsEndOnlyOnceTheFrontendListens(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		relay, events := newRelayFixture()
+		go relay.SessionEnded(t.Context(), relayedID, session.EndExited)
+		synctest.Wait()
+		if len(events.Endings) != 0 {
+			t.Fatal("the end was reported before any credit")
+		}
+		relay.grantCredit(relayedID, 1)
+		if got := <-events.Endings; got.Reason != session.EndExited {
+			t.Errorf("reason = %q, want %q", got.Reason, session.EndExited)
+		}
+	})
+}
+
+func TestRelayStopsWaitingWhenTheSessionIsClosed(t *testing.T) {
+	relay, events := newRelayFixture()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	relay.SessionOutput(ctx, relayedID, []byte("dropped"))
+	relay.SessionEnded(ctx, relayedID, session.EndClosed)
+	relay.grantCredit(relayedID, 1) // a late grant must not panic
+	if len(events.Outputs) != 0 || len(events.Endings) != 1 {
+		t.Errorf("%d outputs and %d endings, want 0 and 1", len(events.Outputs), len(events.Endings))
+	}
+}

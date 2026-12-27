@@ -1,0 +1,24 @@
+version: '3'
+
+tasks:
+  package:
+    summary: Creates the .deb package in bin/
+    deps:
+      - task: :build
+      - generate:icons
+      - generate:dotdesktop
+    cmds:
+      - wails3 tool package -name "{{.APP_NAME}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
+
+  generate:icons:
+    summary: Generates the hicolor PNG icons from build/appicon.png
+    dir: '{{.ROOT_DIR}}/build'
+    cmds:
+      # An empty name skips the Windows and macOS icons: Linux is the only release target.
+      - wails3 generate icons -input appicon.png -macfilename "" -windowsfilename "" -linuxoutputdir linux/icons
+
+  generate:dotdesktop:
+    summary: Generates the .desktop entry
+    dir: '{{.ROOT_DIR}}/build'
+    cmds:
+      - wails3 generate .desktop -name "Pegasus" -exec "{{.APP_NAME}}" -icon "{{.APP_NAME}}" -outputfile "{{.ROOT_DIR}}/build/linux/{{.APP_NAME}}.desktop" -categories "Development;"

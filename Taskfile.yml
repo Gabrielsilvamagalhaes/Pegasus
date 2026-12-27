@@ -1,0 +1,85 @@
+version: '3'
+
+vars:
+  APP_NAME: pegasus
+  BIN_DIR: bin
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+
+includes:
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds bin/pegasus with the frontend embedded (DEV=true keeps the web inspector and debug symbols)
+    deps:
+      - task: build:frontend
+        vars:
+          DEV: '{{.DEV}}'
+    cmds:
+      - go build {{.BUILD_FLAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}} ./cmd/pegasus
+    vars:
+      EXTRA: '{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{.EXTRA}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
+    env:
+      CGO_ENABLED: '1'
+
+  package:
+    summary: Packages a production build as a .deb
+    cmds:
+      - task: linux:package
+
+  run:
+    summary: Runs the built application
+    cmds:
+      - '{{.BIN_DIR}}/{{.APP_NAME}}'
+
+  dev:
+    summary: Runs the application with hot reload
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  generate:bindings:
+    summary: Generates the TypeScript bindings of the Wails services into frontend/bindings
+    cmds:
+      # The app package holds every service registration, so scanning it is enough.
+      - wails3 generate bindings -clean=true -ts -i ./internal/app
+
+  install:frontend:deps:
+    summary: Installs the frontend dependencies
+    dir: frontend
+    sources:
+      - package.json
+      - bun.lock
+    generates:
+      - node_modules
+    cmds:
+      - bun install --frozen-lockfile
+
+  build:frontend:
+    summary: Type-checks the frontend and bundles it into frontend/dist
+    dir: frontend
+    deps:
+      - install:frontend:deps
+      - generate:bindings
+    cmds:
+      - bun run {{if eq .DEV "true"}}build:dev{{else}}build{{end}}
+
+  dev:frontend:
+    summary: Runs the Vite development server
+    dir: frontend
+    deps:
+      - install:frontend:deps
+    cmds:
+      - bun run dev --port {{.VITE_PORT}} --strictPort
+
+  check:
+    summary: Runs every format, lint and unit test command required before a PR
+    deps:
+      - install:frontend:deps
+    cmds:
+      - test -z "$(gofmt -l cmd internal frontend/embed.go)"
+      - go vet ./...
+      - golangci-lint run
+      - go test ./...
+      - cd frontend && bun run check
+      - cd frontend && bunx vitest run

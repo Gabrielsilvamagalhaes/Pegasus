@@ -1,0 +1,43 @@
+:root {
+  color-scheme: dark;
+  --surface: #101418;
+  --surface-raised: #181e24;
+  --border: #2c353e;
+  --text: #dbe2e8;
+  --text-muted: #93a1ad;
+  --accent: #4fb3a5;
+  --accent-text: #07211d;
+  --danger: #f0857d;
+  --font-ui: system-ui, sans-serif;
+  --font-terminal: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--surface);
+  color: var(--text);
+  font: 14px / 1.45 var(--font-ui);
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

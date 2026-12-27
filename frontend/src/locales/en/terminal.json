@@ -1,0 +1,28 @@
+{
+  "form": {
+    "title": "Connect to a server",
+    "address": "Address",
+    "port": "Port",
+    "user": "User",
+    "password": "Password",
+    "submit": "Connect",
+    "connecting": "Connecting…"
+  },
+  "session": {
+    "target": "{user}{'@'}{address}:{port}",
+    "disconnect": "Disconnect",
+    "startOver": "New connection"
+  },
+  "ended": {
+    "closed": "Session closed.",
+    "exited": "The remote shell exited.",
+    "connection_lost": "The connection was lost. Commands that were running may not have finished."
+  },
+  "errors": {
+    "invalid_target": "Check the address, port and user, then connect again.",
+    "unreachable": "The server did not answer. Check the address, the port and your network.",
+    "auth_rejected": "The server refused this user and password.",
+    "host_key_rejected": "The server's identity was not accepted, so the connection was stopped.",
+    "unknown": "The connection failed: {detail}"
+  }
+}

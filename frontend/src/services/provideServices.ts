@@ -1,0 +1,19 @@
+import { Events } from '@wailsio/runtime'
+import type { App } from 'vue'
+import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
+import { terminalScreenKey } from './terminal/terminalScreen'
+import { terminalServiceKey } from './terminal/terminalService'
+import { createWailsTerminalService } from './terminal/wailsTerminalService'
+import { openXtermScreen } from './terminal/xtermScreen'
+
+/**
+ * Provides every service to the components. This is the only module that
+ * imports the generated bindings. A feature adds one line here and keeps the
+ * rest in its own files (docs/adr/0001).
+ *
+ * @example provideServices(createApp(App))
+ */
+export function provideServices(app: App): void {
+  app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
+  app.provide(terminalScreenKey, openXtermScreen)
+}
