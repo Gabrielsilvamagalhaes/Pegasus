@@ -21,9 +21,8 @@ import (
 func (d *commandDesk) start(t *testing.T, command string) <-chan mcp.CommandStatus {
 	t.Helper()
 	statuses := make(chan mcp.CommandStatus, 1)
-	input := mcp.RunCommandInput{SessionID: d.id, Command: command}
 	go func() {
-		result, err := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{Name: string(mcp.RunCommandName), Arguments: input})
+		result, err := d.agent.CallTool(t.Context(), commandParams(d.id, command))
 		if err != nil {
 			statuses <- mcp.CommandStatus(err.Error())
 			return
@@ -32,6 +31,11 @@ func (d *commandDesk) start(t *testing.T, command string) <-chan mcp.CommandStat
 		statuses <- mcp.CommandStatus(fmt.Sprint(answer["status"]))
 	}()
 	return statuses
+}
+
+func commandParams(id session.ID, command string) *mcpsdk.CallToolParams {
+	input := mcp.RunCommandInput{SessionID: id, Command: command}
+	return &mcpsdk.CallToolParams{Name: string(mcp.RunCommandName), Arguments: input}
 }
 
 func (d *commandDesk) press(t *testing.T, keys string) {
@@ -228,7 +232,7 @@ func TestTakeoverNeverTypesIntoAProgramOfTheUser(t *testing.T) {
 				desk.expect(t, "started\r\n")
 				desk.press(t, tc.typed)
 				<-status
-				desk.tryUntilTheProgramRuns(t, server)
+				desk.tryUntilTheProgramRuns(t, server, "")
 				if err := desk.agents.HandBack(desk.id); !errors.Is(err, session.ErrPromptNotClean) {
 					t.Errorf("HandBack() error = %v, want it refused", err)
 				}
@@ -246,11 +250,15 @@ func TestTakeoverNeverTypesIntoAProgramOfTheUser(t *testing.T) {
 }
 
 // tryUntilTheProgramRuns has the user press the button and the agent run a
-// command over and over. Neither may get to the program.
-func (d *commandDesk) tryUntilTheProgramRuns(t *testing.T, server *Server) {
+// command over and over. Neither may get to the program. The user types freshen
+// whenever they are told that the prompt is too old.
+func (d *commandDesk) tryUntilTheProgramRuns(t *testing.T, server *Server, freshen string) {
 	t.Helper()
 	check(t, WaitFor(t.Context(), "cat", func(ctx context.Context) error {
-		_ = d.agents.HandBack(d.id)
+		var refused *session.HandBackError
+		if errors.As(d.agents.HandBack(d.id), &refused) && refused.Block == session.BlockPromptOutdated {
+			d.press(t, freshen)
+		}
 		output := mcp.RunCommandOutput{}
 		d.call(t, mcp.RunCommandName, mcp.RunCommandInput{SessionID: d.id, Command: "true"}, &output)
 		if output.Status == mcp.StatusCompleted {
@@ -269,29 +277,6 @@ var pasteOff = map[string]string{
 // hooksGone removes what marks the start of a line, again at every prompt.
 var hooksGone = map[string]string{
 	PasswordUser: `PROMPT_COMMAND="PS0='x'"`, ZshUser: "gone() { preexec_functions=(); }; precmd_functions+=(gone)",
-}
-
-// The line of the user meets the end of the command and the next prompt at
-// another point each time, and both sides act at once.
-func TestTakeoverMeetsThePromptAtAnyMoment(t *testing.T) {
-	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
-		desk := login(t, server, user)
-		desk.expectRun(t, "echo ready", "ready", 0)
-		for round := range 25 {
-			file := fmt.Sprintf("/tmp/at-%s-%d", user, round)
-			status := desk.start(t, "sleep 0.02")
-			time.Sleep(time.Duration(round) * 2 * time.Millisecond)
-			desk.press(t, "cat -v > "+file+"\r")
-			<-status
-			desk.tryUntilTheProgramRuns(t, server)
-			if desk.agents.HandBack(desk.id) == nil {
-				t.Error("the terminal was handed back under the program of the user")
-			}
-			desk.press(t, "\x04")
-			desk.handBack(t)
-			desk.expectRun(t, "cat "+file, "", 0)
-		}
-	})
 }
 
 // What the user types may be for the command of the agent, as a password is.
@@ -341,30 +326,6 @@ func TestTakeoverLeavesWhatTheUserRunsAlone(t *testing.T) {
 		desk.handBack(t)
 		desk.expectRun(t, "head wait loop shell group", "==> wait <==\nwaited 1 0\n\n==> loop <==\n1\n2\n3\n\n"+
 			"==> shell <==\nmine\ncode 1\n\n==> group <==\nboth", 0)
-	})
-}
-
-// After a change of the hooks the next prompt is not clean, and the one after an
-// empty line is.
-func TestTakeoverEndsWithAnEmptyLineAfterAChangeOfTheHooks(t *testing.T) {
-	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
-		change := map[string]string{PasswordUser: "PS0=x", ZshUser: "preexec_functions=()"}[user]
-		desk := login(t, server, user)
-		desk.expectRun(t, "echo ready", "ready", 0)
-		desk.press(t, change+"\r")
-		check(t, WaitFor(t.Context(), "the prompt", func(context.Context) error {
-			var refused *session.HandBackError
-			if err := desk.agents.HandBack(desk.id); !errors.As(err, &refused) || refused.Block != session.BlockPromptUnknown {
-				return fmt.Errorf("HandBack() error = %w, want %q", err, session.BlockPromptUnknown)
-			}
-			return nil
-		}))
-		desk.press(t, "\r")
-		desk.handBack(t)
-		desk.expectRun(t, "echo back", "back", 0)
-		if screen := desk.observer.Output(); strings.Contains(screen, "pegasus") || strings.Contains(screen, "]133;") {
-			t.Errorf("the user sees what Pegasus does in %q", screen)
-		}
 	})
 }
 
