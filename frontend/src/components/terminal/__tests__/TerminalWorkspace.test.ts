@@ -33,6 +33,22 @@ test('a failure is explained, empties the password and keeps the rest', async ()
   expect(wrapper.get<HTMLInputElement>('[name=address]').element.value).toBe('203.0.113.7')
 })
 
+// Regression for issue #18 (f27): nothing happened and nothing said why.
+test('submitting again without a password says that it was cleared', async () => {
+  const { terminal, wrapper } = await mountWorkspace()
+  terminal.openError = new Error('x', { cause: { code: 'terminal.auth_rejected', detail: '' } })
+  await submitLogin(wrapper)
+  expect(wrapper.text()).not.toContain('Type the password again')
+  await wrapper.get('form').trigger('submit')
+  expect(terminal.logins).toHaveLength(1)
+  expect(wrapper.text()).toContain('Type the password again: it was cleared')
+  await wrapper.get('[name=password]').setValue('other')
+  expect(wrapper.text()).not.toContain('Type the password again')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(terminal.logins).toHaveLength(2)
+})
+
 test('a failure without translation shows its detail', async () => {
   const { terminal, wrapper } = await mountWorkspace()
   terminal.openError = new Error('x', { cause: { code: 'terminal.brand_new', detail: 'no pty' } })

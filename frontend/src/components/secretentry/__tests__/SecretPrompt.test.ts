@@ -5,7 +5,7 @@ import { shellRegionEntries } from '../../../views/shellRegions'
 import CredentialLayer from '../../credentials/CredentialLayer.vue'
 import HostWorkspaceLayer from '../../hosts/HostWorkspaceLayer.vue'
 import SecretPrompt from '../SecretPrompt.vue'
-import { hasPasswordField } from './passwordFields'
+import { countGuards, countPasswordFields } from './passwordFields'
 import { mountOpenTab, pointAt, typeKeys, useControlledTime } from './windowKeyboard'
 
 beforeEach(useControlledTime)
@@ -58,33 +58,88 @@ test('the window has the layer that mounts the guard', () => {
   expect(shellRegionEntries.map((entry) => entry.content)).toContain(CredentialLayer)
 })
 
+/**
+ * Every file of the frontend with a password field, and how many it has. A new one
+ * belongs in `SecretPrompt` or `SavedSecretField`, or has a guard of its own and a
+ * line here.
+ */
+const passwordFields = {
+  '../../terminal/ConnectForm.vue': 1,
+  '../SavedSecretField.vue': 1,
+  '../SecretPrompt.vue': 1,
+}
 /** The quick connection form closes only for a tab the user waits for untouched. */
 const unguarded = ['../../terminal/ConnectForm.vue']
 
-test('every password field of the frontend is in SecretPrompt or uses useFormSecret', () => {
-  const sources = import.meta.glob<string>(['../../../**/*.{vue,ts}', '!**/__tests__/**'], {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  })
+test('every password field of the frontend is known, and has a guard of its own', () => {
+  const sources = import.meta.glob<string>(
+    ['../../../**/*.{vue,ts,tsx,js,jsx,mts}', '!**/__tests__/**'],
+    { query: '?raw', import: 'default', eager: true },
+  )
   expect(Object.keys(sources)).toContain('../../../views/WindowShell.vue')
-  const bare = Object.entries(sources)
-    .filter(([, source]) => hasPasswordField(source))
-    .filter(([, source]) => !/useSecretPrompt\(|useFormSecret\(/.test(source))
-    .map(([path]) => path)
-  expect(bare).toEqual(unguarded)
+  const found = Object.entries(sources)
+    .map(([path, source]) => ({ path, source, fields: countPasswordFields(source) }))
+    .filter(({ fields }) => fields > 0)
+  expect(Object.fromEntries(found.map(({ path, fields }) => [path, fields]))).toEqual(
+    passwordFields,
+  )
+  const bare = found.filter(({ source, fields }) => countGuards(source) < fields)
+  expect(bare.map(({ path }) => path)).toEqual(unguarded)
 })
 
 test.each([
-  ['<input name="a" type="password" />', true],
-  ["<input\n  type='password'>", true],
-  [`<input @input="() => a > b" :type="shown ? 'text' : 'password'" />`, true],
-  ['<input v-bind:type="fieldType">', true],
-  ['<input v-bind="attributes" />', true],
-  ["h('input', { type: 'password' })", true],
-  ["field.setAttribute('type', 'password')", true],
-  ['<input type="checkbox" name="password" />', false],
-  ['<button :type="kind" />', false],
-])('%s holds a password: %s', (source, expected) => {
-  expect(hasPasswordField(source)).toBe(expected)
+  ['<input name="a" type="password" />', 1],
+  ["<input\n  type='password'>", 1],
+  [`<input @input="() => a > b" :type="shown ? 'text' : 'password'" />`, 1],
+  ['<input v-bind:type="fieldType">', 1],
+  ['<input v-bind="attributes" />', 1],
+  ['<input type="text" v-bind="attributes" />', 1],
+  ['<input :[name]="value" />', 1],
+  ['<input v-bind:[name]="value" />', 1],
+  ['<component :is="field" type="password" />', 1],
+  ['<component :is="field" :type="kind" />', 1],
+  ['<input type="password"><input type="password">', 2],
+  ['const Field = () => <input type={kind} />', 1],
+  ['const Field = () => <input {...props} />', 1],
+  ["const Field = () => <input type={'password'} />", 1],
+  ["h('input', { type: 'password' })", 1],
+  ["h('input', { type: props.type })", 1],
+  ["const kind = 'password'\nh('input', { type: kind })", 1],
+  ["h('input', { name: 'a', type })", 1],
+  ["h('input', { ...attrs })", 1],
+  ["h('input', { ['type']: kind })", 1],
+  ["h('input', attrs)", 1],
+  ["h('input', mergeProps(attrs, { name: 'a' }))", 1],
+  ["h(tag, { type: 'password' })", 1],
+  ["createVNode('input', { 'type': kind })", 1],
+  ["field.setAttribute('type', 'password')", 1],
+  ["field.setAttribute('type', kind)", 1],
+  ['field.setAttribute(name, kind)', 1],
+  ["field.type = 'password'", 1],
+  ['field.type = kind', 1],
+  ["field['type'] = kind", 1],
+  ['<input type="checkbox" name="password" />', 0],
+  ['<input type="checkbox" :name="kind" />', 0],
+  ['<input v-model="name" name="a" />', 0],
+  ['<button :type="kind" />', 0],
+  ["h('input', { name: 'again' })", 0],
+  ["h('input')", 0],
+  ["h('button', { type: kind })", 0],
+  ['h(HostList, { type: kind })', 0],
+  ["document.createElement('input')", 0],
+  ["field.type = 'text'", 0],
+  ["if (event.type === 'password') stop()", 0],
+])('%s holds %d password fields', (source, expected) => {
+  expect(countPasswordFields(source)).toBe(expected)
+})
+
+test.each([
+  ["import { useFormSecret } from './useFormSecret'", 0],
+  ['export function useFormSecret(section) {}', 0],
+  ['/** @example useFormSecret(section, entry) */', 0],
+  ['// useFormSecret(section, entry)', 0],
+  ['useFormSecret(first, entry)\nuseFormSecret(second, entry)', 2],
+  ['const { answer } = useSecretPrompt(elements, entry, calls)', 1],
+])('%s has %d guards', (source, expected) => {
+  expect(countGuards(source)).toBe(expected)
 })

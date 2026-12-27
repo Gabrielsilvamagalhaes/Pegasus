@@ -43,7 +43,7 @@ async function mountEditor(host: Host, sudo = new FakeSudoService()) {
 test('keeps the password with the host, and says what can still capture it', async () => {
   const { wrapper, sudo, submit } = await mountEditor(deploy)
   expect(wrapper.text()).toContain('Kept in the keyring of your system')
-  expect(wrapper.text()).toContain('A command you approve can still capture it')
+  expect(wrapper.text()).toContain('Whatever runs in this account can still capture it')
   await wrapper.get(password).setValue('s3cret')
   await submit()
   expect([...sudo.passwords]).toEqual([['b', 's3cret']])

@@ -167,6 +167,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
 | Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
 | Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
+| Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
 Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
@@ -216,7 +217,8 @@ For a command, what is kept is the exact command as one entry of the allowlist o
 - is a bare name of the default list, which stands for more than itself;
 - starts with a builtin or word of bash or zsh that can run other text or change what a later line
   means, such as `fc`, `eval`, `alias`, `cd` or `export` (`policy/shell_words.go`);
-- names a shell without a script, or `sudo`, `su`, `doas`, `pkexec`, `run0` or `sudoedit`, anywhere.
+- names a shell without a script or with its history as one, feeds a history file to any program, or
+  can run as another user (`policy.InvokesOtherUser`).
 
 It is not offered where the host asks about every command. An entry off the default list allows its
 own bytes and no pipeline with it. It is for the login it was allowed for: a trigger takes these
@@ -306,8 +308,8 @@ An entry of the audit that an earlier run of the application left as running bec
 startup.
 
 The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
-session, which `commandTerminal.sudoPrompt` holds for #18. Programs started in the shell can read it
-from their environment, so it must only be answered while an approved command runs.
+session. Programs started in the shell can read it from their environment, so the text proves
+nothing: see "The sudo password".
 
 ### Who controls a terminal
 
@@ -383,6 +385,47 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
 - The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
   crash the next start turns the first into `not_run` and the second into `unknown`. The partial file
   of such a copy stays, as nothing was there to remove it.
+### The sudo password
+
+On a host whose login is not exactly `root`, `mcp.NewSudoGate` asks about every command for which
+`policy.InvokesOtherUser` holds, at every level of the policy, with `approval.SudoKind`. No answer to it
+is kept. The function reads the text the shell evaluates. It takes every program for one that runs its
+arguments, unless all stages of a plain pipeline are programs that only read, and looks through quotes,
+escapes, substitutions and patterns. `otherUsers` in `policy/other_user.go` is the one list of such
+programs. An alias, a function, a script or an encoded text that leads to sudo is not in the text: the
+prompt then appears without an approval, and Pegasus types nothing.
+
+The saved password is a `host.SudoSecret`. A trigger takes it out of use with any change of the
+address, the port or the user of the host, and `hostsWithSecrets` removes the keyring entry after that.
+`savedSudoPasswords` reads it for the login of the session only, and is no Wails service.
+
+The output of a host is hostile, so the prompt only raises the question. `sudo_prompt_answer.go` types
+the password if all of this holds:
+
+1. The user approved this exact command as sudo in the call that still waits for it. A call that was
+   blocked, cancelled or returned is over.
+2. The prompt is the very end of the output of that command, and nothing came after it.
+3. The agent has the terminal, in a session that it opened.
+4. A second channel shows a process called sudo, with the effective user root, in the foreground of the
+   terminal of the session, and the echo off. A server without `ps`, such as one with BusyBox, cannot
+   show it. SSH itself tells the client nothing about the echo.
+5. The password was not typed for this approval yet, and sudo did not refuse it since it was saved.
+
+It goes from the keyring to one write to the terminal, is in no field and no event, and the bytes of
+that write are cleared. The copies in Go strings, of the keyring library too, are left to the garbage
+collector.
+
+In any other case the user types it in the terminal. The interface explains why, a notification names
+the host, and the terminal gets the focus only if the prompt is confirmed, its tab is on screen in the
+window in use and no field, other terminal or secret has the keyboard. At a confirmed prompt their keys
+up to Enter do not take the terminal: the command ends as any other and the agent reads its output, but
+nothing of the line of the password. Any other key does, and so does every key at an unconfirmed prompt.
+
+What is left: the account is the boundary. Whatever runs in it can open the terminal and read it at the
+same time as sudo, in the same line, from an earlier command or from another session. A script or
+function called sudo can call the real one and do that. A program can end sudo in the milliseconds
+between the look and the write. Changed startup files of the shell can forge the answer of the second
+channel. The host form says so where the password is saved.
 
 ### Errors and events that cross to the frontend
 

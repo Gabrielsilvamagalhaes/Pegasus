@@ -50,3 +50,17 @@ test('only the layer on screen gets keys', () => {
   document.dispatchEvent(new KeyboardEvent('keyup', { key: 'x' }))
   expect(arrives('keydown', other)).toBe(true)
 })
+
+// Regression for issue #18 (f27): Enter still being typed for the secret must not
+// press Continue, even when that has the focus. Only the pointer does.
+test('an interruption takes the keys of its own button too', () => {
+  document.body.innerHTML = '<div data-secret-layer><button>Continue</button></div>'
+  const button = document.querySelector('button') as HTMLButtonElement
+  const entries = useSecretEntryStore()
+  entries.interrupt(entry)
+  button.focus()
+  for (const type of ['keydown', 'keypress', 'keyup']) expect(arrives(type, button)).toBe(false)
+  expect(entries.interrupted).not.toBeNull()
+  button.click()
+  expect(entries.interrupted).toBeNull()
+})

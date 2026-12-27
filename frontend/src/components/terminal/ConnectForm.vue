@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, useTemplateRef } from 'vue'
+import { computed, reactive, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
@@ -21,10 +21,14 @@ const submitText = computed(() =>
 )
 
 let hasSubmitted = false
+const isPasswordMissing = ref(false)
 function onConnectSubmit(): void {
   const input = passwordInput.value
+  if (!input) return
   // A held Enter repeats the submission with the field already emptied (issue #5).
-  if (!input || (hasSubmitted && !input.value)) return
+  const isEmptied = hasSubmitted && !input.value
+  isPasswordMissing.value = isEmptied && !props.connecting
+  if (isEmptied) return
   hasSubmitted = true
   emit('connect', { ...target, password: input.value, size: initialTerminalSize })
   input.value = ''
@@ -50,8 +54,17 @@ function onConnectSubmit(): void {
     </label>
     <label>
       {{ t('terminal.form.password') }}
-      <input ref="passwordInput" name="password" type="password" autocomplete="off" />
+      <input
+        ref="passwordInput"
+        name="password"
+        type="password"
+        autocomplete="off"
+        @input="isPasswordMissing = false"
+      />
     </label>
+    <p v-if="isPasswordMissing" class="failure" role="alert">
+      {{ t('terminal.form.passwordMissing') }}
+    </p>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <button type="submit" :disabled="connecting">{{ submitText }}</button>
   </form>

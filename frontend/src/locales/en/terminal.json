@@ -5,6 +5,7 @@
     "port": "Port",
     "user": "User",
     "password": "Password",
+    "passwordMissing": "Type the password again: it was cleared after your last attempt.",
     "submit": "Connect",
     "connecting": "Connecting…"
   },
