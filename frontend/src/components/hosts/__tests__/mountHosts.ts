@@ -18,6 +18,7 @@ import TabBar from '../../tabs/TabBar.vue'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
 import HostList from '../HostList.vue'
 import HostWorkspaceLayer from '../HostWorkspaceLayer.vue'
+import { hostSectionFakes } from './hostSectionFakes'
 
 // A window left from another test would keep the focus and hear the gestures.
 enableAutoUnmount(afterEach)
@@ -63,6 +64,7 @@ export async function mountHosts(
   const window = defineComponent(() => () => parts.map((part) => h(part)))
   const provide = {
     ...fakes.provide,
+    ...hostSectionFakes(),
     [hostServiceKey as symbol]: hosts,
     [credentialServiceKey as symbol]: credentials,
     [terminalServiceKey as symbol]: terminal,

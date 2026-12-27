@@ -9,6 +9,9 @@ import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { hostServiceKey } from '../../../services/hosts/hostService'
 import type { Host } from '../../../types/hosts/host'
 import HostEditor from '../HostEditor.vue'
+import { hostFormSections } from '../hostFormSections'
+import { hostSettingsSections } from '../hostSettingsSections'
+import { hostSectionFakes } from './hostSectionFakes'
 
 test('sections receive the host, and form sections hear about the save', async () => {
   const [host] = savedHosts()
@@ -36,4 +39,28 @@ test('sections receive the host, and form sections hear about the save', async (
   await flushPromises()
   expect(heard).toEqual(['db-1'])
   expect(wrapper.emitted('close')).toHaveLength(1)
+})
+
+/** Mounts the form with the sections of the application and only the shared fakes. */
+async function mountRealSections(host: Host | null) {
+  const provide = {
+    ...hostSectionFakes(),
+    [hostServiceKey as symbol]: new FakeHostService(savedHosts()),
+  }
+  const global = { plugins: [createPinia(), createTranslations()], provide }
+  const wrapper = mount(HostEditor, { props: { host }, global })
+  await flushPromises()
+  return wrapper
+}
+
+// A section that needs a service either throws without it or shows nothing.
+test.each([
+  ['a new host', null, hostFormSections],
+  ['a saved host', savedHosts()[0] ?? null, [...hostFormSections, ...hostSettingsSections]],
+])('hostSectionFakes has the services of every section of %s', async (_, host, sections) => {
+  const wrapper = await mountRealSections(host)
+  const empty = sections.filter((section) => !wrapper.findComponent(section).text())
+  // The file name the compiler gives a component, which its public type leaves out.
+  const names = empty.map((section) => String(Reflect.get(section, '__name')))
+  expect(names, 'sections without a line in hostSectionFakes.ts').toEqual([])
 })
