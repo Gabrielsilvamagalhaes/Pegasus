@@ -24,12 +24,15 @@ type argumentRule struct {
 
 // readOnlyCommands is the default list with the arguments of each command.
 // Nothing here writes, runs another program, opens a pager or reads the content
-// of a file. Therefore no cat, no grep on a file and no arguments of processes
-// (ps -f, ps aux), where secrets are. A command whose options cannot be fenced
+// of a file. Therefore no cat and no grep on a file. There is no ps either: the
+// one of BusyBox shows the arguments of every process, where secrets are,
+// without being asked. A command whose options cannot be fenced
 // in is left out: find, sed, awk, less, git, ip, journalctl and echo, which in
 // zsh prints escape sequences.
 //
 //   - date sets the clock with -s or an operand without "+".
+//   - grep takes plain text only: one repetition inside another can use all the
+//     memory of the host.
 //   - hostname has no options at all, because some systems take one for the new
 //     name.
 //   - ss closes connections with -K and writes with -D.
@@ -41,12 +44,11 @@ var readOnlyCommands = map[Entry]argumentRule{
 	"df":        {flags: "ahHiklPT", operands: anyOperands},
 	"du":        {flags: "achkmsSx", numbers: "d", operands: anyOperands},
 	"free":      {flags: "bghkmtw"},
-	"grep":      {flags: "cEFhHinovwx", numbers: "ABCm", operands: isOnePattern, isFilter: true},
+	"grep":      {flags: "cFhHinovwx", numbers: "ABCm", operands: isPlainPattern, isFilter: true},
 	"head":      {flags: "0123456789", numbers: "cn", isFilter: true},
 	"hostname":  {},
 	"id":        {flags: "Ggnru", operands: anyOperands},
 	"ls":        {flags: "1aAcCdFghHiklLmnopqrRsStuUvxX", operands: anyOperands},
-	"ps":        {flags: "Ae"},
 	"pwd":       {flags: "LP"},
 	"sort":      {flags: "bfghnruV", numbers: "k", isFilter: true},
 	"ss":        {flags: "46alnpstux"},
@@ -70,6 +72,9 @@ var (
 	optionNumber = regexp.MustCompile(`^[+-]?[0-9]{1,9}$`)
 	// dateFormat has no digits, which would ask for padding of any size.
 	dateFormat = regexp.MustCompile(`^\+[A-Za-z%:/ .,_-]*$`)
+	// plainPattern has nothing that repeats, groups or chooses, in any of the
+	// languages of grep. The dot stands for one character, which is harmless.
+	plainPattern = regexp.MustCompile(`^[A-Za-z0-9 _./:,@%=-]+$`)
 )
 
 // allows judges the arguments of a command, without its name.
@@ -126,8 +131,10 @@ func isOption(argument string) bool { return strings.HasPrefix(argument, "-") }
 
 func anyOperands([]string) bool { return true }
 
-// isOnePattern refuses a second operand, which is a file.
-func isOnePattern(operands []string) bool { return len(operands) == 1 }
+// isPlainPattern refuses a second operand, which is a file.
+func isPlainPattern(operands []string) bool {
+	return len(operands) == 1 && plainPattern.MatchString(operands[0])
+}
 
 func isDateFormat(operands []string) bool {
 	return len(operands) == 0 || len(operands) == 1 && dateFormat.MatchString(operands[0])

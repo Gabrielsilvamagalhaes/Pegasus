@@ -94,15 +94,15 @@ func (p Policy) Validate() error {
 	return nil
 }
 
-// ValidateFor also refuses Automatic for a root login.
+// ValidateFor also refuses Automatic for a login that cannot have it.
 //
-//	err := policy.Policy{Level: policy.Automatic}.ValidateFor("root") // policy.automatic_for_root
+//	err := policy.Policy{Level: policy.Automatic}.ValidateFor("root") // policy.automatic_unavailable
 func (p Policy) ValidateFor(loginUser string) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
-	if p.Level == Automatic && IsRoot(loginUser) {
-		return &Refusal{"policy.automatic_for_root", string(p.Level), "another level for a host whose login user is root"}
+	if p.Level == Automatic && !CanBeAutomatic(loginUser) {
+		return &Refusal{"policy.automatic_unavailable", string(p.Level), "another level unless the login user is a common account name other than root"}
 	}
 	return nil
 }

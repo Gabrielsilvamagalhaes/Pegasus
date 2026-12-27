@@ -34,14 +34,14 @@ func TestTheDefaultListAllowsCommandsThatOnlyRead(t *testing.T) {
 	expectAllowed(t, shipped(), true,
 		"ls", " ls  -la  /var/log ", "ls -l -a /etc /srv/app-1.2", "pwd", "whoami", "id", "id -un", "id root",
 		"uname -a", "uptime -p", "hostname", "date", "date -u +%s", "date '+%Y-%m-%d %H:%M'", "free -m",
-		"df -h /", "du -sh /var/log", "du -h -d 1 /srv", "du -hd1 /srv", "ps", "ps -e", "ps -A", "ss -tulnp",
+		"df -h /", "du -sh /var/log", "du -h -d 1 /srv", "du -hd1 /srv", "ss -tulnp",
 		"systemctl is-active nginx.service", "systemctl is-failed nginx postgresql@16-main",
 	)
 }
 
 func TestAPipelineIsAllowedWhenEveryStageIs(t *testing.T) {
 	expectAllowed(t, shipped(), true,
-		"ls | wc -l", "ls|wc -l", "ps -e | grep nginx | head -n 5", "ps -e | grep -i 'a|b;c' | sort -rn -k 2 | uniq -c",
+		"ls | wc -l", "ls|wc -l", "ss -a | grep nginx | head -n 5", "ss -a | grep -i 'a b' | sort -rn -k 2 | uniq -c",
 		"ls /var/log | tail -5", "ls | tail -n +2", "ls | head -n5", "ls | grep -A 2 -m1 \"x y\"", "ls | whoami",
 	)
 	expectAllowed(t, shipped(), false,
@@ -74,7 +74,8 @@ func TestShellSyntaxIsNeverAllowed(t *testing.T) {
 
 func TestBytesOutsidePlainTextAreNeverAllowed(t *testing.T) {
 	expectAllowed(t, shipped(), false,
-		"ls\x00", "l\x00s", "ls \x1b[A", "ls '\x1b[A'", "ls \x7f", "ls '\x07'", "ls 'a\nb'", "ls \"a\nb\"", "ls\x0bid", "ls\x0cid",
+		"ls\x00", "l\x00s", "ls \x1b[A", "ls '\x1b[A'", "ls \x7f", "ls '\x07'", "ls 'a\nb'", "ls \"a\nb\"", "ls 'a\tb'", "ls \"a\tb\"", "ls \t", "\tls", "ls\x7f", "\x7fls", "ls \"\x7f\"", "ls '\x1f'", "ls \"\x01\"",
+		"ls\u00a0", "\u2003ls", "ls\u0085", "ls\x0bid", "ls\x0cid",
 		"ls\u00a0-l", "ls\u2003-l", "ls\u3000-l", "ls\u2028id", "ls\u0085id", "\ufeffls", "l\u0455", "ｌｓ", "ls é", "ls 'é'",
 		"ls \u202e", "ls \u200b", "ls \xff", "ls '\xff'", "ls \xc3",
 	)
@@ -115,7 +116,7 @@ func TestUnknownAndDangerousCommandsAreNotOnTheDefaultList(t *testing.T) {
 func TestOptionsThatWriteRunOrRevealAreNotAllowed(t *testing.T) {
 	expectAllowed(t, shipped(), false,
 		"date -s x", "date --set=x", "date 010100002030", "date -f x", "date -r x", "date -us x", "date +%s +%s", "date '+%99999999d'",
-		"hostname evil", "hostname -F x", "hostname -f", "hostname ''", "ps aux", "ps e", "ps -ef", "ps -eo args", "ps -e -f",
+		"hostname evil", "hostname -F x", "hostname -f", "hostname ''", "ps", "ps aux", "ps -e", "ps -A", "ps -ef",
 		"ss -K", "ss -tK", "ss -D x", "ss -F x", "ss dst x", "ss -E", "free -s 1", "du --files0-from=x", "du -d x", "du -X x",
 		"systemctl", "systemctl status nginx", "systemctl stop nginx", "systemctl is-active", "systemctl -H evil is-active x",
 		"systemctl is-active x -H evil", "systemctl is-active x --host=evil", "systemctl 'is-active stop' x",
@@ -178,7 +179,7 @@ func TestAnInvalidPolicyAllowsNothing(t *testing.T) {
 func TestValidateRefusesEntriesWithShellSyntax(t *testing.T) {
 	for _, entry := range []policy.Entry{
 		"", " ", "ls;", "ls | wc", "ls > x", "ls *", "a b; c", "$x", "`x`", "~/x", "/bin/ls", "./ls", "A=1 ls", "A=1", "ls a=b", "'ls'", "ls 'a b'",
-		"ls \"x\"", "ls\nrm", "ls\t-l", "é", "ls é", "-l", "l\x00s", "\\ls", "ls #x", "ls {a,b}", "ls !x", policy.Entry(strings.Repeat("x", 201)),
+		"ls \"x\"", "ls\nrm", "ls\t-l", "x -=id", "x -a==id", "x -a:=id", "x -a/=id", "x --=id", "x a-=id", "x =id", "x -a=\tb", "x -a\x7f", "é", "ls é", "-l", "l\x00s", "\\ls", "ls #x", "ls {a,b}", "ls !x", policy.Entry(strings.Repeat("x", 201)),
 	} {
 		err := listing(entry).Validate()
 		var refusal *policy.Refusal
@@ -232,18 +233,76 @@ func TestTheDefaultListIsValidShortAndACopy(t *testing.T) {
 	}
 }
 
-func TestAutomaticIsRefusedForRoot(t *testing.T) {
+// sshd cuts "root:x" at the colon and Debian's also "root/x" at the slash, so
+// a name in any other form can be root in disguise.
+func TestAutomaticNeedsAPlainAccountNameOtherThanRoot(t *testing.T) {
 	automatic := policy.Policy{Level: policy.Automatic}
-	for user, isRefused := range map[string]bool{"root": true, "ROOT": true, " root ": true, "deploy": false, "rooty": false} {
-		err := automatic.ValidateFor(user)
-		var refusal *policy.Refusal
-		if errors.As(err, &refusal) != isRefused || isRefused && refusal.FailureCode() != "policy.automatic_for_root" {
-			t.Errorf("ValidateFor(%q) = %v, want refused %t", user, err, isRefused)
+	for _, user := range []string{"deploy", "Deploy", "_apt", "web-1", "a.b", "a_b", "rooty", "root1", "x"} {
+		if !policy.CanBeAutomatic(user) || automatic.ValidateFor(user) != nil || !automatic.Allows(user, "rm x") {
+			t.Errorf("automatic as %q is refused", user)
 		}
 	}
-	if err := shipped().ValidateFor("root"); err != nil {
-		t.Errorf("ValidateFor(root) of an allowlist = %v", err)
+	for _, user := range []string{
+		"root", "ROOT", "Root", " root", "root ", "root:x", "root/r", "ROOT:", "root/", ":root", "/root", "deploy:x", "deploy/x",
+		"deploy ", " deploy", "deploy\n", "root\n", "root\x00x", "root\t", "", " ", "0", "0root", "-x", ".x", "root@x", "x\\root",
+		"root%x", "root+x", "root,x", "root$", "de ploy", "d\u00e9ploy", "r\u043e\u043et", "\u017fam", "\u212a", "x\xff",
+	} {
+		var refusal *policy.Refusal
+		err := automatic.ValidateFor(user)
+		if !errors.As(err, &refusal) || refusal.FailureCode() != "policy.automatic_unavailable" {
+			t.Errorf("ValidateFor(%q) = %v, want policy.automatic_unavailable", user, err)
+		}
+		if policy.CanBeAutomatic(user) || automatic.Allows(user, "rm x") {
+			t.Errorf("automatic as %q is taken", user)
+		}
+		if err := shipped().ValidateFor(user); err != nil {
+			t.Errorf("ValidateFor(%q) of an allowlist = %v", user, err)
+		}
 	}
+}
+
+// Every letter is tried, so an option cannot join a command unnoticed.
+func TestEachCommandTakesOnlyItsOptions(t *testing.T) {
+	tried := []policy.Entry{}
+	for _, tc := range []struct{ before, name, after, flags, numbers string }{
+		{"", "date", "", "IRu", ""}, {"", "df", "", "HPThikal", ""}, {"", "du", "", "Sachkmsx", "d"}, {"", "free", "", "bghkmtw", ""},
+		{"ls | ", "grep", " x", "FHchinovwx", "ABCm"}, {"ls | ", "head", "", "0123456789", "cn"}, {"", "hostname", "", "", ""},
+		{"", "id", "", "Ggnru", ""}, {"", "ls", "", "1ACFHLRSUXacdghiklmnopqrstuvx", ""}, {"", "pwd", "", "LP", ""},
+		{"ls | ", "sort", "", "Vbfghnru", "k"}, {"", "ss", "", "46alnpstux", ""}, {"", "systemctl", " is-active x", "", ""},
+		{"ls | ", "tail", "", "0123456789", "cn"}, {"", "uname", "", "aimnoprsv", ""}, {"ls | ", "uniq", "", "cdiu", ""},
+		{"", "uptime", "", "ps", ""}, {"ls | ", "wc", "", "Lclmw", ""}, {"", "whoami", "", "", ""},
+	} {
+		tried = append(tried, policy.Entry(tc.name))
+		for letter := '!'; letter <= '~'; letter++ {
+			option := tc.before + tc.name + " -" + string(letter)
+			isFlag, isNumber := strings.ContainsRune(tc.flags, letter), strings.ContainsRune(tc.numbers, letter)
+			expectAllowed(t, shipped(), isFlag, option+tc.after)
+			// The sign keeps the number apart from flags that are digits.
+			expectAllowed(t, shipped(), isNumber, option+"+5"+tc.after)
+			expectAllowed(t, shipped(), false, option+"/tmp/x"+tc.after, option+"zz"+tc.after)
+		}
+	}
+	if list := policy.DefaultAllowlist(); !slices.Equal(tried, list) {
+		t.Errorf("the default list is %q, but the options of %q were tried", list, tried)
+	}
+}
+
+func TestOptionsWithTheirValueAttachedAreNotAllowed(t *testing.T) {
+	expectAllowed(t, shipped(), false,
+		"ss -Dx", "ss -D/tmp/x", "ss -tDx", "ss -e", "ss -te", "ls | sort -ofile", "ls | sort -nofile", "ls | sort -T/tmp", "ls | sort -rT/tmp",
+		"ls | grep -f/etc/shadow x", "ls | grep -if/etc/shadow x", "ls | grep -P x", "ls | grep -iP x", "ls | grep -E x",
+		"date -sx", "date -s1", "date -r/etc/shadow", "date -f/etc/shadow", "date -uf/etc/shadow", "date -ur/etc/shadow",
+	)
+}
+
+// A repetition of repetitions made grep take a gigabyte.
+func TestGrepSearchesPlainTextOnly(t *testing.T) {
+	expectAllowed(t, shipped(), true, "ls | grep nginx", "ls | grep -F 'a b'", "ls | grep -i /var/log/x-1.2:3,4@5%6_7", "ls | grep 'a=b'")
+	expectAllowed(t, shipped(), false,
+		`ls | grep -E '((((x{1,255}){1,255}){1,255}){1,255})'`, `ls | grep '\(x\{1,255\}\)\{1,255\}'`, "ls | grep 'x*'", "ls | grep 'x+'",
+		"ls | grep 'x?'", "ls | grep 'a|b'", "ls | grep '(a)'", "ls | grep '[a]'", "ls | grep 'x{2}'", `ls | grep 'a\b'`, "ls | grep ''",
+		"ls | grep -F 'x*'",
+	)
 }
 
 // FuzzAllows holds the line against what no table thought of: an allowed

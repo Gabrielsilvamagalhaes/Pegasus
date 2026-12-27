@@ -14,27 +14,28 @@ import (
 
 const (
 	selectPolicy = `SELECT policy_level, policy_allowlist, address, port, user FROM hosts WHERE id = ?`
-	// updatePolicy looks at the user in the same statement, so a host that
-	// becomes a root login at this moment cannot slip through.
+	// updatePolicy only takes automatic for the user it was checked for, so a
+	// host that gets another one at this moment cannot slip through.
 	updatePolicy = `UPDATE hosts SET policy_level = ?1, policy_allowlist = ?2
-		WHERE id = ?3 AND (?1 <> 'automatic' OR lower(trim(user)) <> 'root')`
+		WHERE id = ?3 AND (?1 <> 'automatic' OR user = ?4)`
 )
 
 // entrySeparator cannot be part of a valid entry.
 const entrySeparator = "\n"
 
-// ErrLoginChanged means that a host was edited after the session was opened, so
-// its policy is about another account or server.
+// ErrLoginChanged means that a host was edited meanwhile: after the session was
+// opened, so its policy is about another account or server, or while its policy
+// was being saved.
 //
 //	if errors.Is(err, host.ErrLoginChanged) { askTheUser() }
-var ErrLoginChanged = errors.New("the host has another login than the session")
+var ErrLoginChanged = errors.New("the host has another login by now")
 
 // AgentPolicy is the policy of a host as its settings show it.
 //
 //	shown, err := hosts.AgentPolicy(ctx, saved.ID)
 type AgentPolicy struct {
 	policy.Policy
-	// CanBeAutomatic is false for a root login.
+	// CanBeAutomatic is what policy.CanBeAutomatic says about the login user.
 	CanBeAutomatic bool `json:"canBeAutomatic"`
 }
 
@@ -48,7 +49,7 @@ func (r *Repository) AgentPolicy(ctx context.Context, id ID) (AgentPolicy, error
 	if err != nil {
 		return AgentPolicy{}, err
 	}
-	return AgentPolicy{Policy: stored, CanBeAutomatic: !policy.IsRoot(login.User)}, nil
+	return AgentPolicy{Policy: stored, CanBeAutomatic: policy.CanBeAutomatic(login.User)}, nil
 }
 
 // SessionPolicy returns the policy for a session that logged in to login. It
@@ -70,35 +71,36 @@ func (r *Repository) SessionPolicy(ctx context.Context, id ID, login ssh.Target)
 
 // SetAgentPolicy saves the policy, which counts from the next command on. It
 // fails with ErrNotFound, or with a *policy.Refusal for one that is not valid
-// or not possible for a root login.
+// or not possible for the login user.
 //
 //	err := hosts.SetAgentPolicy(ctx, saved.ID, policy.Policy{Level: policy.ApproveAll})
 func (r *Repository) SetAgentPolicy(ctx context.Context, id ID, chosen policy.Policy) error {
 	chosen = chosen.Normalized()
-	if err := chosen.Validate(); err != nil {
+	_, login, err := r.readPolicy(ctx, id)
+	if err != nil {
 		return err
 	}
+	if err := chosen.ValidateFor(login.User); err != nil {
+		return err
+	}
+	return r.writePolicy(ctx, id, chosen, login.User)
+}
+
+// writePolicy fails with ErrLoginChanged when checkedUser is not the login user
+// anymore and the level depends on it.
+func (r *Repository) writePolicy(ctx context.Context, id ID, chosen policy.Policy, checkedUser string) error {
 	handle, err := r.database.Handle(ctx)
 	if err != nil {
 		return err
 	}
-	result, err := handle.ExecContext(ctx, updatePolicy, chosen.Level, storedAllowlist(chosen.Allowlist), id)
+	result, err := handle.ExecContext(ctx, updatePolicy, chosen.Level, storedAllowlist(chosen.Allowlist), id, checkedUser)
 	if err != nil {
 		return fmt.Errorf("save the policy of host %q: %w", id, err)
 	}
 	if err := requireChange(result, id); !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	return r.explainUnsavedPolicy(ctx, id, chosen)
-}
-
-// explainUnsavedPolicy tells a host that is gone from a root login.
-func (r *Repository) explainUnsavedPolicy(ctx context.Context, id ID, chosen policy.Policy) error {
-	_, login, err := r.readPolicy(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := chosen.ValidateFor(login.User); err != nil {
+	if _, _, err := r.readPolicy(ctx, id); err != nil {
 		return err
 	}
 	return fmt.Errorf("save the policy of host %q: %w", id, ErrLoginChanged)

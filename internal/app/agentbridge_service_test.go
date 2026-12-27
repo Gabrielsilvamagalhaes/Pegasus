@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -112,5 +114,23 @@ func TestBridgeServiceCodesEveryFailure(t *testing.T) {
 func TestAgentServerOffersTheRegisteredTools(t *testing.T) {
 	if len(agentTools(dependencies{})) == 0 || newAgentServer(dependencies{}).ClientCount() != 0 {
 		t.Error("newAgentServer() offers no tool or starts with clients")
+	}
+}
+
+// The audit has to see what the others decide, and the policy has to decide
+// before the user is asked. Other gates may stand between them.
+func TestAgentGatesAuditThenApplyThePolicyThenAsk(t *testing.T) {
+	gates := agentGates(dependencies{})
+	previous := -1
+	for _, want := range []mcp.Gate{mcp.NewAuditGate(nil, nil), mcp.NewPolicyGate(nil, nil, nil), mcp.NewApprovalGate(nil, nil)} {
+		isWanted := func(gate mcp.Gate) bool { return reflect.TypeOf(gate) == reflect.TypeOf(want) }
+		index := slices.IndexFunc(gates, isWanted)
+		if index <= previous {
+			t.Errorf("%T is at %d in agentGates(), want it after %d", want, index, previous)
+		}
+		previous = index
+	}
+	if previous != len(gates)-1 {
+		t.Errorf("the approval gate is at %d of %d, want it last", previous, len(gates))
 	}
 }

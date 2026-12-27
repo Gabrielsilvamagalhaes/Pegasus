@@ -36,24 +36,32 @@ test('starts with the allowlist and changes the level at once', async () => {
 test('a level that was refused is taken back and explained', async () => {
   const service = new FakePolicyService()
   const { wrapper, level } = await mountSection(service)
-  const cause = { code: 'policy.automatic_for_root', detail: 'x', params: { value: 'automatic' } }
+  const cause = {
+    code: 'policy.automatic_unavailable',
+    detail: 'x',
+    params: { value: 'automatic' },
+  }
   service.error = new Error('x', { cause })
   await level('automatic').setValue()
   await flushPromises()
   expect(level('automatic').element.checked).toBe(false)
   expect(level('allowlist').element.checked).toBe(true)
-  expect(wrapper.get('[role=alert]').text()).toContain('whose login user is root')
+  expect(wrapper.get('[role=alert]').text()).toContain(
+    'its login user is root, or not a common account name',
+  )
 })
 
-test('automatic cannot be chosen for root, and a new user reads the policy again', async () => {
+test('automatic cannot be chosen for a user that can be root, and a new user reads the policy again', async () => {
   const service = new FakePolicyService()
   const { wrapper, level } = await mountSection(service)
   expect(level('automatic').element.disabled).toBe(false)
+  expect(wrapper.text()).toContain('rights of root (uid 0) under another name')
+  expect(wrapper.text()).toContain('functions or a PATH on the host')
   service.canBeAutomatic = false
-  await wrapper.setProps({ host: { ...host, user: 'root' } })
+  await wrapper.setProps({ host: { ...host, user: 'root:x' } })
   await flushPromises()
   expect(level('automatic').element.disabled).toBe(true)
-  expect(wrapper.text()).toContain('Not available when the login user is root.')
+  expect(wrapper.text()).toContain('it is root, or not a common account name')
 })
 
 test('edits and restores the allowlist', async () => {

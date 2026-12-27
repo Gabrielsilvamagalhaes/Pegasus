@@ -12,6 +12,6 @@ export interface HostPolicy {
 
 /** A policy as it is stored, with what the host makes possible. */
 export interface SavedHostPolicy extends HostPolicy {
-  /** False when the login user of the host is root. */
+  /** False when the login user of the host is root, or could be root in disguise. */
   canBeAutomatic: boolean
 }
