@@ -35,15 +35,17 @@ type Setup struct {
 //	server := mcp.NewServer(setup)
 //	err := server.Serve(ctx, listener)
 type Server struct {
-	setup   Setup
-	clients atomic.Int64
+	setup    Setup
+	clients  atomic.Int64
+	seats    slots
+	refusals slots
 }
 
 // NewServer returns a server that does not listen yet.
 //
 //	server := mcp.NewServer(mcp.Setup{Tools: tools})
 func NewServer(setup Setup) *Server {
-	return &Server{setup: setup}
+	return &Server{setup: setup, seats: make(slots, maxClients), refusals: make(slots, maxRefusals)}
 }
 
 // ClientCount returns how many agents are connected now.
@@ -51,8 +53,8 @@ func NewServer(setup Setup) *Server {
 //	if server.ClientCount() > 0 { showAgentConnected() }
 func (s *Server) ClientCount() int { return int(s.clients.Load()) }
 
-// Serve answers every agent that connects to listener, until ctx ends or the
-// listener fails. It closes the listener, disconnects the agents and returns
+// Serve answers the agents that connect to listener, up to 32 at a time, until
+// ctx ends or the listener is closed. It closes the listener, disconnects the agents and returns
 // after the last of their calls did. The end of ctx is not an error.
 //
 //	err := server.Serve(ctx, listener)
@@ -64,14 +66,14 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 	defer func() { _ = listener.Close() }()
 	defer context.AfterFunc(ctx, func() { _ = listener.Close() })()
 	for {
-		connection, err := listener.Accept()
+		connection, err := acceptPatiently(ctx, listener)
 		if err != nil && ctx.Err() != nil {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("accept an agent connection: %w", err)
 		}
-		serving.Go(func() { s.serveClient(ctx, connection) })
+		serving.Go(func() { s.admit(ctx, connection) })
 	}
 }
 

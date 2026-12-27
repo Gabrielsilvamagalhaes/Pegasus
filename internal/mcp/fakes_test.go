@@ -2,7 +2,10 @@ package mcp
 
 import (
 	"context"
+	"net"
+	"os"
 	"sync"
+	"syscall"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 )
@@ -44,7 +47,7 @@ type FakeClientObserver struct {
 }
 
 func newFakeClientObserver() *FakeClientObserver {
-	return &FakeClientObserver{Connected: make(chan ClientID, 4), Disconnected: make(chan ClientID, 4)}
+	return &FakeClientObserver{Connected: make(chan ClientID, 2*maxClients), Disconnected: make(chan ClientID, 2*maxClients)}
 }
 
 func (f *FakeClientObserver) ClientConnected(client ClientID) { f.Connected <- client }
@@ -75,4 +78,33 @@ func (f *FakeWaitingTool) tool() Tool {
 		<-ctx.Done()
 		return waitOutput{}, ctx.Err()
 	})
+}
+
+// FakePanickingGate panics instead of deciding.
+type FakePanickingGate struct{}
+
+func (FakePanickingGate) Pass(context.Context, ToolCall, ToolHandler) (ToolOutput, error) {
+	panic("gate broke at /home/someone")
+}
+
+// FakePanickingHostLister panics instead of listing.
+type FakePanickingHostLister struct{}
+
+func (FakePanickingHostLister) ListAgentAllowed(context.Context) ([]host.Host, error) {
+	panic("tool broke at /home/someone")
+}
+
+// FakeExhaustedListener fails Failures times as if the process had no file
+// descriptor left, then accepts.
+type FakeExhaustedListener struct {
+	net.Listener
+	Failures int
+}
+
+func (f *FakeExhaustedListener) Accept() (net.Conn, error) {
+	if f.Failures > 0 {
+		f.Failures--
+		return nil, &net.OpError{Op: "accept", Err: os.NewSyscallError("accept4", syscall.EMFILE)}
+	}
+	return f.Listener.Accept()
 }

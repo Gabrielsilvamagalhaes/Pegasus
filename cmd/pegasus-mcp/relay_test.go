@@ -109,14 +109,25 @@ func TestAnUnsafeSocketIsNotReportedAsNotRunning(t *testing.T) {
 	}
 	var stdout strings.Builder
 	_ = relay(context.Background(), filepath.Join(directory, "mcp.sock"), strings.NewReader(sentWithoutApp), &stdout)
-	if !strings.Contains(stdout.String(), "unsafe socket directory") {
-		t.Errorf("stdout = %q, want the reason", stdout.String())
+	if got := stdout.String(); !strings.Contains(got, "cannot be reached") || strings.Contains(got, directory) {
+		t.Errorf("stdout = %q, want a refusal that does not name the path", got)
 	}
 }
 
-func TestInputThatIsNotJSONEndsTheRefusals(t *testing.T) {
+// The relay used to die on these, which lost the requests that followed.
+func TestMalformedMessagesDoNotEndTheRefusals(t *testing.T) {
+	const sent = `[{"jsonrpc":"2.0","id":1,"method":"initialize"}]
+{"jsonrpc":"2.0","id":2,"method":5}
+garbage
+{"jsonrpc":"2.0","id":3,"method":"initialize"}
+`
+	const reason = `,"error":{"code":-32000,"message":"Pegasus is not running"}}`
+	const want = `[{"jsonrpc":"2.0","id":1` + reason + "]\n" + `{"jsonrpc":"2.0","id":2` + reason + "\n" +
+		`{"jsonrpc":"2.0","id":3` + reason + "\n"
 	socket := filepath.Join(t.TempDir(), "p", "mcp.sock")
-	if err := relay(context.Background(), socket, strings.NewReader("garbage"), io.Discard); err == nil {
-		t.Error("relay() error = nil, want the decoding failure")
+	var stdout strings.Builder
+	err := relay(context.Background(), socket, strings.NewReader(sent), &stdout)
+	if err != nil || stdout.String() != want {
+		t.Errorf("stdout = %q, %v; want %q", stdout.String(), err, want)
 	}
 }

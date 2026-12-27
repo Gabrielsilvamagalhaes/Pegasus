@@ -115,7 +115,7 @@ func TestEveryCallGoesThroughTheGatesInOrder(t *testing.T) {
 
 func TestAGateRefusesACallBeforeTheTool(t *testing.T) {
 	journal := []string{}
-	refusing := &FakeGate{Name: "panic", Refusal: errors.New("the user stopped the agent"), Journal: &journal}
+	refusing := &FakeGate{Name: "panic", Refusal: &AgentError{Message: "the user stopped the agent"}, Journal: &journal}
 	tool := FakeWaitingTool{Started: make(chan ClientID, 1)}
 	server := serve(t, Setup{Tools: []Tool{tool.tool()}, Gates: []Gate{refusing}})
 	result, err := server.connect(t).CallTool(context.Background(), &mcpsdk.CallToolParams{
@@ -140,8 +140,8 @@ func TestAGateCannotAnswerWithTheWrongType(t *testing.T) {
 	server := serve(t, Setup{
 		Tools: []Tool{NewListHostsTool(&FakeAgentHostLister{})}, Gates: []Gate{ForeignOutputGate{}},
 	})
-	if result := callListHosts(t, server.connect(t)); !result.IsError {
-		t.Errorf("list_hosts = %s, want a failure", received(t, result))
+	if result := callListHosts(t, server.connect(t)); !failedInternally(t, result) {
+		t.Errorf("list_hosts = %s, want the internal error", received(t, result))
 	}
 }
 
