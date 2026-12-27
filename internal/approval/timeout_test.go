@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
@@ -61,6 +62,20 @@ func TestATimeoutOutOfRangeIsRefused(t *testing.T) {
 	for _, minutes := range []int{approval.MinTimeoutMinutes, approval.MaxTimeoutMinutes} {
 		if err := setting.SetMinutes(t.Context(), minutes); err != nil || setting.Minutes() != minutes {
 			t.Errorf("SetMinutes(%d) = %v and Minutes() = %d", minutes, err, setting.Minutes())
+		}
+	}
+}
+
+// The table of another version, or another writer, may let anything in.
+func TestAStoredTimeoutOutOfRangeIsNotApplied(t *testing.T) {
+	for _, stored := range []string{"0", "-5", "100000", "'soon'"} {
+		script := "CREATE TABLE approval_settings (id INTEGER PRIMARY KEY, timeout_minutes);" +
+			"INSERT INTO approval_settings VALUES (1, " + stored + ");"
+		database := sqlitedb.New(filepath.Join(t.TempDir(), "a.db"),
+			fstest.MapFS{"migrations/0015_loose.sql": &fstest.MapFile{Data: []byte(script)}})
+		t.Cleanup(func() { _ = database.Close() })
+		if setting := approval.NewTimeoutSetting(t.Context(), database, approval.NewQueue()); setting.Minutes() != 5 {
+			t.Errorf("Minutes() = %d with %s stored, want the default", setting.Minutes(), stored)
 		}
 	}
 }

@@ -77,6 +77,15 @@ func (d *approvalDesk) always(t *testing.T) func(approval.ID) error {
 	return func(id approval.ID) error { return d.queue.AnswerAlways(t.Context(), id) }
 }
 
+func (d *approvalDesk) expectList(t *testing.T, added ...policy.Entry) {
+	t.Helper()
+	shown, err := d.hosts.AgentPolicy(t.Context(), d.hostID)
+	check(t, err)
+	if want := append(policy.DefaultAllowlist(), added...); !slices.Equal(shown.Allowlist, want) {
+		t.Errorf("allowlist = %q, want the default one and %q", shown.Allowlist, added)
+	}
+}
+
 func (d *approvalDesk) once(id approval.ID) error {
 	return d.queue.Answer(id, approval.Decision{Verdict: approval.Approved})
 }
@@ -93,11 +102,7 @@ func TestApprovalAlwaysAllowsExactlyThatLineOnThatHost(t *testing.T) {
 		if len(desk.asked) != 0 {
 			t.Errorf("the user was asked about %q again", receiveWithin(t, desk.asked).Text)
 		}
-		shown, err := desk.hosts.AgentPolicy(t.Context(), desk.hostID)
-		check(t, err)
-		if want := append(policy.DefaultAllowlist(), "touch kept"); !slices.Equal(shown.Allowlist, want) {
-			t.Errorf("allowlist = %q, want the line at its end", shown.Allowlist)
-		}
+		desk.expectList(t, "touch kept")
 		for _, other := range []string{"touch  kept", "touch kept | wc -l", "touch kept; true", "touch 'kept'", "touch kept\n"} {
 			desk.decide(t, other, desk.once)
 		}
@@ -166,8 +171,12 @@ func TestApprovalOnAHostSwitchedOffMeanwhileRunsNothing(t *testing.T) {
 	desk := newApprovalDesk(t, server, PasswordUser)
 	fields := desk.decide(t, "touch late", func(id approval.ID) error {
 		check(t, desk.hosts.SetAgentAllowed(t.Context(), desk.hostID, false))
-		return desk.queue.AnswerAlways(t.Context(), id)
+		if err := desk.queue.AnswerAlways(t.Context(), id); !errors.Is(err, approval.ErrNotRun) {
+			t.Errorf("AnswerAlways() error = %v, want ErrNotRun", err)
+		}
+		return nil
 	})
+	desk.expectList(t)
 	if fields != nil {
 		t.Errorf("run_command = %v, want it refused", fields)
 	}

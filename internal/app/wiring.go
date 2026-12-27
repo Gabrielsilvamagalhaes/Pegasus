@@ -65,7 +65,7 @@ func composeDependencies(wails *application.App) dependencies {
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
 	composeCredentials(&deps, database, wails.Event.Emit)
-	composeAgentBridge(&deps, database, wails)
+	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	return deps
 }
@@ -87,12 +87,14 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 // composeAgentBridge builds what stands between an agent and the sessions. The
 // panic gate reads the block of the user before the server can answer anybody
 // (issue #17).
-func composeAgentBridge(deps *dependencies, database *sqlitedb.Database, wails *application.App) {
-	deps.approvals = newAnnouncedApprovals(wails.Event.Emit)
+func composeAgentBridge(
+	deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool, focus *windowFocus,
+) {
+	deps.approvals = newAnnouncedApprovals(emit)
 	deps.approvals.FollowControl(deps.agentSessions)
 	deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))
 	deps.approvalTimeout = approval.NewTimeoutSetting(context.Background(), database, deps.approvals)
-	deps.approvalNotices = newApprovalNotices(deps.approvals, deps.notifier, deps.registry, followWindowFocus(wails))
+	deps.approvalNotices = newApprovalNotices(deps.approvals, deps.notifier, deps.registry, focus)
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
 	deps.agentServer = newAgentServer(*deps)
 }

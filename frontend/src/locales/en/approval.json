@@ -8,7 +8,8 @@
   "message": "Message to the agent, if you deny it",
   "always": {
     "allow": "Always allow on this host",
-    "effect": "\"Always allow\" runs it now and adds exactly this line to the allowlist of {host}. The agent can then run it there again without asking, until you remove the line in the settings of the host.",
+    "effect": "\"Always allow\" runs it now and, once it ran, adds exactly this line to the allowlist of {host}. The agent can then run it there again without asking, until you remove the line in the settings of the host.",
+    "caution": "The same line can do something else later: a script can change, and so can the directory it runs in.",
     "unavailable": "It cannot be always allowed. {reason}"
   },
   "size": "{characters} characters in {lines} line. | {characters} characters in {lines} lines.",
@@ -36,9 +37,9 @@
   "errors": {
     "not_pending": "The agent is no longer waiting for this answer.",
     "unknown": "The answer could not be delivered: {detail}",
-    "too_late_to_keep": "The request ended before your answer. The command did not run, and nothing was added to the allowlist.",
-    "left_behind": "The request ended before your answer and the command did not run, but its line was added to the allowlist and could not be removed. Remove it in the settings of the host.",
-    "not_kept": "The line could not be saved in the allowlist, so nothing ran. You can still approve the command once. {detail}",
+    "too_late_to_keep": "The request ended before your answer, and nothing was added to the allowlist.",
+    "not_run": "The command did not run, or Pegasus cannot tell that it did, so its line was not added to the allowlist.",
+    "not_kept": "The command ran, but its line could not be added to the allowlist, so you will be asked again: {detail}",
     "asked_every_time": "Pegasus asks about this kind of request every time.",
     "host_changed": "The address, port or user of the host was changed after this session was opened.",
     "always_unknown": "The allowlist of the host could not be read: {detail}",

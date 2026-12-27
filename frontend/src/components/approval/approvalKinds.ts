@@ -26,3 +26,13 @@ export interface ApprovalKindView {
 export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKindView>>> = {
   command: commandApproval,
 }
+
+/**
+ * How to show a kind, or null for one this window does not know. The object also
+ * answers for the names it inherits, such as "constructor", which are no kinds.
+ *
+ * @example const view = viewOfKind(request.kind)
+ */
+export function viewOfKind(kind: ApprovalKind): ApprovalKindView | null {
+  return Object.hasOwn(approvalKindViews, kind) ? (approvalKindViews[kind] ?? null) : null
+}

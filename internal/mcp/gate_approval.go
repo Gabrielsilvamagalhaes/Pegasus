@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -64,9 +65,20 @@ func (g approvalGate) Pass(ctx context.Context, call ToolCall, next ToolHandler)
 	}
 	if decision.Verdict == approval.Approved {
 		call.Decide(ApprovedByUser)
-		return next(ctx, call)
+		return runApproved(ctx, call, decision, next)
 	}
 	return notApproved(call, decision)
+}
+
+// runApproved concludes the decision with what the audit will say, so that a
+// command is allowed for good only if it ran.
+func runApproved(ctx context.Context, call ToolCall, decision approval.Decision, next ToolHandler) (ToolOutput, error) {
+	hasRun := false
+	defer func() { decision.Conclude(ctx, hasRun) }()
+	output, err := next(ctx, call)
+	outcome := auditResult(call, output, err).Outcome
+	hasRun = outcome == audit.OutcomeCompleted || outcome == audit.OutcomeRunning
+	return output, err
 }
 
 func notApproved(call ToolCall, decision approval.Decision) (ToolOutput, error) {

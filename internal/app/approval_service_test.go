@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"fmt"
+	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
@@ -48,14 +50,12 @@ func (f *FakeApprovalTimeouts) SetMinutes(_ context.Context, minutes int) error 
 	return f.Err
 }
 
-// FakeStandingAnswers keeps nothing and refuses with Err.
-type FakeStandingAnswers struct{ Err error }
+// FakeStandingAnswers keeps nothing. Refusal fails Check and Failure fails Keep.
+type FakeStandingAnswers struct{ Refusal, Failure error }
 
-func (f *FakeStandingAnswers) Check(context.Context, approval.Request) error { return f.Err }
+func (f *FakeStandingAnswers) Check(context.Context, approval.Request) error { return f.Refusal }
 
-func (f *FakeStandingAnswers) Keep(context.Context, approval.Request) (func(context.Context) error, error) {
-	return func(context.Context) error { return nil }, f.Err
-}
+func (f *FakeStandingAnswers) Keep(context.Context, approval.Request) error { return f.Failure }
 
 // askInBackground plays the agent.
 func askInBackground(t *testing.T, queue *approval.Queue, text string) <-chan approval.Decision {
@@ -63,6 +63,7 @@ func askInBackground(t *testing.T, queue *approval.Queue, text string) <-chan ap
 	decisions := make(chan approval.Decision, 1)
 	go func() {
 		decision, _ := queue.Ask(t.Context(), approval.Request{Kind: approval.CommandKind, SessionID: "s", Text: text})
+		decision.Conclude(t.Context(), text != "never runs")
 		decisions <- decision
 	}()
 	return decisions
@@ -98,7 +99,7 @@ func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
 			if err := tc.answer(service, asked.ID); err != nil {
 				t.Errorf("the answer failed: %v", err)
 			}
-			if decision := <-decisions; decision != tc.want {
+			if decision := <-decisions; decision.Verdict != tc.want.Verdict || decision.Message != tc.want.Message {
 				t.Errorf("decision = %+v, want %+v", decision, tc.want)
 			}
 			if settled := <-events.Settled; settled.ID != asked.ID || len(service.ListApprovals()) != 0 {
@@ -119,12 +120,12 @@ func TestApprovalServiceTellsWhyAnAnswerCannotBeKept(t *testing.T) {
 	}{
 		{refusal, "policy.line_without_effect", "policy.line_without_effect"},
 		{host.ErrLoginChanged, codeApprovalHostChanged, codeApprovalHostChanged},
-		{errors.New("disk full"), codeApprovalAlwaysUnknown, codeApprovalNotKept},
+		{errors.New("disk full"), codeApprovalAlwaysUnknown, codeApprovalFailure},
 		{approval.ErrAskedEveryTime, codeApprovalAskedEveryTime, codeApprovalAskedEveryTime},
 	} {
 		events := newFakeApprovalScreen()
 		queue := newAnnouncedApprovals(events.emit)
-		queue.KeepAnswers(approval.CommandKind, &FakeStandingAnswers{Err: tc.cause})
+		queue.KeepAnswers(approval.CommandKind, &FakeStandingAnswers{Refusal: tc.cause})
 		service := NewApprovalService(queue, nil, nil)
 		askInBackground(t, queue, "make")
 		asked := <-events.Asked
@@ -136,8 +137,24 @@ func TestApprovalServiceTellsWhyAnAnswerCannotBeKept(t *testing.T) {
 			t.Errorf("%v took the request away, want it to wait", tc.cause)
 		}
 	}
-	if got := alwaysFailureCode(fmt.Errorf("%w: %w", approval.ErrAnswerLeftBehind, approval.ErrNotPending)); got != codeApprovalLeftBehind {
-		t.Errorf("code = %s, want %s", got, codeApprovalLeftBehind)
+}
+
+func TestApprovalServiceTellsWhatBecameOfAnAnswerToKeep(t *testing.T) {
+	invalid := policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"secret;entry"}}.Validate()
+	for text, want := range map[string]ErrorCode{"never runs": codeApprovalNotRun, "make": codeApprovalNotKept} {
+		logged := &bytes.Buffer{}
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(logged, nil)))
+		events := newFakeApprovalScreen()
+		queue := newAnnouncedApprovals(events.emit)
+		queue.KeepAnswers(approval.CommandKind, &FakeStandingAnswers{Failure: invalid})
+		decisions := askInBackground(t, queue, text)
+		expectCode(t, NewApprovalService(queue, nil, nil).AlwaysAllow(t.Context(), (<-events.Asked).ID), want)
+		<-decisions
+		slog.SetDefault(previous)
+		if log := logged.String(); !strings.Contains(log, string(want)) || strings.Contains(log, "secret") {
+			t.Errorf("log = %s, want the code and no entry, which is a command", log)
+		}
 	}
 }
 

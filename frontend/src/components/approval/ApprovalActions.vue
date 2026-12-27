@@ -36,7 +36,10 @@ const alwaysText = computed(() =>
         :maxlength="maxDenialMessage"
       />
     </label>
-    <p>{{ alwaysText }}</p>
+    <p>
+      {{ alwaysText }}
+      <strong v-if="!noAlways">{{ t('approval.always.caution') }}</strong>
+    </p>
     <!-- The three places never change: no button turns into another under the pointer. -->
     <div class="actions">
       <button type="button" name="deny-request" :disabled="!canDeny" @click="emit('deny', message)">

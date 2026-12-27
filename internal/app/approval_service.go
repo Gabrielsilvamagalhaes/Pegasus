@@ -16,7 +16,7 @@ const (
 	codeApprovalNotPending     ErrorCode = "approval.not_pending"
 	codeApprovalFailure        ErrorCode = "approval.unknown"
 	codeApprovalTooLateToKeep  ErrorCode = "approval.too_late_to_keep"
-	codeApprovalLeftBehind     ErrorCode = "approval.left_behind"
+	codeApprovalNotRun         ErrorCode = "approval.not_run"
 	codeApprovalNotKept        ErrorCode = "approval.not_kept"
 	codeApprovalAskedEveryTime ErrorCode = "approval.asked_every_time"
 	codeApprovalHostChanged    ErrorCode = "approval.host_changed"
@@ -141,14 +141,14 @@ func (a *ApprovalService) answer(id approval.ID, decision approval.Decision) err
 	return nil
 }
 
-// AlwaysAllow approves the request, and every later one that is exactly the same
-// on the same host. When that cannot be saved nothing runs, and the request
-// still waits.
+// AlwaysAllow approves the request and, once its command ran, every later one
+// that is exactly the same on the same host. It returns when that is known. For
+// a request that cannot be allowed for good nothing runs, and it still waits.
 //
 //	err := service.AlwaysAllow(ctx, asked.ID)
 func (a *ApprovalService) AlwaysAllow(ctx context.Context, id approval.ID) error {
 	if err := a.queue.AnswerAlways(ctx, id); err != nil {
-		failure := codeError(err, alwaysFailureCode)
+		failure := alwaysFailure(err)
 		// Only the code: the message can hold an entry, which is a command.
 		slog.Warn("approval_not_kept", "code", failure.Code)
 		return failure
@@ -193,14 +193,22 @@ func answerFailureCode(err error) ErrorCode {
 	return codeApprovalFailure
 }
 
+// alwaysFailure says first that the command ran, whatever kept its line out.
+func alwaysFailure(err error) *CodedError {
+	if errors.Is(err, approval.ErrNotKept) {
+		return &CodedError{Code: codeApprovalNotKept, Detail: err.Error()}
+	}
+	return codeError(err, alwaysFailureCode)
+}
+
 func alwaysFailureCode(err error) ErrorCode {
 	switch {
-	case errors.Is(err, approval.ErrAnswerLeftBehind):
-		return codeApprovalLeftBehind
+	case errors.Is(err, approval.ErrNotRun):
+		return codeApprovalNotRun
 	case errors.Is(err, approval.ErrNotPending):
 		return codeApprovalTooLateToKeep
 	default:
-		return knownAlwaysCode(err, codeApprovalNotKept)
+		return knownAlwaysCode(err, codeApprovalFailure)
 	}
 }
 

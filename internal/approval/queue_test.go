@@ -262,6 +262,25 @@ func TestADenialStopsTheWholeSessionForAWhile(t *testing.T) {
 	}
 }
 
+// The user told the agent what to do instead, which it must be able to ask for.
+func TestADenialWithAMessageDoesNotStopTheSession(t *testing.T) {
+	d := newDesk(t)
+	for _, tc := range []struct {
+		message string
+		paused  bool
+	}{{"use make staging", false}, {" \n\u200b", true}} {
+		waiting := d.ask(t.Context(), command("a", "make prod"))
+		denial := approval.Decision{Verdict: approval.Denied, Message: tc.message}
+		if err := d.Answer(receive(t, d.asked).ID, denial); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, receive(t, waiting), approval.Denied, nil)
+		if tc.paused {
+			expect(t, receive(t, d.ask(t.Context(), command("a", "make staging"))), "", approval.ErrAskedAgain)
+		}
+	}
+}
+
 // Otherwise cancelling and asking something else would swap what is under the
 // pointer of the user, as often as the agent wants.
 func TestASessionThatDroppedARequestWaitsBeforeAnyOther(t *testing.T) {
