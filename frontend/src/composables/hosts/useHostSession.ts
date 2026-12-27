@@ -47,18 +47,14 @@ function loginOf({ id, name, address, port, user }: Host, password: string): Pas
   return { hostId: id, label: name, address, port, user, password, size: initialSize }
 }
 
-/** One request from its password to its tab or its failure. */
-function useHostConnector(
-  service: TerminalService,
-  { connecting, failures }: Pick<HostAttempts, 'connecting' | 'failures'>,
-): HostAttempts['connectWith'] {
-  const store = useHostStore()
+type AttemptOutcomes = Pick<HostAttempts, 'connecting' | 'failures'>
+
+/** Connects one host to a tab and records how it went. */
+function useHostDialer(service: TerminalService, { connecting, failures }: AttemptOutcomes) {
   const openTab = useOpenSessionTab(service)
   const awaitTab = useAwaitedTab()
   const showArrived = useArrivedTab()
-  return async (password) => {
-    const host = store.requested
-    if (!host || connecting.has(host.id)) return
+  return async (host: Host, password: string): Promise<void> => {
     connecting.add(host.id)
     failures.delete(host.id)
     const isStillAwaited = awaitTab()
@@ -70,6 +66,19 @@ function useHostConnector(
       isStillAwaited()
       connecting.delete(host.id)
     }
+  }
+}
+
+/** Takes the password of the requested host, one request per host at a time. */
+function useHostConnector(
+  service: TerminalService,
+  outcomes: AttemptOutcomes,
+): HostAttempts['connectWith'] {
+  const store = useHostStore()
+  const dial = useHostDialer(service, outcomes)
+  return async (password) => {
+    const host = store.requested
+    if (host && !outcomes.connecting.has(host.id)) await dial(host, password)
   }
 }
 
