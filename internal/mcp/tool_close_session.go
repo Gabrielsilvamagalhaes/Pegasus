@@ -15,14 +15,14 @@ const CloseSessionName ToolName = "close_session"
 // unknownSessionText does not tell a session of another client from one that
 // never existed.
 const unknownSessionText = "You have no open session with this session_id. " +
-	"It may have ended or been closed by the user. Use list_sessions to see your open sessions."
+	"It may have ended, or the user closed it or disabled its host. Use list_sessions to see your open sessions."
 
 // AgentSessionCloser closes a session of an agent client, together with its
 // tab. *session.AgentSessions implements it.
 //
 //	var sessions mcp.AgentSessionCloser = session.NewAgentSessions(hosts, hostSessions, registry)
 type AgentSessionCloser interface {
-	Close(owner session.OwnerID, id session.ID) error
+	Close(ctx context.Context, owner session.OwnerID, id session.ID) error
 }
 
 // CloseSessionInput says which session to close.
@@ -52,8 +52,8 @@ func NewCloseSessionTool(sessions AgentSessionCloser) Tool {
 		name:        CloseSessionName,
 		description: "Closes one of your terminal sessions and its tab. Whatever still runs in it is stopped.",
 	}
-	return newTool(text, func(_ context.Context, client ClientID, input CloseSessionInput) (CloseSessionOutput, error) {
-		if err := sessions.Close(session.OwnerID(client), input.SessionID); err != nil {
+	return newTool(text, func(ctx context.Context, client ClientID, input CloseSessionInput) (CloseSessionOutput, error) {
+		if err := sessions.Close(ctx, session.OwnerID(client), input.SessionID); err != nil {
 			return CloseSessionOutput{}, ownedSessionFailure(err)
 		}
 		return CloseSessionOutput{Closed: true}, nil

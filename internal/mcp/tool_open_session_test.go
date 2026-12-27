@@ -22,12 +22,18 @@ const typedPassword vault.Secret = "typed-s3cret"
 
 // FakeShellServer gives every connection a shell of its own, or fails with Err.
 type FakeShellServer struct {
-	Err     error
-	Dialled int
+	Err error
+	// DuringDial runs while the connection is made, as the user acts while the
+	// question about a host key is open.
+	DuringDial func()
+	Dialled    int
 }
 
 func (f *FakeShellServer) Dial(context.Context, ssh.Target, ssh.Credential) (ssh.Connection, error) {
 	f.Dialled++
+	if f.DuringDial != nil {
+		f.DuringDial()
+	}
 	if f.Err != nil {
 		return nil, f.Err
 	}
@@ -55,7 +61,11 @@ type FakeCredentialPrompter struct {
 func (f *FakeCredentialPrompter) AskCredential(
 	ctx context.Context, question session.CredentialQuestion,
 ) (session.CredentialAnswer, error) {
-	f.Asked <- question
+	select {
+	case f.Asked <- question:
+	case <-ctx.Done():
+		return session.CredentialAnswer{}, ctx.Err()
+	}
 	select {
 	case err := <-f.Outcomes:
 		return session.CredentialAnswer{Secret: typedPassword}, err
@@ -77,6 +87,8 @@ type agentDesk struct {
 	sessions  *session.AgentSessions
 	observer  *FakeClientObserver
 	closedTab []session.ID
+	// tabs counts the sessions the screen was told of.
+	tabs int
 }
 
 func newAgentDesk(t *testing.T) *agentDesk {
@@ -89,6 +101,7 @@ func newAgentDesk(t *testing.T) *agentDesk {
 	t.Cleanup(desk.registry.Sessions().CloseAll)
 	sources := session.NewHostPasswords(FakeEmptyVault{}, desk.user)
 	desk.sessions = session.NewAgentSessions(desk.hosts, session.NewHostSessions(desk.hosts, desk.registry, sources), desk.registry)
+	desk.registry.OnOpened(func(session.Entry) { desk.tabs++ })
 	desk.sessions.OnClosed(func(closed session.ClosedByAgent) { desk.closedTab = append(desk.closedTab, closed.SessionID) })
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{
@@ -153,17 +166,26 @@ func (d *agentDesk) open(t *testing.T, agent *mcpsdk.ClientSession, id host.ID) 
 	return opened.SessionID
 }
 
+// startOpening leaves a call of open_session in progress, until the test ends.
+func startOpening(t *testing.T, agent *mcpsdk.ClientSession, id host.ID) <-chan *mcpsdk.CallToolResult {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := agent.CallTool(ctx, &mcpsdk.CallToolParams{
+			Name: string(OpenSessionName), Arguments: OpenSessionInput{HostID: id},
+		})
+		results <- result
+	}()
+	return results
+}
+
 func TestOpenSessionWaitsForTheUserAndOpensAnAgentTab(t *testing.T) {
 	desk := newAgentDesk(t)
 	enabled := desk.enabledHost(t, "web-1")
 	agent := desk.connect(t)
-	results := make(chan *mcpsdk.CallToolResult, 1)
-	go func() {
-		result, _ := agent.CallTool(context.Background(), &mcpsdk.CallToolParams{
-			Name: string(OpenSessionName), Arguments: OpenSessionInput{HostID: enabled.ID},
-		})
-		results <- result
-	}()
+	results := startOpening(t, agent, enabled.ID)
 	if asked := receive(t, desk.user.Asked); asked.Opener != session.OpenerAgent || asked.HostID != enabled.ID {
 		t.Errorf("the user was asked %+v, want a question of the agent about the host", asked)
 	}
@@ -248,7 +270,153 @@ func TestADisconnectedAgentLeavesItsTabsOpen(t *testing.T) {
 	if len(desk.registry.List()) != 1 || len(desk.closedTab) != 0 {
 		t.Error("the tab did not stay open")
 	}
-	if _, err := desk.sessions.Find(session.OwnerID(client), opened); !errors.Is(err, session.ErrUnknownSession) {
+	if _, err := desk.sessions.Find(context.Background(), session.OwnerID(client), opened); !errors.Is(err, session.ErrUnknownSession) {
 		t.Errorf("Find() error = %v, want the ownership to be released", err)
 	}
+}
+
+// waysToDisable are what the user can do to a host while a question is open.
+var waysToDisable = map[string]func(*testing.T, *agentDesk, host.ID){
+	"switched off": func(t *testing.T, desk *agentDesk, id host.ID) { setAgentAllowed(t, desk.hosts, id, false) },
+	"deleted": func(t *testing.T, desk *agentDesk, id host.ID) {
+		if err := desk.hosts.Delete(context.Background(), id); err != nil {
+			t.Error(err)
+		}
+	},
+}
+
+func (d *agentDesk) expectNothingOpened(t *testing.T) {
+	t.Helper()
+	if d.tabs != 0 || len(d.registry.List()) != 0 {
+		t.Errorf("%d tabs were shown and %d sessions live, want none", d.tabs, len(d.registry.List()))
+	}
+}
+
+func TestAHostDisabledDuringTheCredentialQuestionIsNotLoggedInTo(t *testing.T) {
+	for name, disable := range waysToDisable {
+		t.Run(name, func(t *testing.T) {
+			desk := newAgentDesk(t)
+			enabled := desk.enabledHost(t, "web-1")
+			results := startOpening(t, desk.connect(t), enabled.ID)
+			receive(t, desk.user.Asked)
+			disable(t, desk, enabled.ID)
+			desk.user.Outcomes <- nil
+			expectRefusal(t, receive(t, results), hostNotEnabledText)
+			desk.expectNothingOpened(t)
+			if desk.ssh.Dialled != 0 {
+				t.Error("the credential was sent to a host that is not enabled anymore")
+			}
+		})
+	}
+}
+
+func TestAHostDisabledDuringTheHostKeyQuestionShowsNoTab(t *testing.T) {
+	for name, disable := range waysToDisable {
+		t.Run(name, func(t *testing.T) {
+			desk := newAgentDesk(t)
+			enabled := desk.enabledHost(t, "web-1")
+			desk.ssh.DuringDial = func() { disable(t, desk, enabled.ID) }
+			desk.user.Outcomes <- nil
+			result := call(t, desk.connect(t), OpenSessionName, OpenSessionInput{HostID: enabled.ID})
+			expectRefusal(t, result, hostNotEnabledText)
+			desk.expectNothingOpened(t)
+		})
+	}
+}
+
+func TestSwitchingAHostOffTakesItsSessionsFromTheAgentOnly(t *testing.T) {
+	desk := newAgentDesk(t)
+	off, on := desk.enabledHost(t, "off"), desk.enabledHost(t, "on")
+	agent := desk.connect(t)
+	lost, kept := desk.open(t, agent, off.ID), desk.open(t, agent, on.ID)
+	setAgentAllowed(t, desk.hosts, off.ID, false)
+	listed := answered[ListSessionsOutput](t, call(t, agent, ListSessionsName, ListSessionsInput{}))
+	if len(listed.Sessions) != 1 || listed.Sessions[0].SessionID != kept {
+		t.Errorf("list_sessions = %+v, want only %q", listed.Sessions, kept)
+	}
+	expectRefusal(t, call(t, agent, CloseSessionName, CloseSessionInput{SessionID: lost}), unknownSessionText)
+	if len(desk.registry.List()) != 2 || len(desk.closedTab) != 0 {
+		t.Error("the session of the user's tab ended with the access of the agent")
+	}
+}
+
+func expectLimit(t *testing.T, result *mcpsdk.CallToolResult, about string) {
+	t.Helper()
+	if text := received(t, result); !result.IsError || !strings.Contains(text, about) {
+		t.Errorf("result = %s, want a refusal about %q", text, about)
+	}
+}
+
+func TestABurstOfCallsAsksTheUserOncePerHost(t *testing.T) {
+	desk := newAgentDesk(t)
+	enabled := desk.enabledHost(t, "web-1")
+	agent := desk.connect(t)
+	first := startOpening(t, agent, enabled.ID)
+	receive(t, desk.user.Asked)
+	burst := []<-chan *mcpsdk.CallToolResult{}
+	for range 50 {
+		burst = append(burst, startOpening(t, agent, enabled.ID))
+	}
+	for _, results := range burst {
+		expectLimit(t, receive(t, results), "still being opened")
+	}
+	if len(desk.user.Asked) != 0 {
+		t.Errorf("the user was asked %d times more, want none", len(desk.user.Asked))
+	}
+	desk.user.Outcomes <- nil
+	answered[OpenSessionOutput](t, receive(t, first))
+}
+
+func TestOnlyThreeOpeningsWaitAtTheSameTime(t *testing.T) {
+	desk := newAgentDesk(t)
+	agent, other := desk.connect(t), desk.connect(t)
+	pending := []<-chan *mcpsdk.CallToolResult{}
+	for number := range 3 {
+		pending = append(pending, startOpening(t, agent, desk.enabledHost(t, fmt.Sprint("web-", number)).ID))
+		receive(t, desk.user.Asked)
+	}
+	last := desk.enabledHost(t, "one-too-many")
+	expectLimit(t, receive(t, startOpening(t, other, last.ID)), "3 sessions are being opened")
+	for range pending {
+		desk.user.Outcomes <- nil
+	}
+	for _, results := range pending {
+		answered[OpenSessionOutput](t, receive(t, results))
+	}
+	desk.open(t, other, last.ID)
+}
+
+func TestEightSessionsAreTheLimitEvenAfterReconnecting(t *testing.T) {
+	desk := newAgentDesk(t)
+	enabled := desk.enabledHost(t, "web-1")
+	agent := desk.connect(t)
+	opened := session.ID("")
+	for range 8 {
+		opened = desk.open(t, agent, enabled.ID)
+	}
+	_ = agent.Close()
+	receive(t, desk.observer.Disconnected)
+	again := desk.connect(t)
+	expectLimit(t, receive(t, startOpening(t, again, enabled.ID)), "8 sessions")
+	if desk.ssh.Dialled != 8 || len(desk.user.Asked) != 0 {
+		t.Error("the refused call connected or asked the user")
+	}
+	if err := desk.registry.Sessions().Close(opened); err != nil {
+		t.Fatal(err)
+	}
+	desk.open(t, again, enabled.ID)
+}
+
+func TestAfterARefusalByTheUserTheHostIsLeftAlone(t *testing.T) {
+	desk := newAgentDesk(t)
+	refused, other := desk.enabledHost(t, "web-1"), desk.enabledHost(t, "web-2")
+	agent := desk.connect(t)
+	desk.user.Outcomes <- session.ErrCredentialNotGiven
+	expectRefusal(t, call(t, agent, OpenSessionName, OpenSessionInput{HostID: refused.ID}), credentialNotGivenText)
+	receive(t, desk.user.Asked)
+	expectLimit(t, receive(t, startOpening(t, agent, refused.ID)), "60 seconds")
+	if len(desk.user.Asked) != 0 {
+		t.Error("the user was asked again right after refusing")
+	}
+	desk.open(t, agent, other.ID)
 }

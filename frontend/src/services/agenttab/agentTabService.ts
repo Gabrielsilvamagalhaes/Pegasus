@@ -31,6 +31,6 @@ export function createWailsAgentTabService(events: AgentTabEventSource): AgentTa
 /**
  * Injects the agent tab service.
  *
- * @example const service = inject(agentTabServiceKey, null)
+ * @example const service = injectRequired(agentTabServiceKey)
  */
 export const agentTabServiceKey: InjectionKey<AgentTabService> = Symbol('AgentTabService')

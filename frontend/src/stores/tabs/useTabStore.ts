@@ -25,6 +25,11 @@ export interface TabStore extends TabSelectionState {
   replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void
   /** Removes the tab and ends its session. */
   close(service: TerminalService, tabId: TabId): Promise<void>
+  /**
+   * Removes a tab whose session the backend ended, without a gesture of the
+   * user. If it was on screen, the connection form takes its place.
+   */
+  withdraw(tabId: TabId): void
 }
 
 type Tabs = ShallowRef<SessionTab[]>
@@ -114,6 +119,22 @@ function tabCloser(
   }
 }
 
+/**
+ * No other tab takes the place of the one on screen: its terminal would get the
+ * focus, and what the user is typing would go to another shell (issue #12).
+ */
+function tabWithdrawer(
+  tabs: Tabs,
+  selection: TabSelectionState,
+  watchers: EndWatchers,
+): TabStore['withdraw'] {
+  return (tabId) => {
+    if (selection.activeTabId.value === tabId) selection.activeTabId.value = null
+    const removed = removeTab(tabs, selection, tabId)
+    if (removed) watchers.stop(removed.sessionId)
+  }
+}
+
 /** The new session may already have a tab of its own, from the backend event. */
 function mergeDuplicate(
   tabs: Tabs,
@@ -165,5 +186,6 @@ export const useTabStore = defineStore('tabs', (): TabStore => {
     adopt: tabAdopter(tabs, watchers),
     replaceSession: tabReplacer(tabs, selection, watchers),
     close: tabCloser(tabs, selection, watchers),
+    withdraw: tabWithdrawer(tabs, selection, watchers),
   }
 })

@@ -3,10 +3,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
-import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
-import { credentialServiceKey } from '../../../services/credentials/credentialService'
-import { FakeReconnectService } from '../../../services/reconnect/__tests__/FakeReconnectService'
-import { reconnectServiceKey } from '../../../services/reconnect/reconnectService'
 import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
@@ -65,8 +61,6 @@ async function mountDroppedTab() {
     ...terminalFakes().provide,
     [terminalServiceKey as symbol]: terminal,
     [terminalScreenKey as symbol]: (container: HTMLElement) => new WiredScreen(container),
-    [credentialServiceKey as symbol]: new FakeCredentialService(),
-    [reconnectServiceKey as symbol]: new FakeReconnectService(),
   }
   const global = { plugins: [pinia, createTranslations()], provide }
   const wrapper = mount(window, { global, attachTo: document.body })

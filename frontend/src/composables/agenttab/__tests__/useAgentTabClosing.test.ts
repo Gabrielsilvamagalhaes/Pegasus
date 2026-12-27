@@ -16,7 +16,7 @@ function followTab() {
   const tabs = useTabStore()
   tabs.adopt(terminal, liveSession('a', { opener: 'agent' }))
   const scope = effectScope()
-  scope.run(() => useAgentTabClosing(agentTabs, terminal, () => tabs.tabs[0] as SessionTab))
+  scope.run(() => useAgentTabClosing(agentTabs, () => tabs.tabs[0] as SessionTab))
   return { terminal, agentTabs, tabs, scope }
 }
 

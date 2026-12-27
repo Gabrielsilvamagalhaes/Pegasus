@@ -41,6 +41,24 @@ test('closing a tab ends its session and shows the neighbour', async () => {
   expect(service.closed).toEqual(['b', 'a'])
 })
 
+test('withdrawing the tab on screen shows no other tab in its place', () => {
+  const { service, tabs, first, second } = twoTabs()
+  tabs.activate(second)
+  tabs.withdraw(second)
+  expect(tabs.tabs.map((tab) => tab.tabId)).toEqual([first])
+  expect(tabs.activeTabId).toBeNull()
+  expect(service.closed).toEqual([])
+})
+
+test('withdrawing a hidden tab leaves the one on screen', () => {
+  const { tabs, first, second } = twoTabs()
+  tabs.activate(first)
+  tabs.withdraw(second)
+  tabs.withdraw('gone')
+  expect(tabs.tabs.map((tab) => tab.tabId)).toEqual([first])
+  expect(tabs.activeTabId).toBe(first)
+})
+
 test('a tab takes a new session and stays the same tab', () => {
   const { service, tabs, first, second } = twoTabs()
   service.end('connection_lost', 'a')
