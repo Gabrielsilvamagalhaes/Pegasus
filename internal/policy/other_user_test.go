@@ -69,13 +69,23 @@ func TestOrdinaryCommandsInvokeNoOtherUser(t *testing.T) {
 func TestAReaderMayNameAnotherUser(t *testing.T) {
 	expectOtherUser(t, false,
 		"echo sudo", "echo 'sudo x'", "which sudo", "type su", "ls -l /usr/bin/sudo", "ls /etc | grep sudo", "systemctl is-active sudo", "id su",
-		"cat /etc/pam.d/sudo", "whence sudo | wc -l",
+		"cat /etc/pam.d/sudo", "whence sudo | wc -l", "du -sh sudo", "where sudo", "ls sudo | head sudo | tail sudo",
 	)
 	expectOtherUser(t, true,
 		"echo $(sudo x)", "echo sudo > x", "echo sudo; ls", "ls | grep sudo > x", "echo sudo | sh", "echo sudo | tee x", "which sudo\n",
 		"/tmp/echo sudo", "./ls sudo", "ECHO sudo", "e'cho' sudo", "help sudo && x",
 		"ls | sort --compress-program=sudo", "ls | sort --compress-program sudo",
 	)
+}
+
+// Neither half is a name, so only the joined line has one.
+func TestALineEndTheShellDropsHidesNoOtherUser(t *testing.T) {
+	expectOtherUser(t, true, "pk\\\nexec x", "run\\\nuser x", "$'pk\\\nexec' x")
+}
+
+// A sign in a substitution that opens something and never closes it.
+func TestSignsThatCrossHideNoOtherUser(t *testing.T) {
+	expectOtherUser(t, true, "s$(echo {)udo x", "s`echo {`udo x", "s${x+(}udo x", "pk$(echo '}')xec x")
 }
 
 // An agent chooses the text, and the gate reads it before anybody is asked.
