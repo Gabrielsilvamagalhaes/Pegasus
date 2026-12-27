@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
@@ -29,6 +30,7 @@ type transferDesk struct {
 	queue   *approval.Queue
 	journal *audit.Repository
 	asked   chan approval.Pending
+	hostID  host.ID
 	// local stands for the files of the user.
 	local string
 }
@@ -44,6 +46,7 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 		asked: make(chan approval.Pending, 9), local: local,
 	}
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
+	desk.queue.FollowControl(desk.agents)
 	disk := transfer.NewLocalDisk(transfer.NewPathRules(""))
 	desk.agent = connectAgent(t, mcp.Setup{
 		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewUploadFileTool(), mcp.NewDownloadFileTool()},
@@ -53,10 +56,11 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
+		Observers: []mcp.ClientObserver{mcp.NewSessionReleaser(desk.agents)},
 	})
-	id := desk.save(t, PasswordUser)
-	check(t, desk.hosts.SetAgentPolicy(t.Context(), id, policy.Policy{Level: policy.Automatic}))
-	desk.open(t, id)
+	desk.hostID = desk.save(t, PasswordUser)
+	check(t, desk.hosts.SetAgentPolicy(t.Context(), desk.hostID, policy.Policy{Level: policy.Automatic}))
+	desk.open(t, desk.hostID)
 	return desk
 }
 
@@ -236,6 +240,29 @@ func TestTransferIsNotDivertedWhileAsked(t *testing.T) {
 	}
 	if got := desk.remote(t, "cd "+remoteHome+" && ls -A .hidden moved | grep -c -e config -e pegasus || true"); got != "0" {
 		t.Errorf("files on the server = %q, want none", got)
+	}
+}
+
+// The connection is the one the user opened (issue #22).
+func TestTransferInASharedTabFollowsWhoControlsIt(t *testing.T) {
+	desk := newTransferDesk(t, Start(t.Context(), t))
+	tab := &attachDesk{panicDesk: desk.panicDesk, hostID: desk.hostID}
+	tab.openTab(t, PasswordUser)
+	check(t, desk.agents.Share(t.Context(), desk.agents.Clients()[0].ID, desk.id))
+	input := desk.upload(desk.write(t, "a.txt", "mine"), remoteHome+"/a.txt")
+	expectBytes(t, receiveWithin(t, desk.startUpload(t, input.LocalPath, input.RemotePath)), mcp.StatusUserInControl, 0)
+	check(t, desk.agents.HandBack(desk.id))
+	_, result := desk.decide(t, mcp.UploadFileName, input, approval.Approved)
+	expectBytes(t, result, mcp.StatusCompleted, 4)
+	check(t, desk.agents.StopSharing(desk.id))
+	if failure := desk.call(t, mcp.UploadFileName, input, &struct{}{}); !strings.Contains(failure, "no open session") {
+		t.Errorf("upload_file = %q, want no session anymore", failure)
+	}
+	page, err := desk.journal.List(t.Context(), audit.Query{})
+	check(t, err)
+	if entries := page.Entries; len(entries) != 3 || entries[0].SessionID != audit.InvalidSessionID || entries[0].Shared ||
+		entries[1].SessionID != desk.id || !entries[1].Shared || entries[2].SessionID != desk.id || len(desk.asked) != 0 {
+		t.Errorf("entries = %+v with %d questions left, want the tab until it was not shared", entries, len(desk.asked))
 	}
 }
 

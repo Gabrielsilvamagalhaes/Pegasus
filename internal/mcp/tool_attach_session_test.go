@@ -24,6 +24,8 @@ type sharingDesk struct {
 	*approvalDesk
 	observer *FakeClientObserver
 	opener   *session.HostSessions
+	// transfers is this same desk, with files on both sides.
+	transfers *transferDesk
 }
 
 func newSharingDesk(t *testing.T, run sessiontest.FakeCommand) *sharingDesk {
@@ -35,6 +37,7 @@ func newSharingDesk(t *testing.T, run sessiontest.FakeCommand) *sharingDesk {
 	}}
 	t.Cleanup(desk.panic.Close)
 	desk.approvals.FollowControl(desk.sessions)
+	desk.transfers = newSharedTransfers(desk.approvalDesk)
 	desk.runningServer = serve(t, desk.setup())
 	desk.agent = desk.connect(t)
 	saved := saveHost(t, desk.hosts, "web-1")
@@ -54,11 +57,11 @@ func (d *sharingDesk) setup() Setup {
 		Tools: []Tool{
 			NewListHostsTool(d.hosts), NewOpenSessionTool(d.sessions), NewCloseSessionTool(d.sessions), NewRunCommandTool(d.sessions),
 			NewRunCommandOutputTool(d.sessions), NewListSessionsTool(d.sessions), NewReadScreenTool(d.sessions),
-			NewAttachSessionTool(d.sessions, d.approvals),
+			NewAttachSessionTool(d.sessions, d.approvals), NewUploadFileTool(), NewDownloadFileTool(),
 		},
 		Gates: []Gate{
 			NewAuditGate(d.journal, d.registry, d.sessions), d.panic, NewControlGate(d.sessions),
-			NewPolicyGate(d.sessions, d.registry, d.hosts), NewApprovalGate(d.sessions, d.approvals),
+			NewPolicyGate(d.sessions, d.registry, d.hosts), d.transfers.gate, NewApprovalGate(d.sessions, d.approvals),
 		},
 		Observers: []ClientObserver{NewSessionReleaser(d.sessions), d.observer},
 	}
