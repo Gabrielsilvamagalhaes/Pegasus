@@ -1,7 +1,9 @@
 package policy
 
 import (
+	"cmp"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -50,19 +52,31 @@ var printingWords = strings.Fields(`
 	echo false help kill true type whence where which
 	basename cat dirname head id logname printenv seq tty uname whoami`)
 
-// otherUsers run a command with the rights of another user, which is a question
-// of its own each time (issue #18).
-var otherUsers = []string{"doas", "pkexec", "run0", "runuser", "su", "sudo", "sudoedit"}
-
 // shells run what they are fed, or their history, unless a script comes next.
-var shells = []string{"ash", "bash", "csh", "dash", "fish", "ksh", "mksh", "rbash", "sh", "tcsh", "zsh"}
+var shells = strings.Fields("ash bash bash-static csh dash fish ksh mksh pwsh rbash sash sh static-sh tcsh yash zsh zsh-static")
 
 // argumentRunners run the program that is named somewhere in their arguments.
+// InvokesOtherUser does not need them: it takes every program for one.
 var argumentRunners = strings.Fields(`
-	busybox chroot chrt dbus-run-session docker entr env firejail flock ionice
-	kubectl ltrace nice nohup nsenter numactl parallel podman prlimit screen script
-	setarch setpriv setsid ssh stdbuf strace systemd-inhibit systemd-run taskset
-	timeout tmux toybox unbuffer unshare watch xargs`)
+	bwrap busybox catchsegv cgexec chroot chronic chrt choom cpulimit
+	dbus-launch dbus-run-session distrobox docker doppler entr env eatmydata expect
+	fakechroot fakeroot faketime firejail flatpak flock gdb hyperfine incus ionice
+	kubectl linux32 linux64 logsave ltrace lxc machinectl mosh mpirun nerdctl nice nohup
+	nsenter numactl parallel perf podman poetry pipenv prlimit proot proxychains
+	proxychains4 qemu-user rlwrap rr rush runcon runit sandbox schroot screen script
+	sem setarch setlock setpriv setsid softlimit srun ssh sshpass start-stop-daemon
+	stdbuf strace systemd-cat systemd-inhibit systemd-run systemd-nspawn taskset
+	timelimit timeout tini tmux torify torsocks toybox trickle tsocks unbuffer
+	unshare uv valgrind watch watchexec winpty with-contenv xargs xvfb-run zellij`)
+
+var (
+	// historyFile is where a shell keeps the lines that ran before, also those
+	// approved for once (f76): the names the shells use, and those people give
+	// HISTFILE, with the endings of a copy.
+	historyFile = regexp.MustCompile(`(?i)(?:^|[._-])z?(?:history|histfile|hist)(?:\.(?:old|bak|new|orig|[0-9]+))?$`)
+	// terminalFile is what can stand for the terminal, seen from the root.
+	terminalFile = regexp.MustCompile(`^(?:dev/(?:std|fd|tty|pts|ptmx|console)|proc/(?:self|thread-self|[0-9]+)(?:/|$))`)
+)
 
 // runsOtherText reports whether the line can do something else each time it
 // runs, without a file having changed, or change what a later line means. The
@@ -71,6 +85,9 @@ var argumentRunners = strings.Fields(`
 // options, so each of them is taken for it.
 func (e Entry) runsOtherText() bool {
 	words := strings.Fields(string(e))
+	if InvokesOtherUser(string(e)) || feedsHistory(words) {
+		return true
+	}
 	name := strings.ToLower(words[0])
 	isBuiltin := slices.Contains(shellWords, name) || slices.Contains(moduleWords, name)
 	if isBuiltin && !slices.Contains(printingWords, name) || runsUnreadText(words) {
@@ -91,8 +108,6 @@ func (e Entry) runsOtherText() bool {
 func runsUnreadText(called []string) bool {
 	name, arguments := strings.ToLower(path.Base(called[0])), called[1:]
 	switch {
-	case slices.Contains(otherUsers, name):
-		return true
 	case name == "env":
 		return slices.ContainsFunc(arguments, isSplitByEnv)
 	case slices.Contains(shells, strings.TrimRight(name, "0123456789.-")):
@@ -111,16 +126,30 @@ func isSplitByEnv(argument string) bool {
 	return strings.HasPrefix(argument, "-") && strings.Contains(argument, "S")
 }
 
-// isScript refuses any option, because a shell takes +x as well as -x, and what
-// can stand for the terminal, such as /dev/stdin.
+// feedsHistory holds for any program that gets a history file and is not known to
+// just read it, as in "parallel -a .bash_history".
+func feedsHistory(called []string) bool {
+	return !slices.Contains(readers, called[0]) && slices.ContainsFunc(called[1:], func(argument string) bool {
+		_, value, _ := strings.Cut(argument, "=")
+		file := cmp.Or(value, argument)
+		return strings.ContainsAny(file, "./") && historyFile.MatchString(path.Base(file))
+	})
+}
+
+// isScript refuses any option, because a shell takes +x as well as -x, what can
+// stand for the terminal, such as /dev/stdin, and the history. The directory a
+// line runs in can be the root, so dev/stdin is that too.
 func isScript(argument string) bool {
 	if strings.HasPrefix(argument, "-") || strings.HasPrefix(argument, "+") {
 		return false
 	}
 	file := path.Clean(argument)
+	fromRoot := strings.TrimLeft(file, "./")
+	if terminalFile.MatchString(fromRoot) || historyFile.MatchString(path.Base(file)) {
+		return false
+	}
 	if !strings.HasPrefix(file, "/") && !strings.HasPrefix(file, "../") {
 		return true
 	}
-	fromRoot := strings.TrimLeft(file, "./")
 	return !strings.HasPrefix(fromRoot, "dev/") && !strings.HasPrefix(fromRoot, "proc/")
 }

@@ -26,3 +26,14 @@ func ExamplePolicy_WithLine() {
 	// [docker ps] <nil>
 	// true false
 }
+
+func ExampleInvokesOtherUser() {
+	for _, command := range []string{"ls && sudo reboot", "sh -c 'sudo reboot'", "ls /etc | grep sudo", "make deploy"} {
+		fmt.Println(command, policy.InvokesOtherUser(command))
+	}
+	// Output:
+	// ls && sudo reboot true
+	// sh -c 'sudo reboot' true
+	// ls /etc | grep sudo false
+	// make deploy false
+}

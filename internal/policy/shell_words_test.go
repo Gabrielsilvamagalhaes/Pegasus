@@ -37,13 +37,17 @@ var (
 	builtinsThatOnlyPrint = strings.Fields(`
 		basename cat dirname echo false head help id kill logname printenv seq true
 		tty type uname whence where which whoami`)
-	programsOfOtherUsers = strings.Fields("doas pkexec run0 runuser su sudo sudoedit")
-	shellPrograms        = strings.Fields("ash bash csh dash fish ksh mksh rbash sh tcsh zsh")
-	runnersOfArguments   = strings.Fields(`
-		busybox chroot chrt dbus-run-session docker entr env firejail flock ionice
-		kubectl ltrace nice nohup nsenter numactl parallel podman prlimit screen script
-		setarch setpriv setsid ssh stdbuf strace systemd-inhibit systemd-run taskset
-		timeout tmux toybox unbuffer unshare watch xargs`)
+	programsOfOtherUsers = strings.Fields(`
+		chpst doas gksu gksudo gosu kdesu kdesudo ksu newgrp pkexec run0 runuser
+		s6-setuidgid setuidgid sg su su-exec su-rs sudo sudo-rs sudo.ws sudoedit
+		sudoedit-rs sudoedit.ws`)
+	shellPrograms      = strings.Fields("ash bash bash-static csh dash fish ksh mksh pwsh rbash sash sh static-sh tcsh yash zsh zsh-static")
+	runnersOfArguments = strings.Fields(`
+		bwrap busybox chroot chrt dbus-run-session docker entr env expect fakechroot
+		fakeroot firejail flock gdb ionice kubectl ltrace nice nohup nsenter numactl
+		parallel podman prlimit proot proxychains rlwrap screen script setarch setpriv
+		setsid ssh start-stop-daemon stdbuf strace systemd-inhibit systemd-run taskset
+		timeout tini tmux toybox torsocks unbuffer unshare valgrind watch xargs xvfb-run`)
 )
 
 func expectForGood(t *testing.T, isTaken bool, commands ...string) {
@@ -77,7 +81,9 @@ func TestWithLineTakesTheBuiltinsThatOnlyPrint(t *testing.T) {
 func TestWithLineRefusesAnotherUser(t *testing.T) {
 	for _, name := range programsOfOtherUsers {
 		expectForGood(t, false, name, name+" x", strings.ToUpper(name)+" x", "nohup "+name+" x", "timeout -k 1 5 /usr/bin/"+name)
-		expectForGood(t, true, "echo "+name, "apt install "+name)
+		// f76: no list of wrappers is complete, so any program may be one.
+		expectForGood(t, false, "rlwrap "+name+" x", "fakeroot "+name+" x", "no-such-wrapper "+name+" x")
+		expectForGood(t, true, "echo "+name)
 	}
 }
 
@@ -92,6 +98,24 @@ func TestWithLineTakesAShellOnlyWithAScript(t *testing.T) {
 	}
 }
 
+// f76: the history holds what was approved for once.
+func TestWithLineRefusesTheHistoryAsAScript(t *testing.T) {
+	for _, file := range strings.Fields(`.bash_history .zsh_history .histfile .sh_history .history .zhistory .hist history .bash_history.old
+		.zsh_history.bak .bash_history.1 .fish_history .BASH_HISTORY`) {
+		expectForGood(t, false, "bash "+file, "bash ./"+file, "sh /home/deploy/"+file, "zsh ../deploy/"+file, "nohup bash x/../"+file, "bash .local/state/bash/"+file)
+	}
+	expectForGood(t, false, "parallel -a .bash_history", "make --file=.zsh_history", "at -f /root/.bash_history now")
+	expectForGood(t, true, "bash prehistory", "bash history.sh", "npm run history", "cat .bash_history", "bash show-history.sh", "less history.txt")
+}
+
+// f76: a shell in the root finds /dev/stdin without the slash.
+func TestWithLineRefusesTheTerminalAsAScriptWithoutTheSlash(t *testing.T) {
+	for _, file := range strings.Fields("dev/stdin dev/stdout dev/stderr dev/tty dev/tty1 dev/fd/0 dev/pts/3 dev/console proc/self/fd/0 proc/thread-self/fd/0 proc/12/fd/0") {
+		expectForGood(t, false, "bash "+file, "bash ./"+file, "bash .//"+file, "bash x/../"+file, "bash ../"+file, "bash /"+file, "nohup sh "+file)
+	}
+	expectForGood(t, true, "bash device/stdin", "bash process/a.sh", "bash dev/deploy.sh", "bash proc/a.sh")
+}
+
 func TestWithLineLooksBehindWhatRunsItsArguments(t *testing.T) {
 	for _, runner := range runnersOfArguments {
 		expectForGood(t, false, runner+" sudo x", runner+" x bash", runner+" nice zsh +x -ic r", strings.ToUpper(runner)+" su")
@@ -102,5 +126,6 @@ func TestWithLineLooksBehindWhatRunsItsArguments(t *testing.T) {
 // env -S cuts its value into words, so "-Sbash -ic fc" is bash with options.
 func TestWithLineRefusesAValueThatEnvCutsIntoWords(t *testing.T) {
 	expectForGood(t, false, "env -Sbash -ic fc", "env -iSsudo x", "env -S bash", "env --split-string=bash -ic fc", "env --s=sudo x", "nohup /usr/bin/env -Sbash")
+	expectForGood(t, false, "bash-static -ic fc", "rlwrap bash -ic fc")
 	expectForGood(t, true, "env -u SHELL make", "env --chdir=/srv make", "sort -S 5 x")
 }
