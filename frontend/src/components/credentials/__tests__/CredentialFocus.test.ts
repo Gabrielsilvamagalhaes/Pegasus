@@ -62,6 +62,20 @@ test.each([
   expect(isSecretFocused(mounted)).toBe(false)
 })
 
+// Regression for issue #18 (f27): nothing failed without the check for others.
+test('a question that comes together with another opens without the focus', async () => {
+  const mounted = await mountOpenTab()
+  await pointAt(mounted, connectFirst)
+  await wait()
+  mounted.credentials.ask()
+  mounted.credentials.ask(agentQuestion)
+  await flushPromises()
+  expect(mounted.wrapper.get('[role=dialog]').text()).toContain('Log in to db-1')
+  expect(isSecretFocused(mounted)).toBe(false)
+  await typeKeys('s3cret\n')
+  expect(mounted.credentials.answers).toEqual([])
+})
+
 test('any gesture since the request leaves the question without the focus', async () => {
   const mounted = await mountOpenTab()
   await pointAt(mounted, connectFirst)
