@@ -28,7 +28,7 @@ func TestACallMadeBeforeTheHandBackDoesNotRunAfterIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := answered[RunCommandOutput](t, receive(t, results))
-	if output.Status != "handed_back" || output.ExitCode != nil || output.Screen != "cd /prod" ||
+	if output.Status != "handed_back" || output.ExitCode != nil || output.Screen != "cd /prod\n$ " ||
 		!strings.HasPrefix(output.Notice, "The command did not run") {
 		t.Errorf("run_command = %+v, want it not run and the screen of the user", output)
 	}

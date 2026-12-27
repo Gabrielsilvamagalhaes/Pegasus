@@ -14,13 +14,14 @@ func TestACallFromBeforeTheHandBackIsRefusedWhereItWouldType(t *testing.T) {
 		t.Fatal(err)
 	}
 	press(t, terminal, "k")
-	for range 2 { // the second does nothing
-		if err := terminal.handBack(hasArrived); err != nil {
+	terminal.handBackAfterCtrlC(t)
+	for range 2 { // these do nothing
+		if err := terminal.handBack(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := terminal.begin(made, "one", "rm x"); !errors.Is(err, ErrHandedBack) || shell.Typed() != "k" {
-		t.Errorf("begin() error = %v and %q typed, want ErrHandedBack and only the key", err, shell.Typed())
+	if _, err := terminal.begin(made, "one", "rm x"); !errors.Is(err, ErrHandedBack) || shell.Typed() != "k"+interruptKey {
+		t.Errorf("begin() error = %v and %q typed, want ErrHandedBack and only the keys", err, shell.Typed())
 	}
 	if err := terminal.awaitPrompt(made); !errors.Is(err, ErrHandedBack) {
 		t.Errorf("awaitPrompt() error = %v, want ErrHandedBack", err)
@@ -41,9 +42,7 @@ func TestAScreenIsOnlyDroppedOnceItWasRead(t *testing.T) {
 		if page := terminal.readTurn(t.Context()); page.TotalLines != 0 {
 			t.Errorf("readTurn() = %+v while the user is in control, want nothing", page)
 		}
-		if err := terminal.handBack(hasArrived); err != nil {
-			t.Fatal(err)
-		}
+		terminal.handBackAfterCtrlC(t)
 	}
 	takeTurn("one")
 	cancelled, cancel := context.WithCancel(t.Context())
@@ -71,9 +70,7 @@ func TestTheIDOfTheCommandIsMaskedOnTheScreenToo(t *testing.T) {
 	terminal.receive([]byte("id " + id + " key " + terminal.key + "\r\n"))
 	terminal.prints("D;0", id)
 	terminal.prints("A;1", terminal.key)
-	if err := terminal.handBack(hasArrived); err != nil {
-		t.Fatal(err)
-	}
+	terminal.handBackAfterCtrlC(t)
 	if page := terminal.readTurn(t.Context()); strings.Contains(page.Text, id) || page.Text != "id *** key ***" {
 		t.Errorf("readTurn() = %q, want the secrets of the markers masked", page.Text)
 	}

@@ -17,6 +17,7 @@ func (t *commandTerminal) receive(chunk []byte) []byte {
 	if turn != nil {
 		t.digest(&turn.recording, func() {})
 	}
+	t.digest(&t.shown, func() {})
 	return shown
 }
 
@@ -28,10 +29,10 @@ func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun, tur
 		t.screen.note(chunk)
 		t.wake()
 	}
-	shown = t.recordTurn(t.late)
+	shown = t.recordShown(t.late)
 	t.late = nil
 	for _, piece := range t.parser.Parse(chunk) {
-		shown = append(shown, t.recordTurn(t.draw(piece))...)
+		shown = append(shown, t.recordShown(t.draw(piece))...)
 	}
 	return shown, t.run, t.turn
 }
@@ -52,8 +53,9 @@ func (t *commandTerminal) draw(piece osc133.Piece) []byte {
 func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
 		t.run.raw = append(t.run.raw, raw...)
+		t.noteCommandOutput()
 	}
-	t.noteEditorOutput(raw)
+	t.noteOtherPrompt(raw)
 	if !t.hiding {
 		return raw
 	}
@@ -112,7 +114,7 @@ func (t *commandTerminal) obeyCommand(marker osc133.Marker) (drawn []byte, isOur
 	case marker.Kind == osc133.OutputStart && t.run.sent && !t.run.hasStarted():
 		return t.startOutput(), true
 	case marker.Kind == osc133.CommandEnd && t.phase == phaseRunning && marker.HasNumber:
-		t.run.end(marker.Number, true)
+		t.endRun(t.run, marker.Number, true)
 		t.enter(phaseSettling)
 		return nil, true
 	default:
@@ -122,8 +124,18 @@ func (t *commandTerminal) obeyCommand(marker osc133.Marker) (drawn []byte, isOur
 
 // giveCommand answers a shell that waits for a command. When nobody wants one
 // anymore, an empty one brings the shell back to its prompt.
+//
+// A shell that asks in time got the keys that announce the command, and so all
+// that the user typed before them. One that asks late may still have lines of the
+// user ahead, but its next prompt is not about any of them.
 func (t *commandTerminal) giveCommand() {
-	if t.phase != phaseSending || t.run.sent || t.run.withdrawn {
+	if t.phase != phaseSending || t.run.isAsked {
+		t.lines.isTaken = true
+		t.typeSoon(abortPayload)
+		return
+	}
+	t.run.isAsked, t.lines = true, userLines{}
+	if t.run.withdrawn {
 		t.typeSoon(abortPayload)
 		return
 	}
@@ -134,6 +146,8 @@ func (t *commandTerminal) giveCommand() {
 func (t *commandTerminal) startOutput() []byte {
 	t.enter(phaseRunning)
 	close(t.run.started)
+	t.run.lastOutput = t.watching.clock.Now()
+	t.wake()
 	t.releaseHeld()
 	return t.replaceHidden(drawCommand(t.run.command))
 }
@@ -143,9 +157,14 @@ func (t *commandTerminal) reachPrompt(marker osc133.Marker) []byte {
 		// Too late: what the user typed since then may start something.
 		return nil
 	}
+	if t.phase == phaseSending && !t.run.isAsked {
+		// The answer to an empty line of the user. The shell gets to the keys that
+		// announce the command next.
+		return nil
+	}
 	if t.run != nil && !isClosed(t.run.ended) {
 		// The shell is free and never told how the command ended.
-		t.run.end(0, false)
+		t.endRun(t.run, 0, false)
 	}
 	drawn := []byte(nil)
 	if t.hiding {

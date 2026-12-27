@@ -46,6 +46,8 @@ type terminalControl struct {
 	// is how things are. It is taken before mutex.
 	announcing sync.Mutex
 	listener   func(ControlState)
+	// waiting hears of the commands that may wait for input.
+	waiting func(CommandWaiting)
 
 	mutex sync.Mutex
 	state ControlState
@@ -191,7 +193,7 @@ func (l *liveSession) useControl(control *terminalControl) {
 	control.state.SessionID, control.announced.SessionID = l.id, l.id
 	l.control = control
 	if l.terminal != nil {
-		l.terminal.control = control
+		l.terminal.control, l.terminal.watching.announce = control, control.waiting
 	}
 }
 
@@ -222,7 +224,7 @@ func (l *liveSession) closeForAgent() error {
 func (l *liveSession) handBack() error {
 	defer l.control.announce()
 	if l.terminal != nil {
-		return l.terminal.handBack(l.connection.Probe)
+		return l.terminal.handBack()
 	}
 	return l.control.giveBack()
 }

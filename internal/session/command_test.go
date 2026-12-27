@@ -87,8 +87,10 @@ func (d *commandDesk) refuses(t *testing.T, want error) {
 	}
 }
 
+// handBack is the user who leaves the line they typed at the prompt with Ctrl+C.
 func (d *commandDesk) handBack(t *testing.T) {
 	t.Helper()
+	d.press(t, "\x03")
 	eventually(t, "a clean prompt", func() bool {
 		err := d.HandBack(d.id)
 		if err != nil && !errors.Is(err, session.ErrPromptNotClean) {

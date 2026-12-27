@@ -16,10 +16,13 @@ func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 		t.loadScript(ctx)
 	}
 	for {
+		silence := t.watchCommand()
 		select {
 		case <-t.work:
 			t.typeOutbox()
 			showLate()
+			t.reportEndings()
+		case <-silence:
 		case <-ctx.Done():
 			return
 		}
@@ -29,7 +32,7 @@ func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 func (t *commandTerminal) takeLate() []byte {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	late := t.recordTurn(t.late)
+	late := t.recordShown(t.late)
 	t.late = nil
 	return late
 }

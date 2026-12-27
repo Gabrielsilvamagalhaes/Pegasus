@@ -32,7 +32,7 @@ const (
 func withControl(output RunCommandOutput, report session.CommandReport, notice string) RunCommandOutput {
 	switch report.State {
 	case session.CommandTakenOver:
-		output.Status, output.Notice = StatusUserInControl, joinNotices(takenOverNotice, truncationNotice(report.Output))
+		output.Status, output.Notice = StatusUserInControl, joinNotices(takenOverNotice, truncationNotice(report.Output, RunCommandOutputName))
 		output.isTakenOver = true
 	case session.CommandNone:
 		output.Status, output.Notice = StatusNoCommand, ""

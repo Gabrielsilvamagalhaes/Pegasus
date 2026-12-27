@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
@@ -36,36 +35,25 @@ type SessionDirectory interface {
 type auditGate struct {
 	journal   AuditJournal
 	directory SessionDirectory
-
-	mutex sync.Mutex
-	// running holds, per session, the entry of the command that outlasted its
-	// call, and inFlight counts the calls of run_command in progress.
-	running  map[session.ID]runningEntry
-	inFlight map[session.ID]int
 }
 
 // NewAuditGate returns the gate that records every command of an agent, also
 // the ones that do not run. It belongs outside the gates that decide or refuse,
 // so it sees how they answered. A command that cannot be recorded does not run.
+// How a command ends comes from its session and not from the agent, which may
+// cancel the call, never ask again or leave, see commandEntry.
 //
 //	gates := []mcp.Gate{mcp.NewAuditGate(journal, registry), mcp.NewApprovalGate(agentSessions, approvals)}
 func NewAuditGate(journal AuditJournal, directory SessionDirectory) Gate {
-	return &auditGate{
-		journal: journal, directory: directory,
-		running: map[session.ID]runningEntry{}, inFlight: map[session.ID]int{},
-	}
+	return &auditGate{journal: journal, directory: directory}
 }
 
 // Pass implements Gate.
 func (g *auditGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
-	switch call.Tool {
-	case RunCommandName:
-		return g.record(ctx, call, next)
-	case RunCommandOutputName:
-		return g.watchEnd(ctx, call, next)
-	default:
+	if call.Tool != RunCommandName {
 		return next(ctx, call)
 	}
+	return g.record(ctx, call, next)
 }
 
 // record writes the entry before anything happens, so that nothing runs without
@@ -81,17 +69,15 @@ func (g *auditGate) record(ctx context.Context, call ToolCall, next ToolHandler)
 		slog.Error("audit_write_failed", "client_id", call.Client, "stage", "before_command", "error", err.Error())
 		return nil, &AgentError{Message: unrecordedText}
 	}
-	g.enter(attempt.SessionID)
-	defer g.leave(attempt.SessionID)
-	output, err := next(ctx, call)
-	result := auditResult(call, output, err)
-	g.follow(attempt.SessionID, runningEntry{id: id, client: call.Client, decision: result.Decision}, result.Outcome)
-	g.finish(ctx, call.Client, id, result)
+	entry := &commandEntry{gate: g, id: id, client: call.Client}
+	output, err := next(session.WithCommandObserver(ctx, entry), call)
+	entry.callReturned(auditResult(call, output, err))
 	return output, err
 }
 
-func (g *auditGate) finish(ctx context.Context, client ClientID, id audit.EntryID, result audit.Result) {
-	writing, stop := context.WithTimeout(context.WithoutCancel(ctx), auditWriteLimit)
+// finish has a context of its own: the call may be long over.
+func (g *auditGate) finish(client ClientID, id audit.EntryID, result audit.Result) {
+	writing, stop := context.WithTimeout(context.Background(), auditWriteLimit)
 	defer stop()
 	if err := g.journal.Finish(writing, id, result); err != nil {
 		slog.Error("audit_write_failed", "client_id", client, "stage", "after_command",

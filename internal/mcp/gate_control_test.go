@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -37,10 +38,19 @@ func (d *commandDesk) press(t *testing.T, keys string) {
 	}
 }
 
+// handBack is the user who leaves the line they typed at the prompt with Ctrl+C,
+// and presses the button as soon as it works.
 func (d *commandDesk) handBack(t *testing.T) {
 	t.Helper()
-	if err := d.sessions.HandBack(d.id); err != nil {
-		t.Fatal(err)
+	d.press(t, "\x03")
+	for limit := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		err := d.sessions.HandBack(d.id)
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, session.ErrPromptNotClean) || time.Now().After(limit) {
+			t.Fatalf("HandBack() error = %v", err)
+		}
 	}
 }
 
@@ -170,8 +180,8 @@ func TestTheScreenOfTheUserIsReadAfterTheHandBack(t *testing.T) {
 	desk.ssh.Shell(0).Print(strings.Repeat("mine\r\n", 300))
 	desk.handBack(t)
 	output := desk.lastCommand(t)
-	if output.Status != StatusNoCommand || output.ExitCode != nil || strings.Count(output.Screen, "mine") != 200 ||
-		!strings.Contains(output.Notice, "last 200 of 300 lines") {
+	if output.Status != StatusNoCommand || output.ExitCode != nil || strings.Count(output.Screen, "mine") != 199 ||
+		!strings.Contains(output.Notice, "last 200 of 301 lines") {
 		t.Errorf("run_command_output = status %s, %d bytes, %q; want the end of the screen", output.Status, len(output.Screen), output.Notice)
 	}
 }
@@ -237,8 +247,6 @@ func TestTheAuditTellsACommandTakenOverFromOneThatDidNotRun(t *testing.T) {
 	close(finish)
 	desk.awaitShown(t, "so far\r\n\x1b[?2004h$ ")
 	desk.handBack(t)
-	for desk.lastCommand(t).Status == StatusRunning {
-		time.Sleep(time.Millisecond)
-	}
+	awaitOutcome(t, journal, audit.OutcomeCompleted)
 	expectEntry(t, recorded(t, journal)[0], AllowedByPolicy, audit.OutcomeCompleted, 5)
 }

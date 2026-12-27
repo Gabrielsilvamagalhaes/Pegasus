@@ -65,6 +65,8 @@ type Service struct {
 	keepalive ssh.Keepalive
 	// commands is how long commands of agents may take, see WithCommandLimits.
 	commands CommandLimits
+	// commandClock is what they are timed with, see WithCommandClock.
+	commandClock CommandClock
 
 	mutex sync.Mutex
 	live  map[ID]*liveSession
@@ -79,7 +81,10 @@ type Service struct {
 //	sessions := session.NewService(ssh.NewDialer(network, verifier), observer)
 func NewService(dialer SSHDialer, observer Observer) *Service {
 	running, stop := context.WithCancel(context.Background())
-	return &Service{dialer: dialer, observer: observer, live: map[ID]*liveSession{}, running: running, stop: stop}
+	return &Service{
+		dialer: dialer, observer: observer, commandClock: systemCommandClock{},
+		live: map[ID]*liveSession{}, running: running, stop: stop,
+	}
 }
 
 // Open connects, authenticates and starts a shell. ctx covers only the
@@ -111,6 +116,7 @@ func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 	opened := newLiveSession(ID(rand.Text()), connection, shell)
 	if request.ShellIntegration {
 		opened.terminal = newCommandTerminal(opened.id, shell, connection, s.commands)
+		opened.terminal.watching = commandWatch{clock: s.commandClock}
 	}
 	opened.useControl(request.control)
 	if err := s.start(opened); err != nil {

@@ -5,7 +5,8 @@
 # The shell prints OSC 133 markers with an id:
 #   A  a new prompt; 1 is a clean one, 0 has    id: the key of the session
 #      input waiting, 2 cannot tell
-#   S  a line of the user starts                id: the key of the session
+#   S  a line of the user starts, and never     id: the key of the session
+#      the one that takes a command
 #   R  the shell waits for a command            id: the key of the session
 #   F  the shell does not take the integration  id: the key of the session
 #   L  how many line ends the prompt has        id: the key of the session
@@ -32,6 +33,7 @@ export SUDO_PROMPT='@SUDO@'
 # where IFS takes nothing from its end, since IFS may be read-only.
 __pegasus_receive() {
 local code=$? REPLY= text= length=
+unset __pegasus_ours
 __pegasus_id=
 __pegasus_mark 'R' "$__pegasus_key"
 builtin read -r; __pegasus_id=$REPLY
@@ -103,11 +105,14 @@ return "$code"
 # Also says whether the user can hand the terminal back here. A line that waits is
 # run next. Without the hook that marks the start of a line, one that is still on
 # its way would go unseen, so the prompt after a change of the hooks is not clean.
+# Neither is one of a bash whose standard error, where PS0 goes, is no terminal.
 __pegasus_prompt() {
 local code=$? state=1
 if [ -n "${ZSH_VERSION-}" ]; then builtin unsetopt localoptions; fi
 __pegasus_end "$code"
+unset __pegasus_ours
 if __pegasus_has_input; then state=0; fi
+if [ -n "${BASH_VERSION-}" ] && ! [ -t 2 ]; then __pegasus_unsure=1; fi
 if [ -n "${__pegasus_unsure-}" ]; then state=2; unset __pegasus_unsure; fi
 __pegasus_mark "A;$state" "$__pegasus_key"
 return "$code"
@@ -120,13 +125,16 @@ return "$code"
 # The line is one compound command without quotes, so that a shell which gets
 # only the end of it refuses it whole. __pegasus_receive leaves IFS empty, which
 # keeps __pegasus_go in one piece, and nothing in that is a glob.
+#
+# The same keys set __pegasus_ours first, so that this line prints no S. Pegasus
+# takes every S for a line of the user that was still on its way (issue #20).
 __pegasus_go='{ __pegasus_plain; __pegasus_restore; } 2>/dev/null; builtin eval "$__pegasus_command"'
 __pegasus_line=' { { __pegasus_receive; } 2>/dev/null; builtin eval $__pegasus_go; { __pegasus_end; } 2>/dev/null; }'
 
 # __pegasus_private keeps the IDs out of the environment of the programs the
 # shell starts, also under "set -a", because whoever has one can forge a marker.
 if [ -n "${ZSH_VERSION-}" ]; then
-__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases __pegasus_unsure; }
+__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases __pegasus_unsure __pegasus_ours; }
 __pegasus_expands() { [[ -o aliases ]]; }
 __pegasus_alias_save() { :; }
 __pegasus_alias_off() { builtin unsetopt aliases; }
@@ -134,8 +142,8 @@ __pegasus_alias_on() { builtin setopt aliases; }
 typeset -ga precmd_functions preexec_functions zshaddhistory_functions
 # zselect looks for input without taking it. A zsh that lacks it cannot tell.
 builtin zmodload zsh/zselect 2>/dev/null
-__pegasus_started() { __pegasus_mark 'S' "$__pegasus_key"; }
-__pegasus_has_input() { local -a waiting; builtin zselect -t 0 -a waiting -r 0; }
+__pegasus_started() { [[ -n "${__pegasus_ours-}" ]] || __pegasus_mark 'S' "$__pegasus_key"; }
+__pegasus_has_input() { local -a waiting; { builtin zselect -t 0 -a waiting -r 0; } 2>/dev/null; }
 __pegasus_is_hooked() { [[ "${preexec_functions[*]-}" == *__pegasus_started* && -n "${builtins[zselect]-}" ]]; }
 __pegasus_remember() { builtin print -sr -- "$__pegasus_command"; }
 __pegasus_hook() {
@@ -145,14 +153,14 @@ __pegasus_is_hooked || __pegasus_unsure=1
 }
 __pegasus_kept() { [[ "$1" != *'{ __pegasus_receive; }'* ]]; }
 zshaddhistory_functions+=(__pegasus_kept)
-__pegasus_type() { BUFFER=$__pegasus_line; zle .accept-line; }
+__pegasus_type() { __pegasus_ours=1; BUFFER=$__pegasus_line; zle .accept-line; }
 zle -N __pegasus_type
 for __pegasus_map in emacs viins vicmd; do bindkey -M "$__pegasus_map" '^X^_' __pegasus_type; done
 __pegasus_part=$(builtin print -rP -- "${PROMPT-}")
 else
 # history -s replaces the line that called it, when that one was saved.
 __pegasus_remember() { builtin history -s -- "$__pegasus_command"; }
-__pegasus_private() { export -n __pegasus_start __pegasus_hooked __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_run __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases __pegasus_unsure; }
+__pegasus_private() { export -n __pegasus_start __pegasus_hooked __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_run __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases __pegasus_unsure __pegasus_ours; }
 # Turning expand_aliases on again inside PROMPT_COMMAND has no effect: bash puts
 # the parser back as it was. After Ctrl+C there is no other place, so the aliases
 # themselves are put aside. Names and values come in the same order.
@@ -171,8 +179,11 @@ done
 # A user who exports PROMPT_COMMAND hands it to shells without these functions.
 # There __pegasus_run is unset, and the hook only keeps the last exit code.
 __pegasus_run=__pegasus_prompt
-# bash shows PS0 when it has read a line and before it runs it. This shows nothing.
-__pegasus_start='${__pegasus_key:+$(__pegasus_mark S "$__pegasus_key")}'
+# bash shows PS0 when it has read a line and before it runs it. The marker is text
+# in it and no command, because a subshell would set off the CHLD trap of the user
+# at every line (issue #20, f65). A shell that inherits PS0 has no key and shows
+# nothing. bash writes PS0 where it writes its prompt, to the standard error.
+__pegasus_start='${__pegasus_ours-${__pegasus_key:+\033]133;S;aid=$__pegasus_key\a}}'
 __pegasus_has_input() { builtin read -t 0; }
 __pegasus_is_hooked() {
 builtin shopt -q promptvars || return
@@ -193,11 +204,14 @@ fi
 __pegasus_hooked="${PROMPT_COMMAND[*]-}"
 }
 bind -m emacs '"\C-x\C-]": kill-whole-line' 2>/dev/null
+bind -m emacs -x '"\C-x\C-^": __pegasus_ours=' 2>/dev/null
 bind -m vi-insert '"\C-x\C-]": kill-whole-line' 2>/dev/null
+bind -m vi-insert -x '"\C-x\C-^": __pegasus_ours=' 2>/dev/null
 bind -m vi-command '"\C-x\C-]": kill-whole-line' 2>/dev/null
-bind -m emacs "\"\C-x\C-_\": \"\C-x\C-]$__pegasus_line\C-m\"" 2>/dev/null
-bind -m vi-insert "\"\C-x\C-_\": \"\C-x\C-]$__pegasus_line\C-m\"" 2>/dev/null
-bind -m vi-command "\"\C-x\C-_\": \"\C-x\C-]i$__pegasus_line\C-m\"" 2>/dev/null
+bind -m vi-command -x '"\C-x\C-^": __pegasus_ours=' 2>/dev/null
+bind -m emacs "\"\C-x\C-_\": \"\C-x\C-]\C-x\C-^$__pegasus_line\C-m\"" 2>/dev/null
+bind -m vi-insert "\"\C-x\C-_\": \"\C-x\C-]\C-x\C-^$__pegasus_line\C-m\"" 2>/dev/null
+bind -m vi-command "\"\C-x\C-_\": \"\C-x\C-]\C-x\C-^i$__pegasus_line\C-m\"" 2>/dev/null
 __pegasus_part=${PS1-}
 __pegasus_part=${__pegasus_part//\\n/$'\n'}
 fi

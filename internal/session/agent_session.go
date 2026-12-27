@@ -129,6 +129,8 @@ type AgentSessions struct {
 	listeners []func(ClosedByAgent)
 	// controlListeners hear of terminals that change hands.
 	controlListeners []func(ControlState)
+	// waitingListeners hear of commands that may wait for input.
+	waitingListeners []func(CommandWaiting)
 	// opening counts the calls of Open in progress on each host.
 	opening map[host.ID]int
 	// coolUntil holds the hosts that new openings must leave alone.
@@ -220,7 +222,7 @@ func (a *AgentSessions) connect(ctx context.Context, saved host.Host, source Hos
 		Size:        agentWindowSize,
 
 		ShellIntegration: a.hosts.wantsIntegration(ctx, saved.ID),
-		control:          newTerminalControl(a.announceControl),
+		control:          a.newControl(),
 	})
 	if errors.Is(err, ErrHostNotEnabled) {
 		return "", err

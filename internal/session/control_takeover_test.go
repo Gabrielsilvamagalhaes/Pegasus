@@ -25,9 +25,6 @@ func (t *commandTerminal) prints(marker, id string) {
 	t.receive([]byte("\x1b]133;" + marker + ";aid=" + id + "\x07"))
 }
 
-// hasArrived is a server that got all the keys.
-func hasArrived() error { return nil }
-
 func press(t *testing.T, terminal *commandTerminal, keys string) {
 	t.Helper()
 	if err := terminal.typeAsUser([]byte(keys)); err != nil {
@@ -192,9 +189,7 @@ func TestTheRecordingForTheAgentStopsAtTheFirstKey(t *testing.T) {
 		report.Output.Text != "before" || report.Screen != (OutputPage{}) {
 		t.Errorf("lastReport() = %+v, %v; want nothing since the key", report, err)
 	}
-	if err := terminal.handBack(hasArrived); err != nil {
-		t.Fatal(err)
-	}
+	terminal.handBackAfterCtrlC(t)
 	report, err = terminal.lastReport(t.Context(), "one", 0)
 	if err != nil || report.State != CommandCompleted || report.ExitCode != 9 ||
 		report.Output.Text != "before" || report.Screen.Text != "secret\n$ whoami" {
@@ -212,7 +207,7 @@ func TestACommandThatNeverEndsOpensNoWindowOnTheUser(t *testing.T) {
 	for _, line := range []string{"first\r", "second\r"} {
 		press(t, terminal.commandTerminal, line)
 		terminal.receive([]byte(line + "\n$ "))
-		if err := terminal.handBack(hasArrived); !errors.Is(err, ErrPromptNotClean) {
+		if err := terminal.handBack(); !errors.Is(err, ErrPromptNotClean) {
 			t.Errorf("handBack() error = %v, want ErrPromptNotClean without a prompt of the shell", err)
 		}
 		report, err := terminal.lastReport(t.Context(), "one", 0)
@@ -244,9 +239,7 @@ func TestTheScreenIsReadWithoutACommandAndGoesWithTheNext(t *testing.T) {
 	if report, err := terminal.lastReport(t.Context(), "one", 0); err != nil || report.State != CommandTakenOver || report.Screen.TotalLines != 0 {
 		t.Errorf("lastReport() = %+v, %v; want the user in control and no screen", report, err)
 	}
-	if err := terminal.handBack(hasArrived); err != nil {
-		t.Fatal(err)
-	}
+	terminal.handBackAfterCtrlC(t)
 	terminal.receive([]byte("later\r\n"))
 	report, err := terminal.lastReport(t.Context(), "one", 0)
 	if err != nil || report.State != CommandNone || report.Screen.Text != "set\n__pegasus_key=***\nlater" {
@@ -314,7 +307,7 @@ func TestTheAgentThatLeavesLeavesTheTerminalToTheUser(t *testing.T) {
 	if shell.Typed() != "" || !terminal.control.isUser() {
 		t.Errorf("typed %q, want nothing and the user in control", shell.Typed())
 	}
-	if err := terminal.handBack(hasArrived); !errors.Is(err, ErrNoAgentInSession) || !terminal.control.isUser() {
+	if err := terminal.handBack(); !errors.Is(err, ErrNoAgentInSession) || !terminal.control.isUser() {
 		t.Errorf("handBack() error = %v, want ErrNoAgentInSession and the user still in control", err)
 	}
 }

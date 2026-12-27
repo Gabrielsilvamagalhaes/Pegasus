@@ -42,6 +42,12 @@ func (a *AgentSessions) HandBack(id ID) error {
 	return live.handBack()
 }
 
+func (a *AgentSessions) newControl() *terminalControl {
+	control := newTerminalControl(a.announceControl)
+	control.waiting = a.announceWaiting
+	return control
+}
+
 func (a *AgentSessions) announceControl(changed ControlState) {
 	a.mutex.Lock()
 	listeners := slices.Clone(a.controlListeners)

@@ -42,6 +42,10 @@ type CommandLimits struct {
 	// Run is how long to wait for a command to end before reporting that it
 	// still runs. The default is 60 seconds.
 	Run time.Duration
+	// Quiet is how long a command may print nothing before it is reported as
+	// possibly waiting for input, and the user is notified. The default is 15
+	// seconds.
+	Quiet time.Duration
 }
 
 func (l CommandLimits) withDefaults() CommandLimits {
@@ -53,6 +57,9 @@ func (l CommandLimits) withDefaults() CommandLimits {
 	}
 	if l.Run <= 0 {
 		l.Run = time.Minute
+	}
+	if l.Quiet <= 0 {
+		l.Quiet = 15 * time.Second
 	}
 	return l
 }
@@ -74,6 +81,9 @@ type CommandState string
 // The states of a command that started.
 const (
 	CommandStillRunning CommandState = "running"
+	// CommandMaybeWaiting means that the command did not end and has printed
+	// nothing for CommandLimits.Quiet. Nothing tells work from a question.
+	CommandMaybeWaiting CommandState = "running_or_waiting_for_input"
 	CommandCompleted    CommandState = "completed"
 	// CommandTakenOver means that the user has the terminal, and that they took
 	// it before the command ended. The output is what it printed until then.
@@ -112,13 +122,23 @@ type commandRun struct {
 	// caller stopped waiting before that. Never both.
 	sent      bool
 	withdrawn bool
-	exitCode  int
+	// isAsked is set once the shell said that it waits for the command.
+	isAsked  bool
+	exitCode int
 	// completed is set when the shell reported the exit code.
 	completed bool
 	started   chan struct{}
 	ended     chan struct{}
 	// seized is closed when the user takes the terminal before the end.
 	seized chan struct{}
+	// quieted is closed when the command falls silent for the first time, and
+	// isQuiet tells whether it is now. isNoticed is set once the user was told.
+	quieted    chan struct{}
+	isQuiet    bool
+	isNoticed  bool
+	lastOutput time.Time
+	// observer may be nil.
+	observer CommandObserver
 }
 
 // recording is terminal output that turns into lines. The mutex of the terminal
@@ -135,6 +155,7 @@ func newCommandRun(id string, owner OwnerID, command string) *commandRun {
 	return &commandRun{
 		id: id, owner: owner, command: command, isCalledOff: func() bool { return false },
 		started: make(chan struct{}), ended: make(chan struct{}), seized: make(chan struct{}),
+		quieted: make(chan struct{}),
 	}
 }
 
@@ -175,23 +196,16 @@ func (t *commandTerminal) masked(page OutputPage, commandID string) OutputPage {
 			page.Text = strings.ReplaceAll(page.Text, secret, "***")
 		}
 	}
+	page.Text = t.sudoFeedback.ReplaceAllString(page.Text, "$1")
 	return page
 }
 
 // readOutput turns what a command printed into lines, without holding up the
 // keys of the user. It returns the state of the command as of that output, so
-// one that completed has all of it. How a command ended that the user took over
-// is theirs until they hand the terminal back.
+// one that completed has all of it.
 func (t *commandTerminal) readOutput(run *commandRun) CommandReport {
-	report := CommandReport{State: CommandStillRunning}
-	t.digest(&run.recording, func() {
-		switch {
-		case isClosed(run.seized) && t.control.isUser():
-			report.State = CommandTakenOver
-		case run.completed:
-			report.State, report.ExitCode = CommandCompleted, run.exitCode
-		}
-	})
+	report := CommandReport{}
+	t.digest(&run.recording, func() { report.State, report.ExitCode = t.stateOf(run) })
 	return report
 }
 

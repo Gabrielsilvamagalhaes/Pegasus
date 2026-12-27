@@ -24,7 +24,10 @@ const (
 	StatusCompleted CommandStatus = "completed"
 	// StatusRunning means that the command outlasted the call.
 	StatusRunning CommandStatus = "running"
-	StatusDenied  CommandStatus = "denied"
+	// StatusMaybeWaiting means that the command did not end and has been silent for
+	// a while.
+	StatusMaybeWaiting CommandStatus = "running_or_waiting_for_input"
+	StatusDenied       CommandStatus = "denied"
 	// StatusApprovalTimedOut means that the user did not answer.
 	StatusApprovalTimedOut CommandStatus = "approval_timed_out"
 )
@@ -32,8 +35,13 @@ const (
 // What the agent reads beside the status, or in place of a result.
 const (
 	runningNotice = "The command is still running in the terminal, where the user sees it. This session takes no other " +
-		"command until it ends. Use run_command_output to follow it. If it waits for input or never ends, " +
+		"command until it ends. Use run_command_output to follow it and to learn its exit code. If it never ends, " +
 		"ask the user to act in the tab, or stop it by closing the session with close_session."
+	maybeWaitingNotice = "The command has not ended and has printed nothing for a while: it may still be working, or it waits " +
+		"for input. The last lines it printed tell which. You cannot type into it. The user was notified, and " +
+		"can answer in the tab, which gives them control of the terminal. Tell them what it asks. If it only takes long, use " +
+		"run_command_output to follow it and to learn its exit code. This session takes no other command until it ends. " +
+		"close_session stops it."
 	deniedNotice = "The user denied this command and it did not run. Do not try it again or work around it. " +
 		"Ask the user how to go on."
 	approvalTimedOutNotice = "The user did not answer in time and the command did not run. Ask the user before trying again."
@@ -79,7 +87,7 @@ func (RunCommandInput) toolInput() {}
 //
 //	mcp.RunCommandOutput{Status: mcp.StatusDenied}
 type RunCommandOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, running, denied, approval_timed_out, user_in_control or handed_back; run_command_output also has no_command and outcome_unknown"`
+	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control or handed_back; run_command_output also has no_command and outcome_unknown"`
 	// ExitCode is nil unless the command completed.
 	ExitCode  *int   `json:"exit_code,omitempty" jsonschema:"only for a completed command"`
 	Output    string `json:"output" jsonschema:"what the command printed, without escape sequences"`
@@ -103,7 +111,9 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 		description: "Runs one command in the shell of one of your sessions, where the user watches it, and returns its " +
 			"output and exit code. The shell keeps its directory and variables between commands, and aliases do not apply. The user may have to " +
 			"approve the command first, so the call can take minutes. Output is limited to the last lines. A command that " +
-			"takes longer than a minute returns the status running. Avoid commands that wait for input, such as editors. " +
+			"takes longer than a minute returns the status running, and one that falls silent before it ends returns " +
+			"running_or_waiting_for_input. Both keep running in the terminal: follow them with run_command_output, which tells " +
+			"the exit code. Avoid commands that wait for input, such as editors: you cannot answer them. " +
 			"The user can take control of the terminal at any time: the status is then user_in_control until they hand it back.",
 		needsDecision: true,
 	}
@@ -120,23 +130,27 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 func commandOutput(report session.CommandReport) RunCommandOutput {
 	output := RunCommandOutput{
 		Status: StatusRunning, Output: report.Output.Text, FirstLine: report.Output.FirstLine,
-		Truncated: report.Output.FirstLine > 1, Notice: truncationNotice(report.Output),
+		Truncated: report.Output.FirstLine > 1, Notice: truncationNotice(report.Output, RunCommandOutputName),
 	}
-	if report.State == session.CommandCompleted {
+	switch report.State {
+	case session.CommandCompleted:
 		output.Status, output.ExitCode = StatusCompleted, &report.ExitCode
-		return output
+	case session.CommandMaybeWaiting:
+		output.Status, output.Notice = StatusMaybeWaiting, joinNotices(maybeWaitingNotice, output.Notice)
+	default:
+		output.Notice = joinNotices(runningNotice, output.Notice)
 	}
-	output.Notice = joinNotices(runningNotice, output.Notice)
 	return output
 }
 
-func truncationNotice(page session.OutputPage) string {
+// truncationNotice names the tool that reads the earlier lines.
+func truncationNotice(page session.OutputPage, reader ToolName) string {
 	switch {
 	case page.FirstLine <= 1:
 		return ""
 	case page.FirstLine > page.OldestLine:
-		return fmt.Sprintf("Only lines %d to %d of %d are shown. Use run_command_output with before_line=%d to read earlier ones.",
-			page.FirstLine, page.LastLine, page.TotalLines, page.FirstLine)
+		return fmt.Sprintf("Only lines %d to %d of %d are shown. Use %s with before_line=%d to read earlier ones.",
+			page.FirstLine, page.LastLine, page.TotalLines, reader, page.FirstLine)
 	default:
 		return fmt.Sprintf("Lines %d to %d of %d are shown. Earlier ones were too many to keep and are lost.",
 			page.FirstLine, page.LastLine, page.TotalLines)

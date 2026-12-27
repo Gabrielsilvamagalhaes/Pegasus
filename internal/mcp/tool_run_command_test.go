@@ -70,7 +70,7 @@ func newCommandDesk(t *testing.T, run sessiontest.FakeCommand, gates ...Gate) *c
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{
 			NewOpenSessionTool(sessions), NewCloseSessionTool(sessions), NewRunCommandTool(sessions), NewRunCommandOutputTool(sessions),
-			NewListSessionsTool(sessions),
+			NewListSessionsTool(sessions), NewReadScreenTool(sessions),
 		},
 		Gates: append(gates, NewControlGate(sessions), NewApprovalGate(sessions, desk.approvals)),
 	})

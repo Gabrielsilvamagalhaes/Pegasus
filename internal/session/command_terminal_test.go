@@ -174,7 +174,7 @@ func TestMarkersOfACommandAtTheWrongTimeAreOutput(t *testing.T) {
 }
 
 func TestOutputThatIsNoEchoIsNotHiddenForever(t *testing.T) {
-	terminal := newPlayedTerminal(t, CommandLimits{})
+	terminal := newPlayedTerminal(t, CommandLimits{Start: 100 * time.Millisecond})
 	terminal.start(t.Context(), "ls")
 	terminal.awaitTyped(t, triggerKeys)
 	line := strings.Repeat("x", 1023) + "\n"

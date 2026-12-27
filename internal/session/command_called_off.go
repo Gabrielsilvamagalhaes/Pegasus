@@ -40,7 +40,7 @@ func (t *commandTerminal) dropCommand() {
 		t.typeSoon(abortPayload)
 	default:
 		// The shell never heard of the command.
-		t.run.end(0, false)
+		t.endRun(t.run, 0, false)
 		t.enter(phaseIdle)
 		t.stopHiding()
 		t.releaseHeld()

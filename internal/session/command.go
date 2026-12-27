@@ -52,7 +52,8 @@ func (a *AgentSessions) SessionEnd(id ID) <-chan struct{} {
 // RunCommand types a command in a session of owner, where the user sees it, and
 // waits for it to end, up to a minute. A command that takes longer keeps
 // running in the terminal and is reported as such, and the session takes no
-// other until it ends. While the user controls the terminal it types nothing and
+// other until it ends. One that prints nothing for CommandLimits.Quiet is reported
+// at once, as CommandMaybeWaiting. While the user controls the terminal it types nothing and
 // fails with ErrUserInControl. When they take it from a command that already
 // runs, it returns at once with CommandTakenOver and the output so far. It also
 // fails, with ErrHandedBack, when they took the terminal and returned it since the
@@ -207,6 +208,7 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 	select {
 	case <-run.ended:
 	case <-run.seized:
+	case <-run.quieted:
 	case <-limit.C:
 	case <-t.closed:
 	case <-ctx.Done():
@@ -228,8 +230,8 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 		return nil, ErrTerminalBusy
 	}
 	t.closeTurn()
-	t.lines = userLines{}
 	t.run = newCommandRun(rand.Text(), owner, command)
+	t.run.observeRun(ctx)
 	t.run.isCalledOff = func() bool { return ctx.Err() != nil }
 	t.enter(phaseSending)
 	t.hide()
@@ -275,6 +277,7 @@ func (t *commandTerminal) startOf(run *commandRun) error {
 		return nil
 	}
 	if t.phase == phaseSending && t.run == run {
+		t.lines.block = BlockCommandRunning
 		t.enter(phaseBusy)
 		t.stopHiding()
 		t.releaseHeld()

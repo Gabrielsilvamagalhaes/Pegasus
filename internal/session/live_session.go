@@ -96,13 +96,18 @@ func (l *liveSession) relayLate(observer Observer) {
 }
 
 // serveTerminal runs the shell integration until the session ends. The returned
-// function waits for that, after the context of the session was cancelled.
+// function waits for that, after the context of the session was cancelled, and
+// then settles the command that was still running.
 func (l *liveSession) serveTerminal(observer Observer) (wait func()) {
-	var serving sync.WaitGroup
-	if l.terminal != nil {
-		serving.Go(func() { l.terminal.serve(l.ctx, func() { l.relayLate(observer) }) })
+	if l.terminal == nil {
+		return func() {}
 	}
-	return serving.Wait
+	var serving sync.WaitGroup
+	serving.Go(func() { l.terminal.serve(l.ctx, func() { l.relayLate(observer) }) })
+	return func() {
+		serving.Wait()
+		l.terminal.settle()
+	}
 }
 
 func (l *liveSession) endReason() EndReason {
