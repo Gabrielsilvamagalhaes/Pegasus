@@ -35,6 +35,7 @@
     "submit": "Connect",
     "connecting": "Connecting…",
     "cancel": "Cancel",
+    "waiting": "Still connecting to {name}…",
     "busy": "Disconnect this session to connect to {name}."
   },
   "errors": {

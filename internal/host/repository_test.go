@@ -132,3 +132,33 @@ func TestStorageFailureReachesTheCaller(t *testing.T) {
 		}
 	}
 }
+
+// A host listed between its row and its tags would lose them on the next save.
+func TestListNeverSeesAHostWithoutItsTags(t *testing.T) {
+	repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
+	done := make(chan error, 1)
+	go func() {
+		var failed error
+		for range 150 {
+			_, err := repository.Create(context.Background(), web())
+			failed = errors.Join(failed, err)
+		}
+		done <- failed
+	}()
+	for {
+		for _, listed := range list(t, repository) {
+			if len(listed.Tags) != 2 {
+				writing := <-done // let the writer finish before the database closes
+				t.Fatalf("List() returned tags %v (writer: %v), want the 2 saved with the host", listed.Tags, writing)
+			}
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("Create() error = %v", err)
+			}
+			return
+		default:
+		}
+	}
+}

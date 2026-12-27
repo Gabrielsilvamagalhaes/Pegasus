@@ -10,8 +10,17 @@ import HostPasswordPrompt from './HostPasswordPrompt.vue'
 defineProps<{ inert: boolean }>()
 
 const { t } = useI18n()
-const { session, requested, connecting, failure, connectWith, cancel, disconnect, startOver } =
-  useHostSession(injectRequired(terminalServiceKey))
+const {
+  session,
+  requested,
+  connecting,
+  waitingFor,
+  failure,
+  connectWith,
+  cancel,
+  disconnect,
+  startOver,
+} = useHostSession(injectRequired(terminalServiceKey))
 </script>
 
 <template>
@@ -28,6 +37,7 @@ const { session, requested, connecting, failure, connectWith, cancel, disconnect
       :key="requested.id"
       :host="requested"
       :connecting="connecting"
+      :waiting-for="waitingFor"
       :failure="failure"
       @connect="connectWith"
       @cancel="cancel"

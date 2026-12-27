@@ -8,13 +8,14 @@ import (
 )
 
 const (
-	selectHosts = `SELECT id, name, address, port, user FROM hosts ORDER BY name COLLATE NOCASE, id`
-	selectTags  = `SELECT host_id, tag FROM host_tags ORDER BY host_id, position`
-	insertHost  = `INSERT INTO hosts (name, address, port, user, id) VALUES (?, ?, ?, ?, ?)`
-	updateHost  = `UPDATE hosts SET name = ?, address = ?, port = ?, user = ? WHERE id = ?`
-	deleteHost  = `DELETE FROM hosts WHERE id = ?`
-	deleteTags  = `DELETE FROM host_tags WHERE host_id = ?`
-	insertTag   = `INSERT INTO host_tags (host_id, position, tag) VALUES (?, ?, ?)`
+	selectHosts = `SELECT h.id, h.name, h.address, h.port, h.user, t.tag
+		FROM hosts h LEFT JOIN host_tags t ON t.host_id = h.id
+		ORDER BY h.name COLLATE NOCASE, h.id, t.position`
+	insertHost = `INSERT INTO hosts (name, address, port, user, id) VALUES (?, ?, ?, ?, ?)`
+	updateHost = `UPDATE hosts SET name = ?, address = ?, port = ?, user = ? WHERE id = ?`
+	deleteHost = `DELETE FROM hosts WHERE id = ?`
+	deleteTags = `DELETE FROM host_tags WHERE host_id = ?`
+	insertTag  = `INSERT INTO host_tags (host_id, position, tag) VALUES (?, ?, ?)`
 )
 
 // Database gives access to the migrated database. *sqlitedb.Database
@@ -47,11 +48,7 @@ func (r *Repository) List(ctx context.Context) ([]Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, err := readTags(ctx, handle)
-	if err != nil {
-		return nil, fmt.Errorf("list host tags: %w", err)
-	}
-	listed, err := readHosts(ctx, handle, tags)
+	listed, err := readHosts(ctx, handle)
 	if err != nil {
 		return nil, fmt.Errorf("list hosts: %w", err)
 	}
