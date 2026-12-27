@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -97,12 +98,13 @@ func TestAKeyAfterTheGateLookedKeepsTheSessionOpen(t *testing.T) {
 	}
 }
 
-func TestACommandIsNotAskedAboutWhileAProgramOfTheUserRuns(t *testing.T) {
+func TestTheTerminalStaysWithAUserWhoseLineIsNotDone(t *testing.T) {
 	desk := newCommandDesk(t, repeating).openReady(t)
-	// The fake shell answers Ctrl+D with no prompt.
-	desk.press(t, "\x04")
-	desk.handBack(t)
-	expectRefusal(t, receive(t, desk.start(t.Context(), "ls")), terminalBusyText)
+	desk.press(t, "\x04") // the fake shell makes nothing of it
+	if err := desk.sessions.HandBack(desk.id); !errors.Is(err, session.ErrPromptNotClean) {
+		t.Errorf("HandBack() error = %v, want ErrPromptNotClean", err)
+	}
+	expectUserInControl(t, answered[RunCommandOutput](t, receive(t, desk.start(t.Context(), "ls"))), "", userInControlNotice)
 	if len(desk.asked) != 0 {
 		t.Error("the user was asked about a command that cannot run")
 	}

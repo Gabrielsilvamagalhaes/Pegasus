@@ -64,6 +64,8 @@ func (l *liveSession) relayOutput(observer Observer) EndReason {
 }
 
 func (l *liveSession) relayChunk(observer Observer, chunk []byte) {
+	// The prompt may have changed whether the user can hand the terminal back.
+	defer l.control.announce()
 	l.relaying.Lock()
 	defer l.relaying.Unlock()
 	if l.terminal != nil {
@@ -99,7 +101,6 @@ func (l *liveSession) serveTerminal(observer Observer) (wait func()) {
 	var serving sync.WaitGroup
 	if l.terminal != nil {
 		serving.Go(func() { l.terminal.serve(l.ctx, func() { l.relayLate(observer) }) })
-		serving.Go(func() { l.terminal.serveQuestions(l.ctx) })
 	}
 	return serving.Wait
 }

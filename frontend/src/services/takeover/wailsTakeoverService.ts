@@ -1,8 +1,11 @@
-import type { TerminalControl } from '../../types/takeover/terminalControl'
+import type { HandBackBlock, TerminalControl } from '../../types/takeover/terminalControl'
 import type { TakeoverService } from './takeoverService'
 
 /** Who controls a terminal, as the backend sends it: session.ControlState in Go. */
-export type BackendControl = Omit<TerminalControl, 'controller'> & { controller: string }
+export type BackendControl = Omit<TerminalControl, 'controller' | 'blocked'> & {
+  controller: string
+  blocked: string
+}
 
 /** The functions Wails generates for ControlService in internal/app. */
 export interface TakeoverBindings {
@@ -18,8 +21,15 @@ export interface TakeoverEventSource {
   ): () => void
 }
 
+const blocks: readonly string[] = ['', 'command_running', 'line_waiting'] satisfies HandBackBlock[]
+
+function toBlock(sent: string): HandBackBlock {
+  return blocks.includes(sent) ? (sent as HandBackBlock) : 'prompt_unknown'
+}
+
 function toControl(sent: BackendControl): TerminalControl {
-  return { ...sent, controller: sent.controller === 'agent' ? 'agent' : 'user' }
+  const controller = sent.controller === 'agent' ? 'agent' : 'user'
+  return { ...sent, controller, blocked: toBlock(sent.blocked) }
 }
 
 /**

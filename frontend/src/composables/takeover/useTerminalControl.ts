@@ -13,7 +13,12 @@ export function useTerminalControl(
   service: TakeoverService,
   sessionId: TerminalSessionId,
 ): Readonly<ShallowRef<TerminalControl>> {
-  const control = shallowRef<TerminalControl>({ sessionId, controller: 'agent', agentGone: false })
+  const control = shallowRef<TerminalControl>({
+    sessionId,
+    controller: 'agent',
+    agentGone: false,
+    blocked: '',
+  })
   // A change is newer than a list that was on its way.
   let isKnown = false
   function note(changed: TerminalControl | undefined): void {

@@ -40,11 +40,9 @@ func (t *commandTerminal) closeTurn() {
 	}
 }
 
-// recordTurn returns what it is given. After the hand-back, a command of the
-// agent that still runs records its own output again.
+// recordTurn returns what it is given.
 func (t *commandTerminal) recordTurn(drawn []byte) []byte {
-	isAfter := t.turn != nil && !t.turn.isOver && t.phase != phaseRunning
-	if t.turn != nil && (t.control.isUser() || isAfter) {
+	if t.turn != nil && !t.turn.isOver {
 		t.turn.raw = append(t.turn.raw, drawn...)
 		t.turn.shown += len(drawn)
 	}

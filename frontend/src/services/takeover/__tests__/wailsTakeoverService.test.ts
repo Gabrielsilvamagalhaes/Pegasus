@@ -32,7 +32,7 @@ class FakeTakeoverEvents implements TakeoverEventSource {
   }
 }
 
-const sent = { sessionId: 's', controller: 'agent', agentGone: false }
+const sent = { sessionId: 's', controller: 'agent', agentGone: false, blocked: '' }
 
 test('lists who controls the terminals and hands one back', async () => {
   const bindings = new FakeTakeoverBindings()
@@ -54,4 +54,20 @@ test('reports changes until unsubscribed, and doubts are the control of the user
   stop()
   events.emit(sent)
   expect(heard).toEqual(['agent', 'user'])
+})
+
+test.each([
+  ['', ''],
+  ['command_running', 'command_running'],
+  ['line_waiting', 'line_waiting'],
+  ['prompt_unknown', 'prompt_unknown'],
+  ['something new', 'prompt_unknown'],
+])('takes the block %j for %j', async (blocked, want) => {
+  const bindings = new FakeTakeoverBindings()
+  bindings.controls = [{ ...sent, blocked }]
+  const [control] = await createWailsTakeoverService(
+    bindings,
+    new FakeTakeoverEvents(),
+  ).listControls()
+  expect(control?.blocked).toBe(want)
 })

@@ -5,7 +5,7 @@ import type { TakeoverService } from '../takeoverService'
 
 /** A terminal the user has, overridable field by field. */
 export function userControl(over: Partial<TerminalControl> = {}): TerminalControl {
-  return { sessionId: 'agents', controller: 'user', agentGone: false, ...over }
+  return { sessionId: 'agents', controller: 'user', agentGone: false, blocked: '', ...over }
 }
 
 /**

@@ -100,10 +100,11 @@ func (d *commandDesk) open(t *testing.T, id host.ID) {
 	d.id = opened.SessionID
 }
 
-// handBack is the user pressing the button that returns the terminal.
+// handBack is the user pressing the button that returns the terminal, as soon as
+// it works.
 func (d *commandDesk) handBack(t *testing.T) {
 	t.Helper()
-	check(t, d.agents.HandBack(d.id))
+	check(t, WaitFor(t.Context(), "a clean prompt", func(context.Context) error { return d.agents.HandBack(d.id) }))
 }
 
 // call decodes the result of a tool in output, or returns why it failed.

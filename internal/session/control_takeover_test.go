@@ -25,6 +25,9 @@ func (t *commandTerminal) prints(marker, id string) {
 	t.receive([]byte("\x1b]133;" + marker + ";aid=" + id + "\x07"))
 }
 
+// hasArrived is a server that got all the keys.
+func hasArrived() error { return nil }
+
 func press(t *testing.T, terminal *commandTerminal, keys string) {
 	t.Helper()
 	if err := terminal.typeAsUser([]byte(keys)); err != nil {
@@ -182,13 +185,14 @@ func TestTheRecordingForTheAgentStopsAtTheFirstKey(t *testing.T) {
 		t.Fatalf("runCommand() = %+v, %v; want it taken over with the output so far", report, err)
 	}
 	terminal.prints("D;9", id)
+	terminal.prints("A;1", terminal.key)
 	terminal.receive([]byte("$ whoami\r\n"))
 	report, err = terminal.lastReport(t.Context(), "one", 0)
 	if err != nil || report.State != CommandTakenOver || report.ExitCode != 0 ||
 		report.Output.Text != "before" || report.Screen != (OutputPage{}) {
 		t.Errorf("lastReport() = %+v, %v; want nothing since the key", report, err)
 	}
-	if err := terminal.handBack(); err != nil {
+	if err := terminal.handBack(hasArrived); err != nil {
 		t.Fatal(err)
 	}
 	report, err = terminal.lastReport(t.Context(), "one", 0)
@@ -205,24 +209,16 @@ func TestACommandThatNeverEndsOpensNoWindowOnTheUser(t *testing.T) {
 	if report, err := terminal.outcome(t); err != nil || report.State != CommandStillRunning {
 		t.Fatalf("runCommand() = %+v, %v; want it running", report, err)
 	}
-	turns := []string{"first", "second"}
-	for _, turn := range turns {
-		press(t, terminal.commandTerminal, turn)
-		terminal.receive([]byte(turn + "\r\n"))
-		if report, err := terminal.lastReport(t.Context(), "one", 0); err != nil || strings.Contains(report.Output.Text+report.Screen.Text, turn) {
-			t.Errorf("lastReport() = %+v, %v; want nothing of what the user does", report, err)
-		}
-		if err := terminal.handBack(); err != nil {
-			t.Fatal(err)
+	for _, line := range []string{"first\r", "second\r"} {
+		press(t, terminal.commandTerminal, line)
+		terminal.receive([]byte(line + "\n$ "))
+		if err := terminal.handBack(hasArrived); !errors.Is(err, ErrPromptNotClean) {
+			t.Errorf("handBack() error = %v, want ErrPromptNotClean without a prompt of the shell", err)
 		}
 		report, err := terminal.lastReport(t.Context(), "one", 0)
-		if err != nil || report.State != CommandStillRunning || report.Screen.Text != turn || report.Output.Text != "" {
-			t.Errorf("lastReport() = %+v, %v; want the screen %q", report, err, turn)
+		if err != nil || report.State != CommandTakenOver || report.Output.Text+report.Screen.Text != "" {
+			t.Errorf("lastReport() = %+v, %v; want nothing of what the user does", report, err)
 		}
-	}
-	terminal.receive([]byte("after\r\n"))
-	if report, _ := terminal.lastReport(t.Context(), "one", 0); report.Output.Text != "after" || report.Screen.Text != "second" {
-		t.Errorf("lastReport() = %+v, want the command to record again", report)
 	}
 }
 
@@ -248,7 +244,7 @@ func TestTheScreenIsReadWithoutACommandAndGoesWithTheNext(t *testing.T) {
 	if report, err := terminal.lastReport(t.Context(), "one", 0); err != nil || report.State != CommandTakenOver || report.Screen.TotalLines != 0 {
 		t.Errorf("lastReport() = %+v, %v; want the user in control and no screen", report, err)
 	}
-	if err := terminal.handBack(); err != nil {
+	if err := terminal.handBack(hasArrived); err != nil {
 		t.Fatal(err)
 	}
 	terminal.receive([]byte("later\r\n"))
@@ -318,7 +314,7 @@ func TestTheAgentThatLeavesLeavesTheTerminalToTheUser(t *testing.T) {
 	if shell.Typed() != "" || !terminal.control.isUser() {
 		t.Errorf("typed %q, want nothing and the user in control", shell.Typed())
 	}
-	if err := terminal.handBack(); !errors.Is(err, ErrNoAgentInSession) || !terminal.control.isUser() {
+	if err := terminal.handBack(hasArrived); !errors.Is(err, ErrNoAgentInSession) || !terminal.control.isUser() {
 		t.Errorf("handBack() error = %v, want ErrNoAgentInSession and the user still in control", err)
 	}
 }

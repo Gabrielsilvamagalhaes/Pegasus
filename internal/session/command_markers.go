@@ -53,6 +53,7 @@ func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
 		t.run.raw = append(t.run.raw, raw...)
 	}
+	t.noteEditorOutput(raw)
 	if !t.hiding {
 		return raw
 	}
@@ -93,14 +94,12 @@ func (t *commandTerminal) obeyShell(marker osc133.Marker) (drawn []byte, isOurs 
 		t.giveCommand()
 	case osc133.PromptLines:
 		t.promptLines = min(marker.Number, maxPromptLines)
-	case osc133.ShellProcess:
-		t.shellProcess = marker.Number
-	case osc133.ShellAnswer:
-		t.noteAnswer(marker)
+	case osc133.LineStart:
+		t.noteLineStart()
 	case osc133.LoadRefused:
 		drawn = t.refuseLoad()
 	case osc133.PromptStart:
-		drawn = t.reachPrompt()
+		drawn = t.reachPrompt(marker)
 	default:
 		return nil, false
 	}
@@ -139,7 +138,7 @@ func (t *commandTerminal) startOutput() []byte {
 	return t.replaceHidden(drawCommand(t.run.command))
 }
 
-func (t *commandTerminal) reachPrompt() []byte {
+func (t *commandTerminal) reachPrompt(marker osc133.Marker) []byte {
 	if t.phase == phaseUnavailable {
 		// Too late: what the user typed since then may start something.
 		return nil
@@ -152,7 +151,7 @@ func (t *commandTerminal) reachPrompt() []byte {
 	if t.hiding {
 		drawn = t.replaceHidden(t.erasePrompt())
 	}
-	t.notePrompt()
+	t.notePrompt(marker)
 	t.releaseHeld()
 	return drawn
 }

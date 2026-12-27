@@ -41,12 +41,12 @@ func (d *commandDesk) expectController(t *testing.T, want session.Controller) {
 
 // A session without shell integration changes hands all the same.
 func TestTheFirstKeyTakesTheTerminalAndOnlyHandBackReturnsIt(t *testing.T) {
-	for name, prepare := range map[string]func(*commandDesk){
-		"with integration":    func(*commandDesk) {},
-		"without integration": func(d *commandDesk) { d.switches.IntegrationOff.Store(true) },
-	} {
+	for name, isOff := range map[string]bool{"with integration": false, "without integration": true} {
 		t.Run(name, func(t *testing.T) {
-			desk, changes := controlDesk(t, prepare)
+			desk, changes := controlDesk(t, func(d *commandDesk) { d.switches.IntegrationOff.Store(isOff) })
+			if !isOff {
+				desk.atPrompt(t)
+			}
 			desk.expectController(t, session.ControllerAgent)
 			desk.press(t, "\x1b[I")
 			desk.expectController(t, session.ControllerAgent)
@@ -71,7 +71,7 @@ func TestTheFirstKeyTakesTheTerminalAndOnlyHandBackReturnsIt(t *testing.T) {
 
 func TestAnAgentThatDisconnectsLeavesItsTerminals(t *testing.T) {
 	desk, changes := controlDesk(t, func(*commandDesk) {})
-	desk.runs(t, "ls", "got ls", 2)
+	desk.atPrompt(t)
 	desk.Release("two")
 	if len(changes) != 0 {
 		t.Error("another client took the terminal along")
@@ -114,7 +114,7 @@ func TestASessionOfTheUserIsNobodysToHandBack(t *testing.T) {
 // Where the cursor is can look like Shift+F3. The program asked for it here.
 func TestTheAnswerAProgramAskedForTakesNothing(t *testing.T) {
 	desk, _ := controlDesk(t, func(*commandDesk) {})
-	desk.runs(t, "ls", "got ls", 2)
+	desk.atPrompt(t)
 	desk.server.Shell(0).Print("where? \x1b[6n")
 	eventually(t, "the question", func() bool { return strings.Contains(desk.observer.Output(), "where?") })
 	desk.press(t, "\x1b[1;3R")

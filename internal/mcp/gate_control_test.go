@@ -150,6 +150,7 @@ func TestTakingOverInterruptsTheCallAndNotTheCommand(t *testing.T) {
 	for range 5 {
 		expectUserInControl(t, desk.lastCommand(t), "so far", takenOverNotice)
 	}
+	desk.awaitShown(t, "typed by the user\r\n\x1b[?2004h$ ")
 	desk.handBack(t)
 	output := desk.lastCommand(t)
 	for output.Status == StatusRunning {
@@ -234,6 +235,7 @@ func TestTheAuditTellsACommandTakenOverFromOneThatDidNotRun(t *testing.T) {
 	expectEntry(t, entries[0], AllowedByPolicy, audit.OutcomeRunning, -1)
 	expectEntry(t, entries[1], AllowedByPolicy, audit.OutcomeNotRun, -1)
 	close(finish)
+	desk.awaitShown(t, "so far\r\n\x1b[?2004h$ ")
 	desk.handBack(t)
 	for desk.lastCommand(t).Status == StatusRunning {
 		time.Sleep(time.Millisecond)

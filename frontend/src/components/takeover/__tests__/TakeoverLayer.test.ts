@@ -79,6 +79,36 @@ test('tells what the agent will read before the terminal goes back', async () =>
   expect(bannerText(mounted)).toContain('The agent controls this terminal.')
 })
 
+test.each([
+  ['command_running', 'A command still runs in this terminal.'],
+  ['line_waiting', 'A line you typed still waits for the shell.'],
+  ['prompt_unknown', 'Press Enter at an empty prompt'],
+] as const)('without a clean prompt (%s) the button is off and says why', async (blocked, why) => {
+  const mounted = await mountWindow(new FakeTakeoverService([userControl({ blocked })]))
+  const { wrapper, takeover } = mounted
+  expect(bannerText(mounted)).toContain('You control this terminal.')
+  expect(bannerText(mounted)).toContain(why)
+  expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
+  await wrapper.get(button).trigger('click')
+  expect(takeover.handedBack).toEqual([])
+  takeover.change(userControl())
+  await flushPromises()
+  expect(bannerText(mounted)).toContain('the agent can read everything the terminal showed')
+  expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(false)
+})
+
+test('the reason in force replaces the failure of an earlier try', async () => {
+  const takeover = new FakeTakeoverService([userControl()])
+  takeover.error = new Error('x', { cause: { code: 'takeover.not_clean', detail: 'x' } })
+  const mounted = await mountWindow(takeover)
+  await mounted.wrapper.get(button).trigger('click')
+  await flushPromises()
+  expect(bannerText(mounted)).toContain('was still on its way')
+  takeover.change(userControl({ blocked: 'command_running' }))
+  await flushPromises()
+  expect(bannerText(mounted)).toContain('A command still runs')
+})
+
 test('the banner never takes the focus, and no key of the terminal hands it back', async () => {
   const mounted = await mountWindow()
   const input = useTerminal(mounted)
