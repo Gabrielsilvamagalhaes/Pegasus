@@ -17,6 +17,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
@@ -40,11 +41,13 @@ type commandDesk struct {
 	approved []string
 }
 
-// login opens a session of the agent as user, whose password is saved.
+// login opens a session of the agent as user, whose password is saved. Every
+// command asks the user first.
 func login(t *testing.T, server *Server, user string) *commandDesk {
 	t.Helper()
 	desk := newCommandDesk(t, server)
 	id := desk.save(t, user)
+	check(t, desk.hosts.SetAgentPolicy(t.Context(), id, policy.Policy{Level: policy.ApproveAll}))
 	desk.open(t, id)
 	return desk
 }
@@ -76,7 +79,10 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
 			mcp.NewListSessionsTool(sessions),
 		},
-		Gates: []mcp.Gate{mcp.NewControlGate(sessions), mcp.NewApprovalGate(sessions, approvals)},
+		Gates: []mcp.Gate{
+			mcp.NewControlGate(sessions), mcp.NewPolicyGate(sessions, registry, desk.hosts),
+			mcp.NewApprovalGate(sessions, approvals),
+		},
 	})
 	return desk
 }
