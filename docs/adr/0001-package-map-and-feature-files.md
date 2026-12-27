@@ -164,11 +164,9 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Audit | #16 | Records `call.Input`, calls `next`, then records `call.Decision()` and the outcome. How a command ends it hears from the session, see `session.CommandObserver` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
 | Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
-| Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
-| Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
-| Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
+| Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
 Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
