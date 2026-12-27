@@ -51,14 +51,62 @@ test('replace passes the command the user saw', async () => {
 
 test('the command that restores a lost entry outlasts the failure until it is back', async () => {
   const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
-  const cause = { code: 'claudecode.restore_failed', detail: 'x', params: { restore: 'add old' } }
-  service.lostEntryError = new Error('x', { cause })
-  const { state } = await open(service)
-  await state.replace('/old')
+  const state = await loseEntry(service)
   await state.refresh()
   expect(state.failure.value).toBeNull()
-  expect(state.restoreCommand.value).toBe('add old')
+  expect(state.lostEntries.value).toEqual([{ seen: '/old', restore: 'add old' }])
   service.state.state = 'other_command'
   await state.refresh()
-  expect(state.restoreCommand.value).toBe('')
+  expect(state.lostEntries.value).toEqual([])
+})
+
+function failureOf(code: string, params: Record<string, string>): Error {
+  return new Error('x', { cause: { code, detail: 'x', params } })
+}
+
+async function loseEntry(service: FakeClaudeCodeService) {
+  service.lostEntryError = failureOf('claudecode.restore_failed', { restore: 'add old' })
+  const { state } = await open(service)
+  await state.replace('/old')
+  service.lostEntryError = null
+  return state
+}
+
+async function registerOther(
+  service: FakeClaudeCodeService,
+  state: Awaited<ReturnType<typeof open>>['state'],
+) {
+  service.state.state = 'other_command'
+  service.state.foundCommand = '/b'
+  await state.refresh()
+}
+
+test.each(['changed', 'restored', 'not_restorable'])(
+  'another replacement ending %s keeps the command of the lost entry',
+  async (code) => {
+    const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+    const state = await loseEntry(service)
+    await registerOther(service, state)
+    service.commandError = failureOf(`claudecode.${code}`, {})
+    await state.replace('/b')
+    expect(state.lostEntries.value).toEqual([{ seen: '/old', restore: 'add old' }])
+  },
+)
+
+test('every lost entry keeps its command, through a later registration', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const state = await loseEntry(service)
+  await registerOther(service, state)
+  service.lostEntryError = failureOf('claudecode.restore_failed', { restore: 'add b' })
+  await state.replace('/b')
+  await state.toggle()
+  expect(state.registration.value?.state).toBe('registered')
+  expect(state.lostEntries.value.map((entry) => entry.restore)).toEqual(['add old', 'add b'])
+})
+
+test('a dismissed command leaves the screen', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const state = await loseEntry(service)
+  state.dismiss('add old')
+  expect(state.lostEntries.value).toEqual([])
 })

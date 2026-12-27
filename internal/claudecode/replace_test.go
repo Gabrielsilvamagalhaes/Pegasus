@@ -147,3 +147,29 @@ func TestAWebServerIsRestoredWithItsTransport(t *testing.T) {
 		t.Errorf("Replace() = %v after %q", err, runner.Ran)
 	}
 }
+
+// Claude Code 2.1.161 redacts secrets in URLs and 2.1.346 prints [REDACTED].
+func TestAnEntryThatLooksMaskedIsNotRemoved(t *testing.T) {
+	web := func(url string) claudecodetest.Reply {
+		return claudecodetest.Reply{Output: "pegasus:\n  Scope: User config\n  Type: http\n  URL: " + url + "\n" + hint}
+	}
+	for url, reply := range map[string]claudecodetest.Reply{
+		"https://x.test/[REDACTED]/mcp": web("https://x.test/[REDACTED]/mcp"),
+		"https://x.test/%5Bredacted%5D": web("https://x.test/%5Bredacted%5D"),
+		"https://x.test/sk-***/mcp":     web("https://x.test/sk-***/mcp"),
+		"https://x.test/sk-ab…/mcp":     web("https://x.test/sk-ab…/mcp"),
+		"https://x.test/mcp/sk-ab...":   web("https://x.test/mcp/sk-ab..."),
+		"https://x.test/mcp?key=":       web("https://x.test/mcp?key="),
+		"https://user@x.test/mcp":       web("https://user@x.test/mcp"),
+		"https://x.test/mcp#token":      web("https://x.test/mcp#token"),
+		"/opt/<redacted>/pegasus-mcp":   userEntry("/opt/<redacted>/pegasus-mcp"),
+	} {
+		runner := installed()
+		runner.Replies[get] = reply
+		err := claudecode.NewClient(runner, executable).Replace(context.Background(), url)
+		var refused *claudecode.NotRestorableError
+		if !errors.As(err, &refused) || len(runner.Ran) != 1 {
+			t.Errorf("%s: Replace() = %v after %q", url, err, runner.Ran)
+		}
+	}
+}

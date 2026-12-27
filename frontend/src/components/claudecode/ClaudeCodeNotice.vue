@@ -2,19 +2,19 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
-import type { ClaudeCodeRegistration } from '../../types/claudecode/claudeCode'
+import type { ClaudeCodeRecovery, ClaudeCodeRegistration } from '../../types/claudecode/claudeCode'
 import ClaudeCodeCommand from './ClaudeCodeCommand.vue'
 
 const props = defineProps<{
   registration: ClaudeCodeRegistration | null
   failureText: string
   output: string
-  /** How to get out of a failed replacement by hand. */
-  recovery: { intro: string; command: string } | null
+  /** How to get out of failed replacements by hand. */
+  recoveries: ClaudeCodeRecovery[]
   busy: boolean
   clipboard: TerminalClipboard
 }>()
-const emit = defineEmits<{ checkAgain: [] }>()
+const emit = defineEmits<{ checkAgain: []; dismiss: [command: string] }>()
 
 const { t } = useI18n()
 
@@ -45,7 +45,7 @@ const shown = computed(
       conflict.value ||
       missingRelay.value ||
       props.failureText ||
-      props.recovery
+      props.recoveries.length
     ),
 )
 </script>
@@ -69,11 +69,13 @@ const shown = computed(
       :clipboard="clipboard"
     />
     <ClaudeCodeCommand
-      v-if="recovery"
+      v-for="recovery in recoveries"
       :key="recovery.command"
       :intro="recovery.intro"
       :command="recovery.command"
+      :dismissible="recovery.dismissible"
       :clipboard="clipboard"
+      @dismiss="emit('dismiss', recovery.command)"
     />
     <button type="button" name="claude-code-check" :disabled="busy" @click="emit('checkAgain')">
       {{ t('claudecode.checkAgain') }}

@@ -140,3 +140,27 @@ test('a refused replacement shows the command that replaces by hand', async () =
   expect(wrapper.get('[role=alert]').text()).toContain('Nothing was removed')
   expect(wrapper.get('[data-command]').text()).toBe(replaceBy)
 })
+
+test('an unknown state after a failed removal is said, with the command to check', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const params = { check: 'claude mcp get pegasus', restore: 'claude mcp add old' }
+  service.commandError = replaceFailure('claudecode.state_unknown', params)
+  const { wrapper, clipboard, click } = await confirmReplace(service)
+  expect(wrapper.get('[role=alert]').text()).toContain('unknown')
+  expect(wrapper.text()).not.toContain('could not be restored')
+  expect(wrapper.findAll('[data-command]')[0]?.text()).toBe(params.check)
+  await click('claude-code-copy')
+  expect(await clipboard.read()).toBe(params.check)
+})
+
+test('the command of a lost entry stays until the user dismisses it', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const restore = 'claude mcp add --scope user pegasus -- /old'
+  service.lostEntryError = replaceFailure('claudecode.restore_failed', { restore })
+  const { wrapper, click } = await confirmReplace(service)
+  await click('claude-code-toggle')
+  expect(wrapper.get('[data-command]').text()).toBe(restore)
+  expect(wrapper.text()).toContain('that ran /old')
+  await click('claude-code-dismiss')
+  expect(wrapper.find('[data-command]').exists()).toBe(false)
+})

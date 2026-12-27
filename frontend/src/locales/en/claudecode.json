@@ -22,7 +22,9 @@
   "copy": "Copy command",
   "copied": "Copied",
   "checkAgain": "Check again",
-  "restoreBy": "To put the previous pegasus server back, run:",
+  "restoreBy": "To put back the pegasus server that ran {command}, run:",
+  "checkBy": "To see what Claude Code has now, run:",
+  "dismiss": "Dismiss",
   "replaceBy": "To replace it by hand, run:",
   "errors": {
     "command_failed": "The command failed: {command}",
@@ -33,6 +35,7 @@
     "not_restorable": "Nothing was removed: the current pegasus server cannot be rebuilt exactly, so it could not be put back if registering failed.",
     "restored": "Replacing failed. The previous pegasus server was restored.",
     "restore_failed": "Replacing failed and the previous pegasus server could not be restored.",
+    "state_unknown": "Replacing failed and the state of the registration is unknown.",
     "unknown": "Claude Code could not be reached: {detail}"
   }
 }
