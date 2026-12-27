@@ -39,7 +39,9 @@ test('one click blocks, without a question first, and offers Ctrl+C', async () =
   await click('panic-stop')
   expect(service.current.blocked).toBe(true)
   expect(wrapper.text()).toContain('Agent blocked')
-  expect(wrapper.text()).toContain('Send Ctrl+C to the tabs the agent opened?')
+  expect(wrapper.text()).toContain(
+    'Send Ctrl+C to the tabs the agent opened, and to those you share',
+  )
   await click('panic-accept')
   expect(wrapper.get('[role=status]').text()).toBe('Ctrl+C sent to 2 tabs.')
   expect(has('panic-allow')).toBe(true)

@@ -1,0 +1,49 @@
+{
+  "offer": "Share",
+  "offerHint": "Share this tab with an agent",
+  "mark": "Shared",
+  "explanation": "You share this terminal with an agent",
+  "title": "Share {name} with an agent?",
+  "terms": {
+    "control": "You stay in control. The agent types nothing before you hand the terminal over, in the bar above it.",
+    "reads": "The agent does not get what the terminal shows now. Once you hand it over, it can read everything the terminal shows from now on, with what you type. If a program runs or a line is not finished, that starts at the next empty prompt.",
+    "shell": "Its commands then run in this same shell, with your login, directory, variables and history, under the rules of the host.",
+    "stop": "You can stop sharing at any time. The tab stays open and yours."
+  },
+  "agents": {
+    "none": "No agent is connected. Start Claude Code with Pegasus registered, and try again.",
+    "choose": "More than one agent is connected. Which one gets the tab?",
+    "agent": "Agent {id}, connected at {time}, {count} sessions | Agent {id}, connected at {time}, {count} session | Agent {id}, connected at {time}, {count} sessions",
+    "unsure": "If you cannot tell them apart, cancel and ask the agent you mean to attach to your tab. Its request then comes from it alone."
+  },
+  "confirm": "Share this tab",
+  "cancel": "Do not share",
+  "stop": "Stop sharing",
+  "banner": {
+    "user": "You share it with an agent, which types nothing here before you hand it over. Then the agent can read everything the terminal showed since you shared it or last took control, with what you typed. Wait for the new prompt first: if you type a line right behind a key that enters one by itself, such as a macro, Pegasus can miss yours, and the agent would type into what it starts.",
+    "agent": "You share it. Press any key in it to take control. The key goes to the terminal as usual.",
+    "handOver": "Hand over to the agent"
+  },
+  "attach": {
+    "title": "The agent asks you to share one of your tabs",
+    "one": "It would get this tab, on {host}:",
+    "many": "You have more than one tab on {host}. Choose the one it gets:",
+    "tab": "{name}, tab {position} in the tab bar",
+    "here": "{name}, tab {position} in the tab bar (this one)",
+    "gone": "None of the tabs it could get is open anymore. You can only deny it.",
+    "unread": "Choose a tab and scroll to the end to approve it."
+  },
+  "errors": {
+    "session_over": "This terminal has already ended.",
+    "opened_by_agent": "The agent opened this terminal itself.",
+    "no_saved_host": "This connection belongs to no saved host, so it cannot be shared. Save the host, allow the agent on it, and connect from the list.",
+    "host_not_enabled": "The agent is not allowed on this host. Allow it in the settings of the host first.",
+    "no_integration": "Pegasus cannot follow this terminal, so it cannot tell when the agent may type. Shell integration is switched off for the host, the login shell is not bash or zsh, or you typed before its first prompt. In the last case, another tab on this host works.",
+    "not_ready": "The shell is still starting. Try again at its first prompt.",
+    "already_shared": "This tab is already shared.",
+    "agent_gone": "That agent has disconnected.",
+    "too_many": "Agents already have as many sessions as they may. Close one of theirs or stop sharing another tab.",
+    "not_offered": "That tab cannot be chosen anymore.",
+    "unknown": "The tab could not be shared: {detail}"
+  }
+}

@@ -34,6 +34,8 @@ export interface AuditEntry {
   cut: boolean
   /** Whether `parts` holds the arguments of a call that fitted no tool. */
   invalidInput: boolean
+  /** Whether the user opened the session and shared it with the agent. */
+  shared: boolean
   decision: AuditDecision
   outcome: AuditOutcome
   /** Null unless the end of the command was seen. */

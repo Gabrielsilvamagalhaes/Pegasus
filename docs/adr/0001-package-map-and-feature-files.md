@@ -229,7 +229,8 @@ the agent reads it in `user_message`, a field in the output schema of every tool
 `needsDecision`. It is in no log and not in the audit.
 
 `Queue.FollowControl` withdraws the request of a terminal that the user takes, without a pause, and
-the agent reads `user_in_control`. No request is shown for a terminal the user controls.
+the agent reads `user_in_control`. No request is shown for a terminal the user controls, but for one
+of the kind `attach`, which is about a terminal the agent does not have yet.
 
 `session.VisibleCommand` turns the text into parts that hide nothing: line ends, controls, escape
 sequences, bidirectional marks and invisible letters are escaped and highlighted. The prompt never
@@ -245,7 +246,7 @@ leaves the window with the question open, with the name of the host and nothing 
 
 A session opened with `OpenRequest.ShellIntegration` has a `commandTerminal` between the shell and
 the observer. `HostSessions` and `AgentSessions` set it from the switch of the host, for sessions of
-the user too, since #22 shares them with the agent.
+the user too, since the user can share them with an agent. A session without it cannot be shared.
 
 1. A second channel asks the server for the login shell. For anything but bash and zsh nothing is
    ever typed.
@@ -299,14 +300,17 @@ of another command.
 `read_screen` returns what the terminal showed, across commands, in pages of the same size as the
 output of a command, and as much of it is kept. It gives nothing out while the user has the terminal.
 All that an agent reads is masked in one place, `commandTerminal.masked`, which hides the secrets of
-the markers. What comes after the prompt of sudo, up to the end of the line, is not even recorded
-(`command_sudo.go`): sudo can show a sign for each letter of a password and wipe them with blanks.
-That comes first, on the stream, for the output of a command, the turn of the user and the screen alike.
-`masked` then works on the lines that are left, and also hides a sudo password that Pegasus typed.
-A terminal shows nothing of what is typed with the echo off.
+the markers. What comes after the prompt of sudo, up to where the terminal leaves the line, is not even
+recorded (`command_sudo.go`): sudo can show a sign for each letter of a password and wipe them with
+blanks. The same goes for the line where a key of the user is answered with such a sign, whatever
+program asks. A program can hide at most its own line, of 512 columns, by printing the prompt. That comes
+first, on the stream, for the output of a command, the turn of the user and the screen alike. `masked` then
+works on the lines that are left, and also hides a sudo password that Pegasus typed. A terminal shows
+nothing of what is typed with the echo off.
 
-An entry of the audit that an earlier run of the application left as running becomes unknown on
-startup.
+An entry of the audit that an earlier run of the application left as running, or without a result,
+becomes unknown on startup. The application that got the agent socket does that, right before it
+serves: a second one on the same database leaves the commands of the first alone.
 
 The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
 session. Programs started in the shell can read it from their environment, so the text proves
@@ -314,9 +318,10 @@ nothing: see "The sudo password".
 
 ### Who controls a terminal
 
-A session that an agent opened has a `terminalControl`. It starts with the agent. The first key of the
-user takes it, and only `AgentSessions.HandBack` returns it, which the interface calls and no tool
-reaches. An agent that disconnects leaves its terminals to the user for good.
+A session has a `terminalControl`. In one that an agent opened it starts with the agent. The first key
+of the user takes it, and only `AgentSessions.HandBack` returns it, which the interface calls and no
+tool reaches. An agent that disconnects leaves its terminals to the user for good. How one of the user
+gets an agent is in "Sharing a tab of the user".
 
 - What decides is `commandTerminal`, not the gate. Control changes, and a command starts, under one
   mutex. The keys of the user also wait for what is being typed at that moment, so everything decided
@@ -327,7 +332,8 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
   Ctrl+C, clicks and the wheel. Answers to a program, the focus, the pointer passing over and a new
   size are none. The Ctrl+C that the panic control offers is one: it goes to every tab the agent
   opened, also where the user is in control already, because a command of the agent may still run
-  there. Those tabs are the user's until they hand them back.
+  there. Of the tabs the user shares it goes only to those the agent controls at that moment. Those
+  tabs are the user's until they hand them back.
 - The output of a command is recorded for the agent up to that key. What the terminal shows from
   then on is kept apart, and readable as `Screen` only once the user handed the terminal back. It is
   never dropped before the agent got it: the result of the next command brings it otherwise.
@@ -510,6 +516,40 @@ What is left: the account is the boundary.
   `--pid=host`) and `ssh root@localhost` are not on the list.
 
 The host form says so where the password is saved.
+
+### Sharing a tab of the user
+
+A tab of the user is out of reach of every agent until they share it. They do that in the tab, or by
+approving the request of an agent (`attach_session`). `AgentSessions.Share` is the only way, and no
+tool calls it but through `TabOffer.Accept`, after the approval.
+
+- A shared session belongs to one client, in `AgentSessions.owners`, as one that the client opened. So
+  `Find` finds it, and every tool and gate treats it alike. It counts for `MaxAgentSessions`. The
+  audit marks its commands (`shared`), and `list_sessions` marks it too.
+- It can be shared when it is of a saved host with the "allow agent" switch on, has shell integration
+  and showed its first prompt. `ShareRefusal` lists the reasons against it.
+- With one agent connected the user shares with that one. With more they choose, by the ID in the audit
+  log, the time it connected and how many sessions it has. An agent has no name that proves anything.
+- An agent asks for "a tab on this host", never for a tab: there is no ID to guess, and no answer says
+  which tabs there are. The one thing it learns without the user is whether there is any that could be
+  shared. The question is shown in the tab opened last, and the user chooses among all of the host.
+  Nothing can be approved before the backend has the choice (`TabOffer`). It is asked whatever the
+  policy says, never kept for good, and waits as any other request. After a refusal or no answer nobody
+  can ask for a tab on that host for a minute, in whichever tab the question would be shown.
+- The user starts in control, so nothing is typed for the agent before `HandBack`, under the same rule
+  of the clean prompt.
+- The agent reads what the terminal shows from the share on, and only after the hand-over. When a
+  program ran or a line was not finished, it starts at the next clean prompt instead: a new size of the
+  window makes shells and programs draw again what was there before. A command that it runs then can
+  still show the history, the variables and the files of the user, under the policy of the host.
+- `StopSharing` takes the owner away first, so every tool answers as for a session that never was. Then
+  the terminal goes to the user as from an agent that disconnected: the call in progress returns, the
+  requests that wait are withdrawn, and what was not typed yet never is. A command that runs goes on in
+  the tab, and the audit still hears how it ends. `close_session` does the same and leaves the tab open,
+  and so do the end of the client, the switch of the host and its deletion. Switching the host on again
+  shares nothing.
+- A session that the user stopped to share is in the state of one whose agent left. The frontend shows a
+  tab of the user as shared while it has an agent in `ControlState`, so there is no second event.
 
 ### Errors and events that cross to the frontend
 

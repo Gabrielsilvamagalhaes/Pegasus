@@ -13,6 +13,7 @@ export function auditEntry(changes: Partial<AuditEntry> = {}): AuditEntry {
     parts: [{ text: 'ls', escaped: false }],
     cut: false,
     invalidInput: false,
+    shared: false,
     decision: 'approved',
     outcome: 'completed',
     exitCode: 0,
