@@ -33,6 +33,7 @@ func TestAnotherUserIsFoundWhereverTheShellRunsIt(t *testing.T) {
 		"(sudo x)", "{ sudo x; }", "{sudo,x}", "if sudo x; then y; fi", "! sudo x", "while sudo x; do y; done", "f() { sudo x; }",
 		"A=1 sudo x", "A=sudo; $A x", "A=sudo", "alias a=sudo", "alias a='sudo x'", "eval sudo x", "eval 'sudo x'", "exec sudo x", "command sudo x",
 		"cat <<E | sh\nsudo x\nE", "echo sudo x | sh", "echo sudo x|sh", "echo 'sudo x' > a.sh", "ls | grep sudo | sh", "$sudo x", "${SUDO} x",
+		"${x:-sudo} y", "${x-sudo} y", "${x:-su} y", "${x+su} y", "${x:=su} y", "${x:?su}", "${:-su} -c y", "${x/a/su} y", "=sudo x",
 		"sudo-rs x", "su-rs", "sudo.ws x", "sudoedit-rs /etc/hosts", "# sudo",
 	)
 }
