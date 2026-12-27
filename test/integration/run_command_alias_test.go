@@ -79,6 +79,22 @@ func TestRunCommandIgnoresTheAliasesOfTheUser(t *testing.T) {
 	}
 }
 
+// awaitInFront waits until a program has the terminal. A Ctrl+C while bash still
+// starts one is lost, without Pegasus too: the program goes on, and the terminal
+// shows what is typed next and does nothing with it (issue #22, f69).
+func awaitInFront(t *testing.T, server *Server, user, program string) {
+	t.Helper()
+	check(t, WaitFor(t.Context(), program+" in front of the terminal", func(ctx context.Context) error {
+		listed, err := docker(ctx, "exec", server.container, "ps", "-u", user, "-o", "stat=,comm=")
+		for line := range strings.Lines(listed) {
+			if state, name, _ := strings.Cut(strings.TrimSpace(line), " "); strings.Contains(state, "+") && strings.TrimSpace(name) == program {
+				return nil
+			}
+		}
+		return fmt.Errorf("got %q, %w", listed, err)
+	}))
+}
+
 func TestRunCommandGivesTheAliasesBackAfterCtrlC(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		// Then only the prompt hook gives them back, from within a function.
@@ -86,6 +102,7 @@ func TestRunCommandGivesTheAliasesBackAfterCtrlC(t *testing.T) {
 		desk := login(t, server, user)
 		pending := desk.start(t, "echo started; sleep 300; ls X touch pwned-global")
 		desk.expect(t, "\nstarted\r\n")
+		awaitInFront(t, server, user, "sleep")
 		desk.press(t, "\x03")
 		desk.expectTakenOver(t, pending)
 		desk.expectAliases(t, server, user)
