@@ -18,6 +18,7 @@ import (
 type SecretRefs interface {
 	Find(ctx context.Context, id host.ID, kind host.SecretKind) (host.SecretRef, error)
 	ListRefs(ctx context.Context, id host.ID) ([]host.SecretRef, error)
+	ListOutdated(ctx context.Context, id host.ID) ([]host.SecretRef, error)
 	Put(ctx context.Context, id host.ID, kind host.SecretKind, ref host.SecretRef) error
 	Remove(ctx context.Context, ref host.SecretRef) error
 }
@@ -137,6 +138,25 @@ func (h *HostSecrets) ForgetHost(ctx context.Context, id host.ID) error {
 	if err != nil {
 		return err
 	}
+	return h.forgetAll(ctx, refs)
+}
+
+// ForgetOutdated removes the secrets that a host lost with its old login. It runs
+// after a host was saved, and can be tried again as ForgetHost can. Nothing uses
+// those secrets anymore, also when it fails.
+//
+//	err := secrets.ForgetOutdated(ctx, saved.ID)
+func (h *HostSecrets) ForgetOutdated(ctx context.Context, id host.ID) error {
+	h.changing.Lock()
+	defer h.changing.Unlock()
+	refs, err := h.refs.ListOutdated(ctx, id)
+	if err != nil {
+		return err
+	}
+	return h.forgetAll(ctx, refs)
+}
+
+func (h *HostSecrets) forgetAll(ctx context.Context, refs []host.SecretRef) error {
 	for _, ref := range refs {
 		if err := h.forget(ctx, ref); err != nil {
 			return err

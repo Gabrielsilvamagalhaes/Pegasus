@@ -44,6 +44,7 @@ type dependencies struct {
 	notifier        *DesktopNotifier
 	journal         *audit.Repository
 	panicGate       *mcp.PanicGate
+	sudo            *SudoService
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -98,6 +99,7 @@ func composeAgentBridge(
 	deps.approvalTimeout = approval.NewTimeoutSetting(context.Background(), database, deps.approvals)
 	deps.approvalNotices = newApprovalNotices(deps.approvals, deps.notifier, deps.registry, focus)
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
+	deps.sudo = newSudoService(*deps, emit)
 	deps.agentServer = newAgentServer(*deps)
 }
 
@@ -107,7 +109,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewTerminalService(deps.sessions, deps.terminalRelay).
 			withRegistry(deps.registry).withSavedHosts(deps.hostSessions)),
 		application.NewService(deps.closeGuard),
-		application.NewService(NewHostService(deps.hosts).withDeletionHooks(hostDeletionHooks(deps))),
+		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
 		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
 		application.NewService(deps.forwards),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
@@ -122,6 +124,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(deps.notifier),
 		application.NewService(NewAuditService(deps.journal)),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry)),
+		application.NewService(deps.sudo),
 	}
 }
 
@@ -143,6 +146,7 @@ func registerEvents() {
 	application.RegisterEvent[ApprovalSettled]("approval:settled")
 	application.RegisterEvent[session.ControlState]("session:control-changed")
 	application.RegisterEvent[session.CommandWaiting]("session:command-waiting")
+	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {

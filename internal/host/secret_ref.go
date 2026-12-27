@@ -10,7 +10,9 @@ import (
 const (
 	selectSecretRef  = `SELECT ref FROM host_secrets WHERE host_id = ? AND kind = ?`
 	selectSecretRefs = `SELECT ref FROM host_secrets WHERE host_id = ? ORDER BY kind`
-	deleteSecretRef  = `DELETE FROM host_secrets WHERE ref = ?`
+	// selectOutdatedRefs finds what 0018_sudo_of_a_login.sql set aside.
+	selectOutdatedRefs = `SELECT ref FROM host_secrets WHERE host_id = ? AND kind GLOB 'outdated:*' ORDER BY kind`
+	deleteSecretRef    = `DELETE FROM host_secrets WHERE ref = ?`
 	// Selecting from hosts turns a host that is gone into "nothing inserted".
 	upsertSecretRef = `INSERT INTO host_secrets (host_id, kind, ref)
 		SELECT id, ?, ? FROM hosts WHERE id = ?
@@ -29,7 +31,7 @@ type SecretRef string
 // SecretKind is what a saved secret of a host is for. A host has at most one
 // secret of each kind.
 //
-//	const SudoSecret host.SecretKind = "sudo"
+//	saved, err := secrets.Has(ctx, id, host.SudoSecret)
 type SecretKind string
 
 // PasswordSecret is the login password of a host.
@@ -37,6 +39,10 @@ const PasswordSecret SecretKind = "password"
 
 // PassphraseSecret is the passphrase of the private key of a host.
 const PassphraseSecret SecretKind = "passphrase"
+
+// SudoSecret is the password sudo asks the login user of a host for. It is of that
+// login: a host that gets another one loses it.
+const SudoSecret SecretKind = "sudo"
 
 // SecretRefs stores where the secrets of each host are, never the secrets.
 //
@@ -75,11 +81,23 @@ func (s *SecretRefs) Find(ctx context.Context, id ID, kind SecretKind) (SecretRe
 //
 //	all, err := refs.ListRefs(ctx, saved.ID)
 func (s *SecretRefs) ListRefs(ctx context.Context, id ID) ([]SecretRef, error) {
+	return s.list(ctx, selectSecretRefs, id)
+}
+
+// ListOutdated returns the references of the secrets that a host lost with its old
+// login. Nothing finds them by their kind anymore.
+//
+//	outdated, err := refs.ListOutdated(ctx, saved.ID)
+func (s *SecretRefs) ListOutdated(ctx context.Context, id ID) ([]SecretRef, error) {
+	return s.list(ctx, selectOutdatedRefs, id)
+}
+
+func (s *SecretRefs) list(ctx context.Context, statement string, id ID) ([]SecretRef, error) {
 	handle, err := s.database.Handle(ctx)
 	if err != nil {
 		return nil, err
 	}
-	listed, err := readSecretRefs(ctx, handle, id)
+	listed, err := readSecretRefs(ctx, handle, statement, id)
 	if err != nil {
 		return nil, fmt.Errorf("list the secret references of host %q: %w", id, err)
 	}
@@ -116,8 +134,8 @@ func (s *SecretRefs) Remove(ctx context.Context, ref SecretRef) error {
 	return nil
 }
 
-func readSecretRefs(ctx context.Context, handle *sql.DB, id ID) (listed []SecretRef, err error) {
-	rows, err := handle.QueryContext(ctx, selectSecretRefs, id)
+func readSecretRefs(ctx context.Context, handle *sql.DB, statement string, id ID) (listed []SecretRef, err error) {
+	rows, err := handle.QueryContext(ctx, statement, id)
 	if err != nil {
 		return nil, err
 	}
