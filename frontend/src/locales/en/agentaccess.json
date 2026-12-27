@@ -1,0 +1,7 @@
+{
+  "allow": "Allow agent",
+  "hint": "Lets the coding agent see this host by name and tags and work on it. It never sees the credentials.",
+  "errors": {
+    "storage": "The agent access of this host could not be read or saved: {detail}"
+  }
+}

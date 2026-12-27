@@ -1,8 +1,11 @@
 import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
+import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
+import { agentAccessServiceKey } from './agentaccess/agentAccessService'
+import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
 import { hostServiceKey } from './hosts/hostService'
 import { createWailsHostService } from './hosts/wailsHostService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
@@ -27,4 +30,5 @@ export function provideServices(app: App): void {
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
+  app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
 }
