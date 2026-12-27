@@ -75,8 +75,8 @@ run a command in it or start a TCP service inside it. A feature adds its own
 The integration files have a build tag, so lint and vet only see them when asked:
 `golangci-lint run --build-tags integration` and `go vet -tags=integration ./...`.
 
-CI (`.github/workflows/ci.yml`) runs the format checks, lint, vet and all three layers on every pull
-request and on every push to `main`.
+CI (`.github/workflows/ci.yml`) runs the format checks, lint, vet, the generation of the Wails bindings,
+the frontend type check and all three layers on every pull request and on every push to `main`.
 
 ## Judging the terminal
 
