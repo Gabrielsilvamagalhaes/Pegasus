@@ -1,6 +1,8 @@
 import { createCoalescedSender } from '../../services/terminal/coalescedSender'
+import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { OpenTerminalScreen, TerminalScreen } from '../../services/terminal/terminalScreen'
 import type { TerminalService } from '../../services/terminal/terminalService'
+import type { TerminalShortcut } from '../../services/terminal/terminalShortcuts'
 import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
 
 /**
@@ -9,10 +11,26 @@ import type { TerminalSessionId, TerminalSize } from '../../types/terminal/termi
  */
 export const outputWindowBytes = 256 * 1024
 
+/** A shortcut that changes the font size of every terminal. */
+export type FontShortcut = Exclude<TerminalShortcut, 'copy' | 'paste'>
+
+/** A session drawn on screen. */
+export interface AttachedTerminal {
+  focus(): void
+  setFontSize(pixels: number): void
+  detach(): void
+}
+
 /** Connects a session to a terminal on screen. */
 export interface TerminalStream {
-  /** Draws the session inside `container` until the returned function runs. */
-  attach(container: HTMLElement, id: TerminalSessionId): () => void
+  /** Draws the session inside `container` until `detach`. */
+  attach(container: HTMLElement, id: TerminalSessionId): AttachedTerminal
+}
+
+/** What the terminal needs besides the session. */
+export interface TerminalComforts {
+  clipboard: TerminalClipboard
+  onFontShortcut(shortcut: FontShortcut): void
 }
 
 function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
@@ -48,31 +66,63 @@ function sendUserActions(
   )
 }
 
+function copySelection(screen: TerminalScreen, clipboard: TerminalClipboard): void {
+  const selected = screen.selection()
+  if (selected) clipboard.write(selected).catch(logCallFailure)
+}
+
+function handleShortcuts(screen: TerminalScreen, comforts: TerminalComforts): void {
+  screen.onShortcut((shortcut) => {
+    if (shortcut === 'copy') copySelection(screen, comforts.clipboard)
+    else if (shortcut === 'paste') {
+      comforts.clipboard
+        .read()
+        .then((text) => screen.paste(text))
+        .catch(logCallFailure)
+    } else comforts.onFontShortcut(shortcut)
+  })
+}
+
+/** Draws the output as fast as the screen takes it, and no faster. */
+function receiveOutput(
+  screen: TerminalScreen,
+  service: TerminalService,
+  id: TerminalSessionId,
+): () => void {
+  const grantCredit = createCoalescedSender<number>({
+    merge: (pending, next) => pending + next,
+    send: (bytes) => service.grantOutputCredit(id, bytes),
+    onFailure: logCallFailure,
+  })
+  const stopOutput = service.onOutput(id, (chunk) => {
+    screen.write(chunk, () => grantCredit(chunk.length))
+  })
+  grantCredit(outputWindowBytes)
+  return stopOutput
+}
+
 /**
- * Carries input, size and paced output between sessions and screens.
+ * Carries input, size, paced output and clipboard between sessions and screens.
  *
- * @example const detach = useTerminalStream(service, openScreen).attach(element, id)
+ * @example const terminal = useTerminalStream(service, openScreen, comforts).attach(element, id)
  */
 export function useTerminalStream(
   service: TerminalService,
   openScreen: OpenTerminalScreen,
+  comforts: TerminalComforts,
 ): TerminalStream {
-  function attach(container: HTMLElement, id: TerminalSessionId): () => void {
+  function attach(container: HTMLElement, id: TerminalSessionId): AttachedTerminal {
     const screen = openScreen(container)
-    const grantCredit = createCoalescedSender<number>({
-      merge: (pending, next) => pending + next,
-      send: (bytes) => service.grantOutputCredit(id, bytes),
-      onFailure: logCallFailure,
-    })
     sendUserActions(screen, service, id)
-    const stopOutput = service.onOutput(id, (chunk) => {
-      screen.write(chunk, () => grantCredit(chunk.length))
-    })
-    grantCredit(outputWindowBytes)
-    screen.focus()
-    return () => {
-      stopOutput()
-      screen.dispose()
+    handleShortcuts(screen, comforts)
+    const stopOutput = receiveOutput(screen, service, id)
+    return {
+      focus: () => screen.focus(),
+      setFontSize: (pixels) => screen.setFontSize(pixels),
+      detach: () => {
+        stopOutput()
+        screen.dispose()
+      },
     }
   }
 

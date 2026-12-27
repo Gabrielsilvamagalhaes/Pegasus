@@ -21,6 +21,21 @@ export interface TerminalTarget {
 export interface PasswordLogin extends TerminalTarget {
   password: string
   size: TerminalSize
+  /** The saved host being connected to, left out for none. */
+  hostId?: string
+  /** The name shown for the session. */
+  label?: string
+}
+
+/** Who asked for a session. */
+export type SessionOpener = 'user' | 'agent'
+
+/** A session the backend has registered. `hostId` and `label` may be empty. */
+export interface LiveSession extends TerminalTarget {
+  sessionId: TerminalSessionId
+  hostId: string
+  label: string
+  opener: SessionOpener
 }
 
 /** Why a session ended. Each value has a message under `terminal.ended`. */

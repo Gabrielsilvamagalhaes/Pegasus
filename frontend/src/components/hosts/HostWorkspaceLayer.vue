@@ -1,9 +1,17 @@
 <script setup lang="ts">
+import { watchEffect } from 'vue'
 import { useHostStore } from '../../stores/hosts/useHostStore'
+import { useTabStore } from '../../stores/tabs/useTabStore'
 import HostEditor from './HostEditor.vue'
 import HostSession from './HostSession.vue'
 
 const store = useHostStore()
+const tabs = useTabStore()
+
+// A terminal under the editor or the prompt must not take the keyboard.
+watchEffect(() => {
+  tabs.covered = store.editing !== null || store.requested !== null
+})
 </script>
 
 <template>

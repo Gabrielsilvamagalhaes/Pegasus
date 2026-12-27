@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,5 +90,42 @@ func TestShutdownClosesEverySession(t *testing.T) {
 	sessions := &FakeTerminalSessions{}
 	if err := NewTerminalService(sessions, nil).ServiceShutdown(); err != nil || !sessions.ClosedAll {
 		t.Errorf("ServiceShutdown() error = %v, closed all = %t, want nil and true", err, sessions.ClosedAll)
+	}
+}
+
+// FakeSessionRegistry records the origins it is given.
+type FakeSessionRegistry struct {
+	Origins []session.Origin
+	Entries []session.Entry
+}
+
+func (f *FakeSessionRegistry) Open(
+	_ context.Context, origin session.Origin, _ session.OpenRequest,
+) (session.ID, error) {
+	f.Origins = append(f.Origins, origin)
+	return "registered", nil
+}
+
+func (f *FakeSessionRegistry) List() []session.Entry { return f.Entries }
+
+func TestOpenWithPasswordRegistersTheHostAndTheUser(t *testing.T) {
+	registry := &FakeSessionRegistry{Entries: []session.Entry{{SessionID: "registered"}}}
+	service := NewTerminalService(&FakeTerminalSessions{}, nil).withRegistry(registry)
+	login := passwordLogin()
+	login.HostID, login.Label = "h1", "web-1"
+	id, err := service.OpenWithPassword(t.Context(), login)
+	want := session.Origin{HostID: "h1", Label: "web-1", Opener: session.OpenerUser}
+	if err != nil || id != "registered" || registry.Origins[0] != want {
+		t.Errorf("OpenWithPassword() = %q, %v, origins %+v, want %+v", id, err, registry.Origins, want)
+	}
+	if listed := service.ListSessions(); len(listed) != 1 || listed[0].SessionID != "registered" {
+		t.Errorf("ListSessions() = %+v, want the registered one", listed)
+	}
+}
+
+func TestListSessionsWithoutARegistryIsEmpty(t *testing.T) {
+	listed := NewTerminalService(&FakeTerminalSessions{}, nil).ListSessions()
+	if listed == nil || len(listed) != 0 {
+		t.Errorf("ListSessions() = %v, want an empty list", listed)
 	}
 }

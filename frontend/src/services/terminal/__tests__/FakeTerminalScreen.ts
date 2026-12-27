@@ -1,13 +1,20 @@
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import type { TerminalScreen } from '../terminalScreen'
+import type { TerminalShortcut } from '../terminalShortcuts'
 
-/** Records what is drawn and lets a test play the user with `type` and `resizeTo`. */
+/**
+ * Records what is drawn and lets a test play the user with `type`, `resizeTo`,
+ * `press` and by setting `selected`.
+ */
 export class FakeTerminalScreen implements TerminalScreen {
   drawn = ''
+  selected = ''
+  fontSize = 0
   focused = false
   disposed = false
   private inputListener: (typed: Uint8Array) => void = () => {}
   private resizeListener: (size: TerminalSize) => void = () => {}
+  private shortcutListener: (shortcut: TerminalShortcut) => void = () => {}
 
   write(chunk: Uint8Array, onParsed: () => void): void {
     this.drawn += new TextDecoder().decode(chunk)
@@ -20,6 +27,22 @@ export class FakeTerminalScreen implements TerminalScreen {
 
   onResize(listener: (size: TerminalSize) => void): void {
     this.resizeListener = listener
+  }
+
+  onShortcut(listener: (shortcut: TerminalShortcut) => void): void {
+    this.shortcutListener = listener
+  }
+
+  selection(): string {
+    return this.selected
+  }
+
+  paste(text: string): void {
+    this.type(text)
+  }
+
+  setFontSize(pixels: number): void {
+    this.fontSize = pixels
   }
 
   focus(): void {
@@ -36,5 +59,9 @@ export class FakeTerminalScreen implements TerminalScreen {
 
   resizeTo(size: TerminalSize): void {
     this.resizeListener(size)
+  }
+
+  press(shortcut: TerminalShortcut): void {
+    this.shortcutListener(shortcut)
   }
 }

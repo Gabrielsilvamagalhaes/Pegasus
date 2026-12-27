@@ -1,7 +1,12 @@
-import { expect, test } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, test } from 'vitest'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
+import { useTabStore } from '../../../stores/tabs/useTabStore'
 import type { PasswordLogin } from '../../../types/terminal/terminal'
+import { useOpenSessionTab } from '../../tabs/useOpenSessionTab'
 import { useTerminalConnection } from '../useTerminalConnection'
+
+beforeEach(() => setActivePinia(createPinia()))
 
 const login: PasswordLogin = {
   address: 'host',
@@ -11,48 +16,39 @@ const login: PasswordLogin = {
   size: { columns: 80, rows: 24 },
 }
 
-test('keeps the target of an open session and not its password', async () => {
-  const connection = useTerminalConnection(new FakeTerminalService())
+function connectionOver(service: FakeTerminalService) {
+  return useTerminalConnection(useOpenSessionTab(service))
+}
+
+test('opens a tab, shows it and keeps no password', async () => {
+  const connection = connectionOver(new FakeTerminalService())
   const pending = connection.connect(login)
   expect(connection.connecting.value).toBe(true)
   await pending
+  const tabs = useTabStore()
   expect(connection.connecting.value).toBe(false)
-  expect(connection.session.value).toEqual({
-    id: 'fake-session',
-    target: { address: 'host', port: 22, user: 'root' },
-    endReason: null,
-  })
+  expect(tabs.activeTab?.sessionId).toBe('fake-session')
+  expect(JSON.stringify(tabs.tabs)).not.toContain('s3cret')
+})
+
+test('leaves the user on a tab picked while connecting', async () => {
+  const tabs = useTabStore()
+  const connection = connectionOver(new FakeTerminalService())
+  const pending = connection.connect(login)
+  tabs.activate('elsewhere')
+  await pending
+  expect(tabs.activeTabId).toBe('elsewhere')
 })
 
 test('exposes why connecting failed and clears it on the next try', async () => {
   const service = new FakeTerminalService()
-  const connection = useTerminalConnection(service)
+  const connection = connectionOver(service)
   const cause = { code: 'terminal.auth_rejected', detail: 'refused', params: {} }
   service.openError = new Error('x', { cause })
   await connection.connect(login)
   expect(connection.failure.value).toEqual(cause)
-  expect(connection.session.value).toBeNull()
-
+  expect(useTabStore().tabs).toEqual([])
   service.openError = null
   await connection.connect(login)
   expect(connection.failure.value).toBeNull()
-})
-
-test('keeps an ended session until starting over', async () => {
-  const service = new FakeTerminalService()
-  const connection = useTerminalConnection(service)
-  await connection.connect(login)
-  service.end('connection_lost')
-  expect(connection.session.value?.endReason).toBe('connection_lost')
-  connection.startOver()
-  expect(connection.session.value).toBeNull()
-})
-
-test('closes the session on disconnect', async () => {
-  const service = new FakeTerminalService()
-  const connection = useTerminalConnection(service)
-  await connection.connect(login)
-  await connection.disconnect()
-  expect(service.closed).toEqual(['fake-session'])
-  expect(connection.session.value?.endReason).toBe('closed')
 })

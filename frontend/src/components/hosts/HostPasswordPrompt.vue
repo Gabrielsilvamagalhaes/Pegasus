@@ -8,8 +8,6 @@ import type { Host } from '../../types/hosts/host'
 const props = defineProps<{
   host: Host
   connecting: boolean
-  /** The name of another host still connecting, which this one waits for. */
-  waitingFor: string | null
   failure: CallFailure | null
 }>()
 const emit = defineEmits<{ connect: [password: string]; cancel: [] }>()
@@ -24,13 +22,11 @@ const submitText = computed(() =>
   t(props.connecting ? 'hosts.connect.connecting' : 'hosts.connect.submit'),
 )
 
-const blocked = computed(() => props.connecting || props.waitingFor !== null)
-
 onMounted(() => passwordInput.value?.focus())
 
 function onPasswordSubmit(): void {
   const input = passwordInput.value
-  if (!input || blocked.value) return
+  if (!input || props.connecting) return
   emit('connect', input.value)
   input.value = ''
 }
@@ -44,12 +40,9 @@ function onPasswordSubmit(): void {
       {{ t('hosts.connect.password') }}
       <input ref="passwordInput" name="host-password" type="password" autocomplete="off" />
     </label>
-    <p v-if="waitingFor !== null" role="status">
-      {{ t('hosts.connect.waiting', { name: waitingFor }) }}
-    </p>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <div class="actions">
-      <button type="submit" :disabled="blocked">{{ submitText }}</button>
+      <button type="submit" :disabled="connecting">{{ submitText }}</button>
       <button type="button" name="cancel" :disabled="connecting" @click="emit('cancel')">
         {{ t('hosts.connect.cancel') }}
       </button>

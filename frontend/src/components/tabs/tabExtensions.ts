@@ -1,0 +1,21 @@
+import type { Component } from 'vue'
+import type { SessionTab } from '../../types/tabs/tab'
+
+/** A component told which tab it belongs to by its `tab` prop. */
+export type TabExtension = Component<{ tab: SessionTab }>
+
+/**
+ * Marks shown in a tab next to its title. A feature adds one line here.
+ *
+ * @example DisconnectedMark,
+ */
+export const tabDecorationEntries: readonly TabExtension[] = []
+
+/**
+ * Layers over the terminal of a tab. A feature adds one line here. Each layer
+ * positions itself inside the terminal area and renders nothing when it has
+ * nothing to say.
+ *
+ * @example ReconnectOverlay,
+ */
+export const tabOverlayEntries: readonly TabExtension[] = []

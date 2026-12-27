@@ -1,11 +1,22 @@
 import { expect, test } from 'vitest'
 import type { PasswordLogin, TerminalSize } from '../../../types/terminal/terminal'
 import {
+  type BackendSession,
   createWailsTerminalService,
   type TerminalBindings,
   type TerminalEventPayloads,
   type TerminalEventSource,
 } from '../wailsTerminalService'
+
+const backendSession: BackendSession = {
+  sessionId: 'one',
+  hostId: '',
+  label: '',
+  address: '10.0.0.1',
+  port: 22,
+  user: 'root',
+  opener: 'agent',
+}
 
 class FakeTerminalBindings implements TerminalBindings {
   readonly calls: unknown[][] = []
@@ -29,6 +40,10 @@ class FakeTerminalBindings implements TerminalBindings {
 
   async Close(id: string): Promise<void> {
     this.calls.push(['close', id])
+  }
+
+  async ListSessions(): Promise<BackendSession[]> {
+    return [backendSession]
   }
 }
 
@@ -89,4 +104,13 @@ test('delivers the end of the subscribed session only', () => {
   events.emit('terminal:ended', { sessionId: 'two', reason: 'closed' })
   events.emit('terminal:ended', { sessionId: 'one', reason: 'exited' })
   expect(reasons).toEqual(['exited'])
+})
+
+test('lists sessions and reports the ones opened', async () => {
+  const { events, service } = createFixture()
+  const opened: string[] = []
+  service.onOpened((session) => opened.push(`${session.sessionId} ${session.opener}`))
+  events.emit('session:opened', backendSession)
+  expect(opened).toEqual(['one agent'])
+  expect(await service.listSessions()).toEqual([backendSession])
 })

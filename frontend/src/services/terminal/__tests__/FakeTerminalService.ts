@@ -1,4 +1,5 @@
 import type {
+  LiveSession,
   PasswordLogin,
   TerminalEndReason,
   TerminalSessionId,
@@ -6,7 +7,10 @@ import type {
 } from '../../../types/terminal/terminal'
 import type { TerminalService, Unsubscribe } from '../terminalService'
 
-/** Records calls and lets a test play the backend with `print` and `end`. */
+/**
+ * Records calls and lets a test play the backend with `print`, `end` and
+ * `announce`. The first session is `sessionId`, the next ones add a number.
+ */
 export class FakeTerminalService implements TerminalService {
   readonly sessionId: TerminalSessionId = 'fake-session'
   readonly logins: PasswordLogin[] = []
@@ -14,15 +18,37 @@ export class FakeTerminalService implements TerminalService {
   readonly sizes: TerminalSize[] = []
   readonly credits: number[] = []
   readonly closed: TerminalSessionId[] = []
+  /** What `listSessions` returns. */
+  live: LiveSession[] = []
   /** When set, `openWithPassword` rejects with it. */
   openError: Error | null = null
-  private outputListeners = new Set<(chunk: Uint8Array) => void>()
-  private endListeners = new Set<(reason: TerminalEndReason) => void>()
+  private opened = 0
+  private openedListeners = new Set<(session: LiveSession) => void>()
+  private outputListeners = new Map<TerminalSessionId, Set<(chunk: Uint8Array) => void>>()
+  private endListeners = new Map<TerminalSessionId, Set<(reason: TerminalEndReason) => void>>()
 
   async openWithPassword(login: PasswordLogin): Promise<TerminalSessionId> {
     this.logins.push(login)
     if (this.openError) throw this.openError
-    return this.sessionId
+    return this.nextSessionId()
+  }
+
+  protected nextSessionId(): TerminalSessionId {
+    this.opened++
+    return this.opened === 1 ? this.sessionId : `${this.sessionId}-${this.opened}`
+  }
+
+  async listSessions(): Promise<LiveSession[]> {
+    return this.live
+  }
+
+  onOpened(listener: (session: LiveSession) => void): Unsubscribe {
+    this.openedListeners.add(listener)
+    return () => this.openedListeners.delete(listener)
+  }
+
+  announce(session: LiveSession): void {
+    for (const listener of this.openedListeners) listener(session)
   }
 
   async write(_: TerminalSessionId, typed: Uint8Array): Promise<void> {
@@ -39,25 +65,27 @@ export class FakeTerminalService implements TerminalService {
 
   async close(id: TerminalSessionId): Promise<void> {
     this.closed.push(id)
-    this.end('closed')
+    this.end('closed', id)
   }
 
-  onOutput(_: TerminalSessionId, listener: (chunk: Uint8Array) => void): Unsubscribe {
-    this.outputListeners.add(listener)
-    return () => this.outputListeners.delete(listener)
+  onOutput(id: TerminalSessionId, listener: (chunk: Uint8Array) => void): Unsubscribe {
+    const listeners = this.outputListeners.get(id) ?? new Set()
+    this.outputListeners.set(id, listeners.add(listener))
+    return () => listeners.delete(listener)
   }
 
-  onEnded(_: TerminalSessionId, listener: (reason: TerminalEndReason) => void): Unsubscribe {
-    this.endListeners.add(listener)
-    return () => this.endListeners.delete(listener)
+  onEnded(id: TerminalSessionId, listener: (reason: TerminalEndReason) => void): Unsubscribe {
+    const listeners = this.endListeners.get(id) ?? new Set()
+    this.endListeners.set(id, listeners.add(listener))
+    return () => listeners.delete(listener)
   }
 
-  print(text: string): void {
+  print(text: string, id: TerminalSessionId = this.sessionId): void {
     const chunk = new TextEncoder().encode(text)
-    for (const listener of this.outputListeners) listener(chunk)
+    for (const listener of this.outputListeners.get(id) ?? []) listener(chunk)
   }
 
-  end(reason: TerminalEndReason): void {
-    for (const listener of [...this.endListeners]) listener(reason)
+  end(reason: TerminalEndReason, id: TerminalSessionId = this.sessionId): void {
+    for (const listener of [...(this.endListeners.get(id) ?? [])]) listener(reason)
   }
 }

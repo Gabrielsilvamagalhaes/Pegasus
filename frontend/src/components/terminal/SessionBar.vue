@@ -1,21 +1,45 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import type { TerminalSession } from '../../composables/terminal/useTerminalConnection'
+import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
+import { injectRequired } from '../../services/injectRequired'
+import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
+import type { SessionTab } from '../../types/tabs/tab'
 
-defineProps<{ session: TerminalSession }>()
-const emit = defineEmits<{ disconnect: []; startOver: [] }>()
+defineProps<{ tab: SessionTab }>()
+const emit = defineEmits<{ disconnect: []; closeTab: [] }>()
 
 const { t } = useI18n()
+const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
 </script>
 
 <template>
   <div class="bar">
-    <span class="target">{{ t('terminal.session.target', { ...session.target }) }}</span>
-    <template v-if="session.endReason">
-      <span role="status">{{ t(`terminal.ended.${session.endReason}`) }}</span>
-      <button type="button" @click="emit('startOver')">{{ t('terminal.session.startOver') }}</button>
+    <span class="target" :title="t('terminal.session.clipboardHint')">
+      {{ t('terminal.session.target', { ...tab }) }}
+    </span>
+    <button
+      type="button"
+      name="font-smaller"
+      :aria-label="t('terminal.session.fontSmaller')"
+      @click="fontSize.apply('fontSmaller')"
+    >
+      A−
+    </button>
+    <button
+      type="button"
+      name="font-larger"
+      :aria-label="t('terminal.session.fontLarger')"
+      @click="fontSize.apply('fontLarger')"
+    >
+      A+
+    </button>
+    <template v-if="tab.endReason">
+      <span role="status">{{ t(`terminal.ended.${tab.endReason}`) }}</span>
+      <button type="button" name="close-session-tab" @click="emit('closeTab')">
+        {{ t('terminal.session.closeTab') }}
+      </button>
     </template>
-    <button v-else type="button" @click="emit('disconnect')">
+    <button v-else type="button" name="disconnect" @click="emit('disconnect')">
       {{ t('terminal.session.disconnect') }}
     </button>
   </div>
