@@ -124,7 +124,7 @@ func (a *transferAttempt) run(ctx context.Context) (ToolOutput, error) {
 	}
 	defer func() { _ = plan.Close() }()
 	opening.Stop()
-	if err := describeTransfer(ctx, transferText(plan)); err != nil {
+	if err := transferEntryOf(ctx).describe(transferText(plan)); err != nil {
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
 	return a.ask(ctx, plan)
@@ -145,6 +145,9 @@ func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOut
 	a.call.Decide(ApprovedByUser)
 	if refusal, err := a.changedSince(ctx); refusal != nil || err != nil {
 		return refusal, err
+	}
+	if err := transferEntryOf(ctx).start(); err != nil {
+		return nil, &AgentError{Message: unrecordedTransferText}
 	}
 	return a.copy(ctx, plan)
 }

@@ -87,6 +87,9 @@ type Attempt struct {
 	// InvalidInput means that Command holds the arguments of a call that did
 	// not fit the tool, not a command.
 	InvalidInput bool
+	// IsTransfer means that Command describes a file transfer. Its entry is
+	// OutcomePending until the copy starts, and OutcomeRunning from then on.
+	IsTransfer bool
 }
 
 // Result is how an attempt ended.
