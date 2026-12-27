@@ -23,6 +23,7 @@
     "unreachable": "The server did not answer. Check the address, the port and your network.",
     "auth_rejected": "The server refused this user and password.",
     "host_key_rejected": "The server's identity was not accepted, so the connection was stopped.",
+    "shell_timeout": "You are logged in, but the server did not start a shell in time.",
     "unknown": "The connection failed: {detail}"
   }
 }

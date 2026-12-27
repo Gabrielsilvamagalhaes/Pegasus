@@ -8,19 +8,20 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strings"
 	"time"
 
 	gossh "golang.org/x/crypto/ssh"
 )
 
-// Timeouts of the two phases of a connection attempt.
+// Timeouts of the phases between dialing and a usable shell.
 const (
 	// ConnectTimeout bounds the TCP connection.
 	ConnectTimeout = 15 * time.Second
 	// handshakeTimeout bounds key exchange plus authentication, without the
 	// time a HostKeyVerifier spends asking the user.
 	handshakeTimeout = 20 * time.Second
+	// shellTimeout bounds opening the channel, the PTY and the login shell.
+	shellTimeout = 20 * time.Second
 )
 
 // Reasons a connection attempt fails that callers branch on with errors.Is.
@@ -45,8 +46,10 @@ type NetworkDialer interface {
 //
 //	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, verifier)
 type Dialer struct {
-	network  NetworkDialer
-	verifier HostKeyVerifier
+	network          NetworkDialer
+	verifier         HostKeyVerifier
+	handshakeTimeout time.Duration
+	shellTimeout     time.Duration
 }
 
 // NewDialer returns a Dialer that connects through network and trusts the
@@ -54,7 +57,9 @@ type Dialer struct {
 //
 //	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.AcceptAnyHostKey{})
 func NewDialer(network NetworkDialer, verifier HostKeyVerifier) *Dialer {
-	return &Dialer{network: network, verifier: verifier}
+	return &Dialer{
+		network: network, verifier: verifier, handshakeTimeout: handshakeTimeout, shellTimeout: shellTimeout,
+	}
 }
 
 // Dial makes one connection attempt with one credential. Trying another
@@ -79,7 +84,7 @@ func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential)
 		_ = conn.Close()
 		return nil, fmt.Errorf("log in to %s as %q: %w", target.Endpoint, target.User, err)
 	}
-	return &clientConnection{client: client}, nil
+	return &clientConnection{client: client, shellTimeout: d.shellTimeout}, nil
 }
 
 func (d *Dialer) handshake(
@@ -87,19 +92,20 @@ func (d *Dialer) handshake(
 ) (*gossh.Client, error) {
 	// NewClientConn takes no context, so cancelling closes the connection under it.
 	stopWatching := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	deadline := handshakeDeadline{conn: conn, timeout: handshakeTimeout}
-	deadline.start()
+	deadline := startDeadline(conn, d.handshakeTimeout)
+	var progress authProgress
 	config := &gossh.ClientConfig{
 		User:            target.User,
 		Auth:            methods,
 		HostKeyCallback: d.hostKeyCallback(ctx, target.Endpoint, deadline),
+		AuthCallback:    progress.observe,
 	}
 	clientConn, channels, requests, err := gossh.NewClientConn(conn, target.Endpoint.String(), config)
 	if !stopWatching() {
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, classifyHandshakeError(err)
+		return nil, progress.classify(err)
 	}
 	deadline.clear()
 	return gossh.NewClient(clientConn, channels, requests), nil
@@ -118,24 +124,18 @@ func (d *Dialer) hostKeyCallback(
 	}
 }
 
-// classifyHandshakeError matches on text because x/crypto exports no error for
-// a client whose authentication failed. Message 51 is SSH_MSG_USERAUTH_FAILURE:
-// x/crypto calls it unexpected when a server refuses keyboard-interactive
-// without a prompt, as OpenSSH without PAM does.
-func classifyHandshakeError(err error) error {
-	reason := err.Error()
-	if strings.Contains(reason, "unable to authenticate") || strings.Contains(reason, "unexpected message type 51") {
-		return fmt.Errorf("%w: %w", ErrAuthRejected, err)
-	}
-	return err
-}
-
 // handshakeDeadline limits how long a silent server can hold a connection
 // attempt. Errors from SetDeadline are ignored: they only happen on a closed
 // connection, which the handshake itself reports.
 type handshakeDeadline struct {
 	conn    net.Conn
 	timeout time.Duration
+}
+
+func startDeadline(conn net.Conn, timeout time.Duration) handshakeDeadline {
+	deadline := handshakeDeadline{conn: conn, timeout: timeout}
+	deadline.start()
+	return deadline
 }
 
 func (h handshakeDeadline) start() { _ = h.conn.SetDeadline(time.Now().Add(h.timeout)) }

@@ -127,13 +127,30 @@ type HostKey struct {
 
 A nil error accepts the key. Any other error stops the connection before a credential is sent and
 reaches the caller of `Dial` wrapped in `ssh.ErrHostKeyRejected`. The handshake timeout is paused
-during the call, so an implementation can wait for the user. `ssh.AcceptAnyHostKey` accepts
-everything and exists for the spike only: #7 replaces it in `composeDependencies`.
+during the call, so an implementation can wait for the user. `ctx` is the one given to `Dial`: it
+ends when the caller cancels or the application quits, not when the server hangs up. A server that
+left during the question is only noticed after the call returns, so an implementation that waits for
+the user should have its own limit. `ssh.AcceptAnyHostKey` accepts everything and exists for the
+spike only: #7 replaces it in `composeDependencies`.
 
 ### Errors and events that cross to the frontend
 
-- A service returns `*app.CodedError{Code, Detail}` for a failure the user must understand. The
-  frontend reads it with `readCallFailure` and translates `<feature>.errors.<code>`.
+- A service returns `*app.CodedError{Code, Detail, Params}` for a failure the user must understand.
+  `Code` is `<feature>.<code>`, and the feature that owns it translates it as
+  `<feature>.errors.<code>` in its own locale file, with `Params` as placeholders. The frontend reads
+  the failure with `readCallFailure` and explains it with `useFailureText`, wherever it is shown.
+- A code travels through services that do not know it. Services build their error with
+  `codeError(err, fallback)`, which first looks along the chain of `err` for a code. A core error
+  carries one by implementing two methods, without importing `internal/app`:
+
+  ```go
+  FailureCode() string              // "hostkeys.changed"
+  FailureParams() map[string]string // {"known": "SHA256:...", "presented": "SHA256:..."}, or nil
+  ```
+
+  So #7 returns such an error from its `HostKeyVerifier`, adds `locales/en/hostkeys.json`, and
+  changes neither the terminal service nor the terminal's messages. The same holds for a
+  `CredentialSource`. Codes and params never contain a secret.
 - Wails runs calls concurrently and delivers events in order. Calls that must keep their order go
   through `createCoalescedSender`.
 - Terminal output is paced: a session emits only as many bytes as the frontend granted with

@@ -16,6 +16,18 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 )
 
+// StallPoint is where a LoopbackServer stops answering, as a stuck server does.
+//
+//	server.Stall = sshtest.StallShell
+type StallPoint string
+
+// The points a server can stall at. The zero value never stalls.
+const (
+	StallAuthentication StallPoint = "authentication"
+	StallChannel        StallPoint = "channel"
+	StallShell          StallPoint = "shell"
+)
+
 // LoopbackServer is an in-process SSH server reached through a Unix socket
 // pair, so transport tests run the real protocol without a network. Its shell
 // echoes what is typed, exits on "exit\n" and hangs up on "drop\n".
@@ -26,6 +38,13 @@ import (
 type LoopbackServer struct {
 	// PromptOnly makes the server offer keyboard-interactive and no password.
 	PromptOnly bool
+	// PromptToo makes the server offer keyboard-interactive beside the password.
+	PromptToo bool
+	// SecondPrompt, when set, is a hidden question the server asks after it
+	// accepted the password, as one asking for a one-time code does.
+	SecondPrompt string
+	// Stall is where the server stops answering.
+	Stall StallPoint
 	// Sizes receives the PTY size at start and after every resize.
 	Sizes chan [2]uint32
 
@@ -33,6 +52,8 @@ type LoopbackServer struct {
 	signer   gossh.Signer
 	mutex    sync.Mutex
 	conns    []net.Conn
+	answers  []string
+	closing  chan struct{}
 	serving  sync.WaitGroup
 }
 
@@ -48,7 +69,9 @@ func NewLoopbackServer(password string) *LoopbackServer {
 	if err != nil {
 		panic(fmt.Sprintf("build host key signer: %v", err))
 	}
-	return &LoopbackServer{Sizes: make(chan [2]uint32, 16), password: password, signer: signer}
+	return &LoopbackServer{
+		Sizes: make(chan [2]uint32, 16), password: password, signer: signer, closing: make(chan struct{}),
+	}
 }
 
 // Fingerprint returns the SHA256 fingerprint of the server's host key.
@@ -56,6 +79,15 @@ func NewLoopbackServer(password string) *LoopbackServer {
 //	want := server.Fingerprint()
 func (s *LoopbackServer) Fingerprint() string {
 	return gossh.FingerprintSHA256(s.signer.PublicKey())
+}
+
+// Answers returns what clients answered to keyboard-interactive prompts.
+//
+//	if slices.Contains(server.Answers()[1:], "s3cret") { t.Error("password sent twice") }
+func (s *LoopbackServer) Answers() []string {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return append([]string(nil), s.answers...)
 }
 
 // DialContext returns the client end of a new connection to the server. It
@@ -78,6 +110,7 @@ func (s *LoopbackServer) DialContext(context.Context, string, string) (net.Conn,
 //
 //	defer server.Close()
 func (s *LoopbackServer) Close() {
+	close(s.closing)
 	s.mutex.Lock()
 	for _, conn := range s.conns {
 		_ = conn.Close()
@@ -94,6 +127,9 @@ func (s *LoopbackServer) serve(conn net.Conn) {
 	}
 	s.serving.Go(func() { gossh.DiscardRequests(requests) })
 	for offered := range channels {
+		if s.Stall == StallChannel {
+			continue
+		}
 		channel, channelRequests, err := offered.Accept()
 		if err != nil {
 			return
@@ -111,26 +147,67 @@ func (s *LoopbackServer) config() *gossh.ServerConfig {
 		return config
 	}
 	config.PasswordCallback = func(_ gossh.ConnMetadata, typed []byte) (*gossh.Permissions, error) {
-		return nil, s.checkPassword(string(typed))
+		return s.acceptPassword(string(typed))
 	}
-	// OpenSSH built without PAM advertises keyboard-interactive and then
-	// refuses it without asking anything.
-	config.KeyboardInteractiveCallback = func(
-		gossh.ConnMetadata, gossh.KeyboardInteractiveChallenge,
-	) (*gossh.Permissions, error) {
-		return nil, errors.New("no keyboard-interactive devices")
+	switch {
+	case s.PromptToo:
+		config.KeyboardInteractiveCallback = s.checkPrompt
+	case s.SecondPrompt == "":
+		config.KeyboardInteractiveCallback = refuseWithoutPrompt
 	}
 	return config
+}
+
+// refuseWithoutPrompt is what OpenSSH built without PAM does: it advertises
+// keyboard-interactive and then refuses it without asking anything.
+func refuseWithoutPrompt(gossh.ConnMetadata, gossh.KeyboardInteractiveChallenge) (*gossh.Permissions, error) {
+	return nil, errors.New("no keyboard-interactive devices")
 }
 
 func (s *LoopbackServer) checkPrompt(
 	_ gossh.ConnMetadata, challenge gossh.KeyboardInteractiveChallenge,
 ) (*gossh.Permissions, error) {
-	answers, err := challenge("", "", []string{"Password: "}, []bool{false})
+	answer, err := s.ask(challenge, "Password: ")
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.checkPassword(answers[0])
+	if err := s.checkPassword(answer); err != nil || s.SecondPrompt == "" {
+		return nil, err
+	}
+	return s.checkSecondPrompt(nil, challenge)
+}
+
+// acceptPassword handles the plain password method.
+func (s *LoopbackServer) acceptPassword(typed string) (*gossh.Permissions, error) {
+	if s.Stall == StallAuthentication {
+		<-s.closing
+	}
+	if err := s.checkPassword(typed); err != nil || s.SecondPrompt == "" {
+		return nil, err
+	}
+	next := gossh.ServerAuthCallbacks{KeyboardInteractiveCallback: s.checkSecondPrompt}
+	return nil, &gossh.PartialSuccessError{Next: next}
+}
+
+// checkSecondPrompt never lets anyone in: tests only look at what was answered.
+func (s *LoopbackServer) checkSecondPrompt(
+	_ gossh.ConnMetadata, challenge gossh.KeyboardInteractiveChallenge,
+) (*gossh.Permissions, error) {
+	if _, err := s.ask(challenge, s.SecondPrompt); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("wrong code")
+}
+
+func (s *LoopbackServer) ask(challenge gossh.KeyboardInteractiveChallenge, question string) (string, error) {
+	answers, err := challenge("", "", []string{question}, []bool{false})
+	if err != nil {
+		return "", err
+	}
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.answers = append(s.answers, answers[0])
+	return answers[0], nil
 }
 
 func (s *LoopbackServer) checkPassword(typed string) error {
@@ -150,7 +227,7 @@ func (s *LoopbackServer) answerRequests(requests <-chan *gossh.Request) {
 		case "window-change":
 			s.recordSize(request.Payload)
 		}
-		if request.WantReply {
+		if request.WantReply && s.Stall != StallShell {
 			_ = request.Reply(true, nil)
 		}
 	}

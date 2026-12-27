@@ -1,9 +1,12 @@
 package session_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
@@ -104,6 +107,30 @@ func TestCloseAllEndsSessionsAndRefusesNewOnes(t *testing.T) {
 	if !errors.Is(err, session.ErrShuttingDown) {
 		t.Errorf("Open() error = %v, want ErrShuttingDown", err)
 	}
+}
+
+func TestCloseAllReleasesPendingOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dialer := &sshtest.FakeSSHDialer{Connection: &sshtest.FakeConnection{Hang: true}}
+		sessions := session.NewService(dialer, sessiontest.NewFakeObserver())
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		opened := make(chan error, 1)
+		go func() {
+			_, err := sessions.Open(ctx, openRequest(session.TypedPassword{Password: "x"}))
+			opened <- err
+		}()
+		synctest.Wait()
+		sessions.CloseAll()
+		select {
+		case err := <-opened:
+			if !errors.Is(err, session.ErrShuttingDown) {
+				t.Errorf("Open() error = %v, want ErrShuttingDown", err)
+			}
+		case <-time.After(time.Hour): // fake time
+			t.Error("Open() is still pending after CloseAll()")
+		}
+	})
 }
 
 func TestOpenAsksForAnotherCredentialAfterRejection(t *testing.T) {

@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // ErrInvalidTarget reports a target that cannot be dialed as typed.
@@ -42,8 +44,9 @@ type Target struct {
 //
 //	if err := target.Validate(); err != nil { return err }
 func (t Target) Validate() error {
-	if strings.TrimSpace(t.Endpoint.Address) == "" {
-		return fmt.Errorf("%w: address %q: expected a host name or IP", ErrInvalidTarget, t.Endpoint.Address)
+	if !isHostNameOrIP(t.Endpoint.Address) {
+		return fmt.Errorf("%w: address %q: expected a host name or IP alone, without user, port or brackets",
+			ErrInvalidTarget, t.Endpoint.Address)
 	}
 	if t.Endpoint.Port < 1 || t.Endpoint.Port > 65535 {
 		return fmt.Errorf("%w: port %d: expected 1-65535", ErrInvalidTarget, t.Endpoint.Port)
@@ -52,4 +55,17 @@ func (t Target) Validate() error {
 		return fmt.Errorf("%w: user %q: expected a login name", ErrInvalidTarget, t.User)
 	}
 	return nil
+}
+
+// isHostNameOrIP catches what people paste by habit, such as "root@host" or
+// "host:22". It leaves the finer rules of DNS names to the resolver.
+func isHostNameOrIP(address string) bool {
+	if _, err := netip.ParseAddr(address); err == nil {
+		return true
+	}
+	return address != "" && !strings.ContainsFunc(address, isForeignToHostName)
+}
+
+func isForeignToHostName(character rune) bool {
+	return !unicode.IsLetter(character) && !unicode.IsDigit(character) && !strings.ContainsRune(".-_", character)
 }

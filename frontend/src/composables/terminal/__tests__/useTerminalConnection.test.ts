@@ -27,9 +27,10 @@ test('keeps the target of an open session and not its password', async () => {
 test('exposes why connecting failed and clears it on the next try', async () => {
   const service = new FakeTerminalService()
   const connection = useTerminalConnection(service)
-  service.openError = new Error('x', { cause: { code: 'auth_rejected', detail: 'refused' } })
+  const cause = { code: 'terminal.auth_rejected', detail: 'refused', params: {} }
+  service.openError = new Error('x', { cause })
   await connection.connect(login)
-  expect(connection.failure.value).toEqual({ code: 'auth_rejected', detail: 'refused' })
+  expect(connection.failure.value).toEqual(cause)
   expect(connection.session.value).toBeNull()
 
   service.openError = null

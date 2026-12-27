@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"math"
 	"sync"
 )
 
@@ -24,7 +25,7 @@ func (c *outputCredit) grant(bytes int) {
 		return
 	}
 	c.mutex.Lock()
-	c.available += bytes
+	c.available = addSaturated(c.available, bytes)
 	c.mutex.Unlock()
 	c.firstOnce.Do(func() { close(c.first) })
 	select {
@@ -61,4 +62,13 @@ func (c *outputCredit) waitFirstGrant(ctx context.Context) {
 	case <-c.first:
 	case <-ctx.Done():
 	}
+}
+
+// addSaturated adds a positive amount without wrapping around: a balance that
+// turned negative would hold output back until the session closed.
+func addSaturated(balance, amount int) int {
+	if balance > math.MaxInt-amount {
+		return math.MaxInt
+	}
+	return balance + amount
 }

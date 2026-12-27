@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
@@ -15,7 +16,9 @@ import (
 //
 //	verifier := &sshtest.FakeHostKeyVerifier{Err: errors.New("changed key")}
 type FakeHostKeyVerifier struct {
-	Err       error
+	Err error
+	// Delay is how long each answer takes, as a user reading a prompt does.
+	Delay     time.Duration
 	Endpoints []ssh.Endpoint
 	Keys      []ssh.HostKey
 }
@@ -26,6 +29,7 @@ type FakeHostKeyVerifier struct {
 func (f *FakeHostKeyVerifier) VerifyHostKey(_ context.Context, endpoint ssh.Endpoint, key ssh.HostKey) error {
 	f.Endpoints = append(f.Endpoints, endpoint)
 	f.Keys = append(f.Keys, key)
+	time.Sleep(f.Delay)
 	return f.Err
 }
 
@@ -55,12 +59,18 @@ func (f *FakeSSHDialer) Dial(_ context.Context, _ ssh.Target, credential ssh.Cre
 type FakeConnection struct {
 	Shell   *FakeShell
 	OpenErr error
+	// Hang makes OpenShell wait for its context, as a stuck server does.
+	Hang bool
 }
 
 // OpenShell records the initial size on the shell and returns it.
 //
 //	shell, err := connection.OpenShell(ctx, size)
-func (f *FakeConnection) OpenShell(_ context.Context, size ssh.WindowSize) (ssh.Shell, error) {
+func (f *FakeConnection) OpenShell(ctx context.Context, size ssh.WindowSize) (ssh.Shell, error) {
+	if f.Hang {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if f.OpenErr != nil {
 		return nil, f.OpenErr
 	}

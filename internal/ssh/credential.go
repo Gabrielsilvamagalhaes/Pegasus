@@ -20,8 +20,9 @@ type Credential interface {
 	authMethods() ([]gossh.AuthMethod, error)
 }
 
-// Password authenticates with a login password. It formats as "[redacted]"
-// so that printing or logging a struct that holds one cannot leak it.
+// Password authenticates with a login password. It prints, logs and encodes as
+// "[redacted]", also inside another struct, so none of those can leak it.
+// Decoding JSON into one keeps the real value: that is how the frontend sends it.
 //
 //	connection, err := dialer.Dial(ctx, target, ssh.Password(typed))
 type Password string
@@ -41,26 +42,47 @@ func (p Password) GoString() string { return redactedSecret }
 //	slog.Info("event", "password", password) // password=[redacted]
 func (p Password) LogValue() slog.Value { return slog.StringValue(redactedSecret) }
 
+// MarshalText hides the password from encoding/json, and so from slog when a
+// logged struct holds one.
+//
+//	json.Marshal(ssh.Password("s3cret")) // "[redacted]"
+func (p Password) MarshalText() ([]byte, error) { return []byte(redactedSecret), nil }
+
 // authMethods offers keyboard-interactive too, because servers that log in
 // through PAM often disable the plain password method. The error is always nil
 // here, but reading a key can fail.
 //
 //nolint:unparam // the signature belongs to Credential
 func (p Password) authMethods() ([]gossh.AuthMethod, error) {
+	offer := &passwordOffer{password: p}
 	return []gossh.AuthMethod{
-		gossh.Password(string(p)),
-		gossh.KeyboardInteractive(p.answerChallenge),
+		gossh.PasswordCallback(offer.sendAsPassword),
+		gossh.KeyboardInteractive(offer.answerChallenge),
 	}, nil
 }
 
-// answerChallenge answers a lone hidden prompt only. Anything else, such as a
-// one-time code, must not receive the password.
-func (p Password) answerChallenge(_, _ string, questions []string, echos []bool) ([]string, error) {
+// passwordOffer sends the password at most once per connection attempt. A
+// server that asks again wants something else, such as a one-time code.
+type passwordOffer struct {
+	password Password
+	sent     bool
+}
+
+func (o *passwordOffer) sendAsPassword() (string, error) {
+	o.sent = true
+	return string(o.password), nil
+}
+
+// answerChallenge answers a lone hidden prompt. It cannot tell what the prompt
+// asks for, so a server that asks for a code before any password gets the
+// password.
+func (o *passwordOffer) answerChallenge(_, _ string, questions []string, echos []bool) ([]string, error) {
 	if len(questions) == 0 {
 		return nil, nil
 	}
-	if len(questions) != 1 || echos[0] {
+	if o.sent || len(questions) != 1 || echos[0] {
 		return nil, errUnsupportedChallenge
 	}
-	return []string{string(p)}, nil
+	o.sent = true
+	return []string{string(o.password)}, nil
 }

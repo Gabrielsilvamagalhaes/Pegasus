@@ -8,13 +8,15 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
-// Failures of the terminal, translated under terminal.errors in the frontend.
+// Failures of the terminal, translated under errors in locales/en/terminal.json.
+// Other features bring their own codes, see codeError.
 const (
-	codeInvalidTarget   ErrorCode = "invalid_target"
-	codeUnreachable     ErrorCode = "unreachable"
-	codeAuthRejected    ErrorCode = "auth_rejected"
-	codeHostKeyRejected ErrorCode = "host_key_rejected"
-	codeTerminalFailure ErrorCode = "unknown"
+	codeInvalidTarget   ErrorCode = "terminal.invalid_target"
+	codeUnreachable     ErrorCode = "terminal.unreachable"
+	codeAuthRejected    ErrorCode = "terminal.auth_rejected"
+	codeHostKeyRejected ErrorCode = "terminal.host_key_rejected"
+	codeShellTimeout    ErrorCode = "terminal.shell_timeout"
+	codeTerminalFailure ErrorCode = "terminal.unknown"
 )
 
 // terminalSessions is the part of session.Service this service drives.
@@ -82,7 +84,7 @@ func (t *TerminalService) OpenWithPassword(ctx context.Context, login PasswordLo
 		Size:        ssh.WindowSize(login.Size),
 	})
 	if err != nil {
-		return "", terminalFailure(err)
+		return "", codeError(err, terminalFailureCode)
 	}
 	return id, nil
 }
@@ -128,10 +130,6 @@ func (t *TerminalService) ServiceShutdown() error {
 	return nil
 }
 
-func terminalFailure(err error) *CodedError {
-	return &CodedError{Code: terminalFailureCode(err), Detail: err.Error()}
-}
-
 func terminalFailureCode(err error) ErrorCode {
 	switch {
 	case errors.Is(err, ssh.ErrInvalidTarget):
@@ -142,6 +140,8 @@ func terminalFailureCode(err error) ErrorCode {
 		return codeAuthRejected
 	case errors.Is(err, ssh.ErrHostKeyRejected):
 		return codeHostKeyRejected
+	case errors.Is(err, ssh.ErrShellTimeout):
+		return codeShellTimeout
 	default:
 		return codeTerminalFailure
 	}

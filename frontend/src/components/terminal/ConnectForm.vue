@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { PasswordLogin, TerminalTarget } from '../../types/terminal/terminal'
 
@@ -10,16 +11,13 @@ const emit = defineEmits<{ connect: [login: PasswordLogin] }>()
 /** Where the PTY starts. The terminal sends its real size as soon as it is drawn. */
 const initialSize = { columns: 80, rows: 24 }
 
-const { t, te } = useI18n()
+const { t } = useI18n()
+const textOf = useFailureText()
 const target = reactive<TerminalTarget>({ address: '', port: 22, user: '' })
 // Read from the element on submit so the password never becomes reactive state.
 const passwordInput = useTemplateRef<HTMLInputElement>('passwordInput')
 
-const failureText = computed(() => {
-  if (!props.failure) return ''
-  const key = `terminal.errors.${props.failure.code}`
-  return t(te(key) ? key : 'terminal.errors.unknown', { detail: props.failure.detail })
-})
+const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
 const submitText = computed(() =>
   t(props.connecting ? 'terminal.form.connecting' : 'terminal.form.submit'),
 )
