@@ -65,6 +65,7 @@ type agentDesk struct {
 	typist   *typingUser
 	registry *session.Registry
 	agent    *mcpsdk.ClientSession
+	agents   *session.AgentSessions
 }
 
 func newAgentDesk(t *testing.T) *agentDesk {
@@ -84,6 +85,7 @@ func newAgentDesk(t *testing.T) *agentDesk {
 	t.Cleanup(desk.sessions.CloseAll)
 	hostSessions := session.NewHostSessions(desk.hosts, desk.registry, session.NewHostPasswords(desk.secrets, desk.typist))
 	agentSessions := session.NewAgentSessions(desk.hosts, hostSessions, desk.registry)
+	desk.agents = agentSessions
 	desk.agent = connectAgent(t, mcp.Setup{Tools: []mcp.Tool{
 		mcp.NewOpenSessionTool(agentSessions), mcp.NewListSessionsTool(agentSessions), mcp.NewCloseSessionTool(agentSessions),
 	}})
@@ -185,6 +187,11 @@ func TestAgentSessionOpensWithTheSavedPasswordAndCloses(t *testing.T) {
 	desk.enter(t, "echo $((6*7))-$(whoami)")
 	desk.expect(t, "42-"+PasswordUser)
 	desk.expectListed(t, server, session.ControllerUser)
+	text, failed := desk.call(t, server, mcp.CloseSessionName, mcp.CloseSessionInput{SessionID: desk.id})
+	if !failed || !strings.Contains(text, "the user is in control") || len(desk.registry.List()) != 1 {
+		t.Errorf("close_session under the user = %s, want it refused", text)
+	}
+	check(t, desk.agents.HandBack(desk.id))
 	if text, failed := desk.call(t, server, mcp.CloseSessionName, mcp.CloseSessionInput{SessionID: desk.id}); failed {
 		t.Errorf("close_session = %s", text)
 	}
