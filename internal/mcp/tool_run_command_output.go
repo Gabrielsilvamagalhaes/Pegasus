@@ -38,7 +38,9 @@ func NewRunCommandOutputTool(sessions AgentCommandReader) Tool {
 	text := toolText{
 		name: RunCommandOutputName,
 		description: "Reads the output of the last command you ran in a session: the last lines, or the ones before a " +
-			"line when run_command returned only part of it. It also tells whether the command ended and its exit code.",
+			"line when run_command returned only part of it. It also tells whether the command ended and its exit code. " +
+			"After the user took control of the terminal and handed it back, it returns what the terminal showed since then, " +
+			"even if you ran no command.",
 		readOnly: true,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input ReadCommandInput) (RunCommandOutput, error) {
@@ -49,6 +51,6 @@ func NewRunCommandOutputTool(sessions AgentCommandReader) Tool {
 		if err != nil {
 			return RunCommandOutput{}, commandFailure(err)
 		}
-		return commandOutput(report), nil
+		return withControl(commandOutput(report), report), nil
 	})
 }

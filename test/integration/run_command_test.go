@@ -35,6 +35,7 @@ type commandDesk struct {
 	server   *Server
 	hosts    *host.Repository
 	agent    *mcpsdk.ClientSession
+	agents   *session.AgentSessions
 	verdict  approval.Verdict
 	approved []string
 }
@@ -62,6 +63,7 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 	hostSessions := session.NewHostSessions(desk.hosts, registry, session.NewHostPasswords(secrets, typist)).
 		WithShellIntegration(desk.hosts)
 	sessions := session.NewAgentSessions(desk.hosts, hostSessions, registry)
+	desk.agents = sessions
 	approvals := approval.NewQueue()
 	approvals.OnAsked(func(pending approval.Pending) {
 		desk.approved = append(desk.approved, pending.Text)
@@ -72,8 +74,9 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 	desk.agent = connectAgent(t, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
+			mcp.NewListSessionsTool(sessions),
 		},
-		Gates: []mcp.Gate{mcp.NewApprovalGate(sessions, approvals)},
+		Gates: []mcp.Gate{mcp.NewControlGate(sessions), mcp.NewApprovalGate(sessions, approvals)},
 	})
 	return desk
 }
@@ -95,6 +98,12 @@ func (d *commandDesk) open(t *testing.T, id host.ID) {
 		t.Fatalf("open_session failed: %s", failure)
 	}
 	d.id = opened.SessionID
+}
+
+// handBack is the user pressing the button that returns the terminal.
+func (d *commandDesk) handBack(t *testing.T) {
+	t.Helper()
+	check(t, d.agents.HandBack(d.id))
 }
 
 // call decodes the result of a tool in output, or returns why it failed.
@@ -219,6 +228,7 @@ func TestRunCommandShowsTheCommandInTheTabAndNothingOfPegasus(t *testing.T) {
 		desk.expectRun(t, "echo $((6*7))", "42", 0)
 		check(t, desk.sessions.Write(desk.id, []byte("half typed")))
 		desk.expect(t, "half typed")
+		desk.handBack(t)
 		desk.expectRun(t, "echo $((7*7))", "49", 0)
 		screen := desk.observer.Output()
 		if !strings.Contains(screen, "echo $((6*7))\r\n42\r\n") {
@@ -290,6 +300,7 @@ func TestRunCommandReturnsWhileACommandStillRuns(t *testing.T) {
 		}
 		// The user stops it in the tab.
 		check(t, desk.sessions.Write(desk.id, []byte("\x03")))
+		desk.handBack(t)
 		check(t, WaitFor(t.Context(), "the interrupted command", func(context.Context) error {
 			desk.call(t, mcp.RunCommandOutputName, mcp.ReadCommandInput{SessionID: desk.id}, &output)
 			if output.Status != mcp.StatusCompleted || output.ExitCode == nil || *output.ExitCode != 130 {
@@ -310,6 +321,7 @@ func TestRunCommandSurvivesWhatCommandsDoToTheShell(t *testing.T) {
 		// Escape leaves the insert mode of vi.
 		check(t, desk.sessions.Write(desk.id, []byte("abc\x1b")))
 		time.Sleep(time.Second)
+		desk.handBack(t)
 		desk.expectRun(t, "echo $((2+2)); stty -echo", "4", 0)
 		desk.expectRun(t, "stty echo; echo end", "end", 0)
 	})

@@ -49,6 +49,8 @@ type OpenRequest struct {
 	// AgentSessions.RunCommand. It needs bash or zsh as login shell, and
 	// changes nothing for the user with any other.
 	ShellIntegration bool
+	// control says who controls the terminal, for a session of an agent.
+	control *terminalControl
 }
 
 // Service opens sessions and routes calls to them by ID. It is safe for
@@ -110,6 +112,7 @@ func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 	if request.ShellIntegration {
 		opened.terminal = newCommandTerminal(opened.id, shell, connection, s.commands)
 	}
+	opened.useControl(request.control)
 	if err := s.start(opened); err != nil {
 		_ = connection.Close()
 		return "", err
@@ -125,7 +128,7 @@ func (s *Service) Write(id ID, typed []byte) error {
 	if err != nil {
 		return err
 	}
-	if err := target.typeIn(typed); err != nil {
+	if err := target.typeAsUser(typed); err != nil {
 		return fmt.Errorf("write to session %q: %w", id, err)
 	}
 	return nil

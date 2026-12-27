@@ -40,7 +40,8 @@ const (
 
 	noShellIntegrationText = "The command did not run: Pegasus cannot follow commands in this session. Either shell " +
 		"integration is switched off for the host, or its login shell is not bash or zsh, is older than version 5.1, has " +
-		"bracketed paste turned off, is still busy with its startup files or did not let itself be prepared. " +
+		"bracketed paste turned off, is still busy with its startup files or did not let itself be prepared, for " +
+		"instance because the user typed first. " +
 		"Ask the user to check the shell and the settings of the host in Pegasus, and then open a new session."
 	commandRunningText = "The command did not run: an earlier command is still running in this session. " +
 		"Use run_command_output to follow it, or open another session."
@@ -78,13 +79,16 @@ func (RunCommandInput) toolInput() {}
 //
 //	mcp.RunCommandOutput{Status: mcp.StatusDenied}
 type RunCommandOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, running, denied or approval_timed_out"`
+	Status CommandStatus `json:"status" jsonschema:"completed, running, denied, approval_timed_out or user_in_control; run_command_output also has no_command and outcome_unknown"`
 	// ExitCode is nil unless the command completed.
 	ExitCode  *int   `json:"exit_code,omitempty" jsonschema:"only for a completed command"`
 	Output    string `json:"output" jsonschema:"what the command printed, without escape sequences"`
 	Truncated bool   `json:"truncated" jsonschema:"whether there are lines before those in output"`
 	FirstLine int    `json:"first_line,omitempty" jsonschema:"the number of the first line in output, counted from 1"`
-	Notice    string `json:"notice,omitempty" jsonschema:"what to know or do about this result"`
+	Screen    string `json:"screen,omitempty" jsonschema:"only from run_command_output: what the terminal showed since the user took control of it, once they handed it back"`
+	// isTakenOver is for the gates: the command ran when the user took over.
+	isTakenOver bool
+	Notice      string `json:"notice,omitempty" jsonschema:"what to know or do about this result"`
 }
 
 func (RunCommandOutput) toolOutput() {}
@@ -97,9 +101,10 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 	text := toolText{
 		name: RunCommandName,
 		description: "Runs one command in the shell of one of your sessions, where the user watches it, and returns its " +
-			"output and exit code. The shell keeps its directory and variables between commands. The user may have to " +
+			"output and exit code. The shell keeps its directory and variables between commands, and aliases do not apply. The user may have to " +
 			"approve the command first, so the call can take minutes. Output is limited to the last lines. A command that " +
-			"takes longer than a minute returns the status running. Avoid commands that wait for input, such as editors.",
+			"takes longer than a minute returns the status running. Avoid commands that wait for input, such as editors. " +
+			"The user can take control of the terminal at any time: the status is then user_in_control until they hand it back.",
 		needsDecision: true,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input RunCommandInput) (RunCommandOutput, error) {
@@ -108,7 +113,7 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 			slog.Warn("agent_command_failed", "client_id", client, "session_id", input.SessionID, "error", err.Error())
 			return RunCommandOutput{}, commandFailure(err)
 		}
-		return commandOutput(report), nil
+		return withControl(commandOutput(report), report), nil
 	})
 }
 
@@ -149,6 +154,8 @@ func joinNotices(first, second string) string {
 // about commands.
 func commandFailure(err error) error {
 	switch {
+	case errors.Is(err, session.ErrUserInControl):
+		return errUserInControl
 	case errors.Is(err, session.ErrInvalidCommand):
 		return &AgentError{Message: fmt.Sprintf(invalidCommandFormat, session.MaxCommandBytes)}
 	case errors.Is(err, session.ErrNoShellIntegration):

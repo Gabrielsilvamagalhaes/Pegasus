@@ -64,8 +64,8 @@ type OwnerID string
 //	if found.Control == session.ControllerUser { return errUserInControl }
 type Controller string
 
-// Who can control an agent session. Until the takeover of issue #19 it is
-// always the agent.
+// Who can control an agent session. It starts with the agent, any key of the
+// user takes it, and only AgentSessions.HandBack gives it back.
 const (
 	ControllerAgent Controller = "agent"
 	ControllerUser  Controller = "user"
@@ -124,6 +124,8 @@ type AgentSessions struct {
 	mutex     sync.Mutex
 	owners    map[ID]OwnerID
 	listeners []func(ClosedByAgent)
+	// controlListeners hear of terminals that change hands.
+	controlListeners []func(ControlState)
 	// opening counts the calls of Open in progress on each host.
 	opening map[host.ID]int
 	// coolUntil holds the hosts that new openings must leave alone.
@@ -215,6 +217,7 @@ func (a *AgentSessions) connect(ctx context.Context, saved host.Host, source Hos
 		Size:        agentWindowSize,
 
 		ShellIntegration: a.hosts.wantsIntegration(ctx, saved.ID),
+		control:          newTerminalControl(a.announceControl),
 	})
 	if errors.Is(err, ErrHostNotEnabled) {
 		return "", err
@@ -281,7 +284,9 @@ func (a *AgentSessions) Find(ctx context.Context, owner OwnerID, id ID) (AgentSe
 	if err != nil {
 		return AgentSession{}, err
 	}
-	return agentSessionOf(entry), nil
+	return AgentSession{
+		ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label, Control: a.controllerOf(id),
+	}, nil
 }
 
 func unknownToClient(id ID) error {
@@ -323,13 +328,24 @@ func (a *AgentSessions) Close(ctx context.Context, owner OwnerID, id ID) error {
 }
 
 // Release forgets what a disconnected client owned. Its sessions stay open for
-// the user, and no client owns them anymore.
+// the user, who controls them from then on, and no client owns them anymore.
 //
 //	agentSessions.Release(owner)
 func (a *AgentSessions) Release(owner OwnerID) {
+	a.leaveToUser(a.disown(owner))
+}
+
+func (a *AgentSessions) disown(owner OwnerID) []ID {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	maps.DeleteFunc(a.owners, func(_ ID, other OwnerID) bool { return other == owner })
+	owned := []ID{}
+	for id, other := range a.owners {
+		if other == owner {
+			owned = append(owned, id)
+			delete(a.owners, id)
+		}
+	}
+	return owned
 }
 
 func (a *AgentSessions) requireEnabled(ctx context.Context, id host.ID) error {
@@ -431,12 +447,6 @@ func (a *AgentSessions) forgetClosed(id ID) []func(ClosedByAgent) {
 	defer a.mutex.Unlock()
 	delete(a.owners, id)
 	return slices.Clone(a.listeners)
-}
-
-func agentSessionOf(entry Entry) AgentSession {
-	return AgentSession{
-		ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label, Control: ControllerAgent,
-	}
 }
 
 // runningEntry leaves out a session whose shell ended while the next observer

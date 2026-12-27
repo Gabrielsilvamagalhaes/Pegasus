@@ -11,62 +11,96 @@
 #   D  the command ended, with its exit code    id: the one of the command
 #
 # Every expansion is quoted, because the user or a command may set IFS to
-# anything. Pegasus replaces @KEY@ and @SUDO@.
+# anything. A word of one letter is quoted too: it may be a global alias of zsh.
+# Pegasus replaces @KEY@ and @SUDO@.
 __pegasus_key=@KEY@; __pegasus_command=; __pegasus_id=
 __pegasus_mark() { builtin printf '\033]133;%s;aid=%s\007' "$1" "$2"; }
-if [ "${__pegasus_space-}" = off ]; then unsetopt histignorespace; fi
-unset __pegasus_space
 
 # A read-only variable would stop the script halfway. The try is in a subshell.
-if ! (PROMPT_COMMAND=; SUDO_PROMPT=; precmd_functions=(); zshaddhistory_functions=(); IFS=) 2>/dev/null; then
-__pegasus_mark F "$__pegasus_key"
+if ! (PROMPT_COMMAND=; SUDO_PROMPT=; precmd_functions=(); zshaddhistory_functions=()) 2>/dev/null; then
+__pegasus_mark 'F' "$__pegasus_key"
 else
 export SUDO_PROMPT='@SUDO@'
 
 # Reads an id, a length and a command, which comes encoded so that no key of the
 # line editor or of the terminal can change it, and marks the start of its
-# output. A command that did not arrive whole is not run.
+# output. A command that did not arrive whole is not run. A line goes to REPLY,
+# where IFS takes nothing from its end, since IFS may be read-only.
 __pegasus_receive() {
-local code=$? line= text= length=
+local code=$? REPLY= text= length=
 __pegasus_id=
-__pegasus_mark R "$__pegasus_key"
-IFS= builtin read -r __pegasus_id
-IFS= builtin read -r length
-while IFS= builtin read -r line && [ "$line" != . ]; do text=$text$line; done
+__pegasus_mark 'R' "$__pegasus_key"
+builtin read -r; __pegasus_id=$REPLY
+builtin read -r; length=$REPLY
+while builtin read -r && [ "$REPLY" != . ]; do text=$text$REPLY; done
 if [ "${#text}" != "$length" ]; then text= __pegasus_id=; fi
+__pegasus_code=$code
+__pegasus_hold
+if [ -z "$__pegasus_id" ]; then text=; fi
 __pegasus_command=$(builtin printf '%b.' "$text")
 __pegasus_command=${__pegasus_command%.}
 if [ -n "$__pegasus_command" ]; then __pegasus_remember; fi
-__pegasus_code=$code
-__pegasus_ifs=${IFS-unset}
-__pegasus_held=1
 __pegasus_private
-IFS=
-if [ -n "$__pegasus_id" ]; then __pegasus_mark C "$__pegasus_id"; fi
+if [ -n "$__pegasus_id" ]; then __pegasus_mark 'C' "$__pegasus_id"; fi
 }
 
-# Gives IFS and the last exit code back to the command.
+# Empties IFS until __pegasus_restore. A read-only one stays, and may cut
+# __pegasus_go in pieces that eval does not join to the same again. Then nothing
+# runs, now or later.
+__pegasus_hold() {
+local piece= joined=
+if (IFS=) 2>/dev/null; then
+__pegasus_ifs=${IFS-unset}
+__pegasus_held=1
+IFS=
+return
+fi
+for piece in $__pegasus_go; do joined="${joined:+$joined }$piece"; done
+if [ -z "$joined" ] || [ "$joined" != "$__pegasus_go" ]; then __pegasus_id= __pegasus_go=; fi
+}
+
+# Gives IFS and the last exit code back to the command. __pegasus_held goes last:
+# Ctrl+C may come before that, and __pegasus_end then does all of it again.
 __pegasus_restore() {
 if [ -n "${__pegasus_held-}" ]; then
-unset __pegasus_held
 if [ "$__pegasus_ifs" = unset ]; then unset IFS; else IFS=$__pegasus_ifs; fi
+unset __pegasus_held
 fi
 return "$__pegasus_code"
 }
 
+# The command runs with the aliases of the user off, so that what runs is what
+# the user approved and the policy judged (issue #19, f53). A global alias of zsh
+# can turn a word of "ls X file" into "| xargs". An alias acts when a line is
+# parsed, so this comes before the eval of the command. __pegasus_aliases says
+# that they were on, and goes only once they are again, as __pegasus_held does.
+__pegasus_plain() {
+if [ -n "${ZSH_VERSION-}" ]; then builtin unsetopt localoptions; fi
+if __pegasus_expands; then
+__pegasus_alias_save
+__pegasus_aliases=1
+__pegasus_private
+__pegasus_alias_off
+fi
+}
+
 # Runs right after the command, and again before the prompt for one that
 # Ctrl+C cut short. It puts the prompt hook back if the command removed it.
+# zsh with localoptions would undo what a function sets when that returns.
 __pegasus_end() {
 local code="${1-$?}"
+if [ -n "${ZSH_VERSION-}" ]; then builtin unsetopt localoptions; fi
 if [ -n "${__pegasus_held-}" ]; then __pegasus_restore; fi
+if [ -n "${__pegasus_aliases-}" ]; then __pegasus_alias_on; unset __pegasus_aliases; fi
 if [ -n "$__pegasus_id" ]; then __pegasus_mark "D;$code" "$__pegasus_id"; __pegasus_id=; fi
 __pegasus_hook
 return "$code"
 }
 __pegasus_prompt() {
 local code=$?
+if [ -n "${ZSH_VERSION-}" ]; then builtin unsetopt localoptions; fi
 __pegasus_end "$code"
-__pegasus_mark A "$__pegasus_key"
+__pegasus_mark 'A' "$__pegasus_key"
 return "$code"
 }
 
@@ -77,13 +111,17 @@ return "$code"
 # The line is one compound command without quotes, so that a shell which gets
 # only the end of it refuses it whole. __pegasus_receive leaves IFS empty, which
 # keeps __pegasus_go in one piece, and nothing in that is a glob.
-__pegasus_go='{ __pegasus_restore; } 2>/dev/null; builtin eval "$__pegasus_command"'
+__pegasus_go='{ __pegasus_plain; __pegasus_restore; } 2>/dev/null; builtin eval "$__pegasus_command"'
 __pegasus_line=' { { __pegasus_receive; } 2>/dev/null; builtin eval $__pegasus_go; { __pegasus_end; } 2>/dev/null; }'
 
 # __pegasus_private keeps the IDs out of the environment of the programs the
 # shell starts, also under "set -a", because whoever has one can forge a marker.
 if [ -n "${ZSH_VERSION-}" ]; then
-__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_code __pegasus_ifs __pegasus_held; }
+__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases; }
+__pegasus_expands() { [[ -o aliases ]]; }
+__pegasus_alias_save() { :; }
+__pegasus_alias_off() { builtin unsetopt aliases; }
+__pegasus_alias_on() { builtin setopt aliases; }
 typeset -ga precmd_functions zshaddhistory_functions
 __pegasus_remember() { builtin print -sr -- "$__pegasus_command"; }
 __pegasus_hook() {
@@ -98,7 +136,22 @@ __pegasus_part=$(builtin print -rP -- "${PROMPT-}")
 else
 # history -s replaces the line that called it, when that one was saved.
 __pegasus_remember() { builtin history -s -- "$__pegasus_command"; }
-__pegasus_private() { export -n __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_run __pegasus_code __pegasus_ifs __pegasus_held; }
+__pegasus_private() { export -n __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_run __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases; }
+# Turning expand_aliases on again inside PROMPT_COMMAND has no effect: bash puts
+# the parser back as it was. After Ctrl+C there is no other place, so the aliases
+# themselves are put aside. Names and values come in the same order.
+__pegasus_expands() { [ "${#BASH_ALIASES[@]}" -gt 0 ]; }
+__pegasus_alias_off() { builtin unalias -a; }
+__pegasus_alias_save() {
+__pegasus_alias_names=("${!BASH_ALIASES[@]}")
+__pegasus_alias_values=("${BASH_ALIASES[@]}")
+}
+__pegasus_alias_on() {
+local at=
+for at in "${!__pegasus_alias_names[@]}"; do
+builtin alias -- "${__pegasus_alias_names[$at]}=${__pegasus_alias_values[$at]}"
+done
+}
 # A user who exports PROMPT_COMMAND hands it to shells without these functions.
 # There __pegasus_run is unset, and the hook only keeps the last exit code.
 __pegasus_run=__pegasus_prompt
@@ -115,14 +168,6 @@ bind -m vi-command '"\C-x\C-]": kill-whole-line' 2>/dev/null
 bind -m emacs "\"\C-x\C-_\": \"\C-x\C-]$__pegasus_line\C-m\"" 2>/dev/null
 bind -m vi-insert "\"\C-x\C-_\": \"\C-x\C-]$__pegasus_line\C-m\"" 2>/dev/null
 bind -m vi-command "\"\C-x\C-_\": \"\C-x\C-]i$__pegasus_line\C-m\"" 2>/dev/null
-__pegasus_macro=$(HISTTIMEFORMAT= builtin history 1)
-case "$__pegasus_macro" in
-*__pegasus_script*)
-__pegasus_macro=${__pegasus_macro#"${__pegasus_macro%%[0-9]*}"}
-builtin history -d "${__pegasus_macro%%[!0-9]*}"
-;;
-esac
-unset __pegasus_macro
 __pegasus_part=${PS1-}
 __pegasus_part=${__pegasus_part//\\n/$'\n'}
 fi
@@ -131,4 +176,4 @@ __pegasus_mark "L;${#__pegasus_part}" "$__pegasus_key"
 __pegasus_hook
 __pegasus_private
 fi
-unset __pegasus_map __pegasus_script __pegasus_part __pegasus_rest
+unset __pegasus_map

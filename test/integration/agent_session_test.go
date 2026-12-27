@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -162,6 +163,14 @@ func (d *agentDesk) open(t *testing.T, server *Server, id host.ID) {
 	d.id = entries[0].SessionID
 }
 
+func (d *agentDesk) expectListed(t *testing.T, server *Server, control session.Controller) {
+	t.Helper()
+	listed, _ := d.call(t, server, mcp.ListSessionsName, mcp.ListSessionsInput{})
+	if !strings.Contains(listed, string(d.id)) || !strings.Contains(listed, fmt.Sprintf(`"control":%q`, control)) {
+		t.Errorf("list_sessions = %s, want the session under control of the %s", listed, control)
+	}
+}
+
 func TestAgentSessionOpensWithTheSavedPasswordAndCloses(t *testing.T) {
 	server := Start(t.Context(), t)
 	desk := newAgentDesk(t)
@@ -172,12 +181,10 @@ func TestAgentSessionOpensWithTheSavedPasswordAndCloses(t *testing.T) {
 	if len(desk.typist.asked) != 0 {
 		t.Error("the user was asked for a password that is saved")
 	}
+	desk.expectListed(t, server, session.ControllerAgent)
 	desk.enter(t, "echo $((6*7))-$(whoami)")
 	desk.expect(t, "42-"+PasswordUser)
-	listed, _ := desk.call(t, server, mcp.ListSessionsName, mcp.ListSessionsInput{})
-	if !strings.Contains(listed, string(desk.id)) || !strings.Contains(listed, `"control":"agent"`) {
-		t.Errorf("list_sessions = %s, want the session under control of the agent", listed)
-	}
+	desk.expectListed(t, server, session.ControllerUser)
 	if text, failed := desk.call(t, server, mcp.CloseSessionName, mcp.CloseSessionInput{SessionID: desk.id}); failed {
 		t.Errorf("close_session = %s", text)
 	}

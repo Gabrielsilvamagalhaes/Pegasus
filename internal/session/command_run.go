@@ -75,6 +75,14 @@ type CommandState string
 const (
 	CommandStillRunning CommandState = "running"
 	CommandCompleted    CommandState = "completed"
+	// CommandTakenOver means that the user has the terminal, and that they took
+	// it before the command ended. The output is what it printed until then.
+	CommandTakenOver CommandState = "user_in_control"
+	// CommandNone comes with a Screen only: no command of the client started.
+	CommandNone CommandState = "none"
+	// CommandLost comes with a Screen only: the command was given to the shell,
+	// and nothing can tell how it ended.
+	CommandLost CommandState = "outcome_unknown"
 )
 
 // CommandReport is what is known about a command.
@@ -85,6 +93,9 @@ type CommandReport struct {
 	// ExitCode only means something for a completed command.
 	ExitCode int
 	Output   OutputPage
+	// Screen is the end of what the terminal showed since the user last took it.
+	// It is empty until they hand it back, and again once another command runs.
+	Screen OutputPage
 }
 
 // commandRun is one command of an agent. The mutex of its terminal guards it,
@@ -95,8 +106,7 @@ type commandRun struct {
 	command string
 	// isCalledOff tells whether the call that asked for the command ended.
 	isCalledOff func() bool
-	// raw is output of the command that is not in output yet.
-	raw []byte
+	recording
 	// sent is set once the shell was given the command, and withdrawn when the
 	// caller stopped waiting before that. Never both.
 	sent      bool
@@ -106,7 +116,14 @@ type commandRun struct {
 	completed bool
 	started   chan struct{}
 	ended     chan struct{}
+	// seized is closed when the user takes the terminal before the end.
+	seized chan struct{}
+}
 
+// recording is terminal output that turns into lines. The mutex of the terminal
+// guards raw, which is what is not in output yet.
+type recording struct {
+	raw []byte
 	// reading guards output, which takes long to read compared to a key press.
 	// It is taken before the mutex of the terminal.
 	reading sync.Mutex
@@ -115,7 +132,8 @@ type commandRun struct {
 
 func newCommandRun(id string, owner OwnerID, command string) *commandRun {
 	return &commandRun{
-		id: id, owner: owner, command: command, isCalledOff: func() bool { return false }, started: make(chan struct{}), ended: make(chan struct{}),
+		id: id, owner: owner, command: command, isCalledOff: func() bool { return false },
+		started: make(chan struct{}), ended: make(chan struct{}), seized: make(chan struct{}),
 	}
 }
 
@@ -127,35 +145,58 @@ func (c *commandRun) end(exitCode int, completed bool) {
 	close(c.ended)
 }
 
+func (c *commandRun) seize() {
+	if !isClosed(c.seized) {
+		close(c.seized)
+	}
+}
+
 // report leaves the secrets of the markers out: a command can print the
 // variables of the shell, and whoever knows a secret could forge its marker.
 func (t *commandTerminal) report(run *commandRun, before int) CommandReport {
 	report := t.readOutput(run)
-	run.reading.Lock()
-	report.Output = run.output.page(before)
-	run.reading.Unlock()
-	for _, secret := range []string{t.key, run.id} {
-		report.Output.Text = strings.ReplaceAll(report.Output.Text, secret, "***")
-	}
+	report.Output = t.pageOf(&run.recording, before, run.id)
 	return report
+}
+
+func (t *commandTerminal) pageOf(recorded *recording, before int, secrets ...string) OutputPage {
+	recorded.reading.Lock()
+	page := recorded.output.page(before)
+	recorded.reading.Unlock()
+	for _, secret := range append(secrets, t.key) {
+		page.Text = strings.ReplaceAll(page.Text, secret, "***")
+	}
+	return page
 }
 
 // readOutput turns what a command printed into lines, without holding up the
 // keys of the user. It returns the state of the command as of that output, so
-// one that completed has all of it.
+// one that completed has all of it. How a command ended that the user took over
+// is theirs until they hand the terminal back.
 func (t *commandTerminal) readOutput(run *commandRun) CommandReport {
-	run.reading.Lock()
-	defer run.reading.Unlock()
 	report := CommandReport{State: CommandStillRunning}
-	t.mutex.Lock()
-	raw := run.raw
-	run.raw = nil
-	if run.completed {
-		report.State, report.ExitCode = CommandCompleted, run.exitCode
-	}
-	t.mutex.Unlock()
-	run.output.write(raw)
+	t.digest(&run.recording, func() {
+		switch {
+		case isClosed(run.seized) && t.control.isUser():
+			report.State = CommandTakenOver
+		case run.completed:
+			report.State, report.ExitCode = CommandCompleted, run.exitCode
+		}
+	})
 	return report
+}
+
+// digest turns what was recorded so far into lines. inspect runs under the mutex
+// of the terminal, at the moment the lines end at.
+func (t *commandTerminal) digest(recorded *recording, inspect func()) {
+	recorded.reading.Lock()
+	defer recorded.reading.Unlock()
+	t.mutex.Lock()
+	raw := recorded.raw
+	recorded.raw = nil
+	inspect()
+	t.mutex.Unlock()
+	recorded.output.write(raw)
 }
 
 func isClosed(channel <-chan struct{}) bool {

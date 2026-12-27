@@ -1,0 +1,97 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useHandBack } from '../../composables/takeover/useHandBack'
+import { useTerminalControl } from '../../composables/takeover/useTerminalControl'
+import { useFailureText } from '../../composables/useFailureText'
+import { injectRequired } from '../../services/injectRequired'
+import { takeoverServiceKey } from '../../services/takeover/takeoverService'
+import type { TerminalSessionId } from '../../types/terminal/terminal'
+
+const props = defineProps<{ sessionId: TerminalSessionId }>()
+
+const { t } = useI18n()
+const textOf = useFailureText()
+const service = injectRequired(takeoverServiceKey)
+const control = useTerminalControl(service, props.sessionId)
+const { handingBack, failure, handBack } = useHandBack(service, props.sessionId)
+
+const holder = computed(() => (control.value.agentGone ? 'gone' : control.value.controller))
+const detail = computed(() =>
+  failure.value ? textOf(failure.value) : t(`takeover.${holder.value}.detail`),
+)
+</script>
+
+<template>
+  <!--
+    It never takes the focus and has no shortcut: only a gesture on the button
+    itself gives the terminal back, and never a key typed in the terminal.
+  -->
+  <section class="takeover" :data-holder="holder">
+    <p role="status">
+      <strong>{{ t(`takeover.${holder}.title`) }}</strong> {{ detail }}
+    </p>
+    <button
+      v-if="holder === 'user'"
+      type="button"
+      name="hand-back"
+      :disabled="handingBack"
+      @click="handBack"
+    >
+      {{ t('takeover.handBack') }}
+    </button>
+  </section>
+</template>
+
+<style scoped>
+/*
+ * One height for every state: another one would resize the remote terminal under
+ * the first key of the user.
+ */
+.takeover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  height: 64px;
+  padding: 6px 10px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-raised);
+}
+
+.takeover[data-holder='user'] {
+  border-bottom-color: var(--accent);
+}
+
+/* The terminal makes room, so the banner covers none of its lines. */
+:global(.terminal:has(> .overlays > .takeover)) {
+  padding-top: 64px;
+}
+
+p {
+  flex: 1;
+  margin: auto 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+strong {
+  color: var(--text);
+}
+
+button {
+  flex: none;
+  padding: 7px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: transparent;
+}
+
+button:disabled {
+  opacity: 0.6;
+}
+</style>

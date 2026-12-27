@@ -4,6 +4,7 @@ import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamaga
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
+import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
@@ -39,6 +40,8 @@ import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
 import { createWailsShellIntegrationService } from './shellintegration/wailsShellIntegrationService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
+import { takeoverServiceKey } from './takeover/takeoverService'
+import { createWailsTakeoverService } from './takeover/wailsTakeoverService'
 import { createLocalFontSizeStorage, fontSizeStorageKey } from './terminal/fontSizeStorage'
 import { createWailsTerminalClipboard, terminalClipboardKey } from './terminal/terminalClipboard'
 import { terminalScreenKey } from './terminal/terminalScreen'
@@ -64,6 +67,7 @@ export function provideServices(app: App): void {
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
   app.provide(approvalServiceKey, createWailsApprovalService(approvalBindings, Events))
+  app.provide(takeoverServiceKey, createWailsTakeoverService(controlBindings, Events))
   app.provide(
     shellIntegrationServiceKey,
     createWailsShellIntegrationService(shellIntegrationBindings),

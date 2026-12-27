@@ -1,0 +1,181 @@
+package session
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+)
+
+// Reasons to do with who controls a terminal that callers branch on with
+// errors.Is.
+var (
+	// ErrUserInControl means that the user holds the terminal, and that nothing
+	// was typed for the agent or will be.
+	ErrUserInControl = errors.New("the user is in control of the terminal")
+	// ErrNoAgentInSession means that there is nobody to hand the terminal back
+	// to: the user opened the session, or the agent that did has disconnected.
+	ErrNoAgentInSession = errors.New("no agent works in the session")
+)
+
+// ControlState tells who controls the terminal of a session that an agent
+// opened. It is the payload of the event "session:control-changed".
+//
+//	agentSessions.OnControlChanged(func(changed session.ControlState) { emit("session:control-changed", changed) })
+type ControlState struct {
+	SessionID  ID         `json:"sessionId"`
+	Controller Controller `json:"controller"`
+	// AgentGone is set for good when the agent disconnected. The user is in
+	// control then, and cannot hand the terminal back.
+	AgentGone bool `json:"agentGone"`
+}
+
+// terminalControl is who controls the terminal of one agent session. A session
+// of the user has a nil one, which is never in anybody's way.
+//
+// In a session with a commandTerminal it only changes under the mutex of that,
+// which is also held to decide what is typed for the agent. So no key of the
+// user can come between the look at who controls and the command.
+type terminalControl struct {
+	// announcing is held while listener runs, so that the last thing it is told
+	// is how things are. It is taken before mutex.
+	announcing sync.Mutex
+	listener   func(ControlState)
+
+	mutex     sync.Mutex
+	state     ControlState
+	isChanged bool
+	queries   cursorQueries
+}
+
+func newTerminalControl(listener func(ControlState)) *terminalControl {
+	return &terminalControl{listener: listener, state: ControlState{Controller: ControllerAgent}}
+}
+
+// current returns the zero value for a session of the user.
+func (c *terminalControl) current() ControlState {
+	if c == nil {
+		return ControlState{}
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.state
+}
+
+// isUser tells whether the user took the terminal from an agent.
+func (c *terminalControl) isUser() bool { return c.current().Controller == ControllerUser }
+
+// take gives the terminal to the user and tells whether the agent had it.
+func (c *terminalControl) take() (wasAgents bool) {
+	return c.change(func(state *ControlState) { state.Controller = ControllerUser })
+}
+
+// abandon is take for an agent that will not come back.
+func (c *terminalControl) abandon() (wasAgents bool) {
+	return c.change(func(state *ControlState) { state.Controller, state.AgentGone = ControllerUser, true })
+}
+
+// giveBack does nothing when the agent already has the terminal.
+func (c *terminalControl) giveBack() error {
+	c.change(func(state *ControlState) {
+		if !state.AgentGone {
+			state.Controller = ControllerAgent
+		}
+	})
+	if state := c.current(); c == nil || state.AgentGone {
+		return fmt.Errorf("hand back session %q: %w", state.SessionID, ErrNoAgentInSession)
+	}
+	return nil
+}
+
+func (c *terminalControl) change(apply func(state *ControlState)) (wasAgents bool) {
+	if c == nil {
+		return false
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	before := c.state
+	apply(&c.state)
+	c.isChanged = c.isChanged || c.state != before
+	return before.Controller == ControllerAgent
+}
+
+// announce tells the listener about a change nobody told it yet. No other lock
+// may be held.
+func (c *terminalControl) announce() {
+	if c == nil {
+		return
+	}
+	c.announcing.Lock()
+	defer c.announcing.Unlock()
+	c.mutex.Lock()
+	state, isChanged := c.state, c.isChanged
+	c.isChanged = false
+	c.mutex.Unlock()
+	if isChanged {
+		c.listener(state)
+	}
+}
+
+// isTyped tells whether keys come from the user, and not from the terminal
+// emulator by itself.
+func (c *terminalControl) isTyped(keys []byte) bool {
+	if c == nil {
+		return len(keys) > 0 && !terminalReply.Match(keys)
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.queries.isTyped(keys)
+}
+
+// noteShown takes in what the terminal emulator is about to draw, and answer.
+func (c *terminalControl) noteShown(output []byte) {
+	if c == nil {
+		return
+	}
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	c.queries.note(output)
+}
+
+// useControl is called before the session starts.
+func (l *liveSession) useControl(control *terminalControl) {
+	if control == nil {
+		return
+	}
+	control.state.SessionID = l.id
+	l.control = control
+	if l.terminal != nil {
+		l.terminal.control = control
+	}
+}
+
+// typeAsUser passes on what came from the terminal emulator of the user. The
+// first key takes the terminal from the agent, before it is typed.
+func (l *liveSession) typeAsUser(keys []byte) error {
+	defer l.control.announce()
+	if l.terminal != nil {
+		return l.terminal.typeAsUser(keys)
+	}
+	if l.control.isTyped(keys) {
+		l.control.take()
+	}
+	_, err := l.shell.Write(keys)
+	return err
+}
+
+func (l *liveSession) handBack() error {
+	defer l.control.announce()
+	if l.terminal != nil {
+		return l.terminal.handBack()
+	}
+	return l.control.giveBack()
+}
+
+func (l *liveSession) leaveToUser() {
+	defer l.control.announce()
+	if l.terminal != nil {
+		l.terminal.leaveToUser()
+		return
+	}
+	l.control.abandon()
+}
