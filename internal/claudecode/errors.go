@@ -183,7 +183,11 @@ func (e *RestoredError) FailureParams() map[string]string { return commandParams
 type RestoreFailedError struct {
 	// Restore adds the previous entry again from a terminal.
 	Restore string
-	Err     error
+	// Check shows the entry from a terminal. It is set only when a command
+	// that registers passed its deadline and `claude` then did not answer, so
+	// what is registered now cannot be told.
+	Check string
+	Err   error
 }
 
 // Error says what failed. It leaves out Restore, which may hold a URL with a
@@ -202,7 +206,12 @@ func (e *RestoreFailedError) Unwrap() error { return e.Err }
 // FailureCode names the failure for the interface.
 //
 //	err.FailureCode() // "claudecode.restore_failed"
-func (e *RestoreFailedError) FailureCode() string { return "claudecode.restore_failed" }
+func (e *RestoreFailedError) FailureCode() string {
+	if e.Check != "" {
+		return "claudecode.restore_unverified"
+	}
+	return "claudecode.restore_failed"
+}
 
 // FailureParams returns the failed command, its output and how to restore.
 //
@@ -210,6 +219,9 @@ func (e *RestoreFailedError) FailureCode() string { return "claudecode.restore_f
 func (e *RestoreFailedError) FailureParams() map[string]string {
 	params := commandParams(e.Err)
 	params["restore"] = e.Restore
+	if e.Check != "" {
+		params["check"] = e.Check
+	}
 	return params
 }
 

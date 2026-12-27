@@ -20,7 +20,7 @@ var restorableFields = map[string]bool{
 // maskMarks are in what Claude Code prints in the place of a secret
 // (`[REDACTED]` since 2.1.346, URL secrets redacted since 2.1.161) or of the
 // rest of a long value. Compared in lower case.
-var maskMarks = []string{"redacted", "***", "•••", "…"}
+var maskMarks = []string{"redacted", "***", "•••", "…", "..."}
 
 // restoreArguments returns the arguments that add the printed entry again, and
 // false when that cannot be done exactly. `claude mcp get` joins the arguments
@@ -52,7 +52,7 @@ func isWhole(value string) bool {
 			return false
 		}
 	}
-	return value != "" && !strings.HasSuffix(value, "...")
+	return value != ""
 }
 
 // isWholeURL also refuses the parts of a URL that carry secrets. How Claude

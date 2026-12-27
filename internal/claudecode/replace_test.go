@@ -154,15 +154,17 @@ func TestAnEntryThatLooksMaskedIsNotRemoved(t *testing.T) {
 		return claudecodetest.Reply{Output: "pegasus:\n  Scope: User config\n  Type: http\n  URL: " + url + "\n" + hint}
 	}
 	for url, reply := range map[string]claudecodetest.Reply{
-		"https://x.test/[REDACTED]/mcp": web("https://x.test/[REDACTED]/mcp"),
-		"https://x.test/%5Bredacted%5D": web("https://x.test/%5Bredacted%5D"),
-		"https://x.test/sk-***/mcp":     web("https://x.test/sk-***/mcp"),
-		"https://x.test/sk-ab…/mcp":     web("https://x.test/sk-ab…/mcp"),
-		"https://x.test/mcp/sk-ab...":   web("https://x.test/mcp/sk-ab..."),
-		"https://x.test/mcp?key=":       web("https://x.test/mcp?key="),
-		"https://user@x.test/mcp":       web("https://user@x.test/mcp"),
-		"https://x.test/mcp#token":      web("https://x.test/mcp#token"),
-		"/opt/<redacted>/pegasus-mcp":   userEntry("/opt/<redacted>/pegasus-mcp"),
+		"https://x.test/[REDACTED]/mcp":   web("https://x.test/[REDACTED]/mcp"),
+		"https://x.test/%5Bredacted%5D":   web("https://x.test/%5Bredacted%5D"),
+		"https://x.test/sk-***/mcp":       web("https://x.test/sk-***/mcp"),
+		"https://x.test/sk-ab…/mcp":       web("https://x.test/sk-ab…/mcp"),
+		"https://x.test/mcp/sk-ab...":     web("https://x.test/mcp/sk-ab..."),
+		"https://x.test/sk-ab...wxyz/mcp": web("https://x.test/sk-ab...wxyz/mcp"),
+		"/opt/sk...yz/pegasus-mcp":        userEntry("/opt/sk...yz/pegasus-mcp"),
+		"https://x.test/mcp?key=":         web("https://x.test/mcp?key="),
+		"https://user@x.test/mcp":         web("https://user@x.test/mcp"),
+		"https://x.test/mcp#token":        web("https://x.test/mcp#token"),
+		"/opt/<redacted>/pegasus-mcp":     userEntry("/opt/<redacted>/pegasus-mcp"),
 	} {
 		runner := installed()
 		runner.Replies[get] = reply
