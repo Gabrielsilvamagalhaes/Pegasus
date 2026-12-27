@@ -198,29 +198,32 @@ func TestApprovalTimeoutOfTheUserIsKeptWithTheHosts(t *testing.T) {
 	}
 }
 
-// safeBuiltins only read or print. Every other builtin or word of the shell can
-// run other text or change what a later command means.
-var safeBuiltins = []string{"caller", "echo", "false", "help", "kill", "sleep", "test", "true", "type", "wait", "whence", "where", "which"}
+// safeBuiltins only print or, as kill, act on something other than the shell. The
+// list is written out again here: a builtin that joins it has to be judged twice.
+var safeBuiltins = []string{"echo", "false", "help", "kill", "true", "type", "whence", "where", "which"}
+
+// allShellWords asks both shells for their words. zsh first loads every module it
+// has, among them zsh/zselect, which the shell integration of Pegasus loads.
+const allShellWords = `bash -c 'compgen -b; compgen -k'
+zsh -c 'for file in $^module_path/**/*.so; do
+zmodload ${${file#*/zsh/*/}%.so} >/dev/null 2>&1; done; print -l ${(k)builtins} ${(k)reswords}'`
 
 // The words come from the shells themselves, so one that nobody thought of shows.
 func TestApprovalIsNeverForGoodForAWordOfTheShell(t *testing.T) {
 	server := Start(t.Context(), t)
-	words := server.Exec(t.Context(), t, "sh", "-c",
-		`bash -c 'compgen -b; compgen -k'; zsh -c 'print -l ${(k)builtins} ${(k)reswords}'; echo sudo; echo su; echo doas`)
-	refused := 0
-	for _, word := range strings.Fields(words) {
-		if slices.Contains(safeBuiltins, word) || slices.Contains(policy.DefaultAllowlist(), policy.Entry(word)) {
-			continue
+	words := strings.Fields(server.Exec(t.Context(), t, "sh", "-c", allShellWords))
+	for _, known := range []string{"compgen", "wait", "vared", "zselect", "sysopen", "zf_rm", "ztcp"} {
+		if !slices.Contains(words, known) {
+			t.Errorf("the shells do not list %q, want the words of bash, of zsh and of its modules", known)
 		}
-		for _, line := range []string{word, word + " x", strings.ToUpper(word), strings.ToUpper(word) + " x"} {
-			if _, err := (policy.Policy{Level: policy.Allowlist}).WithLine("deploy", line); err == nil {
-				t.Errorf("WithLine(%q) takes it", line)
+	}
+	for _, word := range words {
+		isSafe := slices.Contains(safeBuiltins, word)
+		for _, line := range []string{word + " x", strings.ToUpper(word), strings.ToUpper(word) + " x"} {
+			if _, err := (policy.Policy{Level: policy.Allowlist}).WithLine("deploy", line); (err == nil) != isSafe {
+				t.Errorf("WithLine(%q) error = %v, want it taken: %t", line, err, isSafe)
 			}
 		}
-		refused++
-	}
-	if refused < 100 {
-		t.Errorf("%d words of the shells, want those of bash and of zsh", refused)
 	}
 }
 

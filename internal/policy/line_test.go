@@ -12,7 +12,7 @@ import (
 
 func TestWithLineAllowsThatLineAndNothingElse(t *testing.T) {
 	before := shipped()
-	for _, command := range []string{"systemctl restart nginx", "docker  ps", "ls --color=auto", "bash deploy.sh", "test -e x", "fcron", strings.Repeat("x", 200)} {
+	for _, command := range []string{"systemctl restart nginx", "docker  ps", "ls --color=auto", "bash deploy.sh", "echo sudo", "apt install zsh", "fcron", strings.Repeat("x", 200)} {
 		extended, err := before.WithLine(login, command)
 		if err != nil {
 			t.Errorf("WithLine(%q) error = %v", command, err)
@@ -52,7 +52,7 @@ func TestWithLineRefusesWhatAnEntryCannotStandFor(t *testing.T) {
 		}},
 		{"policy.line_too_long", allowlist, []string{strings.Repeat("x", 201), "make\n" + strings.Repeat("x", 8000)}},
 		// Each name stands for all the arguments that only read.
-		{"policy.line_stands_for_more", listing(), []string{"ls", "sort", "grep", "systemctl", "hostname"}},
+		{"policy.line_stands_for_more", listing(), []string{"ls", "sort", "grep", "systemctl", "hostname", "pwd", "id"}},
 		{"policy.line_runs_other_text", allowlist, []string{
 			"fc", "fc -s touch", "fc -e -", "FC -s", "r", "R", "history", "history -s x", "eval x", "source x", "exec x", "command x",
 			"builtin fc -s", "alias", "unalias x", "function x", "hash -p x y", "enable -f x y", "trap", "set -x", "unset x", "export x",
