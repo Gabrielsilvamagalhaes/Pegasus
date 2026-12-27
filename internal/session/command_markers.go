@@ -53,9 +53,6 @@ func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
 		t.run.raw = append(t.run.raw, raw...)
 	}
-	if t.phase == phaseBusy && t.ahead.pending {
-		t.ahead.noteOutput(raw)
-	}
 	if !t.hiding {
 		return raw
 	}
@@ -96,6 +93,10 @@ func (t *commandTerminal) obeyShell(marker osc133.Marker) (drawn []byte, isOurs 
 		t.giveCommand()
 	case osc133.PromptLines:
 		t.promptLines = min(marker.Number, maxPromptLines)
+	case osc133.ShellProcess:
+		t.shellProcess = marker.Number
+	case osc133.ShellAnswer:
+		t.noteAnswer(marker)
 	case osc133.LoadRefused:
 		drawn = t.refuseLoad()
 	case osc133.PromptStart:
@@ -151,12 +152,7 @@ func (t *commandTerminal) reachPrompt() []byte {
 	if t.hiding {
 		drawn = t.replaceHidden(t.erasePrompt())
 	}
-	next := phaseIdle
-	if t.ahead.pending {
-		next = phaseBusy
-	}
-	t.ahead.notePrompt()
-	t.enter(next)
+	t.notePrompt()
 	t.releaseHeld()
 	return drawn
 }

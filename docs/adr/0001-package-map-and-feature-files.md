@@ -266,8 +266,12 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
   returns `handed_back` with that screen. The gate notes when the call was made, and
   `commandTerminal` compares.
 - After a line of the user, the agent types only at a new prompt of the shell. A line typed while the
-  shell was busy may start right after that prompt, so the line editor must also stay without taking
-  one for a second.
+  shell was busy may start right after that prompt, and no output tells it from one that a program
+  read. So the shell is asked (`command_typeahead.go`): a signal goes to it on an `exec` channel,
+  after the keys typed before, and it answers with a marker only from its line editor, at the first
+  line of a command, with no key waiting. SIGURG for zsh and SIGWINCH for bash, which other programs
+  ignore. Without an answer the terminal stays busy. Bash with a WINCH trap or an exported PS2 of the
+  user, and zsh with a TRAPURG, cannot be asked.
 - A key before the first prompt with markers leaves the session without shell integration, also after
   the hand-back.
 

@@ -7,6 +7,8 @@
 #   R  the shell waits for a command            id: the key of the session
 #   F  the shell does not take the integration  id: the key of the session
 #   L  how many line ends the prompt has        id: the key of the session
+#   P  the process ID of the shell              id: the key of the session
+#   I  1 if the shell is free, when asked       id: the key of the session
 #   C  the output of the command starts here    id: the one of the command
 #   D  the command ended, with its exit code    id: the one of the command
 #
@@ -100,6 +102,7 @@ __pegasus_prompt() {
 local code=$?
 if [ -n "${ZSH_VERSION-}" ]; then builtin unsetopt localoptions; fi
 __pegasus_end "$code"
+__pegasus_at=1
 __pegasus_mark 'A' "$__pegasus_key"
 return "$code"
 }
@@ -117,7 +120,7 @@ __pegasus_line=' { { __pegasus_receive; } 2>/dev/null; builtin eval $__pegasus_g
 # __pegasus_private keeps the IDs out of the environment of the programs the
 # shell starts, also under "set -a", because whoever has one can forge a marker.
 if [ -n "${ZSH_VERSION-}" ]; then
-__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases; }
+__pegasus_private() { typeset -g +x __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases __pegasus_at; }
 __pegasus_expands() { [[ -o aliases ]]; }
 __pegasus_alias_save() { :; }
 __pegasus_alias_off() { builtin unsetopt aliases; }
@@ -131,12 +134,23 @@ __pegasus_kept() { [[ "$1" != *'{ __pegasus_receive; }'* ]]; }
 zshaddhistory_functions+=(__pegasus_kept)
 __pegasus_type() { BUFFER=$__pegasus_line; zle .accept-line; }
 zle -N __pegasus_type
+# Pegasus asks with SIGURG whether the shell is free. The answer comes from the
+# line editor alone, at the first line of a command and with no key waiting. It
+# is a function, because a string given to trap that calls zle crashes zsh 5.9.
+__pegasus_look() {
+if [[ "$CONTEXT" == start && "$PENDING" == 0 && "$KEYS_QUEUED_COUNT" == 0 ]]; then __pegasus_mark 'I;1' "$__pegasus_key"; else __pegasus_mark 'I;0' "$__pegasus_key"; fi
+}
+zle -N __pegasus_look
+if [ -z "${functions[TRAPURG]-}" ]; then
+TRAPURG() { if zle; then zle __pegasus_look; fi; }
+__pegasus_mark "P;$$" "$__pegasus_key"
+fi
 for __pegasus_map in emacs viins vicmd; do bindkey -M "$__pegasus_map" '^X^_' __pegasus_type; done
 __pegasus_part=$(builtin print -rP -- "${PROMPT-}")
 else
 # history -s replaces the line that called it, when that one was saved.
 __pegasus_remember() { builtin history -s -- "$__pegasus_command"; }
-__pegasus_private() { export -n __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_run __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases; }
+__pegasus_private() { export -n __pegasus_leave __pegasus_size __pegasus_asks __pegasus_key __pegasus_id __pegasus_command __pegasus_line __pegasus_go __pegasus_run __pegasus_code __pegasus_ifs __pegasus_held __pegasus_aliases __pegasus_at; }
 # Turning expand_aliases on again inside PROMPT_COMMAND has no effect: bash puts
 # the parser back as it was. After Ctrl+C there is no other place, so the aliases
 # themselves are put aside. Names and values come in the same order.
@@ -161,7 +175,34 @@ case "${PROMPT_COMMAND-}" in
 "$__pegasus_call"*) ;;
 *) PROMPT_COMMAND=$__pegasus_call${PROMPT_COMMAND:+$'\n'$PROMPT_COMMAND} ;;
 esac
+if [ -n "${__pegasus_asks-}" ]; then
+case "${PS0-}" in "$__pegasus_leave"*) ;; *) PS0=$__pegasus_leave${PS0-} ;; esac
+case "${PS2-}" in "$__pegasus_leave"*) ;; *) PS2=$__pegasus_leave${PS2-} ;; esac
+fi
 }
+# Pegasus asks with SIGWINCH whether the shell is free: it is the signal nobody
+# minds that bash handles while it waits for a key. __pegasus_at is 1 from the
+# prompt until the first line is entered. PS0 and PS2 set it back, and show
+# nothing. A new size of the window causes the signal too, and is no question.
+__pegasus_leave='${__pegasus_key:$((__pegasus_at=0)):0}'
+__pegasus_look() {
+local code=$? size="${LINES-} ${COLUMNS-}"
+if [ "$size" != "$__pegasus_size" ]; then
+__pegasus_size=$size
+__pegasus_mark 'I;2' "$__pegasus_key"
+elif [ "$__pegasus_at" = 1 ] && ! builtin read -t 0; then
+__pegasus_mark 'I;1' "$__pegasus_key"
+else
+__pegasus_mark 'I;0' "$__pegasus_key"
+fi
+return "$code"
+}
+if [ -z "$(builtin trap -p WINCH)" ] && builtin shopt -q promptvars && [[ "${PS2@a}" != *x* ]] && (PS0=; PS2=) 2>/dev/null; then
+__pegasus_size="${LINES-} ${COLUMNS-}"
+__pegasus_asks=1
+builtin trap __pegasus_look WINCH
+__pegasus_mark "P;$$" "$__pegasus_key"
+fi
 bind -m emacs '"\C-x\C-]": kill-whole-line' 2>/dev/null
 bind -m vi-insert '"\C-x\C-]": kill-whole-line' 2>/dev/null
 bind -m vi-command '"\C-x\C-]": kill-whole-line' 2>/dev/null
