@@ -220,6 +220,7 @@ func (t *commandTerminal) hold(keys []byte) {
 
 func (t *commandTerminal) noteUserKeys(keys []byte) {
 	t.lines.send(keys)
+	t.passwordLine.noteKeys(keys)
 	switch {
 	case t.phase == phaseUnavailable:
 		t.noteUnreadKeys(keys)

@@ -105,7 +105,7 @@ func TestNothingAfterTheSudoPromptIsReadable(t *testing.T) {
 	for name, feedback := range map[string]string{
 		"nothing": "", "asterisks": "*****", "asterisks erased": "*****" + strings.Repeat("\b \b", 5),
 		"spaces": strings.Repeat(" ", 17), "letters": "hunter2", "over the prompt": "\r***\x1b[3G****\x1b[K**",
-		"tabs, colours and a title": "\t\x1b[31m*\x1b[0m\x1b]0;*****", "a long line": strings.Repeat("x", 2*maxLineRunes),
+		"tabs, colours and a title": "\t\x1b[31m*\x1b[0m\x1b]0;*****", "a long line": strings.Repeat("x", maxSecretColumns-1),
 		"not even text": "\x00\xff\x1b\x7f\x18\u2022\u2022",
 	} {
 		t.Run(name, func(t *testing.T) {
