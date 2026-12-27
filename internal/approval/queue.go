@@ -18,12 +18,18 @@ import (
 //	queue := approval.NewQueue()
 //	decision, err := queue.Ask(ctx, request)
 type Queue struct {
-	clock   Clock
-	timeout time.Duration
-	closed  chan struct{}
-	close   sync.Once
+	clock  Clock
+	closed chan struct{}
+	close  sync.Once
+	// standing and terminals are set before the first Ask.
+	standing  map[Kind]StandingAnswers
+	terminals ControlledTerminals
+	// keeping is held by AnswerAlways, so that two of them never keep and take
+	// back the same answer. It is taken before mutex.
+	keeping sync.Mutex
 
 	mutex   sync.Mutex
+	timeout time.Duration
 	waiting []waitingRequest
 	// refused and paused hold until when a request, and a whole session, has to
 	// wait before it asks again.
@@ -45,7 +51,8 @@ type waitingRequest struct {
 func NewQueue() *Queue {
 	return &Queue{
 		clock: systemClock{}, timeout: DefaultTimeout, closed: make(chan struct{}),
-		refused: map[Request]time.Time{}, paused: map[session.ID]time.Time{},
+		standing: map[Kind]StandingAnswers{},
+		refused:  map[Request]time.Time{}, paused: map[session.ID]time.Time{},
 	}
 }
 
@@ -79,17 +86,30 @@ func (q *Queue) OnSettled(listener func(ID)) {
 
 // Ask waits for the user to decide. A request nobody answers comes back with
 // Expired. When ctx ends, the request is dropped and leaves the screen. Beyond
-// the limits of this package it fails at once and the user sees nothing.
+// the limits of this package it fails at once and the user sees nothing, nor do
+// they see a request for a terminal they control, which is Withdrawn.
 //
 //	decision, err := queue.Ask(ctx, approval.Request{Kind: approval.CommandKind, SessionID: id, Text: command})
 func (q *Queue) Ask(ctx context.Context, request Request) (Decision, error) {
-	waiting, err := q.add(request)
+	noAlways := q.checkAlways(ctx, request)
+	// A call that was blocked or cancelled by now must not show for an instant.
+	if ctx.Err() != nil {
+		return Decision{}, ctx.Err()
+	}
+	waiting, err := q.add(request, noAlways)
 	if err != nil {
 		return Decision{}, err
 	}
-	expired := q.clock.After(q.timeout)
+	if q.withdrawIfTaken(request.SessionID) {
+		return <-waiting.decision, nil
+	}
+	expired := q.clock.After(q.currentTimeout())
 	q.tellAsked(waiting.Pending)
 	defer q.tellSettled(waiting.ID)
+	return q.await(ctx, waiting, expired)
+}
+
+func (q *Queue) await(ctx context.Context, waiting waitingRequest, expired <-chan time.Time) (Decision, error) {
 	select {
 	case decision := <-waiting.decision:
 		return decision, nil
@@ -105,14 +125,16 @@ func (q *Queue) Ask(ctx context.Context, request Request) (Decision, error) {
 	}
 }
 
-// Answer decides a request. Only Approved and Denied are answers, and only the
-// first one counts: the others fail with ErrNotPending.
+// Answer decides a request, this once. Only Approved and Denied are answers, and
+// only the first one counts: the others fail with ErrNotPending. AnswerAlways
+// approves for good.
 //
 //	err := queue.Answer(pending.ID, approval.Decision{Verdict: approval.Approved})
 func (q *Queue) Answer(id ID, decision Decision) error {
 	if decision.Verdict != Approved && decision.Verdict != Denied {
 		return fmt.Errorf("invalid verdict %q: expected %q or %q", decision.Verdict, Approved, Denied)
 	}
+	decision.Message = cleanMessage(decision.Message)
 	return q.settle(id, decision)
 }
 
@@ -149,7 +171,20 @@ func (q *Queue) Pending() []Pending {
 //	defer queue.Close()
 func (q *Queue) Close() { q.close.Do(func() { close(q.closed) }) }
 
-func (q *Queue) add(request Request) (waitingRequest, error) {
+func (q *Queue) currentTimeout() time.Duration {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+	return q.timeout
+}
+
+// setTimeout counts from the next request on.
+func (q *Queue) setTimeout(timeout time.Duration) {
+	q.mutex.Lock()
+	defer q.mutex.Unlock()
+	q.timeout = timeout
+}
+
+func (q *Queue) add(request Request, noAlways error) (waitingRequest, error) {
 	select {
 	case <-q.closed:
 		return waitingRequest{}, ErrClosed
@@ -161,7 +196,8 @@ func (q *Queue) add(request Request) (waitingRequest, error) {
 		return waitingRequest{}, fmt.Errorf("ask about a %s in session %q: %w", request.Kind, request.SessionID, err)
 	}
 	waiting := waitingRequest{
-		Pending: Pending{ID: ID(rand.Text()), Request: request}, decision: make(chan Decision, 1),
+		Pending:  Pending{ID: ID(rand.Text()), Request: request, NoAlways: noAlways},
+		decision: make(chan Decision, 1),
 	}
 	q.waiting = append(q.waiting, waiting)
 	return waiting, nil
@@ -195,7 +231,7 @@ func (q *Queue) settle(id ID, decision Decision) error {
 	defer q.mutex.Unlock()
 	taken, ok := q.take(id)
 	if !ok {
-		return fmt.Errorf("%w: %q: expected the ID of one that waits", ErrNotPending, id)
+		return notPending(id)
 	}
 	switch decision.Verdict {
 	case Denied:
@@ -205,6 +241,10 @@ func (q *Queue) settle(id ID, decision Decision) error {
 	}
 	taken.decision <- decision
 	return nil
+}
+
+func notPending(id ID) error {
+	return fmt.Errorf("%w: %q: expected the ID of one that waits", ErrNotPending, id)
 }
 
 func (q *Queue) drop(pending Pending) {

@@ -66,7 +66,7 @@ func (g policyGate) allows(ctx context.Context, client ClientID, input RunComman
 	if err != nil {
 		return false
 	}
-	login, isLive := g.loginOf(found.ID)
+	login, isLive := loginOf(g.logins, found.ID)
 	if !isLive {
 		return false
 	}
@@ -80,8 +80,8 @@ func (g policyGate) allows(ctx context.Context, client ClientID, input RunComman
 
 // loginOf returns the login the session was opened with. That of the host may
 // have been edited since, and the shell is still the one of the old user.
-func (g policyGate) loginOf(id session.ID) (login ssh.Target, isLive bool) {
-	entries := g.logins.List()
+func loginOf(logins SessionLogins, id session.ID) (login ssh.Target, isLive bool) {
+	entries := logins.List()
 	index := slices.IndexFunc(entries, func(entry session.Entry) bool { return entry.SessionID == id })
 	if index < 0 {
 		return ssh.Target{}, false

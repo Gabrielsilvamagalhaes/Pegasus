@@ -16,7 +16,8 @@ const (
 	// MaxPendingPerSession and MaxPending count the requests that wait.
 	MaxPendingPerSession = 1
 	MaxPending           = 8
-	// DefaultTimeout is how long a request waits for an answer.
+	// DefaultTimeout is how long a request waits for an answer, unless the user
+	// chose another time with TimeoutSetting.
 	DefaultTimeout = 5 * time.Minute
 	// RepeatCooldown is how long a session may request nothing at all after the
 	// user denied a request, and how long the same request is refused after the
@@ -45,9 +46,6 @@ var (
 //	const TransferKind approval.Kind = "transfer"
 type Kind string
 
-// CommandKind is a command to run in a session. Its text is the exact command.
-const CommandKind Kind = "command"
-
 // Request is one thing the agent wants to do. Two equal requests are the same
 // one to the cooldowns, so Text holds all that makes it what it is.
 //
@@ -70,6 +68,8 @@ type ID string
 type Pending struct {
 	ID ID
 	Request
+	// NoAlways is why Queue.AnswerAlways cannot answer it, or nil.
+	NoAlways error
 }
 
 // Verdict is how a request ended.
@@ -77,19 +77,24 @@ type Pending struct {
 //	if decision.Verdict != approval.Approved { return denied(decision) }
 type Verdict string
 
-// The ways a request ends. The user cannot answer with Expired.
+// The ways a request ends. Only the first two are answers of the user.
 const (
 	Approved Verdict = "approved"
 	Denied   Verdict = "denied"
 	Expired  Verdict = "expired"
+	// Withdrawn means that the user took the terminal instead of answering.
+	Withdrawn Verdict = "withdrawn"
 )
 
 // Decision is the answer to one request, and to no other. It is a struct so
 // that an answer can say more, such as why, without a change for who asks.
 //
-//	err := queue.Answer(id, approval.Decision{Verdict: approval.Denied})
+//	err := queue.Answer(id, approval.Decision{Verdict: approval.Denied, Message: "use the staging host"})
 type Decision struct {
 	Verdict Verdict
+	// Message is what the user tells the agent with a denial, in at most
+	// MaxDenialMessage characters without controls. It belongs in no log.
+	Message string
 }
 
 // Clock tells the time and wakes up. The system clock is the default.

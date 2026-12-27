@@ -44,7 +44,8 @@ type approvalGate struct {
 // NewApprovalGate returns the gate that asks the user about every command no
 // outer gate allowed with ToolCall.Decide. It belongs last in the list, next to
 // the tools: what waits for the user has passed every other gate. The approval
-// is for that call only. The tool looks at the session again when it runs.
+// is for that call only. The tool looks at the session again when it runs. What
+// the user says with a denial is in the field user_message of the result.
 //
 //	gates := []mcp.Gate{mcp.NewApprovalGate(agentSessions, approvals)}
 func NewApprovalGate(sessions CommandChecker, approver Approver) Gate {
@@ -61,16 +62,23 @@ func (g approvalGate) Pass(ctx context.Context, call ToolCall, next ToolHandler)
 	if err != nil {
 		return nil, err
 	}
-	switch decision.Verdict {
-	case approval.Approved:
+	if decision.Verdict == approval.Approved {
 		call.Decide(ApprovedByUser)
 		return next(ctx, call)
+	}
+	return notApproved(call, decision)
+}
+
+func notApproved(call ToolCall, decision approval.Decision) (ToolOutput, error) {
+	switch decision.Verdict {
 	case approval.Expired:
 		call.Decide(ApprovalExpired)
 		return RunCommandOutput{Status: StatusApprovalTimedOut, Notice: approvalTimedOutNotice}, nil
+	case approval.Withdrawn:
+		return nil, errUserInControl
 	default:
 		call.Decide(DeniedByUser)
-		return RunCommandOutput{Status: StatusDenied, Notice: deniedNotice}, nil
+		return withUserMessage(RunCommandOutput{Status: StatusDenied, Notice: deniedNotice}, decision.Message), nil
 	}
 }
 

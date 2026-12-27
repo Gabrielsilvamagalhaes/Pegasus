@@ -53,18 +53,18 @@ func newTool[In ToolInput, Out ToolOutput](
 	text toolText, answer func(ctx context.Context, client ClientID, input In) (Out, error),
 ) Tool {
 	definition := mcpsdk.Tool{
-		Name:        string(text.name),
-		Description: text.description,
-		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: text.readOnly},
+		Name:         string(text.name),
+		Description:  text.description,
+		Annotations:  &mcpsdk.ToolAnnotations{ReadOnlyHint: text.readOnly},
+		OutputSchema: outputSchema[Out](text),
 	}
 	install := func(sdk *mcpsdk.Server, client ClientID, dispatch dispatcher) {
 		mcpsdk.AddTool(sdk, &definition,
-			func(ctx context.Context, _ *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, Out, error) {
+			func(ctx context.Context, _ *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, any, error) {
 				noteToolReached(ctx)
 				call := ToolCall{Client: client, Tool: text.name, Input: input}
 				answered, err := dispatch(ctx, call, decided(text, untyped(answer)))
-				output, err := typedOutput[Out](call, answered, err)
-				return nil, output, err
+				return nil, answered, checkOutput[Out](call, answered, err)
 			})
 	}
 	return Tool{install: install}
@@ -94,14 +94,16 @@ func untyped[In ToolInput, Out ToolOutput](answer func(context.Context, ClientID
 	}
 }
 
-// typedOutput fails when a gate answered with the output of another tool.
-func typedOutput[Out ToolOutput](call ToolCall, output ToolOutput, err error) (Out, error) {
+// checkOutput fails when a gate answered with the output of another tool.
+func checkOutput[Out ToolOutput](call ToolCall, output ToolOutput, err error) error {
 	if err != nil {
-		return *new(Out), err
+		return err
 	}
-	typed, ok := output.(Out)
-	if !ok {
-		return typed, agentFacing(call, fmt.Errorf("invalid tool output %T: expected %T", output, typed))
+	if answer, isDenial := output.(denialWithMessage); isDenial {
+		output = answer.ToolOutput
 	}
-	return typed, nil
+	if _, ok := output.(Out); !ok {
+		return agentFacing(call, fmt.Errorf("invalid tool output %T: expected %T", output, *new(Out)))
+	}
+	return nil
 }
