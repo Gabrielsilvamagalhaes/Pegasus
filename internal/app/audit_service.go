@@ -1,0 +1,103 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// codeAuditStorage is translated under errors in locales/en/audit.json.
+const codeAuditStorage ErrorCode = "audit.storage"
+
+// AuditEntry is one command of an agent as the frontend shows it. Parts is the
+// command with everything that would hide in it escaped.
+//
+//	entry := AuditEntry{ID: 7, Outcome: audit.OutcomeCompleted, ExitCode: &code}
+type AuditEntry struct {
+	ID audit.EntryID `json:"id"`
+	// At is in milliseconds since 1970.
+	At           int64                 `json:"at"`
+	ClientID     audit.ClientID        `json:"clientId"`
+	SessionID    session.ID            `json:"sessionId"`
+	HostID       host.ID               `json:"hostId"`
+	HostName     string                `json:"hostName"`
+	Parts        []session.CommandPart `json:"parts"`
+	Cut          bool                  `json:"cut"`
+	InvalidInput bool                  `json:"invalidInput"`
+	Decision     audit.Decision        `json:"decision"`
+	Outcome      audit.Outcome         `json:"outcome"`
+	ExitCode     *int                  `json:"exitCode"`
+}
+
+// AuditPage is a stretch of the audit log, newest first.
+//
+//	if page.More { offerOlderEntries() }
+type AuditPage struct {
+	Entries []AuditEntry `json:"entries"`
+	More    bool         `json:"more"`
+}
+
+// auditLog is the part of audit.Repository this service reads.
+type auditLog interface {
+	List(ctx context.Context, query audit.Query) (audit.Page, error)
+	Hosts(ctx context.Context) ([]audit.RecordedHost, error)
+}
+
+// AuditService is the frontend's read access to what agents did. It changes
+// nothing, and it has no MCP counterpart.
+//
+//	service := NewAuditService(deps.journal)
+type AuditService struct {
+	log auditLog
+}
+
+// NewAuditService returns the service over log.
+//
+//	application.NewService(NewAuditService(deps.journal))
+func NewAuditService(log auditLog) *AuditService {
+	return &AuditService{log: log}
+}
+
+// ListAuditEntries returns a page of the entries of hostID, or of every host
+// when it is empty, older than before, or the newest ones when it is 0.
+//
+//	page, err := service.ListAuditEntries(ctx, "", 0)
+func (a *AuditService) ListAuditEntries(ctx context.Context, hostID host.ID, before audit.EntryID) (AuditPage, error) {
+	page, err := a.log.List(ctx, audit.Query{HostID: hostID, Before: before})
+	if err != nil {
+		slog.Error("audit_read_failed", "host_id", hostID, "error", err.Error())
+		return AuditPage{}, codeError(err, auditFailureCode)
+	}
+	shown := AuditPage{Entries: make([]AuditEntry, 0, len(page.Entries)), More: page.More}
+	for _, entry := range page.Entries {
+		shown.Entries = append(shown.Entries, shownEntry(entry))
+	}
+	return shown, nil
+}
+
+func shownEntry(entry audit.Entry) AuditEntry {
+	return AuditEntry{
+		ID: entry.ID, At: entry.At.UnixMilli(), ClientID: entry.ClientID, SessionID: entry.SessionID,
+		HostID: entry.HostID, HostName: entry.HostName, Parts: session.VisibleCommand(entry.Command),
+		Cut: entry.Cut, InvalidInput: entry.InvalidInput,
+		Decision: entry.Decision, Outcome: entry.Outcome, ExitCode: entry.ExitCode,
+	}
+}
+
+// ListAuditHosts returns the hosts that have entries, deleted ones too.
+//
+//	recorded, err := service.ListAuditHosts(ctx)
+func (a *AuditService) ListAuditHosts(ctx context.Context) ([]audit.RecordedHost, error) {
+	recorded, err := a.log.Hosts(ctx)
+	if err != nil {
+		slog.Error("audit_read_failed", "error", err.Error())
+		return nil, codeError(err, auditFailureCode)
+	}
+	return recorded, nil
+}
+
+// auditFailureCode covers what carries no code of its own: the database.
+func auditFailureCode(error) ErrorCode { return codeAuditStorage }

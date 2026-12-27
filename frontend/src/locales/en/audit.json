@@ -1,0 +1,32 @@
+{
+  "title": "Audit log",
+  "open": "Audit log",
+  "close": "Close audit log",
+  "host": "Host",
+  "everyHost": "Every host",
+  "reload": "Refresh",
+  "older": "Show older",
+  "empty": "No command of an agent is recorded.",
+  "noHost": "Unknown host",
+  "exitCode": "Exit code {code}",
+  "invalidInput": "The call did not fit the tool. These are the arguments it sent:",
+  "cut": "Too long to keep whole: the rest is not recorded.",
+  "origin": "Client {client}, session {session}",
+  "decision": {
+    "undecided": "Not decided",
+    "allowed_by_policy": "Allowed by policy",
+    "approved": "Approved",
+    "denied": "Denied",
+    "approval_timed_out": "Approval timed out"
+  },
+  "outcome": {
+    "pending": "No result recorded",
+    "running": "Still running when last seen",
+    "completed": "Completed",
+    "not_run": "Did not run",
+    "unknown": "Outcome unknown"
+  },
+  "errors": {
+    "storage": "The audit log could not be read: {detail}"
+  }
+}
