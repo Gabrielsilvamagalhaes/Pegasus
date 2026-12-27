@@ -61,6 +61,8 @@ type FakeConnection struct {
 	OpenErr error
 	// Hang makes OpenShell wait for its context, as a stuck server does.
 	Hang bool
+	// DialErr makes DialTCP fail, as a server that cannot reach the target does.
+	DialErr error
 }
 
 // OpenShell records the initial size on the shell and returns it.

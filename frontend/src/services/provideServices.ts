@@ -1,11 +1,14 @@
 import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
+import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
+import { forwardServiceKey } from './forward/forwardService'
+import { createWailsForwardService } from './forward/wailsForwardService'
 import { hostServiceKey } from './hosts/hostService'
 import { createWailsHostService } from './hosts/wailsHostService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
@@ -27,6 +30,7 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))

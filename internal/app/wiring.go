@@ -5,6 +5,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
@@ -24,6 +25,7 @@ type dependencies struct {
 	registry      *session.Registry
 	closeGuard    *WindowCloseGuard
 	agentServer   *mcp.Server
+	forwards      *ForwardService
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -32,6 +34,7 @@ func composeDependencies(wails *application.App) dependencies {
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(),
+		forward.Migrations(),
 	)
 	deps.hosts = host.NewRepository(database)
 	deps.registry = session.NewRegistry(newSSHDialer(ssh.AcceptAnyHostKey{}), deps.terminalRelay)
@@ -39,6 +42,7 @@ func composeDependencies(wails *application.App) dependencies {
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
 	deps.agentServer = newAgentServer(deps)
+	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	return deps
 }
 
@@ -49,6 +53,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(deps.hosts)),
 		application.NewService(NewAgentBridgeService(deps.agentServer, deps.hosts, agentsocket.DefaultPath())),
+		application.NewService(deps.forwards),
 	}
 }
 
@@ -59,6 +64,7 @@ func registerEvents() {
 	application.RegisterEvent[TerminalEnded]("terminal:ended")
 	application.RegisterEvent[session.Entry]("session:opened")
 	application.RegisterEvent[CloseRequested]("window:close-requested")
+	application.RegisterEvent[forward.Status]("forward:changed")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {
