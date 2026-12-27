@@ -37,6 +37,7 @@ func agentTools(deps dependencies) []mcp.Tool {
 		mcp.NewCloseSessionTool(deps.agentSessions),
 		mcp.NewRunCommandTool(deps.agentSessions),
 		mcp.NewRunCommandOutputTool(deps.agentSessions),
+		mcp.NewReadScreenTool(deps.agentSessions),
 	}
 }
 

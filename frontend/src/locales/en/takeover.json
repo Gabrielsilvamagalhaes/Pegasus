@@ -5,16 +5,18 @@
   },
   "user": {
     "title": "You control this terminal.",
-    "detail": "The agent types nothing here and reads nothing from your first key on. Once you hand it back, the agent can read everything the terminal showed since that key, with what you typed, and its next command clears a line you left unfinished."
+    "detail": "The agent types nothing here and reads nothing from your first key on. Once you hand it back, the agent can read everything the terminal showed since that key, with what you typed."
   },
   "gone": {
     "title": "You control this terminal.",
     "detail": "The agent that opened it has disconnected."
   },
   "blocked": {
-    "command_running": "A command still runs in this terminal. You can hand it back once the command ends, or once you stop it with Ctrl+C.",
+    "command_running": "A command still runs in this terminal, or a line is not finished. You can hand it back once that ends, or once you stop it with Ctrl+C. If the shell itself was replaced or lost its prompt hook, only another session helps.",
+    "other_prompt": "Something else than the shell of this session reads here: a program or another shell. Leave it to hand the terminal back. If it replaced the shell, as exec does, or the prompt hook of the shell is gone, only another session helps: close this tab and ask the agent to open one.",
     "line_waiting": "A line you typed still waits for the shell. You can hand the terminal back once that line has run.",
-    "prompt_unknown": "The shell does not tell whether it is free. Press Enter at an empty prompt, and then hand the terminal back."
+    "prompt_unknown": "The shell does not tell whether it is free. Press Enter at an empty prompt, and then hand the terminal back. If this stays, only another session helps.",
+    "prompt_outdated": "This prompt may be older than the last key you typed, and any key can start a program. Press Ctrl+C, more than once if needed, and hand the terminal back at the new prompt."
   },
   "handBack": "Hand back to the agent",
   "errors": {

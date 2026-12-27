@@ -4,6 +4,7 @@ import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamaga
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
+import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
@@ -24,6 +25,8 @@ import { auditServiceKey } from './audit/auditService'
 import { createWailsAuditService } from './audit/wailsAuditService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
+import { commandStatusServiceKey } from './commandstatus/commandStatusService'
+import { createWailsCommandStatusService } from './commandstatus/wailsCommandStatusService'
 import { credentialServiceKey } from './credentials/credentialService'
 import { createWailsCredentialService } from './credentials/wailsCredentialService'
 import { forwardServiceKey } from './forward/forwardService'
@@ -70,6 +73,10 @@ export function provideServices(app: App): void {
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
   app.provide(approvalServiceKey, createWailsApprovalService(approvalBindings, Events))
+  app.provide(
+    commandStatusServiceKey,
+    createWailsCommandStatusService(commandStatusBindings, Events),
+  )
   app.provide(takeoverServiceKey, createWailsTakeoverService(controlBindings, Events))
   app.provide(
     shellIntegrationServiceKey,

@@ -21,7 +21,13 @@ export interface TakeoverEventSource {
   ): () => void
 }
 
-const blocks: readonly string[] = ['', 'command_running', 'line_waiting'] satisfies HandBackBlock[]
+const blocks: readonly string[] = [
+  '',
+  'command_running',
+  'other_prompt',
+  'line_waiting',
+  'prompt_outdated',
+] satisfies HandBackBlock[]
 
 function toBlock(sent: string): HandBackBlock {
   return blocks.includes(sent) ? (sent as HandBackBlock) : 'prompt_unknown'

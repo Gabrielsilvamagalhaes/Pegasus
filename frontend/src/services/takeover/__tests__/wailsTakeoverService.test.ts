@@ -59,7 +59,9 @@ test('reports changes until unsubscribed, and doubts are the control of the user
 test.each([
   ['', ''],
   ['command_running', 'command_running'],
+  ['other_prompt', 'other_prompt'],
   ['line_waiting', 'line_waiting'],
+  ['prompt_outdated', 'prompt_outdated'],
   ['prompt_unknown', 'prompt_unknown'],
   ['something new', 'prompt_unknown'],
 ])('takes the block %j for %j', async (blocked, want) => {
