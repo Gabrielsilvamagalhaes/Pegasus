@@ -32,6 +32,7 @@ const states: readonly SudoPromptState[] = [
   'withheld',
   'unconfirmed',
   'not_approved',
+  'ticket_left',
 ]
 
 /** A state this window does not know is no reason to trust the prompt. */

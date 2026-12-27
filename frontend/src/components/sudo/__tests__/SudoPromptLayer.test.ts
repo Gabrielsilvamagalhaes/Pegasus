@@ -74,6 +74,22 @@ test.each(doubtful)('a prompt that may be a trap (%s) warns and gets nothing', a
   expect(document.activeElement).toBe(document.body)
 })
 
+test('a ticket that sudo may still have is told, asks for nothing and can be put away', async () => {
+  const { wrapper, ask } = await mountWindow()
+  await ask('ticket_left')
+  expect(wrapper.get(banner).text()).toContain('sudo may stay unlocked for a few minutes.')
+  expect(wrapper.get(banner).text()).toContain('sudo -K')
+  expect(wrapper.find('[name=edit-sudo-password]').exists()).toBe(false)
+  expect(document.activeElement).toBe(document.body)
+  await wrapper.get('[name=dismiss-sudo-ticket]').trigger('click')
+  expect(wrapper.find(banner).exists()).toBe(false)
+  await ask('missing')
+  expect(wrapper.get(banner).text()).toContain('sudo is waiting for your password.')
+  expect(wrapper.find('[name=dismiss-sudo-ticket]').exists()).toBe(false)
+  await ask('ticket_left')
+  expect(wrapper.find(banner).exists()).toBe(true)
+})
+
 test('nobody who looks elsewhere loses the keyboard', async () => {
   const { wrapper, tabs, mine, agents, ask } = await mountWindow()
   const filter = wrapper.get<HTMLInputElement>('[name=filter]').element

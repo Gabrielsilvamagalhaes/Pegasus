@@ -24,6 +24,7 @@ const isRoot = computed(() => props.host?.user === 'root')
     texts="sudo.section"
   >
     <p>{{ t('sudo.section.risk') }}</p>
+    <p>{{ t('sudo.section.unseen') }}</p>
   </SavedSecretField>
 </template>
 

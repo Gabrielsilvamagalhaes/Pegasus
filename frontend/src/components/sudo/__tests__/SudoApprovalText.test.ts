@@ -26,6 +26,8 @@ test('says that the command runs as root, and never offers to always allow it', 
   expect(wrapper.text()).toContain('sudo reboot')
   expect(wrapper.text()).toContain('Pegasus asks about this kind of request every time.')
   expect(wrapper.text()).toContain('The agent never gets it.')
+  expect(wrapper.text()).toContain('sudo -K')
+  expect(wrapper.text()).toContain('your other terminals')
   expect(wrapper.find('[name=always-allow]').exists()).toBe(false)
 })
 

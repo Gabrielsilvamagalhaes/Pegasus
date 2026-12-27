@@ -60,9 +60,9 @@ test('prompts arrive as a list and as events, and an unknown state is not truste
   expect(await service.listPrompts()).toEqual([{ sessionId: 's', state: 'missing' }])
   const heard: SudoPrompt[] = []
   const stop = service.onPromptChanged((prompt) => heard.push(prompt))
-  for (const state of ['rejected', '', 'new_state'])
+  for (const state of ['rejected', '', 'new_state', 'ticket_left'])
     events.listener?.({ data: { sessionId: 's', state } })
   stop()
-  expect(heard.map(({ state }) => state)).toEqual(['rejected', '', 'unconfirmed'])
+  expect(heard.map(({ state }) => state)).toEqual(['rejected', '', 'unconfirmed', 'ticket_left'])
   expect(events.listener).toBeNull()
 })
