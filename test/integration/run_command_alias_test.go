@@ -87,7 +87,7 @@ func TestRunCommandGivesTheAliasesBackAfterCtrlC(t *testing.T) {
 		pending := desk.start(t, "echo started; sleep 300; ls X touch pwned-global")
 		desk.expect(t, "\nstarted\r\n")
 		desk.press(t, "\x03")
-		desk.expectStatus(t, pending, mcp.StatusUserInControl)
+		desk.expectTakenOver(t, pending)
 		desk.expectAliases(t, server, user)
 		desk.handBack(t)
 		desk.expectRun(t, "ls /nonexistent 2>/dev/null; true", "", 0)

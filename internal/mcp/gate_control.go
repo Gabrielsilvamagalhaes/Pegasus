@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
@@ -17,58 +18,88 @@ const (
 		"can hand it back, in its tab. Tell them what you need and wait. Do not open another session to work around it. " +
 		"list_sessions tells who is in control. After they hand it back, use run_command_output to read what the terminal " +
 		"showed meanwhile, before you run another command."
+	handedBackNotice = "The command did not run and nothing was typed: after this call was made, the user took control of the " +
+		"terminal, and has handed it back since. screen holds what it showed meanwhile. The directory, the variables and the " +
+		"files may have changed. Decide again whether to run the command: an approval of this call does not count for another."
 	closeRefusedText = "The session was not closed: the user is in control of its terminal. " +
 		"They can close the tab or hand the terminal back."
 )
 
-// errUserInControl is how the refusal travels from the tool, or from a gate
-// closer to it, to the control gate, which turns it into a status.
-var errUserInControl = &AgentError{Message: userInControlNotice}
+// StatusHandedBack means that the command did not run, because the user had the
+// terminal between the call and the moment to type it.
+const StatusHandedBack CommandStatus = "handed_back"
 
-// SessionFinder tells who controls a session of an agent client.
+// These are how the refusals travel from the tool, or from a gate closer to it,
+// to the control gate, which turns them into a status.
+var (
+	errUserInControl = &AgentError{Message: userInControlNotice}
+	errHandedBack    = &AgentError{Message: handedBackNotice}
+)
+
+// SessionFinder tells who controls a session of an agent client, and what the
+// user did in it.
 // *session.AgentSessions implements it.
 //
 //	var sessions mcp.SessionFinder = session.NewAgentSessions(hosts, hostSessions, registry)
 type SessionFinder interface {
 	Find(ctx context.Context, owner session.OwnerID, id session.ID) (session.AgentSession, error)
+	ReadScreenOfUser(ctx context.Context, owner session.OwnerID, id session.ID) (session.OutputPage, error)
 }
 
 type controlGate struct{ sessions SessionFinder }
 
 // NewControlGate returns the gate that answers for the user while they control
-// a terminal: a command is not run, nor asked about, and the session is not
-// closed under their hands. It belongs before every gate that decides about
-// commands. It spares the user a question and proves nothing: the user can take
-// over after it looked. What decides is session.AgentSessions.RunCommand, at the
-// moment it types.
+// a terminal: a command is not run, nor asked about. It belongs before every gate
+// that decides about commands, because it also notes how often the terminal was
+// handed back when the call was made: a call from before a hand-back does not run
+// after it. The gate proves nothing, as the user can take over after it looked.
+// What decides is session.AgentSessions.RunCommand, at the moment it types.
 //
 //	gates := []mcp.Gate{mcp.NewControlGate(agentSessions)}
 func NewControlGate(sessions SessionFinder) Gate { return controlGate{sessions: sessions} }
 
 // Pass implements Gate.
 func (g controlGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
-	switch input := call.Input.(type) {
-	case RunCommandInput:
-		if g.isUsers(ctx, call.Client, input.SessionID) {
-			return refusedForUser(), nil
-		}
-		output, err := next(ctx, call)
-		if errors.Is(err, errUserInControl) {
-			return refusedForUser(), nil
-		}
-		return output, err
-	case CloseSessionInput:
-		if g.isUsers(ctx, call.Client, input.SessionID) {
-			return nil, &AgentError{Message: closeRefusedText}
-		}
+	input, isCommand := call.Input.(RunCommandInput)
+	if !isCommand {
+		return next(ctx, call)
 	}
-	return next(ctx, call)
+	// A session that cannot be found is left to the tool, which explains it.
+	found, err := g.sessions.Find(ctx, session.OwnerID(call.Client), input.SessionID)
+	if err == nil && found.Control == session.ControllerUser {
+		return refusedForUser(), nil
+	}
+	output, err := next(session.WithHandBacks(ctx, found.HandBacks), call)
+	switch {
+	case errors.Is(err, errUserInControl):
+		return refusedForUser(), nil
+	case errors.Is(err, errHandedBack):
+		return g.refusedForChange(ctx, call.Client, input.SessionID), nil
+	default:
+		return output, err
+	}
 }
 
-// isUsers leaves a session that cannot be found to the tool, which explains it.
-func (g controlGate) isUsers(ctx context.Context, client ClientID, id session.ID) bool {
-	found, err := g.sessions.Find(ctx, session.OwnerID(client), id)
-	return err == nil && found.Control == session.ControllerUser
+// refusedForChange has no screen when the user took over once more: it is theirs
+// again.
+func (g controlGate) refusedForChange(ctx context.Context, client ClientID, id session.ID) RunCommandOutput {
+	page, err := g.sessions.ReadScreenOfUser(ctx, session.OwnerID(client), id)
+	if err != nil {
+		slog.Warn("user_screen_unreadable", "client_id", client, "session_id", id, "error", err.Error())
+	}
+	return withScreen(RunCommandOutput{Status: StatusHandedBack}, page, handedBackNotice)
+}
+
+// controlFailure is for the tool and the gates that commandFailure serves.
+func controlFailure(err error) error {
+	switch {
+	case errors.Is(err, session.ErrUserInControl):
+		return errUserInControl
+	case errors.Is(err, session.ErrHandedBack):
+		return errHandedBack
+	default:
+		return ownedSessionFailure(err)
+	}
 }
 
 func refusedForUser() RunCommandOutput {

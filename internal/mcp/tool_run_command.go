@@ -79,13 +79,13 @@ func (RunCommandInput) toolInput() {}
 //
 //	mcp.RunCommandOutput{Status: mcp.StatusDenied}
 type RunCommandOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, running, denied, approval_timed_out or user_in_control; run_command_output also has no_command and outcome_unknown"`
+	Status CommandStatus `json:"status" jsonschema:"completed, running, denied, approval_timed_out, user_in_control or handed_back; run_command_output also has no_command and outcome_unknown"`
 	// ExitCode is nil unless the command completed.
 	ExitCode  *int   `json:"exit_code,omitempty" jsonschema:"only for a completed command"`
 	Output    string `json:"output" jsonschema:"what the command printed, without escape sequences"`
 	Truncated bool   `json:"truncated" jsonschema:"whether there are lines before those in output"`
 	FirstLine int    `json:"first_line,omitempty" jsonschema:"the number of the first line in output, counted from 1"`
-	Screen    string `json:"screen,omitempty" jsonschema:"only from run_command_output: what the terminal showed since the user took control of it, once they handed it back"`
+	Screen    string `json:"screen,omitempty" jsonschema:"what the terminal showed since the user took control of it, once they handed it back"`
 	// isTakenOver is for the gates: the command ran when the user took over.
 	isTakenOver bool
 	Notice      string `json:"notice,omitempty" jsonschema:"what to know or do about this result"`
@@ -113,7 +113,7 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 			slog.Warn("agent_command_failed", "client_id", client, "session_id", input.SessionID, "error", err.Error())
 			return RunCommandOutput{}, commandFailure(err)
 		}
-		return withControl(commandOutput(report), report), nil
+		return withControl(commandOutput(report), report, screenBeforeNotice), nil
 	})
 }
 
@@ -154,8 +154,6 @@ func joinNotices(first, second string) string {
 // about commands.
 func commandFailure(err error) error {
 	switch {
-	case errors.Is(err, session.ErrUserInControl):
-		return errUserInControl
 	case errors.Is(err, session.ErrInvalidCommand):
 		return &AgentError{Message: fmt.Sprintf(invalidCommandFormat, session.MaxCommandBytes)}
 	case errors.Is(err, session.ErrNoShellIntegration):
@@ -171,6 +169,6 @@ func commandFailure(err error) error {
 	case errors.Is(err, session.ErrNoCommandYet):
 		return &AgentError{Message: noCommandYetText}
 	default:
-		return ownedSessionFailure(err)
+		return controlFailure(err)
 	}
 }

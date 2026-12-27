@@ -9,7 +9,7 @@ package session
 // the shell already waits for is answered with nothing, which only brings it
 // back to its prompt. It runs under the mutex, right after the user took over.
 func (t *commandTerminal) yieldToUser() {
-	t.turn = &recording{}
+	t.openTurn()
 	t.yieldCommand()
 	t.yieldLoad()
 	t.enter(t.phase) // wakes the calls that wait for the prompt
@@ -65,25 +65,4 @@ func (t *commandTerminal) leaveToUser() {
 	if t.control.abandon() {
 		t.yieldToUser()
 	}
-}
-
-// recordTurn keeps what the terminal shows from the first key of the user on.
-// After they hand it back, a command of the agent that still runs records its
-// own output again.
-func (t *commandTerminal) recordTurn(shown []byte) []byte {
-	if t.turn != nil && (t.control.isUser() || t.phase != phaseRunning) {
-		t.turn.raw = append(t.turn.raw, shown...)
-	}
-	return shown
-}
-
-// readableTurn returns nil while the user is in control: nothing of what they
-// do leaves before they say so.
-func (t *commandTerminal) readableTurn() *recording {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	if t.control.isUser() {
-		return nil
-	}
-	return t.turn
 }

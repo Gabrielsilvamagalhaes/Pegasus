@@ -207,7 +207,7 @@ func TestNoToolHandsTheTerminalBack(t *testing.T) {
 
 func TestTheOutcomeOfACommandCanBeLostAndTheScreenNot(t *testing.T) {
 	report := session.CommandReport{State: session.CommandLost, Screen: session.OutputPage{Text: "x", FirstLine: 1, LastLine: 1, TotalLines: 1}}
-	output := withControl(commandOutput(report), report)
+	output := withControl(commandOutput(report), report, screenNotice)
 	if output.Status != StatusOutcomeUnknown || output.Screen != "x" || !strings.Contains(output.Notice, commandOutcomeUnknownText) {
 		t.Errorf("withControl() = %+v, want the screen and an unknown outcome", output)
 	}

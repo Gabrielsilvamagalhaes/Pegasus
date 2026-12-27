@@ -19,14 +19,17 @@ const (
 		"it: output ends there, and it may still be running. Do not run it again. Ask the user, and wait until they hand " +
 		"the terminal back. Then use run_command_output to learn how it ended and what the terminal showed meanwhile."
 	screenNotice = "The user took control of this terminal and handed it back. screen holds what it showed since they took " +
-		"it, with what they typed. If your command was still running then, output lacks that part. Running another command " +
-		"discards screen."
+		"it, with what they typed. If your command was still running then, output lacks that part. Once you run another " +
+		"command, this screen is gone."
+	screenBeforeNotice = "The user had control of this terminal before the command ran. screen holds what it showed then, " +
+		"which you had not read. The directory, the variables and the files may have changed: check that this result still " +
+		"means what you expected."
 	screenCutFormat = "Only the last %d of %d lines of screen are shown."
 )
 
-// withControl completes the answer about a command with what the user did in
-// between.
-func withControl(output RunCommandOutput, report session.CommandReport) RunCommandOutput {
+// withControl completes the answer about a command with what the user did, which
+// notice explains.
+func withControl(output RunCommandOutput, report session.CommandReport, notice string) RunCommandOutput {
 	switch report.State {
 	case session.CommandTakenOver:
 		output.Status, output.Notice = StatusUserInControl, joinNotices(takenOverNotice, truncationNotice(report.Output))
@@ -39,10 +42,13 @@ func withControl(output RunCommandOutput, report session.CommandReport) RunComma
 	if report.Screen.TotalLines == 0 {
 		return output
 	}
-	output.Screen = report.Screen.Text
-	output.Notice = joinNotices(screenNotice, output.Notice)
-	if shown := report.Screen.LastLine - report.Screen.FirstLine + 1; shown < report.Screen.TotalLines {
-		output.Notice = joinNotices(output.Notice, fmt.Sprintf(screenCutFormat, shown, report.Screen.TotalLines))
+	return withScreen(output, report.Screen, notice)
+}
+
+func withScreen(output RunCommandOutput, screen session.OutputPage, notice string) RunCommandOutput {
+	output.Screen, output.Notice = screen.Text, joinNotices(notice, output.Notice)
+	if shown := screen.LastLine - screen.FirstLine + 1; screen.TotalLines > 0 && shown < screen.TotalLines {
+		output.Notice = joinNotices(output.Notice, fmt.Sprintf(screenCutFormat, shown, screen.TotalLines))
 	}
 	return output
 }
