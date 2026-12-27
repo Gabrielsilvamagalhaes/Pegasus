@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
@@ -96,4 +97,74 @@ func TestALineReportsAStorageFailure(t *testing.T) {
 	if repository.DisallowLine(context.Background(), "x", ssh.Target{}, "make") == nil {
 		t.Error("DisallowLine() hides the database failure")
 	}
+}
+
+// policyAfter returns the allowlist of a host whose login was changed by the
+// statement, whoever sends it.
+func policyAfter(t *testing.T, before []policy.Entry, statement string) []policy.Entry {
+	t.Helper()
+	database := sqlitedb.New(filepath.Join(t.TempDir(), "a.db"), host.Migrations())
+	t.Cleanup(func() { _ = database.Close() })
+	repository := host.NewRepository(database)
+	saved := create(t, repository, "web-1")
+	setPolicy(t, repository, saved.ID, policy.Policy{Level: policy.Allowlist, Allowlist: before})
+	handle, err := database.Handle(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	spoil(t, handle, statement)
+	stored, err := repository.AgentPolicy(context.Background(), saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored.Allowlist
+}
+
+// What was allowed for one account must not hold for root, or on another server.
+func TestAnotherLoginLosesTheLinesOfTheUser(t *testing.T) {
+	mixed := []policy.Entry{"make deploy", "ls", "docker ps", "wc", "make"}
+	for _, change := range []string{"user = 'root'", "address = '198.51.100.1'", "port = 2200", "user = user || 'x', port = port + 1"} {
+		if got := policyAfter(t, mixed, "UPDATE hosts SET "+change); !slices.Equal(got, []policy.Entry{"ls", "wc"}) {
+			t.Errorf("SET %s leaves %q, want ls and wc", change, got)
+		}
+		// Not NULL, which would bring back what the user took off.
+		if got := policyAfter(t, []policy.Entry{"make"}, "UPDATE hosts SET "+change); len(got) != 0 {
+			t.Errorf("SET %s leaves %q, want an empty list", change, got)
+		}
+		if got := policyAfter(t, policy.DefaultAllowlist(), "UPDATE hosts SET "+change); !slices.Equal(got, policy.DefaultAllowlist()) {
+			t.Errorf("SET %s leaves %q, want the default list", change, got)
+		}
+	}
+	for _, same := range []string{"name = 'x'", "user = user, address = address, port = port", "agent_allowed = 1"} {
+		if got := policyAfter(t, mixed, "UPDATE hosts SET "+same); !slices.Equal(got, mixed) {
+			t.Errorf("SET %s leaves %q, want the list as it was", same, got)
+		}
+	}
+}
+
+// The trigger repeats the default list. A name that joins it needs a migration.
+func TestTheTriggerKnowsTheWholeDefaultList(t *testing.T) {
+	longer := append(policy.DefaultAllowlist(), "make")
+	if got := policyAfter(t, longer, "UPDATE hosts SET user = 'x'"); !slices.Equal(got, policy.DefaultAllowlist()) {
+		t.Errorf("the trigger leaves %q, want the default list", got)
+	}
+}
+
+// Someone else can write to the file. The host must still take an edit.
+func TestAnOddListDoesNotStopAnEditOfTheLogin(t *testing.T) {
+	for _, odd := range []string{`'a"b'`, `'a\b'`, `'ls","make'`, `'ls' || char(1)`, `char(10)`, `''`, `x'ff'`} {
+		got := policyAfter(t, []policy.Entry{"ls"}, "UPDATE hosts SET policy_allowlist = "+odd+"; UPDATE hosts SET user = 'root'")
+		if slices.ContainsFunc(got, func(entry policy.Entry) bool { return entry != "ls" }) {
+			t.Errorf("the list %s leaves %q, want nothing of the user", odd, got)
+		}
+	}
+}
+
+func TestAnEditThroughTheRepositoryTakesTheLinesToo(t *testing.T) {
+	repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
+	saved := create(t, repository, "web-1")
+	allowLine(t, repository, saved, "make deploy", true)
+	edited := loginAs(t, repository, saved, "root")
+	expectPolicy(t, repository, edited, shippedPolicy())
+	expectPolicy(t, repository, loginAs(t, repository, edited, saved.User), shippedPolicy())
 }

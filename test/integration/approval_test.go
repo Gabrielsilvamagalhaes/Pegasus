@@ -188,3 +188,46 @@ func TestApprovalTimeoutOfTheUserIsKeptWithTheHosts(t *testing.T) {
 		check(t, database.Close())
 	}
 }
+
+// safeBuiltins only read or print. Every other builtin or word of the shell can
+// run other text or change what a later command means.
+var safeBuiltins = []string{"caller", "echo", "false", "help", "kill", "sleep", "test", "true", "type", "wait", "whence", "where", "which"}
+
+// The words come from the shells themselves, so one that nobody thought of shows.
+func TestApprovalIsNeverForGoodForAWordOfTheShell(t *testing.T) {
+	server := Start(t.Context(), t)
+	words := server.Exec(t.Context(), t, "sh", "-c",
+		`bash -c 'compgen -b; compgen -k'; zsh -c 'print -l ${(k)builtins} ${(k)reswords}'; echo sudo; echo su; echo doas`)
+	refused := 0
+	for _, word := range strings.Fields(words) {
+		if slices.Contains(safeBuiltins, word) || slices.Contains(policy.DefaultAllowlist(), policy.Entry(word)) {
+			continue
+		}
+		for _, line := range []string{word, word + " x", strings.ToUpper(word), strings.ToUpper(word) + " x"} {
+			if _, err := (policy.Policy{Level: policy.Allowlist}).WithLine("deploy", line); err == nil {
+				t.Errorf("WithLine(%q) takes it", line)
+			}
+		}
+		refused++
+	}
+	if refused < 100 {
+		t.Errorf("%d words of the shells, want those of bash and of zsh", refused)
+	}
+}
+
+// fc -s runs an earlier command again, whatever that was.
+func TestApprovalOfTheHistoryIsForOnce(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := newApprovalDesk(t, server, user)
+		desk.decide(t, "touch danger", desk.once)
+		desk.decide(t, "fc -s touch", func(id approval.ID) error {
+			if err := desk.queue.AnswerAlways(t.Context(), id); err == nil {
+				t.Error("fc -s touch is allowed for good")
+				return nil
+			}
+			return desk.once(id)
+		})
+		desk.decide(t, "rm danger", desk.once)
+		desk.decide(t, "fc -s touch", desk.once)
+	})
+}

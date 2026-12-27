@@ -18,7 +18,7 @@
   "automaticUnavailable": "Not available for this login user: it is root, or not a common account name of letters, digits, \"_\", \".\" and \"-\". A server can take a name such as \"root:x\" for root.",
   "allowlist": {
     "label": "Allowlist, one command per line",
-    "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that line, character for character, and no pipeline with it. Pegasus cannot see functions or a PATH on the host that change what a name does.",
+    "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that line, character for character, and no pipeline with it. Changing the address, port or user of the host removes those other lines. Pegasus cannot see functions or a PATH on the host that change what a name does.",
     "save": "Save allowlist",
     "restore": "Restore default"
   },
@@ -29,6 +29,7 @@
     "automatic_unavailable": "The agent cannot run everything without asking on this host: its login user is root, or not a common account name.",
     "line_without_effect": "This host asks about every command, so an entry in its allowlist would change nothing.",
     "line_not_plain": "An allowlist entry cannot stand for this command: it has quotes, a path as its name, variables, pipes, line ends or other shell syntax.",
+    "line_runs_other_text": "It can run other commands, such as earlier ones, change what the next ones mean, or run as another user. The same line could do something else later.",
     "line_too_long": "This command is longer than an allowlist entry can be (200 characters).",
     "line_stands_for_more": "An allowlist entry with this name would also allow the command with other arguments.",
     "storage": "The agent policy of this host could not be read or saved: {detail}"

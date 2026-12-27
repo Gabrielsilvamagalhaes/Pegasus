@@ -64,6 +64,19 @@ test('automatic cannot be chosen for a user that can be root, and a new user rea
   expect(wrapper.text()).toContain('it is root, or not a common account name')
 })
 
+test.each<Partial<Host>>([{ user: 'x' }, { address: '10.0.0.9' }, { port: 2200 }])(
+  'another login (%o) shows the list as it is by then',
+  async (change) => {
+    const service = new FakePolicyService()
+    const { wrapper } = await mountSection(service)
+    service.policies.b = { level: 'allowlist', allowlist: ['ls'] }
+    await wrapper.setProps({ host: { ...host, ...change } })
+    await flushPromises()
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('ls')
+    expect(wrapper.text()).toContain('Changing the address, port or user of the host removes')
+  },
+)
+
 test('edits and restores the allowlist', async () => {
   const service = new FakePolicyService()
   const { wrapper } = await mountSection(service)
