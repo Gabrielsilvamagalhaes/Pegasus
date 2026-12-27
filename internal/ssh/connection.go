@@ -2,32 +2,52 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
 
 	gossh "golang.org/x/crypto/ssh"
 )
+
+// ErrShellTimeout means the server logged the user in and then did not start a
+// shell in time.
+//
+//	if errors.Is(err, ssh.ErrShellTimeout) { /* the server is up but stuck */ }
+var ErrShellTimeout = errors.New("SSH server did not start a shell in time")
 
 // Connection is one authenticated SSH connection.
 //
 //	shell, err := connection.OpenShell(ctx, ssh.WindowSize{Columns: 80, Rows: 24})
 type Connection interface {
 	// OpenShell starts the login shell on a new PTY. Cancelling ctx while it
-	// is starting closes the whole connection.
+	// is starting closes the whole connection, and so does a server that takes
+	// too long, which is reported as ErrShellTimeout.
 	OpenShell(ctx context.Context, size WindowSize) (Shell, error)
 	// Close ends the connection and every shell on it.
 	Close() error
 }
 
 type clientConnection struct {
-	client *gossh.Client
+	client       *gossh.Client
+	shellTimeout time.Duration
 }
 
 func (c *clientConnection) OpenShell(ctx context.Context, size WindowSize) (Shell, error) {
 	if err := size.Validate(); err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeoutCause(ctx, c.shellTimeout, ErrShellTimeout)
+	defer cancel()
+	// x/crypto takes no context, so the end of ctx closes the connection under it.
 	stopWatching := context.AfterFunc(ctx, func() { _ = c.client.Close() })
-	defer stopWatching()
+	shell, err := c.startShell(size)
+	if !stopWatching() {
+		return nil, context.Cause(ctx)
+	}
+	return shell, err
+}
+
+func (c *clientConnection) startShell(size WindowSize) (Shell, error) {
 	channel, err := c.client.NewSession()
 	if err != nil {
 		return nil, fmt.Errorf("open session channel: %w", err)

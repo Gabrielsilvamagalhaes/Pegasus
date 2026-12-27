@@ -7,12 +7,12 @@ import { terminalScreenKey } from '../../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
 import TerminalWorkspace from '../TerminalWorkspace.vue'
 
-function mountWorkspace() {
+function mountWorkspace(translations = createTranslations()) {
   const service = new FakeTerminalService()
   const screen = new FakeTerminalScreen()
   const wrapper = mount(TerminalWorkspace, {
     global: {
-      plugins: [createTranslations()],
+      plugins: [translations],
       provide: {
         [terminalServiceKey as symbol]: service,
         [terminalScreenKey as symbol]: () => screen,
@@ -50,7 +50,9 @@ test('submitting the form opens a terminal on that server', async () => {
 
 test('a failure is explained, empties the password and keeps the rest', async () => {
   const { service, wrapper } = mountWorkspace()
-  service.openError = new Error('x', { cause: { code: 'auth_rejected', detail: 'refused' } })
+  service.openError = new Error('x', {
+    cause: { code: 'terminal.auth_rejected', detail: 'refused' },
+  })
   await submitLogin(wrapper)
   expect(wrapper.get('[role=alert]').text()).toBe('The server refused this user and password.')
   expect(wrapper.get<HTMLInputElement>('[name=password]').element.value).toBe('')
@@ -59,9 +61,21 @@ test('a failure is explained, empties the password and keeps the rest', async ()
 
 test('a failure without translation shows its detail', async () => {
   const { service, wrapper } = mountWorkspace()
-  service.openError = new Error('x', { cause: { code: 'brand_new', detail: 'no pty' } })
+  service.openError = new Error('x', { cause: { code: 'terminal.brand_new', detail: 'no pty' } })
   await submitLogin(wrapper)
-  expect(wrapper.get('[role=alert]').text()).toBe('The connection failed: no pty')
+  expect(wrapper.get('[role=alert]').text()).toBe('Something went wrong: no pty')
+})
+
+test('a failure of another feature is explained with its own messages', async () => {
+  const translations = createTranslations()
+  translations.global.mergeLocaleMessage('en', {
+    hostkeys: { errors: { changed: 'Expected {known}, got {presented}.' } },
+  })
+  const { service, wrapper } = mountWorkspace(translations)
+  const params = { known: 'SHA256:old', presented: 'SHA256:new' }
+  service.openError = new Error('x', { cause: { code: 'hostkeys.changed', detail: 'd', params } })
+  await submitLogin(wrapper)
+  expect(wrapper.get('[role=alert]').text()).toBe('Expected SHA256:old, got SHA256:new.')
 })
 
 test('an ended session says why and leads back to the form', async () => {

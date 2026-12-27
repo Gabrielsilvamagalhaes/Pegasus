@@ -56,9 +56,11 @@ type Service struct {
 	dialer   SSHDialer
 	observer Observer
 
-	mutex    sync.Mutex
-	live     map[ID]*liveSession
-	shutdown bool
+	mutex sync.Mutex
+	live  map[ID]*liveSession
+	// running ends when CloseAll starts, which releases the pending Opens.
+	running context.Context
+	stop    context.CancelFunc
 }
 
 // NewService returns a Service that connects through dialer and reports what
@@ -66,14 +68,27 @@ type Service struct {
 //
 //	sessions := session.NewService(ssh.NewDialer(network, verifier), observer)
 func NewService(dialer SSHDialer, observer Observer) *Service {
-	return &Service{dialer: dialer, observer: observer, live: map[ID]*liveSession{}}
+	running, stop := context.WithCancel(context.Background())
+	return &Service{dialer: dialer, observer: observer, live: map[ID]*liveSession{}, running: running, stop: stop}
 }
 
 // Open connects, authenticates and starts a shell. ctx covers only the
-// opening: cancelling it later does not end the session.
+// opening: cancelling it later does not end the session. CloseAll aborts it
+// with ErrShuttingDown.
 //
 //	id, err := sessions.Open(ctx, request)
 func (s *Service) Open(ctx context.Context, request OpenRequest) (ID, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(s.running, cancel)()
+	id, err := s.open(ctx, request)
+	if err != nil && s.running.Err() != nil {
+		return "", fmt.Errorf("%w: %w", ErrShuttingDown, err)
+	}
+	return id, err
+}
+
+func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 	connection, err := s.connect(ctx, request)
 	if err != nil {
 		return "", err
@@ -129,7 +144,8 @@ func (s *Service) Close(id ID) error {
 	return nil
 }
 
-// CloseAll ends every session and refuses new ones. Call it on shutdown.
+// CloseAll ends every session, aborts the ones being opened and refuses new
+// ones. Call it on shutdown.
 //
 //	defer sessions.CloseAll()
 func (s *Service) CloseAll() {
@@ -161,8 +177,8 @@ func (s *Service) connect(ctx context.Context, request OpenRequest) (ssh.Connect
 func (s *Service) start(opened *liveSession) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	if s.shutdown {
-		return ErrShuttingDown
+	if err := s.running.Err(); err != nil {
+		return err
 	}
 	s.live[opened.id] = opened
 	s.observer.SessionOpened(opened.id)
@@ -195,7 +211,7 @@ func (s *Service) forget(id ID) {
 func (s *Service) beginShutdown() []*liveSession {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	s.shutdown = true
+	s.stop()
 	remaining := make([]*liveSession, 0, len(s.live))
 	for _, target := range s.live {
 		remaining = append(remaining, target)

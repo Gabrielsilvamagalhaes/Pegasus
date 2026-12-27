@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"math"
 	"testing"
 	"testing/synctest"
 
@@ -87,4 +88,19 @@ func TestRelayStopsWaitingWhenTheSessionIsClosed(t *testing.T) {
 	if len(events.Outputs) != 0 || len(events.Endings) != 1 {
 		t.Errorf("%d outputs and %d endings, want 0 and 1", len(events.Outputs), len(events.Endings))
 	}
+}
+
+func TestRelaySurvivesGrantsLargerThanTheBalanceCanHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		relay, events := newRelayFixture()
+		relay.grantCredit(relayedID, math.MaxInt)
+		relay.grantCredit(relayedID, math.MaxInt)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go relay.SessionOutput(ctx, relayedID, []byte("flows"))
+		synctest.Wait()
+		if len(events.Outputs) != 1 {
+			t.Error("output is held back after two maximum grants")
+		}
+	})
 }

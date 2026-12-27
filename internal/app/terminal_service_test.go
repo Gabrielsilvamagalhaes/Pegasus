@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
@@ -34,11 +35,12 @@ func TestOpenWithPasswordBuildsTheRequest(t *testing.T) {
 
 func TestOpenWithPasswordCodesFailures(t *testing.T) {
 	cases := map[ErrorCode]error{
-		"invalid_target":    ssh.ErrInvalidTarget,
-		"unreachable":       ssh.ErrUnreachable,
-		"auth_rejected":     ssh.ErrAuthRejected,
-		"host_key_rejected": ssh.ErrHostKeyRejected,
-		"unknown":           errors.New("boom"),
+		"terminal.invalid_target":    ssh.ErrInvalidTarget,
+		"terminal.unreachable":       ssh.ErrUnreachable,
+		"terminal.auth_rejected":     ssh.ErrAuthRejected,
+		"terminal.host_key_rejected": ssh.ErrHostKeyRejected,
+		"terminal.shell_timeout":     ssh.ErrShellTimeout,
+		"terminal.unknown":           errors.New("boom"),
 	}
 	for want, cause := range cases {
 		sessions := &FakeTerminalSessions{Err: fmt.Errorf("open: %w", cause)}
@@ -50,10 +52,14 @@ func TestOpenWithPasswordCodesFailures(t *testing.T) {
 	}
 }
 
-func TestCodedErrorReachesFrontendAsCodeAndDetail(t *testing.T) {
-	encoded, err := json.Marshal(&CodedError{Code: "auth_rejected", Detail: "refused"})
-	if want := `{"code":"auth_rejected","detail":"refused"}`; err != nil || string(encoded) != want {
-		t.Errorf("json = %s, %v, want %s", encoded, err, want)
+func TestPasswordLoginDecodesThePasswordAndNeverEncodesIt(t *testing.T) {
+	var login PasswordLogin
+	if err := json.Unmarshal([]byte(`{"password":"s3cret"}`), &login); err != nil || string(login.Password) != "s3cret" {
+		t.Fatalf("decoded password differs from the one sent, error %v", err)
+	}
+	encoded, err := json.Marshal(login)
+	if err != nil || strings.Contains(string(encoded), "s3cret") {
+		t.Errorf("json = %s, %v, want it without the password", encoded, err)
 	}
 }
 

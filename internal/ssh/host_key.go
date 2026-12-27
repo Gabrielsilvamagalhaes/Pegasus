@@ -21,8 +21,11 @@ type HostKey struct {
 // HostKeyVerifier decides whether the host key a server presented is accepted.
 // A nil error accepts it; any other error aborts the connection before a
 // credential is sent, and reaches the caller of Dial wrapped in
-// ErrHostKeyRejected. The call may block on a question to the user: the
-// handshake timeout is paused meanwhile, and ctx ends when the attempt does.
+// ErrHostKeyRejected. The call may block on a question to the user, because the
+// handshake timeout is paused meanwhile. ctx is the one given to Dial: it ends
+// when the caller gives up, not when the server hangs up. A server that left
+// during the question is only noticed after the call returns, so an
+// implementation that waits for the user should have its own limit.
 //
 //	dialer := ssh.NewDialer(network, ssh.AcceptAnyHostKey{})
 type HostKeyVerifier interface {
