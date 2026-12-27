@@ -94,16 +94,15 @@ func (t *commandTerminal) forgetAgent() {
 
 // leaveToUser is for an agent that disconnected, or that the user does not share the
 // terminal with anymore. The agent is out at once, also while a key or a command is
-// stuck on its way to a server that hangs. When it returns, nothing more is typed
-// for the agent.
+// stuck on its way to a server that hangs. After awaitTyped nothing more is typed for
+// it.
 func (t *commandTerminal) leaveToUser() {
 	t.mutex.Lock()
+	defer t.mutex.Unlock()
 	if t.control.abandon() {
 		t.yieldToUser()
 	}
 	t.forgetAgent()
-	t.mutex.Unlock()
-	t.awaitTyped()
 }
 
 // awaitTyped waits for what is being typed right now.

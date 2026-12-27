@@ -150,3 +150,30 @@ func TestACallFromAnEarlierShareRunsNothingInALaterOne(t *testing.T) {
 		t.Errorf("typed %q, want nothing", typed())
 	}
 }
+
+// A key or a command can be stuck on its way to the server. The agent is out and the
+// interface knows all the same, and the call returns once that was typed.
+func TestSharingStopsWhileTheServerHangs(t *testing.T) {
+	terminal, _ := sharedTerminal(t)
+	told := make(chan ControlState, 9)
+	terminal.control.listener = func(changed ControlState) { told <- changed }
+	live := &liveSession{terminal: terminal, control: terminal.control}
+	live.control.announce() // that it is shared
+	<-told
+	terminal.typing.Lock()
+	left := make(chan struct{})
+	go func() {
+		defer close(left)
+		live.leaveToUser()
+	}()
+	if changed := <-told; !changed.AgentGone || terminal.control.hasAgent() {
+		t.Errorf("told %+v, want the agent gone", changed)
+	}
+	select {
+	case <-left:
+		t.Error("leaveToUser() returned while something was being typed")
+	default:
+	}
+	terminal.typing.Unlock()
+	<-left
+}
