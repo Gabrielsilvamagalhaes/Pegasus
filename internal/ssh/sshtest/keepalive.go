@@ -3,6 +3,7 @@ package sshtest
 import (
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -80,6 +81,8 @@ type ProbedConnection struct {
 	hangUp sync.Once
 	mutex  sync.Mutex
 	probes int
+
+	received atomic.Uint64
 }
 
 // NewProbedConnection returns a silent connection that hands out shell.
@@ -136,3 +139,18 @@ func (p *ProbedConnection) Close() error {
 	p.hangUp.Do(func() { close(p.hungUp) })
 	return p.FakeConnection.Close()
 }
+
+// BytesReceived is always zero: a FakeConnection hears nothing.
+//
+//	silent := connection.BytesReceived() == 0
+func (f *FakeConnection) BytesReceived() uint64 { return 0 }
+
+// Receive plays data arriving from the server.
+//
+//	connection.Receive(32 * 1024)
+func (p *ProbedConnection) Receive(bytes uint64) { p.received.Add(bytes) }
+
+// BytesReceived is what Receive added up.
+//
+//	heard := connection.BytesReceived()
+func (p *ProbedConnection) BytesReceived() uint64 { return p.received.Load() }

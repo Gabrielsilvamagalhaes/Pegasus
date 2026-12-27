@@ -3,13 +3,11 @@ import { computed, reactive, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
+import { initialTerminalSize } from '../../types/terminal/initialSize'
 import type { PasswordLogin, TerminalTarget } from '../../types/terminal/terminal'
 
 const props = defineProps<{ connecting: boolean; failure: CallFailure | null }>()
 const emit = defineEmits<{ connect: [login: PasswordLogin] }>()
-
-/** Where the PTY starts. The terminal sends its real size as soon as it is drawn. */
-const initialSize = { columns: 80, rows: 24 }
 
 const { t } = useI18n()
 const textOf = useFailureText()
@@ -28,7 +26,7 @@ function onConnectSubmit(): void {
   // A held Enter repeats the submission with the field already emptied (issue #5).
   if (!input || (hasSubmitted && !input.value)) return
   hasSubmitted = true
-  emit('connect', { ...target, password: input.value, size: initialSize })
+  emit('connect', { ...target, password: input.value, size: initialTerminalSize })
   input.value = ''
 }
 </script>

@@ -6,15 +6,18 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
 
-/** Where the PTY starts. The terminal sends its real size as soon as it is drawn. */
-export const reconnectSize = { columns: 80, rows: 24 }
-
 /** The reconnection of one tab. */
 export interface Reconnect {
   connecting: ComputedRef<boolean>
   failure: ComputedRef<CallFailure | null>
-  /** Puts the session `open` returns in the tab. It never changes the tab on screen. */
-  reconnect(open: () => Promise<TerminalSessionId>, session?: Partial<LiveSession>): Promise<void>
+  /**
+   * Puts the session `open` returns in the tab, without changing the tab on
+   * screen. Resolves to false when this call opened none.
+   */
+  reconnect(
+    open: () => Promise<TerminalSessionId>,
+    session?: Partial<LiveSession>,
+  ): Promise<boolean>
 }
 
 /** A new session on the target of the tab, opened by the user. */
@@ -64,12 +67,14 @@ export function useReconnect(service: TerminalService, tab: () => SessionTab): R
     failure: computed(() => attempt.value?.failure ?? null),
     reconnect: async (open, changes) => {
       const ended = tab()
-      if (!store.start(ended.tabId)) return
+      if (!store.start(ended.tabId)) return false
       try {
         await place(ended.tabId, { ...sessionFor(ended, await open()), ...changes })
         store.finish(ended.tabId)
+        return true
       } catch (error) {
         noteFailure(ended.tabId, error)
+        return false
       }
     },
   }

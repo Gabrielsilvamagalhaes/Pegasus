@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { reconnectSize, useReconnect } from '../../composables/reconnect/useReconnect'
+import { useReconnect } from '../../composables/reconnect/useReconnect'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import type { SessionTab } from '../../types/tabs/tab'
+import { initialTerminalSize } from '../../types/terminal/initialSize'
 import ReconnectStatus from './ReconnectStatus.vue'
 
 const props = defineProps<{ tab: SessionTab }>()
@@ -30,7 +31,7 @@ function onReconnectSubmit(): void {
     port: saved.port,
     user: saved.user,
   }
-  void reconnect(() => service.openHost(hostId, reconnectSize), current)
+  void reconnect(() => service.openHost(hostId, initialTerminalSize), current)
 }
 </script>
 

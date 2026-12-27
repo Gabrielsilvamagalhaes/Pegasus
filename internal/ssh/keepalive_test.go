@@ -136,11 +136,70 @@ func TestConnectionProbeIsAnsweredUntilClosed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Dial() error = %v", err)
 	}
+	before := connection.BytesReceived()
 	if err := connection.Probe(); err != nil {
 		t.Errorf("Probe() error = %v, want nil: a refusal is an answer", err)
+	}
+	if after := connection.BytesReceived(); before == 0 || after <= before {
+		t.Errorf("BytesReceived() = %d then %d; want the handshake and the reply counted", before, after)
 	}
 	_ = connection.Close()
 	if err := connection.Probe(); err == nil {
 		t.Error("Probe() after Close() = nil, want an error")
 	}
+}
+
+// On a slow link the reply waits behind the output the server already queued.
+func TestKeepaliveCountsAnyInboundDataAsLife(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := watch(t)
+		w.beat() // silence: probes
+		for range 6 {
+			w.connection.Receive(1024)
+			w.beat()
+		}
+		if w.connection.HungUp() || w.silences != 0 {
+			t.Fatalf("hung up = %t, silences = %d; want a live connection", w.connection.HungUp(), w.silences)
+		}
+		w.beat()
+		w.beat()
+		w.expectEnd(t, ssh.ErrNoReply)
+	})
+}
+
+func TestKeepaliveProbesOnlyInSilence(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := watch(t)
+		for range 3 {
+			w.connection.Receive(1024)
+			w.beat()
+		}
+		if got := w.connection.Probes(); got != 0 {
+			t.Errorf("probes while data arrives = %d, want 0", got)
+		}
+		w.beat()
+		if got := w.connection.Probes(); got != 1 {
+			t.Errorf("probes after silence = %d, want 1", got)
+		}
+		w.cancel()
+		w.expectEnd(t, context.Canceled)
+	})
+}
+
+// The reply is inbound data too, and must not space the probes of an idle link.
+func TestKeepaliveProbesEveryIntervalOfAnIdleConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := watch(t)
+		for range 4 {
+			w.beat()
+			w.connection.Receive(64)
+			w.connection.Answers <- nil
+			synctest.Wait()
+		}
+		if got := w.connection.Probes(); got != 4 {
+			t.Errorf("probes = %d, want 4", got)
+		}
+		w.cancel()
+		w.expectEnd(t, context.Canceled)
+	})
 }

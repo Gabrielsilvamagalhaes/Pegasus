@@ -44,7 +44,13 @@ async function mountTab(over: Partial<LiveSession> = {}) {
     await wrapper.get('.reconnect form').trigger('submit')
     await flushPromises()
   }
-  return { ...fakes, credential, reconnecting, wrapper, tabs, submit }
+  const enterPassword = async (password: string) => {
+    const input = wrapper.find('.reconnect input[type=password]')
+    if (!input.exists()) await wrapper.get('.reconnect [name=reconnect]').trigger('click')
+    await wrapper.get('.reconnect input[type=password]').setValue(password)
+    await submit()
+  }
+  return { ...fakes, credential, reconnecting, wrapper, tabs, submit, enterPassword }
 }
 
 describe('reconnect', () => {
@@ -87,12 +93,11 @@ describe('reconnect', () => {
   })
 
   it('asks for the password again and reconnects in the same tab', async () => {
-    const { terminal, wrapper, tabs, submit } = await mountTab()
+    const { terminal, wrapper, tabs, enterPassword } = await mountTab()
     terminal.end('connection_lost', 'old')
     await flushPromises()
     expect(terminal.logins).toEqual([])
-    await wrapper.get<HTMLInputElement>('.reconnect [name=password]').setValue('s3cret')
-    await submit()
+    await enterPassword('s3cret')
     expect(terminal.logins).toMatchObject([{ address: '10.0.0.1', password: 's3cret' }])
     expect(tabs.tabs).toMatchObject([
       { tabId: 'tab-1', sessionId: 'fake-session', endReason: null },
@@ -103,12 +108,11 @@ describe('reconnect', () => {
   })
 
   it('shows why the server refused', async () => {
-    const { terminal, wrapper, submit } = await mountTab()
+    const { terminal, wrapper, enterPassword } = await mountTab()
     terminal.end('connection_lost', 'old')
     await flushPromises()
     terminal.openError = codedError('terminal.auth_rejected')
-    await wrapper.get('.reconnect [name=password]').setValue('wrong')
-    await submit()
+    await enterPassword('wrong')
     expect(wrapper.get('.reconnect [role=alert]').text()).toContain('refused')
   })
 
