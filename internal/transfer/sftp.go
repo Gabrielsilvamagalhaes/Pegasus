@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -33,7 +32,7 @@ type SFTP struct {
 func NewSFTP(ctx context.Context, stream io.ReadWriteCloser) (*SFTP, error) {
 	stop := context.AfterFunc(ctx, func() { time.AfterFunc(stuckGrace, func() { _ = stream.Close() }) })
 	hurry := context.AfterFunc(ctx, func() { _ = stream.Close() })
-	client, err := sftp.NewClientPipe(stream, stream)
+	client, err := sftp.NewClientPipe(stream, &privateCreator{WriteCloser: stream})
 	// Nothing is written before the handshake, so closing at once costs nothing.
 	hurry()
 	if err != nil {
@@ -51,63 +50,57 @@ func (s *SFTP) Close() error {
 	return s.client.Close()
 }
 
-// checkRemote applies to what the agent sent and to where the server says that
-// leads.
-func checkRemote(remotePath string) error {
-	if err := checkPlain(remotePath); err != nil {
-		return err
-	}
-	if isWithinAny(remotePath, pseudoFileSystems) {
-		return fmt.Errorf("%w: %q: expected a file, not a device or a process", ErrUnusable, remotePath)
-	}
-	return nil
-}
-
 type sftpSource struct {
 	file   *sftp.File
 	path   string
 	opened os.FileInfo
 }
 
-// Source implements Files. The path is shown as the agent sent it, and the file
-// is copied from the handle that was opened before the question.
+// Source implements Files. The path that is shown and opened is the one the
+// server resolves remotePath to, and the file is copied from the handle that was
+// opened before the question.
 //
 //	source, err := remote.Source(ctx, "/var/log/app.log")
 func (s *SFTP) Source(_ context.Context, remotePath string) (Source, error) {
-	if err := s.checkSource(remotePath); err != nil {
+	real, err := s.resolve(remotePath)
+	if err != nil {
 		return nil, err
 	}
-	file, err := s.client.Open(remotePath)
+	if err := s.checkFile(real); err != nil {
+		return nil, err
+	}
+	file, err := s.client.Open(real)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnusable, err)
 	}
-	info, err := file.Stat()
-	if err == nil {
-		err = errors.Join(checkKind(info.Mode()), checkSize(info.Size()))
+	source := &sftpSource{file: file, path: real}
+	if err = source.inspect(); err == nil {
+		err = s.checkLeadsTo(remotePath, real)
 	}
 	if err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
-	return &sftpSource{file: file, path: remotePath, opened: info}, nil
+	return source, nil
 }
 
-// checkSource looks before opening, because opening a FIFO blocks the server.
-func (s *SFTP) checkSource(remotePath string) error {
-	if err := checkRemote(remotePath); err != nil {
-		return err
-	}
-	info, err := s.client.Stat(remotePath)
+// checkFile looks before opening, because opening a FIFO blocks the server.
+func (s *SFTP) checkFile(real string) error {
+	info, err := s.client.Lstat(real)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnusable, err)
 	}
-	if err := checkKind(info.Mode()); err != nil {
-		return err
-	}
-	real, err := s.client.RealPath(remotePath)
+	return checkKind(info.Mode())
+}
+
+// inspect looks again at the open file: what is at the path may have changed
+// since checkFile.
+func (s *sftpSource) inspect() error {
+	info, err := s.file.Stat()
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnusable, err)
 	}
-	return checkRemote(real)
+	s.opened = info
+	return errors.Join(checkKind(info.Mode()), checkSize(info.Size()))
 }
 
 func (s *sftpSource) Read(buffer []byte) (int, error) { return s.file.Read(buffer) }
@@ -128,6 +121,3 @@ func (s *sftpSource) Path() string      { return s.path }
 func (s *sftpSource) Size() int64       { return s.opened.Size() }
 func (s *sftpSource) Mode() fs.FileMode { return s.opened.Mode() }
 func (s *sftpSource) Close() error      { return s.file.Close() }
-
-// parentOf is apart because remote paths are always slash separated.
-func parentOf(remotePath string) string { return path.Dir(remotePath) }

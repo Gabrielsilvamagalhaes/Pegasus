@@ -21,6 +21,11 @@ import (
 type FakeFiles struct {
 	// SourceErr and DestinationErr fail the calls of the same name.
 	SourceErr, DestinationErr error
+	// PrepareErr, WriteErr, CommitErr and CloseErr fail a destination, and
+	// VerifyErr a source, at the step of the same name.
+	PrepareErr, WriteErr, CommitErr, CloseErr, VerifyErr error
+	// LeadsTo is where paths really are, for those that are links.
+	LeadsTo map[string]string
 	// Grows is appended to a source after its size was taken.
 	Grows string
 	// Wait, when set, holds every read until it is closed.
@@ -57,7 +62,7 @@ func (f *FakeFiles) Source(_ context.Context, path string) (transfer.Source, err
 		return nil, transfer.ErrUnusable
 	}
 	reader := io.Reader(bytes.NewBufferString(content + f.Grows))
-	return &fakeSource{reader: reader, path: path, size: int64(len(content)), wait: f.Wait}, nil
+	return &fakeSource{files: f, reader: reader, path: f.real(path), size: int64(len(content))}, nil
 }
 
 // Destination implements transfer.Files.
@@ -66,22 +71,29 @@ func (f *FakeFiles) Destination(_ context.Context, path string) (transfer.Destin
 		return nil, f.DestinationErr
 	}
 	_, exists := f.Content(path)
-	return &fakeDestination{files: f, path: path, exists: exists}, nil
+	return &fakeDestination{files: f, path: f.real(path), exists: exists}, nil
+}
+
+func (f *FakeFiles) real(path string) string {
+	if real, isLink := f.LeadsTo[path]; isLink {
+		return real
+	}
+	return path
 }
 
 // Close implements transfer.RemoteFiles.
 func (f *FakeFiles) Close() error { return nil }
 
 type fakeSource struct {
+	files  *FakeFiles
 	reader io.Reader
 	path   string
 	size   int64
-	wait   chan struct{}
 }
 
 func (s *fakeSource) Read(buffer []byte) (int, error) {
-	if s.wait != nil {
-		<-s.wait
+	if s.files.Wait != nil {
+		<-s.files.Wait
 	}
 	return s.reader.Read(buffer)
 }
@@ -89,7 +101,7 @@ func (s *fakeSource) Read(buffer []byte) (int, error) {
 func (s *fakeSource) Path() string      { return s.path }
 func (s *fakeSource) Size() int64       { return s.size }
 func (s *fakeSource) Mode() fs.FileMode { return 0o644 }
-func (s *fakeSource) Verify() error     { return nil }
+func (s *fakeSource) Verify() error     { return s.files.VerifyErr }
 func (s *fakeSource) Close() error      { return nil }
 
 type fakeDestination struct {
@@ -101,10 +113,20 @@ type fakeDestination struct {
 
 func (d *fakeDestination) Path() string              { return d.path }
 func (d *fakeDestination) Exists() bool              { return d.exists }
-func (d *fakeDestination) Prepare(fs.FileMode) error { return nil }
-func (d *fakeDestination) Close() error              { return nil }
+func (d *fakeDestination) Prepare(fs.FileMode) error { return d.files.PrepareErr }
+func (d *fakeDestination) Close() error              { return d.files.CloseErr }
+
+func (d *fakeDestination) Write(data []byte) (int, error) {
+	if d.files.WriteErr != nil {
+		return 0, d.files.WriteErr
+	}
+	return d.Buffer.Write(data)
+}
 
 func (d *fakeDestination) Commit() error {
+	if d.files.CommitErr != nil {
+		return d.files.CommitErr
+	}
 	d.files.mutex.Lock()
 	defer d.files.mutex.Unlock()
 	if d.files.content == nil {

@@ -3,40 +3,13 @@ package transfer_test
 import (
 	"context"
 	"errors"
-	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 
-	"github.com/pkg/sftp"
-
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 )
-
-// serveSFTP answers over a pipe with the files of this computer, so that paths
-// of a temporary directory stand for those of a server.
-func serveSFTP(t *testing.T) *transfer.SFTP {
-	t.Helper()
-	near, far := net.Pipe()
-	server, err := sftp.NewServer(far)
-	must(t, err)
-	served := make(chan struct{})
-	go func() {
-		defer close(served)
-		_ = server.Serve()
-		_ = server.Close()
-	}()
-	remote, err := transfer.NewSFTP(t.Context(), near)
-	must(t, err)
-	t.Cleanup(func() {
-		_ = remote.Close()
-		_ = far.Close()
-		<-served
-	})
-	return remote
-}
 
 func TestSFTPRefusesAllButPlainFiles(t *testing.T) {
 	remote, directory := serveSFTP(t), temporary(t)
@@ -58,7 +31,7 @@ func TestSFTPRefusesAllButPlainFiles(t *testing.T) {
 	}
 	for asked, want := range map[string]error{
 		directory: transfer.ErrDirectory, path("fifo"): transfer.ErrUnusable,
-		path("to-device"): transfer.ErrUnusable, "/dev/new": transfer.ErrUnusable,
+		path("to-device"): transfer.ErrSymlink, "/dev/new": transfer.ErrUnusable,
 	} {
 		if _, err := remote.Destination(t.Context(), asked); !errors.Is(err, want) {
 			t.Errorf("Destination(%q) error = %v, want %v", asked, err, want)
@@ -93,12 +66,10 @@ func TestSFTPDoesNotReplaceAFileThatAppeared(t *testing.T) {
 	path := filepath.Join(directory, "to")
 	destination, err := remote.Destination(t.Context(), path)
 	must(t, err)
-	must(t, destination.Prepare(0o644))
-	_, err = io.WriteString(destination, "mine")
-	must(t, err)
+	fill(t, destination, "mine")
 	write(t, path, "theirs")
-	if err := destination.Commit(); err == nil || content(t, path) != "theirs" {
-		t.Errorf("Commit() = %v, content %q; want it refused", err, content(t, path))
+	if err := destination.Commit(); !errors.Is(err, transfer.ErrChanged) || content(t, path) != "theirs" {
+		t.Errorf("Commit() = %v, content %q; want ErrChanged", err, content(t, path))
 	}
 	must(t, destination.Close())
 	if left := names(t, directory); len(left) != 1 {

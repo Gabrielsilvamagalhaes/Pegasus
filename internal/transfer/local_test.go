@@ -55,19 +55,6 @@ func localDisk(protected ...string) transfer.LocalDisk {
 	return transfer.NewLocalDisk(transfer.NewPathRules("", protected...))
 }
 
-func TestALocalSourceShowsWhereTheLinkLeads(t *testing.T) {
-	directory := temporary(t)
-	real := write(t, filepath.Join(directory, "real.txt"), "abc")
-	link := filepath.Join(directory, "notes.txt")
-	must(t, os.Symlink(real, link))
-	source, err := localDisk().Source(t.Context(), link)
-	must(t, err)
-	defer func() { _ = source.Close() }()
-	if source.Path() != real || source.Size() != 3 {
-		t.Errorf("Source() = %q of %d bytes, want %q of 3", source.Path(), source.Size(), real)
-	}
-}
-
 func TestALocalSourceRefusesAllButPlainFiles(t *testing.T) {
 	directory, secrets := temporary(t), temporary(t)
 	secret := write(t, filepath.Join(secrets, "secret"), "s")
@@ -78,8 +65,8 @@ func TestALocalSourceRefusesAllButPlainFiles(t *testing.T) {
 	must(t, os.Link(write(t, path("first"), "x"), path("second")))
 	must(t, os.Truncate(write(t, path("large"), ""), transfer.MaxFileBytes+1))
 	cases := map[string]error{
-		path("to-secret"): transfer.ErrUnusable, secret: transfer.ErrProtected,
-		path("to-directory"): transfer.ErrDirectory, directory: transfer.ErrDirectory,
+		path("to-secret"): transfer.ErrSymlink, secret: transfer.ErrProtected,
+		path("to-directory"): transfer.ErrSymlink, directory: transfer.ErrDirectory,
 		path("fifo"): transfer.ErrUnusable, path("second"): transfer.ErrUnusable,
 		path("large"): transfer.ErrTooLarge, path("missing"): transfer.ErrUnusable,
 		"/dev/null": transfer.ErrProtected,
@@ -148,7 +135,7 @@ func TestADestinationThatIsNotAPlainFileIsRefused(t *testing.T) {
 	link := filepath.Join(directory, "link")
 	must(t, os.Symlink(write(t, filepath.Join(directory, "target"), "x"), link))
 	cases := map[string]error{
-		link: transfer.ErrUnusable, directory: transfer.ErrDirectory,
+		link: transfer.ErrSymlink, directory: transfer.ErrDirectory,
 		filepath.Join(directory, "missing", "a"): transfer.ErrUnusable,
 		filepath.Join(directory, ".bashrc"):      transfer.ErrProtected,
 	}
