@@ -13,6 +13,7 @@ import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/P
 import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
+import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shareservice'
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as sudoBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sudoservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
@@ -47,6 +48,8 @@ import { policyServiceKey } from './policy/policyService'
 import { createWailsPolicyService } from './policy/wailsPolicyService'
 import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
+import { shareServiceKey } from './share/shareService'
+import { createWailsShareService } from './share/wailsShareService'
 import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
 import { createWailsShellIntegrationService } from './shellintegration/wailsShellIntegrationService'
 import { sudoServiceKey } from './sudo/sudoService'
@@ -85,6 +88,7 @@ export function provideServices(app: App): void {
     createWailsCommandStatusService(commandStatusBindings, Events),
   )
   app.provide(takeoverServiceKey, createWailsTakeoverService(controlBindings, Events))
+  app.provide(shareServiceKey, createWailsShareService(shareBindings))
   app.provide(
     shellIntegrationServiceKey,
     createWailsShellIntegrationService(shellIntegrationBindings),

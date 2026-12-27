@@ -11,6 +11,7 @@
   "exitCode": "Exit code {code}",
   "invalidInput": "The call did not fit the tool. These are the arguments it sent:",
   "cut": "Too long to keep whole: the rest is not recorded.",
+  "shared": "In a tab of yours that you shared",
   "origin": "Client {client}, session:",
   "invalidSession": "Not a session of this client",
   "decision": {

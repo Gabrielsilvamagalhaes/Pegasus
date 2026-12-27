@@ -7,20 +7,23 @@ import { useFailureText } from '../../composables/useFailureText'
 import { injectRequired } from '../../services/injectRequired'
 import { takeoverServiceKey } from '../../services/takeover/takeoverService'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
+import StopSharingButton from '../share/StopSharingButton.vue'
 
-const props = defineProps<{ sessionId: TerminalSessionId }>()
+const props = defineProps<{ sessionId: TerminalSessionId; shared: boolean }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
 const service = injectRequired(takeoverServiceKey)
-const control = useTerminalControl(service, props.sessionId)
+const control = useTerminalControl(service, props.sessionId, props.shared ? 'user' : 'agent')
 const { handingBack, failure, handBack } = useHandBack(service, props.sessionId)
 
 const holder = computed(() => (control.value.agentGone ? 'gone' : control.value.controller))
 const blocked = computed(() => (holder.value === 'user' ? control.value.blocked : ''))
 const detail = computed(() => {
   if (blocked.value) return t(`takeover.blocked.${blocked.value}`)
-  return failure.value ? textOf(failure.value) : t(`takeover.${holder.value}.detail`)
+  if (failure.value) return textOf(failure.value)
+  const isShared = props.shared && holder.value !== 'gone'
+  return t(isShared ? `share.banner.${holder.value}` : `takeover.${holder.value}.detail`)
 })
 </script>
 
@@ -40,8 +43,9 @@ const detail = computed(() => {
       :disabled="handingBack || blocked !== ''"
       @click="handBack"
     >
-      {{ t('takeover.handBack') }}
+      {{ t(shared ? 'share.banner.handOver' : 'takeover.handBack') }}
     </button>
+    <StopSharingButton v-if="shared" :session-id="sessionId" />
   </section>
 </template>
 

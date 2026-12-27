@@ -3,7 +3,7 @@
   "blocked": "Agent blocked. Every request from it is refused.",
   "unsaved": "The block could not be saved or read: a restart may forget it.",
   "saveAgain": "Save the block again",
-  "offer": "Commands that already started keep running. Send Ctrl+C to the tabs the agent opened?",
+  "offer": "Commands that already started keep running. Send Ctrl+C to the tabs the agent opened, and to those you share that it controls?",
   "interrupt": "Send Ctrl+C",
   "leave": "Leave them running",
   "interrupted": "Ctrl+C sent to no tab. | Ctrl+C sent to {count} tab. | Ctrl+C sent to {count} tabs.",

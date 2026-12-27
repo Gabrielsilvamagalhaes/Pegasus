@@ -1,21 +1,23 @@
 import { onScopeDispose, type ShallowRef, shallowRef } from 'vue'
 import type { TakeoverService } from '../../services/takeover/takeoverService'
-import type { TerminalControl } from '../../types/takeover/terminalControl'
+import type { TerminalControl, TerminalController } from '../../types/takeover/terminalControl'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /**
- * Who controls one terminal of the agent, also when it changed hands before the
- * tab was drawn. The agent has a terminal it just opened.
+ * Who controls one terminal with an agent, also when it changed hands before the
+ * tab was drawn. The agent has a terminal it just opened, and the user one they just
+ * shared, which is what `first` says until the backend answers.
  *
  * @example const control = useTerminalControl(service, props.tab.sessionId)
  */
 export function useTerminalControl(
   service: TakeoverService,
   sessionId: TerminalSessionId,
+  first: TerminalController = 'agent',
 ): Readonly<ShallowRef<TerminalControl>> {
   const control = shallowRef<TerminalControl>({
     sessionId,
-    controller: 'agent',
+    controller: first,
     agentGone: false,
     blocked: '',
   })

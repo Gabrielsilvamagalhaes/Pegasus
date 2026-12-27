@@ -29,6 +29,7 @@ const isInvalidSession = computed(
     <p v-if="entry.invalidInput">{{ t('audit.invalidInput') }}</p>
     <AuditCommand :parts="entry.parts" />
     <p v-if="entry.cut">{{ t('audit.cut') }}</p>
+    <p v-if="entry.shared" data-field="shared">{{ t('audit.shared') }}</p>
     <p class="origin">{{ t('audit.origin', { client: entry.clientId }) }}</p>
     <p v-if="isInvalidSession" class="origin" data-field="session">{{ t('audit.invalidSession') }}</p>
     <div v-else-if="entry.session.length" data-field="session">
