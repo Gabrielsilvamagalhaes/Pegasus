@@ -2,8 +2,10 @@ package session
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -46,23 +48,52 @@ func TestAFullQueueKeepsTheLastNewsOfEachSession(t *testing.T) {
 	}
 }
 
+// How each session is may not get lost, however many there are.
+func TestAFullQueueKeepsTheOnlyNewsOfASession(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release, last := make(chan struct{}), map[ID]int{}
+		lane := &newsLane[sessionNews]{
+			sessionOf: func(news sessionNews) ID { return news.session },
+			tell:      func(news sessionNews) { <-release; last[news.session] = news.round },
+		}
+		const sessions = 2 * maxQueuedNews
+		for round := 1; round <= 3; round++ {
+			for index := range sessions {
+				lane.post(sessionNews{ID(fmt.Sprint(index)), round})
+			}
+		}
+		close(release)
+		synctest.Wait()
+		maps.DeleteFunc(last, func(_ ID, round int) bool { return round != 3 })
+		if len(last) != sessions {
+			t.Errorf("%d sessions were told how they are, want %d", len(last), sessions)
+		}
+	})
+}
+
+type sessionNews struct {
+	session ID
+	round   int
+}
+
 func TestTheEndWaitsForAListenerOnlySoLong(t *testing.T) {
-	reached, release := make(chan struct{}), make(chan struct{})
-	lane := &newsLane[ID]{sessionOf: func(id ID) ID { return id }, tell: func(ID) { reached <- struct{}{}; <-release }}
-	lane.post("a")
-	lane.post("b")
-	<-reached
-	closed, limit := make(chan struct{}), make(chan time.Time)
-	go func() { defer close(closed); lane.close(limit) }()
-	select {
-	case <-closed:
-		t.Error("close() did not wait for the listener")
-	case <-time.After(20 * time.Millisecond):
-	}
-	close(limit)
-	<-closed
-	close(release)
-	lane.close(nil) // returns once the goroutine ended, which told nothing more
+	synctest.Test(t, func(t *testing.T) {
+		reached, release := make(chan struct{}), make(chan struct{})
+		lane := &newsLane[ID]{sessionOf: func(id ID) ID { return id }, tell: func(ID) { reached <- struct{}{}; <-release }}
+		lane.post("a")
+		lane.post("b")
+		<-reached
+		closed, limit := make(chan struct{}), make(chan time.Time)
+		go func() { defer close(closed); lane.close(limit) }()
+		synctest.Wait()
+		if isClosed(closed) {
+			t.Error("close() did not wait for the listener")
+		}
+		close(limit)
+		<-closed
+		close(release)
+		lane.close(nil) // returns once the goroutine ended, which told nothing more
+	})
 }
 
 func TestTheEndOfTheApplicationEndsTheNews(t *testing.T) {
@@ -74,4 +105,32 @@ func TestTheEndOfTheApplicationEndsTheNews(t *testing.T) {
 	if lane.telling != nil {
 		t.Error("a goroutine was started after the end")
 	}
+}
+
+// The bubble fails the test when a goroutine outlives it.
+func TestTheEndOfTheApplicationEndsEveryListener(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sessions, release, told := NewService(nil, nil), make(chan struct{}), make(chan ID, 9)
+		hung := &newsLane[ID]{sessionOf: func(id ID) ID { return id }, tell: func(id ID) { <-release; told <- id }}
+		other := &newsLane[ID]{sessionOf: func(id ID) ID { return id }, tell: func(id ID) { told <- id }}
+		for _, lane := range []*newsLane[ID]{hung, other} {
+			sessions.addLane(lane)
+			lane.post("a")
+			lane.post("b")
+		}
+		synctest.Wait()
+		if len(told) != 2 {
+			t.Errorf("%d news told, want the 2 of the listener that does not hang", len(told))
+		}
+		started := time.Now()
+		sessions.CloseAll()
+		if took := time.Since(started); took != newsPatience {
+			t.Errorf("CloseAll() took %s, want %s", took, newsPatience)
+		}
+		close(release)
+		synctest.Wait()
+		if hung.telling != nil || other.telling != nil || len(told) != 3 {
+			t.Errorf("%d news told, want 3 and no goroutine left", len(told))
+		}
+	})
 }

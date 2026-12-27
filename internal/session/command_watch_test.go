@@ -3,6 +3,7 @@ package session_test
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
@@ -62,6 +63,17 @@ func (d *watchedDesk) prints(t *testing.T, text string) {
 	eventually(t, "the output", func() bool { return strings.HasSuffix(d.observer.Output()[before:], text) })
 }
 
+// passes lets time pass, inside a synctest bubble. It first waits until every
+// goroutine is idle, because the session reads the clock and sets its alarm in two
+// steps: time that passed between them would set the alarm that much too late, and
+// this clock moves no further by itself (issue #20). It returns once all that the
+// time brought about is done.
+func (d *watchedDesk) passes(passed time.Duration) {
+	synctest.Wait()
+	d.clock.Advance(passed)
+	synctest.Wait()
+}
+
 func (d *watchedDesk) expectNews(t *testing.T, waiting, notify bool) {
 	t.Helper()
 	want := session.CommandWaiting{SessionID: d.id, HostName: "web-1", Waiting: waiting, Notify: notify}
@@ -87,108 +99,120 @@ func (d *watchedDesk) expectState(t *testing.T, want session.CommandState) {
 }
 
 func TestASilentCommandIsReportedAsMaybeWaiting(t *testing.T) {
-	desk := newWatchedDesk(t)
-	results := desk.start(t)
-	desk.clock.Advance(quietPeriod - 1)
-	desk.expectState(t, session.CommandStillRunning)
-	desk.clock.Advance(1)
-	if got := <-results; got.err != nil || got.report.State != session.CommandMaybeWaiting || got.report.Output.Text != "Name: " {
-		t.Fatalf("RunCommand() = %+v; want it maybe waiting, with its output", got)
-	}
-	desk.expectNews(t, true, true)
-	before := desk.server.Shell(0).Typed()
-	desk.refuses(t, session.ErrCommandRunning)
-	if desk.server.Shell(0).Typed() != before {
-		t.Error("something was typed into the command that waits")
-	}
-	desk.prints(t, "going on\r\n")
-	desk.expectNews(t, false, false)
-	desk.expectState(t, session.CommandStillRunning)
-	close(desk.says)
-	eventually(t, "the end", func() bool {
-		report, err := desk.CommandOutput(t.Context(), commandOwner, desk.id, 0)
-		return err == nil && report.State == session.CommandCompleted && report.ExitCode == 4
+	synctest.Test(t, func(t *testing.T) {
+		desk := newWatchedDesk(t)
+		results := desk.start(t)
+		desk.passes(quietPeriod - 1)
+		desk.expectState(t, session.CommandStillRunning)
+		desk.passes(1)
+		if got := <-results; got.err != nil || got.report.State != session.CommandMaybeWaiting || got.report.Output.Text != "Name: " {
+			t.Fatalf("RunCommand() = %+v; want it maybe waiting, with its output", got)
+		}
+		desk.expectNews(t, true, true)
+		before := desk.server.Shell(0).Typed()
+		desk.refuses(t, session.ErrCommandRunning)
+		if desk.server.Shell(0).Typed() != before {
+			t.Error("something was typed into the command that waits")
+		}
+		desk.prints(t, "going on\r\n")
+		desk.expectNews(t, false, false)
+		desk.expectState(t, session.CommandStillRunning)
+		close(desk.says)
+		eventually(t, "the end", func() bool {
+			report, err := desk.CommandOutput(t.Context(), commandOwner, desk.id, 0)
+			return err == nil && report.State == session.CommandCompleted && report.ExitCode == 4
+		})
+		if len(desk.news) != 0 {
+			t.Errorf("%d more news, want none", len(desk.news))
+		}
 	})
-	if len(desk.news) != 0 {
-		t.Errorf("%d more news, want none", len(desk.news))
-	}
 }
 
 func TestTheUserIsNotFloodedWithNotices(t *testing.T) {
-	desk := newWatchedDesk(t)
-	desk.start(t)
-	desk.clock.Advance(quietPeriod)
-	desk.expectNews(t, true, true)
-	desk.clock.Advance(time.Hour) // one silence, one notice
-	desk.prints(t, "Again: ")
-	desk.expectNews(t, false, false)
-	desk.clock.Advance(quietPeriod)
-	desk.expectNews(t, true, true)
-	desk.prints(t, "And again: ")
-	desk.expectNews(t, false, false)
-	desk.clock.Advance(quietPeriod)
-	desk.expectNews(t, true, false)
-	desk.clock.Advance(time.Minute - quietPeriod) // late, and not lost
-	desk.expectNews(t, true, true)
-	close(desk.says)
-	desk.expectNews(t, false, false)
+	synctest.Test(t, func(t *testing.T) {
+		desk := newWatchedDesk(t)
+		desk.start(t)
+		desk.passes(quietPeriod)
+		desk.expectNews(t, true, true)
+		desk.passes(time.Hour) // one silence, one notice
+		desk.prints(t, "Again: ")
+		desk.expectNews(t, false, false)
+		desk.passes(quietPeriod)
+		desk.expectNews(t, true, true)
+		desk.prints(t, "And again: ")
+		desk.expectNews(t, false, false)
+		desk.passes(quietPeriod)
+		desk.expectNews(t, true, false)
+		desk.passes(time.Minute - quietPeriod) // late, and not lost
+		desk.expectNews(t, true, true)
+		close(desk.says)
+		desk.expectNews(t, false, false)
+	})
 }
 
 func TestACommandThatPrintsNowAndThenIsNotWaiting(t *testing.T) {
-	desk := newWatchedDesk(t)
-	desk.start(t)
-	for range 20 {
-		desk.clock.Advance(quietPeriod - 1)
-		desk.prints(t, ".")
-	}
-	desk.expectState(t, session.CommandStillRunning)
-	if len(desk.news) != 0 {
-		t.Errorf("%d news, want none", len(desk.news))
-	}
-	close(desk.says)
+	synctest.Test(t, func(t *testing.T) {
+		desk := newWatchedDesk(t)
+		desk.start(t)
+		for range 20 {
+			desk.passes(quietPeriod - 1)
+			desk.prints(t, ".")
+		}
+		desk.expectState(t, session.CommandStillRunning)
+		if len(desk.news) != 0 {
+			t.Errorf("%d news, want none", len(desk.news))
+		}
+		close(desk.says)
+	})
 }
 
 // The user answers in the tab, so they know.
 func TestNobodyWatchesACommandTheUserTookOver(t *testing.T) {
-	desk := newWatchedDesk(t)
-	results := desk.start(t)
-	desk.clock.Advance(quietPeriod)
-	desk.expectNews(t, true, true)
-	<-results
-	desk.press(t, "a")
-	desk.expectNews(t, false, false)
-	desk.prints(t, "a")
-	desk.clock.Advance(time.Hour)
-	desk.expectState(t, session.CommandTakenOver)
-	close(desk.says)
-	desk.handBack(t)
-	desk.expectState(t, session.CommandCompleted)
-	if len(desk.news) != 0 {
-		t.Errorf("%d more news, want none", len(desk.news))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		desk := newWatchedDesk(t)
+		results := desk.start(t)
+		desk.passes(quietPeriod)
+		desk.expectNews(t, true, true)
+		<-results
+		desk.press(t, "a")
+		desk.expectNews(t, false, false)
+		desk.prints(t, "a")
+		desk.passes(time.Hour)
+		desk.expectState(t, session.CommandTakenOver)
+		close(desk.says)
+		desk.handBack(t)
+		desk.expectState(t, session.CommandCompleted)
+		if len(desk.news) != 0 {
+			t.Errorf("%d more news, want none", len(desk.news))
+		}
+	})
 }
 
 func TestTheAgentThatLeftIsNotWaitedFor(t *testing.T) {
-	desk := newWatchedDesk(t)
-	desk.start(t)
-	desk.Release(commandOwner)
-	desk.clock.Advance(time.Hour)
-	desk.prints(t, "still there\r\n")
-	if len(desk.news) != 0 || len(desk.WaitingCommands()) != 0 {
-		t.Errorf("%d news, want none", len(desk.news))
-	}
-	close(desk.says)
+	synctest.Test(t, func(t *testing.T) {
+		desk := newWatchedDesk(t)
+		desk.start(t)
+		desk.Release(commandOwner)
+		desk.passes(time.Hour)
+		desk.prints(t, "still there\r\n")
+		if len(desk.news) != 0 || len(desk.WaitingCommands()) != 0 {
+			t.Errorf("%d news, want none", len(desk.news))
+		}
+		close(desk.says)
+	})
 }
 
 func TestAClosedSessionIsNotWatched(t *testing.T) {
-	desk := newWatchedDesk(t)
-	desk.start(t)
-	if err := desk.Close(t.Context(), commandOwner, desk.id); err != nil {
-		t.Fatal(err)
-	}
-	desk.clock.Advance(time.Hour)
-	if len(desk.news) != 0 || len(desk.WaitingCommands()) != 0 {
-		t.Errorf("%d news, want none", len(desk.news))
-	}
-	close(desk.says)
+	synctest.Test(t, func(t *testing.T) {
+		desk := newWatchedDesk(t)
+		desk.start(t)
+		if err := desk.Close(t.Context(), commandOwner, desk.id); err != nil {
+			t.Fatal(err)
+		}
+		desk.passes(time.Hour)
+		if len(desk.news) != 0 || len(desk.WaitingCommands()) != 0 {
+			t.Errorf("%d news, want none", len(desk.news))
+		}
+		close(desk.says)
+	})
 }
