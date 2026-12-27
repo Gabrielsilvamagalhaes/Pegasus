@@ -41,6 +41,8 @@ type toolText struct {
 	description string
 	// readOnly tells the agent that the tool changes nothing.
 	readOnly bool
+	// needsDecision keeps the tool from running unless a gate decided so.
+	needsDecision bool
 }
 
 // newTool builds a tool from a typed function. The schemas come from In and
@@ -58,16 +60,27 @@ func newTool[In ToolInput, Out ToolOutput](
 	install := func(sdk *mcpsdk.Server, client ClientID, dispatch dispatcher) {
 		mcpsdk.AddTool(sdk, &definition,
 			func(ctx context.Context, _ *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, Out, error) {
+				noteToolReached(ctx)
 				call := ToolCall{Client: client, Tool: text.name, Input: input}
-				answered, err := dispatch(ctx, call, untyped(answer))
-				if err != nil {
-					return nil, *new(Out), err
-				}
-				output, err := typedOutput[Out](call, answered)
+				answered, err := dispatch(ctx, call, decided(text, untyped(answer)))
+				output, err := typedOutput[Out](call, answered, err)
 				return nil, output, err
 			})
 	}
 	return Tool{install: install}
+}
+
+// decided fails closed: without a gate that decides, the tool never runs.
+func decided(text toolText, tool ToolHandler) ToolHandler {
+	if !text.needsDecision {
+		return tool
+	}
+	return func(ctx context.Context, call ToolCall) (ToolOutput, error) {
+		if !call.isAllowed() {
+			return nil, fmt.Errorf("%s was called with the decision %q: expected a gate to allow it", call.Tool, call.Decision())
+		}
+		return tool(ctx, call)
+	}
 }
 
 // untyped runs answer with the input the gates let through.
@@ -82,7 +95,10 @@ func untyped[In ToolInput, Out ToolOutput](answer func(context.Context, ClientID
 }
 
 // typedOutput fails when a gate answered with the output of another tool.
-func typedOutput[Out ToolOutput](call ToolCall, output ToolOutput) (Out, error) {
+func typedOutput[Out ToolOutput](call ToolCall, output ToolOutput, err error) (Out, error) {
+	if err != nil {
+		return *new(Out), err
+	}
 	typed, ok := output.(Out)
 	if !ok {
 		return typed, agentFacing(call, fmt.Errorf("invalid tool output %T: expected %T", output, typed))

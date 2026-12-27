@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 )
 
 // ToolCall is one call on its way to a tool.
@@ -14,6 +15,8 @@ type ToolCall struct {
 	// Input is the decoded input the tool will run with, not the JSON the agent
 	// sent: a gate that parsed the JSON again could read it differently.
 	Input ToolInput
+
+	record *callRecord
 }
 
 // ToolHandler answers a call. The agent reads the message of an *AgentError and
@@ -27,6 +30,11 @@ type ToolHandler func(ctx context.Context, call ToolCall) (ToolOutput, error)
 // must have the type the tool returns. An error from next is still the original
 // one, with its details. A tool or an inner gate that panics is an error too.
 //
+// Every call the agent makes passes, also one the server refuses because it
+// names no tool or its arguments do not fit: then Input is a RefusedInput. A
+// gate that fails after next succeeded cannot undo what the tool did, so the
+// agent is told not to repeat the call instead of that it failed.
+//
 //	func (p *PanicGate) Pass(ctx context.Context, call mcp.ToolCall, next mcp.ToolHandler) (mcp.ToolOutput, error) {
 //		if p.blocked() { return nil, ErrAgentBlocked }
 //		return next(ctx, call)
@@ -39,9 +47,10 @@ type Gate interface {
 // the setup is the outermost: it sees a call first and its result last. No
 // internal error and no panic gets past it.
 func (s *Server) dispatch(ctx context.Context, call ToolCall, tool ToolHandler) (ToolOutput, error) {
+	call.record = &callRecord{}
 	handler := contained(tool)
 	for _, gate := range slices.Backward(s.setup.Gates) {
-		handler = contained(guardedBy(gate, handler))
+		handler = guardedBy(gate, handler)
 	}
 	output, err := handler(ctx, call)
 	if err != nil {
@@ -63,8 +72,22 @@ func contained(step ToolHandler) ToolHandler {
 	}
 }
 
+// guardedBy notes whether next succeeded: when the gate then fails by accident,
+// the agent must learn that the call did take effect (issue #13).
 func guardedBy(gate Gate, next ToolHandler) ToolHandler {
 	return func(ctx context.Context, call ToolCall) (ToolOutput, error) {
-		return gate.Pass(ctx, call, next)
+		var carriedOut atomic.Bool
+		watched := func(ctx context.Context, call ToolCall) (ToolOutput, error) {
+			output, err := next(ctx, call)
+			carriedOut.Store(carriedOut.Load() || err == nil)
+			return output, err
+		}
+		output, err := contained(func(ctx context.Context, call ToolCall) (ToolOutput, error) {
+			return gate.Pass(ctx, call, watched)
+		})(ctx, call)
+		if err != nil && carriedOut.Load() {
+			return nil, resultLost(call, err)
+		}
+		return output, err
 	}
 }
