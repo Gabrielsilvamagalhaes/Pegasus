@@ -11,11 +11,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -49,13 +53,18 @@ const (
 )
 
 const (
-	imageTag     = "pegasus-test-sshd"
+	imageName    = "pegasus-test-sshd"
 	buildContext = "sshd" // relative to this package, where go test runs
 	hostKeyPath  = "/etc/ssh/ssh_host_ed25519_key"
 	waitLimit    = 30 * time.Second
 	pollInterval = 50 * time.Millisecond
 	buildLimit   = 5 * time.Minute
 	removeLimit  = 30 * time.Second
+	commandLimit = time.Minute // a docker command whose context has no deadline
+	// containerLifetime is when a container ends on its own, for the runs that
+	// never reach cleanup: a signal or the panic of go test's timeout. It
+	// matches that timeout's default.
+	containerLifetime = 10 * time.Minute
 )
 
 // KeyPair is the client key generated for one server. KeyUser accepts it.
@@ -83,17 +92,23 @@ type Server struct {
 	ClientKey KeyPair
 
 	container string
+	// The log is followed from the start: a container that ends by itself is
+	// removed at once, and its log with it.
+	log        bytes.Buffer
+	follower   *exec.Cmd
+	stopFollow context.CancelFunc
 }
 
 // Start builds the image, runs a container of its own for the test and returns
-// once sshd answers. The container is removed when the test ends.
+// once sshd answers. The container is removed when the test ends, and removes
+// itself after ten minutes if the test process dies first.
 //
 //	server := integration.Start(t.Context(), t)
 func Start(ctx context.Context, t testing.TB) *Server {
 	t.Helper()
-	buildImage(ctx, t)
+	image := buildImage(ctx, t)
 	server := &Server{ClientKey: newKeyPair(t)}
-	server.run(ctx, t)
+	server.run(ctx, t, image)
 	server.Endpoint = server.publishedEndpoint(ctx, t)
 	check(t, WaitFor(ctx, "the SSH banner of the container", server.greets))
 	server.HostKey = server.readHostKey(ctx, t)
@@ -127,14 +142,14 @@ func (s *Server) DropConnections(ctx context.Context, t testing.TB) {
 	s.Exec(ctx, t, "pkill", "-KILL", "-x", "sshd-session")
 }
 
-// Pause freezes the whole server: connections stay open and nothing answers,
-// as when a network silently disappears. Resume undoes it.
+// Pause freezes every sshd process: connections stay open and nothing answers,
+// as when a network silently disappears. Resume undoes it. The container itself
+// keeps running, so that its lifetime still ends it.
 //
 //	server.Pause(ctx, t)
 func (s *Server) Pause(ctx context.Context, t testing.TB) {
 	t.Helper()
-	_, err := docker(ctx, "pause", s.container)
-	check(t, err)
+	s.Exec(ctx, t, "pkill", "-STOP", "sshd")
 }
 
 // Resume unfreezes a paused server.
@@ -142,8 +157,7 @@ func (s *Server) Pause(ctx context.Context, t testing.TB) {
 //	server.Resume(ctx, t)
 func (s *Server) Resume(ctx context.Context, t testing.TB) {
 	t.Helper()
-	_, err := docker(ctx, "unpause", s.container)
-	check(t, err)
+	s.Exec(ctx, t, "pkill", "-CONT", "sshd")
 }
 
 // ReplaceHostKey gives the server a new host key on the same endpoint, updates
@@ -179,7 +193,8 @@ func (s *Server) StartTCPService(ctx context.Context, t testing.TB, port int) ss
 }
 
 // WaitFor calls attempt until it returns nil, for at most 30 seconds. awaited
-// names what is being waited for in the error.
+// names what is being waited for in the error. attempt must return when its
+// context ends.
 //
 //	err := integration.WaitFor(ctx, "the file", func(context.Context) error { return statFile() })
 func WaitFor(ctx context.Context, awaited string, attempt func(context.Context) error) error {
@@ -198,34 +213,80 @@ func WaitFor(ctx context.Context, awaited string, attempt func(context.Context) 
 	}
 }
 
-func buildImage(ctx context.Context, t testing.TB) {
+// buildImage returns the tag it built. The tag is derived from what goes into
+// the image, so a concurrent build in another checkout, with another Dockerfile,
+// cannot change what this test runs. An image ID would not do: Docker's
+// containerd store deletes an image as soon as its tag moves.
+func buildImage(ctx context.Context, t testing.TB) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(ctx, buildLimit)
 	defer cancel()
-	_, err := docker(ctx, "build", "--quiet", "--tag", imageTag,
+	tag := imageName + ":" + contextDigest(t)
+	_, err := docker(ctx, "build", "--quiet", "--tag", tag,
 		"--build-arg", "TEST_PASSWORD="+string(TestPassword), buildContext)
 	check(t, err)
+	return tag
 }
 
-func (s *Server) run(ctx context.Context, t testing.TB) {
+// contextDigest hashes the build argument and every file of the build context.
+func contextDigest(t testing.TB) string {
 	t.Helper()
-	container, err := docker(ctx, "run", "--detach", "--init", "--label", imageTag,
-		"--publish", "127.0.0.1::22", "--env", "AUTHORIZED_KEY="+s.ClientKey.AuthorizedKey, imageTag)
+	files, err := os.ReadDir(buildContext)
+	check(t, err)
+	digest := sha256.New()
+	// Writing to a hash never fails.
+	_, _ = fmt.Fprintf(digest, "%q", string(TestPassword))
+	for _, file := range files {
+		content, err := os.ReadFile(filepath.Join(buildContext, file.Name()))
+		check(t, err)
+		_, _ = fmt.Fprintf(digest, "%q%q", file.Name(), content)
+	}
+	return hex.EncodeToString(digest.Sum(nil))[:16]
+}
+
+func (s *Server) run(ctx context.Context, t testing.TB, image string) {
+	t.Helper()
+	container, err := docker(ctx, "run", "--detach", "--rm", "--init", "--label", imageName,
+		"--publish", "127.0.0.1::22", "--env", "AUTHORIZED_KEY="+s.ClientKey.AuthorizedKey,
+		"--env", fmt.Sprintf("LIFETIME_SECONDS=%.0f", containerLifetime.Seconds()), image)
 	check(t, err)
 	s.container = container
 	t.Cleanup(func() { s.remove(t) })
+	s.followLog(t)
+}
+
+// followLog outlives the test's context: remove ends it.
+func (s *Server) followLog(t testing.TB) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	follower := exec.CommandContext(ctx, "docker", "logs", "--follow", s.container)
+	follower.Stdout, follower.Stderr = &s.log, &s.log
+	s.follower, s.stopFollow = follower, cancel
+	check(t, follower.Start())
 }
 
 // remove runs during cleanup, when the test's context has already ended.
 func (s *Server) remove(t testing.TB) {
 	ctx, cancel := context.WithTimeout(context.Background(), removeLimit)
 	defer cancel()
-	if t.Failed() {
-		logs, err := exec.CommandContext(ctx, "docker", "logs", s.container).CombinedOutput()
-		t.Logf("sshd log (read error: %v):\n%s", err, logs)
-	}
-	if _, err := docker(ctx, "rm", "--force", "--volumes", s.container); err != nil {
+	// A container past its lifetime may be removing itself already.
+	_, err := docker(ctx, "rm", "--force", "--volumes", s.container)
+	if err != nil && !strings.Contains(err.Error(), "already in progress") {
 		t.Errorf("remove test container: %v", err)
+	}
+	s.reportLog(t)
+}
+
+// reportLog waits for the follower, which ends with the container.
+func (s *Server) reportLog(t testing.TB) {
+	if s.follower == nil {
+		return
+	}
+	defer s.stopFollow()
+	defer time.AfterFunc(removeLimit, s.stopFollow).Stop()
+	err := s.follower.Wait()
+	if t.Failed() {
+		t.Logf("sshd log (read error: %v):\n%s", err, s.log.String())
 	}
 }
 
@@ -312,7 +373,14 @@ func newKeyPair(t testing.TB) KeyPair {
 	}
 }
 
+// docker runs one command. A context without a deadline, such as a test's, gets
+// commandLimit so that a stuck daemon cannot hang the test.
 func docker(ctx context.Context, arguments ...string) (string, error) {
+	if _, limited := ctx.Deadline(); !limited {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, commandLimit)
+		defer cancel()
+	}
 	var stdout, stderr bytes.Buffer
 	command := exec.CommandContext(ctx, "docker", arguments...)
 	command.Stdout, command.Stderr = &stdout, &stderr
