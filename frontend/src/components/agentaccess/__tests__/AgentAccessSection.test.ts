@@ -8,6 +8,7 @@ import { FakeHostService } from '../../../services/hosts/__tests__/FakeHostServi
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { hostServiceKey } from '../../../services/hosts/hostService'
 import type { Host } from '../../../types/hosts/host'
+import { hostSectionFakes } from '../../hosts/__tests__/hostSectionFakes'
 import HostEditor from '../../hosts/HostEditor.vue'
 
 /** Mounts the real host form with the sections it has in the application. */
@@ -17,8 +18,9 @@ async function mountEditor(host: Host | null, access: FakeAgentAccessService | n
     global: {
       plugins: [createPinia(), createTranslations()],
       provide: {
+        ...hostSectionFakes(),
         [hostServiceKey as symbol]: new FakeHostService(savedHosts()),
-        ...(access && { [agentAccessServiceKey as symbol]: access }),
+        [agentAccessServiceKey as symbol]: access,
       },
     },
   })

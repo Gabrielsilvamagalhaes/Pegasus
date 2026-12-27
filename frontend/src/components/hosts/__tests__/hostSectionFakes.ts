@@ -1,0 +1,25 @@
+import { FakeAgentAccessService } from '../../../services/agentaccess/__tests__/FakeAgentAccessService'
+import { agentAccessServiceKey } from '../../../services/agentaccess/agentAccessService'
+import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
+import { credentialServiceKey } from '../../../services/credentials/credentialService'
+import { FakeForwardService } from '../../../services/forward/__tests__/FakeForwardService'
+import { forwardServiceKey } from '../../../services/forward/forwardService'
+import { FakeHostKeyService } from '../../../services/hostkey/__tests__/FakeHostKeyService'
+import { hostKeyServiceKey } from '../../../services/hostkey/hostKeyService'
+
+/**
+ * The fakes of every service the sections in `hostFormSections` and
+ * `hostSettingsSections` inject, one line per feature. Every test that mounts
+ * the real host form provides them, so a new section breaks no other feature's
+ * test. A test that drives one of the services provides its own after these.
+ *
+ * @example const provide = { ...hostSectionFakes(), [hostServiceKey as symbol]: hosts }
+ */
+export function hostSectionFakes(): Record<symbol, object> {
+  return {
+    [agentAccessServiceKey as symbol]: new FakeAgentAccessService(),
+    [credentialServiceKey as symbol]: new FakeCredentialService(),
+    [forwardServiceKey as symbol]: new FakeForwardService(),
+    [hostKeyServiceKey as symbol]: new FakeHostKeyService(),
+  }
+}

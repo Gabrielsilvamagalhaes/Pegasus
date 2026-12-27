@@ -72,6 +72,7 @@ to the issue that owns the file.
 | `internal/app/wiring.go` | `registerEvents()` | `application.RegisterEvent[HostChanged]("host:changed")` |
 | `frontend/src/services/provideServices.ts` | `provideServices(app: App): void` | `app.provide(hostServiceKey, createWailsHostService(hostBindings))` |
 | `frontend/src/views/shellRegions.ts` | `shellRegionEntries: readonly ShellRegionEntry[]` | `{ region: 'sidebar', content: HostList },` |
+| `frontend/src/components/hosts/__tests__/hostSectionFakes.ts` | `hostSectionFakes(): Record<symbol, object>`, for a section of the host form or settings | `[credentialServiceKey as symbol]: new FakeCredentialService(),` |
 
 The window has four regions: `type ShellRegion = 'header' | 'sidebar' | 'tabs' | 'workspace'`. A
 region without entries takes no space, and entries render in list order. Dependency manifests
