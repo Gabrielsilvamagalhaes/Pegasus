@@ -3,7 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -96,12 +96,21 @@ func TestListHostsAnswersListsAndNotNull(t *testing.T) {
 	}
 }
 
-func TestListHostsReportsAFailure(t *testing.T) {
-	agent := serve(t, Setup{Tools: []Tool{
-		NewListHostsTool(&FakeAgentHostLister{Err: errors.New("disk full")}),
-	}}).connect(t)
-	if result := callListHosts(t, agent); !result.IsError || !strings.Contains(received(t, result), "disk full") {
-		t.Errorf("list_hosts = %s, want the failure", received(t, result))
+// The message of the database names its path, which holds the user's login.
+func TestAStorageFailureDoesNotTellTheAgentWhere(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pegasus.db")
+	if err := os.WriteFile(path, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	database := sqlitedb.New(path, host.Migrations())
+	t.Cleanup(func() { _ = database.Close() })
+	hosts := host.NewRepository(database)
+	if _, err := hosts.ListAgentAllowed(context.Background()); err == nil || !strings.Contains(err.Error(), path) {
+		t.Fatalf("ListAgentAllowed() error = %v, want one that names the path", err)
+	}
+	result := callListHosts(t, serve(t, Setup{Tools: []Tool{NewListHostsTool(hosts)}}).connect(t))
+	if !failedInternally(t, result) {
+		t.Errorf("list_hosts = %s, want only the internal error", received(t, result))
 	}
 }
 

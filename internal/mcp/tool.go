@@ -45,7 +45,8 @@ type toolText struct {
 
 // newTool builds a tool from a typed function. The schemas come from In and
 // Out; the `jsonschema` tag of a field is its description. ctx ends when the
-// agent cancels the call or disconnects, and answer must then return.
+// agent cancels the call or disconnects, and answer must then return. An error
+// the agent should read is an *AgentError.
 func newTool[In ToolInput, Out ToolOutput](
 	text toolText, answer func(ctx context.Context, client ClientID, input In) (Out, error),
 ) Tool {
@@ -58,7 +59,11 @@ func newTool[In ToolInput, Out ToolOutput](
 		mcpsdk.AddTool(sdk, &definition,
 			func(ctx context.Context, _ *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, Out, error) {
 				call := ToolCall{Client: client, Tool: text.name, Input: input}
-				output, err := typedOutput[Out](dispatch(ctx, call, untyped(answer)))
+				answered, err := dispatch(ctx, call, untyped(answer))
+				if err != nil {
+					return nil, *new(Out), err
+				}
+				output, err := typedOutput[Out](call, answered)
 				return nil, output, err
 			})
 	}
@@ -76,10 +81,11 @@ func untyped[In ToolInput, Out ToolOutput](answer func(context.Context, ClientID
 	}
 }
 
-func typedOutput[Out ToolOutput](output ToolOutput, err error) (Out, error) {
+// typedOutput fails when a gate answered with the output of another tool.
+func typedOutput[Out ToolOutput](call ToolCall, output ToolOutput) (Out, error) {
 	typed, ok := output.(Out)
-	if err == nil && !ok {
-		err = fmt.Errorf("invalid tool output %T: expected %T", output, typed)
+	if !ok {
+		return typed, agentFacing(call, fmt.Errorf("invalid tool output %T: expected %T", output, typed))
 	}
-	return typed, err
+	return typed, nil
 }

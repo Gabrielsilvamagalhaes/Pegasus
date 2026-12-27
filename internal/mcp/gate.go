@@ -16,15 +16,16 @@ type ToolCall struct {
 	Input ToolInput
 }
 
-// ToolHandler answers a call. The agent receives an error as a failed call,
-// with its message, so the message never holds a secret.
+// ToolHandler answers a call. The agent reads the message of an *AgentError and
+// only InternalErrorText for any other error.
 //
 //	output, err := next(ctx, call)
 type ToolHandler func(ctx context.Context, call ToolCall) (ToolOutput, error)
 
 // Gate stands between every call and its tool. It can refuse the call by not
 // calling next, and look at the result that next returns. An output of its own
-// must have the type the tool returns.
+// must have the type the tool returns. An error from next is still the original
+// one, with its details. A tool or an inner gate that panics is an error too.
 //
 //	func (p *PanicGate) Pass(ctx context.Context, call mcp.ToolCall, next mcp.ToolHandler) (mcp.ToolOutput, error) {
 //		if p.blocked() { return nil, ErrAgentBlocked }
@@ -35,13 +36,31 @@ type Gate interface {
 }
 
 // dispatch is the one place every tool call goes through. The first gate of
-// the setup is the outermost: it sees a call first and its result last.
+// the setup is the outermost: it sees a call first and its result last. No
+// internal error and no panic gets past it.
 func (s *Server) dispatch(ctx context.Context, call ToolCall, tool ToolHandler) (ToolOutput, error) {
-	handler := tool
+	handler := contained(tool)
 	for _, gate := range slices.Backward(s.setup.Gates) {
-		handler = guardedBy(gate, handler)
+		handler = contained(guardedBy(gate, handler))
 	}
-	return handler(ctx, call)
+	output, err := handler(ctx, call)
+	if err != nil {
+		return nil, agentFacing(call, err)
+	}
+	return output, nil
+}
+
+// contained wraps every step and not only the whole chain, so a gate that
+// records results also hears about a tool that panicked.
+func contained(step ToolHandler) ToolHandler {
+	return func(ctx context.Context, call ToolCall) (output ToolOutput, err error) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				output, err = nil, panicFailure(call, recovered)
+			}
+		}()
+		return step(ctx, call)
+	}
 }
 
 func guardedBy(gate Gate, next ToolHandler) ToolHandler {
