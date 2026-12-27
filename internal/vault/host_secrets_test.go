@@ -167,3 +167,63 @@ func TestAnEntryLeftBehindIsReported(t *testing.T) {
 		t.Errorf("Save() error = %v, want the code credentials.orphaned without the secret", err)
 	}
 }
+
+// The sudo password is of one login. The password of the login itself is asked
+// for again when the server refuses it, and stays.
+func TestAHostWithAnotherLoginLosesItsSudoPassword(t *testing.T) {
+	for name, change := range map[string]func(*host.Details){
+		"user":    func(d *host.Details) { d.User = "someone" },
+		"address": func(d *host.Details) { d.Address = "203.0.113.8" },
+		"port":    func(d *host.Details) { d.Port = 2222 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			secrets := openHostSecrets(t)
+			secrets.save(t, host.SudoSecret, "s3cret-sudo")
+			secrets.save(t, host.PasswordSecret, "s3cret-login")
+			secrets.edit(t, func(d *host.Details) { d.Name = "web-2" })
+			if saved, err := secrets.Has(t.Context(), secrets.host.ID, host.SudoSecret); err != nil || !saved {
+				t.Errorf("Has() = %t, %v after another name, want the password kept", saved, err)
+			}
+			secrets.store.FailWith(vault.ErrLocked)
+			secrets.edit(t, change)
+			if _, err := secrets.Read(t.Context(), secrets.host.ID, host.SudoSecret); !errors.Is(err, vault.ErrNotFound) {
+				t.Errorf("Read() error = %v, want ErrNotFound also with a locked keyring", err)
+			}
+			if err := secrets.ForgetOutdated(t.Context(), secrets.host.ID); !errors.Is(err, vault.ErrNotForgotten) {
+				t.Errorf("ForgetOutdated() error = %v, want ErrNotForgotten", err)
+			}
+			secrets.store.FailWith(nil)
+			for range 2 {
+				if err := secrets.ForgetOutdated(t.Context(), secrets.host.ID); err != nil {
+					t.Errorf("ForgetOutdated() error = %v", err)
+				}
+			}
+			if left := secrets.store.Values(); len(left) != 1 || string(left[0]) != "s3cret-login" {
+				t.Errorf("%d secrets are left, want the one of the login", len(left))
+			}
+		})
+	}
+}
+
+// A host that changes twice while the keyring is locked, and is then deleted.
+func TestOutdatedSecretsGoWithTheHost(t *testing.T) {
+	secrets := openHostSecrets(t)
+	for _, user := range []string{"one", "two"} {
+		secrets.save(t, host.SudoSecret, vault.Secret("s3cret-"+user))
+		secrets.edit(t, func(d *host.Details) { d.User = user })
+	}
+	if err := secrets.ForgetHost(t.Context(), secrets.host.ID); err != nil || len(secrets.store.Values()) != 0 {
+		t.Errorf("ForgetHost() = %v and %d secrets are left, want none", err, len(secrets.store.Values()))
+	}
+	if err := secrets.hosts.Delete(t.Context(), secrets.host.ID); err != nil {
+		t.Errorf("Delete() error = %v", err)
+	}
+}
+
+func (s *savedSecrets) edit(t *testing.T, change func(*host.Details)) {
+	t.Helper()
+	change(&s.host.Details)
+	if _, err := s.hosts.Update(t.Context(), s.host.ID, s.host.Details); err != nil {
+		t.Fatalf("Update() error = %v", err)
+	}
+}

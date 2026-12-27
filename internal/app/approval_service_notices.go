@@ -138,13 +138,9 @@ func (a *approvalNotices) next() (pending approval.Pending, isAway bool) {
 	return pending, true
 }
 
-// textFor names a saved host only: the label of any other session can hold an
-// address and a login user.
 func (a *approvalNotices) textFor(id session.ID) string {
-	for _, live := range a.sessions.List() {
-		if live.SessionID == id && live.HostID != "" {
-			return fmt.Sprintf(approvalNoticeFormat, live.Label)
-		}
+	if name, isSaved := savedHostName(a.sessions, id); isSaved {
+		return fmt.Sprintf(approvalNoticeFormat, name)
 	}
 	return approvalNoticeText
 }
