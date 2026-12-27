@@ -49,6 +49,38 @@ func TestPathRules(t *testing.T) {
 	}
 }
 
+func TestCredentialsAreKnownByTheirNames(t *testing.T) {
+	rules := transfer.NewPathRules("")
+	refused := []string{
+		"id_rsa", "id_rsa.pub", "id_dsa", "id_ecdsa", "id_ed25519", "deploy_rsa", "deploy_ecdsa", "deploy_ed25519",
+		"server.pem", "server.pem.bak", "server.key", "AuthKey.p8", "putty.ppk", "store.p12", "store.pfx", "store.jks",
+		"debug.keystore", "vault.kdbx", "office.ovpn", "backup.gpg", "secret.asc", "authorized_keys", "credentials",
+		"credentials.json", "kubeconfig", "token", "secrets.yaml", "secrets.yml", "terraform.tfstate",
+		"service-account.json", "service-account-prod.json", "KUBECONFIG", "Token",
+	}
+	for _, name := range refused {
+		if err := rules.Check("/srv/" + name); !errors.Is(err, transfer.ErrProtected) {
+			t.Errorf("Check(%q) = %v, want ErrProtected", name, err)
+		}
+	}
+	for _, name := range []string{
+		"app.sqlite", "app.db", "tokens.csv", "tokenizer.go", "secrets.md", "main.tf", "monkey.txt", "service.json",
+	} {
+		if err := rules.Check("/srv/" + name); err != nil {
+			t.Errorf("Check(%q) = %v, want it allowed", name, err)
+		}
+	}
+}
+
+func TestASecondNameOfAProtectedFileIsProtected(t *testing.T) {
+	directory := temporary(t)
+	kept, other := write(t, filepath.Join(directory, "kept"), "x"), filepath.Join(directory, "other")
+	must(t, os.Link(kept, other))
+	if err := transfer.NewPathRules("", kept).Check(other); !errors.Is(err, transfer.ErrProtected) {
+		t.Errorf("Check() = %v, want ErrProtected", err)
+	}
+}
+
 // A protected place stays protected when it is a link to one that does not look it.
 func TestPathRulesFollowTheLinksOfWhatTheyKeep(t *testing.T) {
 	home := t.TempDir()

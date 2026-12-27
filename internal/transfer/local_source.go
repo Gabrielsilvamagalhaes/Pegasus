@@ -10,78 +10,87 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"syscall"
 )
 
-// LocalDisk opens files of this computer, within its PathRules.
+// LocalDisk opens files of this computer, within its PathRules. It follows no
+// symbolic link, and the paths it tells come from what it opened.
 //
 //	local := transfer.NewLocalDisk(rules)
 type LocalDisk struct {
 	rules PathRules
+	// opened runs between opening a path and asking where it is. Tests swap
+	// directories there.
+	opened func()
 }
 
 // NewLocalDisk returns the files of this computer that rules allow.
 //
 //	local := transfer.NewLocalDisk(transfer.NewPathRules(home))
-func NewLocalDisk(rules PathRules) LocalDisk { return LocalDisk{rules: rules} }
+func NewLocalDisk(rules PathRules) LocalDisk { return LocalDisk{rules: rules, opened: func() {}} }
+
+// open returns what is at path and where the kernel says that is.
+func (d LocalDisk) open(path string, flags int) (*os.File, string, error) {
+	file, err := openPlain(path, flags)
+	if err != nil {
+		return nil, "", err
+	}
+	d.opened()
+	real, err := pathOf(file)
+	if err != nil {
+		return nil, "", errors.Join(err, file.Close())
+	}
+	return file, real, nil
+}
+
+// checkReal applies the rules to where an open file is. The agent is not told
+// where that is, so the error is not ErrProtected.
+func (d LocalDisk) checkReal(path string) error {
+	if d.rules.Check(path) != nil {
+		return fmt.Errorf("%w: it leads where no agent may", ErrUnusable)
+	}
+	return nil
+}
 
 type localSource struct {
-	file   *os.File
-	path   string
-	info   fs.FileInfo
-	digest []byte
-	read   hash.Hash
+	file      *os.File
+	path      string
+	info      fs.FileInfo
+	digest    []byte
+	read      hash.Hash
+	isStarted bool
 }
 
 // Source implements Files. The digest of the content is taken now, so that
 // Verify can tell whether what was copied is what was there when asked about.
 //
 //	source, err := local.Source(ctx, "/home/u/report.txt")
-func (d LocalDisk) Source(_ context.Context, path string) (Source, error) {
-	real, err := d.resolve(path)
-	if err != nil {
+func (d LocalDisk) Source(ctx context.Context, path string) (Source, error) {
+	if err := d.rules.Check(path); err != nil {
 		return nil, err
 	}
 	// O_NONBLOCK keeps a FIFO from blocking before it is refused.
-	file, err := os.OpenFile(real, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	file, real, err := d.open(path, os.O_RDONLY|syscall.O_NONBLOCK)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnusable, err)
+		return nil, err
 	}
 	source := &localSource{file: file, path: real, read: sha256.New()}
-	if err := source.inspect(); err != nil {
+	if err = d.checkReal(real); err == nil {
+		err = source.inspect(ctx)
+	}
+	if err != nil {
 		return nil, errors.Join(err, file.Close())
 	}
 	return source, nil
 }
 
-// resolve follows every link and applies the rules to where the path leads.
-func (d LocalDisk) resolve(path string) (string, error) {
-	if err := d.rules.Check(path); err != nil {
-		return "", err
-	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrUnusable, err)
-	}
-	if err := d.rules.Check(real); err != nil {
-		// Not ErrProtected: that would tell the agent where a link leads.
-		return "", fmt.Errorf("%w: it leads where no agent may", ErrUnusable)
-	}
-	return real, nil
-}
-
 // inspect looks at the open file, not at the path.
-func (s *localSource) inspect() error {
+func (s *localSource) inspect(ctx context.Context) error {
 	info, err := s.file.Stat()
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnusable, err)
 	}
 	s.info = info
-	// A directory on the way may have become a link between resolving and opening.
-	if !isStillAt(s.path, info) {
-		return fmt.Errorf("%w: %q: expected the file that was opened", ErrChanged, s.path)
-	}
 	if err := checkKind(info.Mode()); err != nil {
 		return err
 	}
@@ -92,22 +101,13 @@ func (s *localSource) inspect() error {
 	if err := checkSize(info.Size()); err != nil {
 		return err
 	}
-	return s.takeDigest()
+	return s.takeDigest(ctx)
 }
 
-// isStillAt tells whether path, without following any link, is the opened file.
-func isStillAt(path string, opened fs.FileInfo) bool {
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil || real != path {
-		return false
-	}
-	found, err := os.Stat(path)
-	return err == nil && os.SameFile(found, opened)
-}
-
-func (s *localSource) takeDigest() error {
+func (s *localSource) takeDigest(ctx context.Context) error {
 	digest := sha256.New()
-	if _, err := io.Copy(digest, io.LimitReader(s.file, MaxFileBytes+1)); err != nil {
+	reader := io.LimitReader(&contextReader{ctx: ctx, source: s.file}, MaxFileBytes+1)
+	if _, err := io.Copy(digest, reader); err != nil {
 		return fmt.Errorf("%w: %w", ErrUnusable, err)
 	}
 	s.digest = digest.Sum(nil)
@@ -115,7 +115,15 @@ func (s *localSource) takeDigest() error {
 	return err
 }
 
+// Read gives nothing away when the file was moved since the user was asked: a
+// hidden directory that was renamed for a moment is hidden again by then.
 func (s *localSource) Read(buffer []byte) (int, error) {
+	if !s.isStarted {
+		if err := checkStillAt(s.file, s.path); err != nil {
+			return 0, err
+		}
+		s.isStarted = true
+	}
 	count, err := s.file.Read(buffer)
 	s.read.Write(buffer[:count])
 	return count, err

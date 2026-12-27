@@ -2,6 +2,12 @@
 // a session. Both ends are opened before anything is copied, so that what the
 // user is asked about is what gets copied: the source is read from the file
 // that was opened, and the destination is replaced only if it was said to be.
+//
+// On this computer the kernel guarantees that: no symbolic link is followed, and
+// everything happens relative to what was opened. On the server SFTP only takes
+// paths, and the server can lie. Its paths are resolved before the question and
+// checked again right before the file is put in place, but a server, or a user
+// of it, that swaps a directory in the last instant cannot be ruled out.
 package transfer
 
 import (
@@ -15,10 +21,6 @@ import (
 // MaxFileBytes is the largest file that is copied.
 const MaxFileBytes = 100 << 20
 
-// copyBuffer is large enough for SFTP to send several requests at once, and is
-// all the memory a copy needs, whatever the size of the file.
-const copyBuffer = 256 << 10
-
 // Reasons a transfer is refused or fails that callers branch on with errors.Is.
 var (
 	// ErrInvalidPath means that the path is not absolute and plain.
@@ -29,13 +31,19 @@ var (
 	ErrUnusable = errors.New("path cannot be used")
 	// ErrDirectory means that the path is a directory.
 	ErrDirectory = errors.New("path is a directory: only single files are supported")
+	// ErrSymlink means that some part of the path is a symbolic link. None is
+	// followed: it could lead somewhere else by the time the file is copied.
+	ErrSymlink = errors.New("path goes through a symbolic link")
 	// ErrTooLarge means that the file is larger than MaxFileBytes.
 	ErrTooLarge = errors.New("file is too large")
 	// ErrChanged means that a file is not what it was when it was opened.
 	ErrChanged = errors.New("file changed since it was opened")
-	// ErrCommit means that putting the written file in place failed, which over
-	// a lost connection may have happened all the same.
-	ErrCommit = errors.New("could not put the file in place")
+	// ErrCommit means that putting the written file in place failed in a way that
+	// does not tell whether it is there, as over a lost connection.
+	ErrCommit = errors.New("the file may or may not be in place")
+	// ErrPartLeft means that the destination was not written, and that the
+	// partial file beside it could not be removed.
+	ErrPartLeft = errors.New("the partial file could not be removed")
 )
 
 // PathError says on which side Open failed.
@@ -91,6 +99,7 @@ type Source interface {
 //	destination, err := files.Destination(ctx, "/tmp/report.txt")
 type Destination interface {
 	io.Writer
+	// Path is where the file really goes, as the user should read it.
 	Path() string
 	// Exists tells whether there is a file that would be replaced.
 	Exists() bool
@@ -151,42 +160,6 @@ func Open(ctx context.Context, request Request, local, remote Files) (*Plan, err
 	return &Plan{Request: request, Source: source, Destination: destination}, nil
 }
 
-// Run copies the file and returns how many bytes it has. On any failure,
-// including the end of ctx, the destination stays as it was.
-//
-//	written, err := plan.Run(ctx)
-func (p *Plan) Run(ctx context.Context) (int64, error) {
-	if err := p.Destination.Prepare(p.Source.Mode()); err != nil {
-		return 0, fmt.Errorf("prepare the destination: %w", err)
-	}
-	written, err := p.copy(ctx)
-	if err != nil {
-		return 0, errors.Join(err, p.Destination.Close())
-	}
-	if err := p.Destination.Commit(); err != nil {
-		return 0, errors.Join(fmt.Errorf("%w: %w", ErrCommit, err), p.Destination.Close())
-	}
-	return written, nil
-}
-
-// copy reads one byte more than the approved size, to see a file that grew.
-func (p *Plan) copy(ctx context.Context) (int64, error) {
-	reader := io.LimitReader(contextReader{ctx: ctx, source: p.Source}, p.Source.Size()+1)
-	// The struct hides ReadFrom, which would bypass the buffer and its bound.
-	writer := struct{ io.Writer }{p.Destination}
-	written, err := io.CopyBuffer(writer, reader, make([]byte, copyBuffer))
-	if err != nil {
-		return 0, fmt.Errorf("copy the file: %w", err)
-	}
-	if written != p.Source.Size() {
-		return 0, fmt.Errorf("%w: copied %d bytes: expected %d", ErrChanged, written, p.Source.Size())
-	}
-	if err := p.Source.Verify(); err != nil {
-		return 0, err
-	}
-	return written, ctx.Err()
-}
-
 // Close releases both ends and removes what was not committed.
 //
 //	defer plan.Close()
@@ -194,20 +167,12 @@ func (p *Plan) Close() error {
 	return errors.Join(p.Destination.Close(), p.Source.Close())
 }
 
-type contextReader struct {
-	ctx    context.Context
-	source io.Reader
-}
-
-func (r contextReader) Read(buffer []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return r.source.Read(buffer)
-}
-
-// checkSize is for both sides, before anything is read.
+// checkSize is for both sides, before anything is read. The size is whatever a
+// server says, so it can be negative.
 func checkSize(size int64) error {
+	if size < 0 {
+		return fmt.Errorf("%w: %d bytes: expected 0 or more", ErrUnusable, size)
+	}
 	if size > MaxFileBytes {
 		return fmt.Errorf("%w: %d bytes: expected at most %d", ErrTooLarge, size, MaxFileBytes)
 	}
@@ -218,6 +183,9 @@ func checkSize(size int64) error {
 func checkKind(mode fs.FileMode) error {
 	if mode.IsDir() {
 		return ErrDirectory
+	}
+	if mode&fs.ModeSymlink != 0 {
+		return ErrSymlink
 	}
 	if !mode.IsRegular() {
 		return fmt.Errorf("%w: %v: expected a regular file", ErrUnusable, mode.Type())

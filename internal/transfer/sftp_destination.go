@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 
 	"github.com/pkg/sftp"
 )
@@ -14,12 +15,19 @@ import (
 // A new file on the server is never writable by others than its owner.
 const uploadedLimits fs.FileMode = 0o755
 
+// sftpDestination uses the path that the server resolved, not the one that was
+// asked for, and checks that the latter still leads there.
 type sftpDestination struct {
-	client   *sftp.Client
-	path     string
-	replaced os.FileInfo
-	part     *sftp.File
-	partPath string
+	remote *SFTP
+	client *sftp.Client
+	// askedParent is the directory as the agent sent it, and parent where that
+	// led when the question was asked.
+	askedParent string
+	parent      string
+	path        string
+	replaced    os.FileInfo
+	part        *sftp.File
+	partPath    string
 	// mode is what the file gets once it is complete.
 	mode fs.FileMode
 }
@@ -32,17 +40,20 @@ func (s *SFTP) Destination(_ context.Context, remotePath string) (Destination, e
 	if err := checkRemote(remotePath); err != nil {
 		return nil, err
 	}
-	parent, err := s.client.RealPath(parentOf(remotePath))
+	parent, err := s.resolve(parentOf(remotePath))
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnusable, err)
-	}
-	if err := checkRemote(parent); err != nil {
 		return nil, err
 	}
-	if info, err := s.client.Stat(parent); err != nil || !info.IsDir() {
+	if info, err := s.client.Lstat(parent); err != nil || !info.IsDir() {
 		return nil, fmt.Errorf("%w: %q: expected a file in an existing directory", ErrUnusable, remotePath)
 	}
-	destination := &sftpDestination{client: s.client, path: remotePath}
+	destination := &sftpDestination{
+		remote: s, client: s.client, askedParent: parentOf(remotePath), parent: parent,
+		path: path.Join(parent, path.Base(remotePath)),
+	}
+	if err := checkRemote(destination.path); err != nil {
+		return nil, err
+	}
 	destination.replaced, err = destination.present()
 	return destination, err
 }
@@ -61,10 +72,15 @@ func (d *sftpDestination) present() (os.FileInfo, error) {
 func (d *sftpDestination) Path() string { return d.path }
 func (d *sftpDestination) Exists() bool { return d.replaced != nil }
 
-// Prepare creates the part file, closed to others while it is written. It gets
-// its final mode in Commit.
+// Prepare creates the part file, closed to others from the start, unless the
+// directory leads elsewhere since the question. The file gets its final mode in
+// Commit.
 func (d *sftpDestination) Prepare(sourceMode fs.FileMode) error {
-	name := parentOf(d.path) + "/.pegasus-" + rand.Text() + ".part"
+	if err := d.remote.checkLeadsTo(d.askedParent, d.parent); err != nil {
+		return err
+	}
+	name := path.Join(d.parent, ".pegasus-"+rand.Text()+".part")
+	// The mode is set on the way out, see privateCreator.
 	part, err := d.client.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
 		return fmt.Errorf("create a file beside %q: %w", d.path, err)
@@ -74,28 +90,42 @@ func (d *sftpDestination) Prepare(sourceMode fs.FileMode) error {
 	if d.replaced != nil {
 		d.mode = d.replaced.Mode().Perm()
 	}
-	return part.Chmod(0o600)
+	return nil
 }
 
 func (d *sftpDestination) Write(data []byte) (int, error) { return d.part.Write(data) }
 
-// Commit renames over a file only when the question said that one would be
-// replaced: the plain rename of SFTP fails when something is there.
+// Commit puts the file in place when everything still is as the question said.
+// It renames over a file only when the question said that one would be replaced:
+// the plain rename of SFTP fails when something is there.
 func (d *sftpDestination) Commit() error {
-	if err := errors.Join(d.part.Chmod(d.mode), d.part.Close()); err != nil {
+	if err := errors.Join(d.part.Chmod(d.mode), d.part.Close(), d.checkUnchanged()); err != nil {
 		return err
 	}
 	rename := d.client.Rename
 	if d.replaced != nil {
-		if found, err := d.present(); err != nil || found == nil {
-			return fmt.Errorf("%w: %q: expected the file that was there", ErrChanged, d.path)
-		}
 		rename = d.client.PosixRename
 	}
 	if err := rename(d.partPath, d.path); err != nil {
 		return err
 	}
 	d.partPath = ""
+	return nil
+}
+
+// checkUnchanged also looks for a file that appeared, because not every server
+// refuses to rename over one.
+func (d *sftpDestination) checkUnchanged() error {
+	if err := d.remote.checkLeadsTo(d.askedParent, d.parent); err != nil {
+		return err
+	}
+	found, err := d.present()
+	if err != nil {
+		return fmt.Errorf("%w: %q: %w", ErrChanged, d.path, err)
+	}
+	if (found != nil) != d.Exists() {
+		return fmt.Errorf("%w: %q: file there = %t: expected %t", ErrChanged, d.path, found != nil, d.Exists())
+	}
 	return nil
 }
 

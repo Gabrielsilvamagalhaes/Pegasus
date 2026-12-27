@@ -24,8 +24,10 @@ var hiddenInHome = []string{
 
 // credentialPatterns match names of keys and credential stores wherever they are.
 var credentialPatterns = []string{
-	"id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.pem", "*.key", "*.ppk", "*.p12", "*.pfx",
-	"*.kdbx", "*.keystore", "*.jks", "*.gpg", "*.asc", "authorized_keys", "credentials", "credentials.json",
+	"id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*_rsa", "*_ecdsa", "*_ed25519",
+	"*.pem*", "*.key", "*.p8", "*.ppk", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.ovpn", "*.gpg", "*.asc",
+	"authorized_keys", "credentials", "credentials.json", "kubeconfig", "token", "secrets.yaml", "secrets.yml",
+	"terraform.tfstate", "service-account*.json",
 }
 
 // PathRules says which paths of this computer no agent may read or write:
@@ -52,7 +54,7 @@ func NewPathRules(home string, protected ...string) PathRules {
 }
 
 // Check fails with ErrInvalidPath or ErrProtected. It only reads the path: give
-// it what was asked for, and again where that really leads.
+// it what was asked for, and again where the file that was opened is.
 //
 //	err := rules.Check("/home/u/.ssh/id_ed25519") // ErrProtected
 func (r PathRules) Check(path string) error {
