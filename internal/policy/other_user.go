@@ -27,6 +27,9 @@ const maxNesting = 32
 
 var (
 	lineJoin = strings.NewReplacer("\\\n", "")
+	// fallback is where the text of ${x:-sudo} starts, which has signs of a name
+	// in front of it.
+	fallback = regexp.MustCompile(`(\$\{[^{}\s:+=?-]*:?)[-+=?]`)
 	// unquoted reads s'u'do and s\udo as the shell does, and spaced finds the
 	// command in sh -c'sudo x' and in a text that has escapes of its own.
 	unquoted = strings.NewReplacer(`\`, "", `'`, "", `"`, "")
@@ -60,6 +63,7 @@ func InvokesOtherUser(command string) bool {
 		return false
 	}
 	text := lineJoin.Replace(ansiText.ReplaceAllStringFunc(command, decodeANSI))
+	text = fallback.ReplaceAllString(text, "$1 ")
 	return namesOtherUser(unquoted.Replace(text)) || namesOtherUser(spaced.Replace(text)) ||
 		// Before the quotes go, which can end the name of a variable: "s$x"do.
 		expandsToOtherUser(unquoted.Replace(variable.ReplaceAllString(text, "*")))
