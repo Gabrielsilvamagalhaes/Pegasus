@@ -4,7 +4,8 @@
   },
   "approve": "Approve",
   "deny": "Deny",
-  "lines": "{count} lines. Scroll to read them all before you approve.",
+  "size": "{characters} characters in {lines} line. | {characters} characters in {lines} lines.",
+  "unread": "Scroll to the end to approve it.",
   "escaped": "The highlighted parts stand for characters you could not see otherwise, such as line ends (\\n).",
   "errors": {
     "not_pending": "The agent is no longer waiting for this answer.",

@@ -1,21 +1,29 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSeenToEnd } from '../../composables/approval/useSeenToEnd'
 import type { ApprovalPart } from '../../types/approval/approval'
 
 const props = defineProps<{ parts: ApprovalPart[] }>()
+/** The end of the text was in view for the first time. */
+const emit = defineEmits<{ read: [] }>()
 
 const { t } = useI18n()
 const isEscaped = computed(() => props.parts.some((part) => part.escaped))
-const lineCount = computed(
-  () => props.parts.reduce((text, part) => text + part.text, '').split('\n').length,
-)
+const text = computed(() => props.parts.map((part) => part.text).join(''))
+const lines = computed(() => text.value.split('\n').length)
+const characters = computed(() => [...text.value].length - (lines.value - 1))
+const seen = useSeenToEnd(useTemplateRef<HTMLElement>('box'))
+watch(seen, () => emit('read'))
 </script>
 
 <template>
   <!-- biome-ignore format: a line end between the parts would be part of the command -->
-  <pre><template v-for="(part, index) in parts" :key="index"><mark v-if="part.escaped">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></pre>
-  <p v-if="lineCount > 1">{{ t('approval.lines', { count: lineCount }) }}</p>
+  <pre ref="box"><template v-for="(part, index) in parts" :key="index"><mark v-if="part.escaped">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></pre>
+  <p>
+    {{ t('approval.size', { characters, lines }, lines) }}
+    <strong v-if="!seen">{{ t('approval.unread') }}</strong>
+  </p>
   <p v-if="isEscaped">{{ t('approval.escaped') }}</p>
 </template>
 
@@ -25,6 +33,8 @@ const lineCount = computed(
  * right to left cannot change the order the rest is read in.
  */
 pre {
+  flex: 0 1 auto;
+  min-height: 3em;
   max-height: 40vh;
   margin: 0;
   padding: 8px;
@@ -47,6 +57,7 @@ mark {
 }
 
 p {
+  flex: none;
   margin: 0;
   color: var(--text-muted);
 }

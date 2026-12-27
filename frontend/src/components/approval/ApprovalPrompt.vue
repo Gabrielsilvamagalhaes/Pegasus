@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useApprovalAnswer } from '../../composables/approval/useApprovalAnswer'
 import { useStrayInputGuard } from '../../composables/hostkey/useStrayInputGuard'
@@ -15,7 +15,9 @@ const textOf = useFailureText()
 const { answering, failure, answer } = useApprovalAnswer(props.service, props.request.id)
 const ready = useStrayInputGuard()
 
-const blocked = computed(() => !ready.value || answering.value)
+const isRead = ref(false)
+
+const cannotApprove = computed(() => !ready.value || !isRead.value || answering.value)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 const titleId = computed(() => `approval-${props.request.id}`)
 </script>
@@ -27,13 +29,13 @@ const titleId = computed(() => `approval-${props.request.id}`)
   -->
   <section class="approval" :aria-labelledby="titleId">
     <h2 :id="titleId" role="alert">{{ t(`approval.${request.kind}.title`) }}</h2>
-    <ApprovalText :parts="request.parts" />
+    <ApprovalText :parts="request.parts" @read="isRead = true" />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <div class="actions">
-      <button type="button" name="deny-request" :disabled="blocked" @click="answer(false)">
+      <button type="button" name="deny-request" :disabled="answering" @click="answer(false)">
         {{ t('approval.deny') }}
       </button>
-      <button type="button" name="approve-request" :disabled="blocked" @click="answer(true)">
+      <button type="button" name="approve-request" :disabled="cannotApprove" @click="answer(true)">
         {{ t('approval.approve') }}
       </button>
     </div>
@@ -47,10 +49,12 @@ const titleId = computed(() => `approval-${props.request.id}`)
   right: 0;
   bottom: 0;
   left: 0;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
   max-height: 100%;
   padding: 12px;
+  overflow-y: auto;
   border-top: 2px solid var(--accent);
   background: var(--surface-raised);
 }
@@ -71,6 +75,7 @@ h2 {
 
 .actions {
   display: flex;
+  flex: none;
   gap: 10px;
 }
 
