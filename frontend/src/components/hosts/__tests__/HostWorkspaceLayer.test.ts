@@ -124,3 +124,61 @@ test('a connection arriving behind a password prompt takes neither focus nor key
   expect(screens[0]?.focused).toBe(false)
   expect(terminal.typed).toEqual([])
 })
+
+async function connectingToFirstHost() {
+  const terminal = new DeferredTerminalService()
+  const mounted = await mountWindow(terminal)
+  await mounted.click('[data-host=a] [name=connect]')
+  await mounted.wrapper.get('[name=host-password]').setValue('s3cret')
+  await mounted.submit(prompt)
+  return { ...mounted, terminal }
+}
+
+test.each([
+  ['a click on the prompt background', '.host-layer', 'click', {}],
+  ['a modifier key', '[name=host-password]', 'keydown', { key: 'Shift' }],
+])('after %s the prompt says the session opened', async (_, selector, event, options) => {
+  const { terminal, wrapper, screens, click } = await connectingToFirstHost()
+  await wrapper.get(selector).trigger(event, options)
+  terminal.succeed()
+  await flushPromises()
+  expect(wrapper.find('[name=host-password]').exists()).toBe(false)
+  expect(wrapper.find(submitButton).exists()).toBe(false)
+  expect(wrapper.get('.host-layer [role=status]').text()).toBe('The session is open in a new tab.')
+  expect(screens[0]?.focused).toBe(false)
+  await click('[name=show-session]')
+  expect(wrapper.find(prompt).exists()).toBe(false)
+  expect(screens[0]?.focused).toBe(true)
+  expect(terminal.logins).toHaveLength(1)
+})
+
+test('a session opening while its password is retyped focuses no terminal', async () => {
+  const { terminal, wrapper, screens } = await connectingToFirstHost()
+  await wrapper.get('[name=host-password]').setValue('s3c')
+  terminal.succeed()
+  await flushPromises()
+  expect(document.activeElement).toBe(document.body)
+  expect(screens[0]?.focused).toBe(false)
+  expect(wrapper.get('.workspace').attributes('inert')).toBeDefined()
+  expect(terminal.typed).toEqual([])
+})
+
+test('an editor open over the prompt stays, and the prompt under it is told', async () => {
+  const { terminal, wrapper, click } = await connectingToFirstHost()
+  await click('[data-host=b] [name=edit]')
+  terminal.succeed()
+  await flushPromises()
+  expect(wrapper.find('.editor').exists()).toBe(true)
+  await click('.editor [name=close]')
+  expect(wrapper.find('[name=host-password]').exists()).toBe(false)
+  expect(wrapper.find('[name=show-session]').exists()).toBe(true)
+})
+
+test('closing the announced tab brings the password prompt back', async () => {
+  const { terminal, wrapper, click } = await connectingToFirstHost()
+  await click('.host-layer')
+  terminal.succeed()
+  await flushPromises()
+  await click('[data-tab] [name=close-tab]')
+  expect(wrapper.find('[name=host-password]').exists()).toBe(true)
+})

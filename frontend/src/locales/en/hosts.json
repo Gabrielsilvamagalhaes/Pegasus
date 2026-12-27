@@ -34,7 +34,10 @@
     "password": "Password",
     "submit": "Connect",
     "connecting": "Connecting…",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "opened": "The session is open in a new tab.",
+    "show": "Show session",
+    "close": "Close"
   },
   "errors": {
     "invalid_name": "Invalid name \"{value}\": expected 1 to 100 characters.",
