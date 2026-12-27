@@ -1,0 +1,213 @@
+package session
+
+import (
+	"bytes"
+	"crypto/rand"
+	"log/slog"
+	"regexp"
+	"sync"
+	"time"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/osc133"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
+)
+
+// terminalPhase is what the shell of a session is doing, as its markers and
+// the keys that were typed tell.
+type terminalPhase int
+
+const (
+	// phaseOpening lasts until the first prompt.
+	phaseOpening terminalPhase = iota
+	// phaseLoading lasts from the loader being typed to the first marker.
+	phaseLoading
+	// phaseIdle means that the shell waits at its prompt.
+	phaseIdle
+	// phaseSending lasts from the trigger being typed to the command starting.
+	phaseSending
+	phaseRunning
+	// phaseSettling lasts from the end of a command to the prompt after it.
+	phaseSettling
+	// phaseBusy lasts from a line the user entered to the next prompt.
+	phaseBusy
+	// phaseUnavailable is final: the session has no shell integration.
+	phaseUnavailable
+)
+
+// maxHidden is far more than the echo of what Pegasus types. Beyond it the
+// output is something else, and the user must see it.
+const maxHidden = 256 * 1024
+
+// entersLine holds the keys that can make a shell leave its prompt: Enter,
+// Ctrl+J, Ctrl+O, Ctrl+D, and Ctrl+X, which starts key sequences.
+const entersLine = "\r\n\x0f\x04\x18"
+
+// terminalReply matches what a terminal emulator sends by itself to answer a
+// program, which is not the user typing.
+var terminalReply = regexp.MustCompile(
+	`^(?:\x1b\[[?>=]?[0-9;]*[cnRyIO]|\x1b[\]P][^\x07\x1b]*(?:\x07|\x1b\\))+$`)
+
+// modeSwitch matches the sequences that switch a mode of the terminal, which
+// must reach it even when they come among output that is hidden.
+var modeSwitch = regexp.MustCompile(`\x1b\[\?[0-9;]*[hl]|\x1b[=>]`)
+
+// commandTerminal runs the commands of agents in the shell of one session. It
+// sits between the shell and both of its ends: it reads the markers out of the
+// output, hides what Pegasus types for itself, and holds the keys of the user
+// back while the shell reads from Pegasus.
+//
+// The goroutine of serve does all the typing, so no other method blocks on the
+// server.
+type commandTerminal struct {
+	session ID
+	shell   ssh.Shell
+	server  shellAsker
+	limits  CommandLimits
+	// key is the ID of the markers that belong to no command.
+	key string
+	// sudoPrompt is what sudo asks for a password with, for issue #18. Programs
+	// can read it from their environment, so it proves nothing by itself.
+	sudoPrompt string
+	// work wakes serve up. closed ends with the session.
+	work   chan struct{}
+	closed chan struct{}
+
+	// typing keeps what is typed in the order it was decided. It is taken
+	// before mutex.
+	typing sync.Mutex
+	mutex  sync.Mutex
+	phase  terminalPhase
+	// changed is closed and replaced when the phase changes.
+	changed chan struct{}
+	parser  osc133.Parser
+	screen  firstPrompt
+	// hiding collects the output that the user is not shown, in hidden.
+	hiding bool
+	hidden []byte
+	// late is output that turned out not to be for hiding.
+	late []byte
+	// outbox is what serve types next, held what the user typed meanwhile.
+	outbox []byte
+	held   []byte
+	// scriptWanted is set while the loader waits for the script.
+	scriptWanted bool
+	// promptLines is how many line ends the prompt has.
+	promptLines int
+	run         *commandRun
+	lastOutput  time.Time
+	// lineAhead is set when the user entered a line right before a prompt,
+	// which the shell runs as soon as it shows that prompt.
+	lineAhead bool
+}
+
+func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits CommandLimits) *commandTerminal {
+	return &commandTerminal{
+		session: session, shell: shell, server: server, limits: limits.withDefaults(),
+		key: rand.Text(), sudoPrompt: "[pegasus sudo " + rand.Text()[:10] + "] password: ",
+		work: make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
+	}
+}
+
+// close tells whoever waits that the session ended. Call it once.
+func (t *commandTerminal) close() { close(t.closed) }
+
+// enter changes the phase. It runs under the mutex, as every method below that
+// does not take it.
+func (t *commandTerminal) enter(phase terminalPhase) {
+	t.phase = phase
+	close(t.changed)
+	t.changed = make(chan struct{})
+}
+
+func (t *commandTerminal) wake() {
+	select {
+	case t.work <- struct{}{}:
+	default:
+	}
+}
+
+func (t *commandTerminal) typeSoon(keys string) {
+	t.outbox = append(t.outbox, keys...)
+	t.wake()
+}
+
+// typeAsUser passes on what the user typed, or keeps it until the shell is
+// done reading from Pegasus.
+func (t *commandTerminal) typeAsUser(keys []byte) error {
+	t.typing.Lock()
+	defer t.typing.Unlock()
+	if t.holdsBack(keys) {
+		return nil
+	}
+	_, err := t.shell.Write(keys)
+	return err
+}
+
+func (t *commandTerminal) holdsBack(keys []byte) bool {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	isReading := t.phase == phaseLoading || t.phase == phaseSending
+	if terminalReply.Match(keys) {
+		// While the shell reads from Pegasus no program waits for a reply, and
+		// one that came late would end up in what the shell reads.
+		return isReading
+	}
+	if isReading {
+		t.held = append(t.held, keys...)
+		return true
+	}
+	t.noteUserKeys(keys)
+	if len(t.outbox) == 0 {
+		return false
+	}
+	// Behind what still has to be typed, or the keys would change places.
+	t.typeSoon(string(keys))
+	return true
+}
+
+func (t *commandTerminal) noteUserKeys(keys []byte) {
+	switch {
+	case t.phase == phaseOpening:
+		// The integration would be typed in the middle of what the user types.
+		t.giveUp("the user typed first")
+	case t.phase == phaseIdle && bytes.ContainsAny(keys, entersLine):
+		t.enter(phaseBusy)
+	case t.phase == phaseSettling && bytes.ContainsAny(keys, entersLine):
+		t.lineAhead = true
+	}
+}
+
+// releaseHeld types what the user typed while the shell was reading.
+func (t *commandTerminal) releaseHeld() {
+	if len(t.held) == 0 {
+		return
+	}
+	keys := t.held
+	t.held = nil
+	t.noteUserKeys(keys)
+	t.typeSoon(string(keys))
+}
+
+// giveUp leaves the session as it would be without shell integration.
+func (t *commandTerminal) giveUp(reason string) {
+	slog.Warn("shell_integration_unavailable", "session_id", t.session, "reason", reason)
+	t.enter(phaseUnavailable)
+	t.stopHiding()
+	t.releaseHeld()
+}
+
+func (t *commandTerminal) hide() { t.hiding, t.hidden = true, nil }
+
+// stopHiding shows with the next output what was hidden by mistake.
+func (t *commandTerminal) stopHiding() {
+	t.late = append(t.late, t.hidden...)
+	t.hiding, t.hidden = false, nil
+}
+
+// replaceHidden drops what was hidden except the modes it switched, and returns
+// what the user sees instead.
+func (t *commandTerminal) replaceHidden(shown string) []byte {
+	drawn := bytes.Join(modeSwitch.FindAll(t.hidden, -1), nil)
+	t.hiding, t.hidden = false, nil
+	return append(drawn, shown...)
+}

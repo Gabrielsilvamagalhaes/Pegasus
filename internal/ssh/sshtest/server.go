@@ -30,7 +30,8 @@ const (
 
 // LoopbackServer is an in-process SSH server reached through a Unix socket
 // pair, so transport tests run the real protocol without a network. Its shell
-// echoes what is typed, exits on "exit\n" and hangs up on "drop\n".
+// echoes what is typed, exits on "exit\n" and hangs up on "drop\n". A command
+// is printed back as "ran <command>".
 //
 //	server := sshtest.NewLoopbackServer("s3cret")
 //	defer server.Close()
@@ -140,7 +141,7 @@ func (s *LoopbackServer) serve(conn net.Conn) {
 		if err != nil {
 			return
 		}
-		s.serving.Go(func() { s.answerRequests(channelRequests) })
+		s.serving.Go(func() { s.answerRequests(channel, channelRequests) })
 		s.serving.Go(func() { echoShell(channel, conn) })
 	}
 }
@@ -228,7 +229,7 @@ func (s *LoopbackServer) checkPassword(typed string) error {
 
 // answerRequests reads the sizes at their offsets in the pty-req (RFC 4254
 // section 6.2, after the length-prefixed TERM) and window-change payloads.
-func (s *LoopbackServer) answerRequests(requests <-chan *gossh.Request) {
+func (s *LoopbackServer) answerRequests(channel gossh.Channel, requests <-chan *gossh.Request) {
 	for request := range requests {
 		switch request.Type {
 		case "pty-req":
@@ -239,7 +240,16 @@ func (s *LoopbackServer) answerRequests(requests <-chan *gossh.Request) {
 		if request.WantReply && s.Stall != StallShell {
 			_ = request.Reply(true, nil)
 		}
+		if request.Type == "exec" && s.Stall != StallShell {
+			answerExec(channel, string(request.Payload[4:]))
+		}
 	}
+}
+
+// answerExec prints the command back and ends.
+func answerExec(channel gossh.Channel, command string) {
+	_, _ = io.WriteString(channel, "ran "+command)
+	_ = channel.Close()
 }
 
 func (s *LoopbackServer) recordSize(payload []byte) {

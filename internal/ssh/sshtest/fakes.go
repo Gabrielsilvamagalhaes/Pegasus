@@ -63,6 +63,8 @@ type FakeConnection struct {
 	Hang bool
 	// DialErr makes DialTCP fail, as a server that cannot reach the target does.
 	DialErr error
+	// ExecOutput is what every Exec prints.
+	ExecOutput string
 }
 
 // OpenShell records the initial size on the shell and returns it.

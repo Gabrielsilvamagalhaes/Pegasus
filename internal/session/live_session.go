@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
@@ -22,6 +23,8 @@ type liveSession struct {
 	done       chan struct{}
 	// unanswered is set when the keepalive gave up on the server.
 	unanswered atomic.Bool
+	// terminal is nil without shell integration.
+	terminal *commandTerminal
 }
 
 func newLiveSession(id ID, connection ssh.Connection, shell ssh.Shell) *liveSession {
@@ -38,16 +41,46 @@ func (l *liveSession) relayOutput(observer Observer) EndReason {
 	for {
 		count, err := l.shell.Read(buffer)
 		if count > 0 {
-			observer.SessionOutput(l.ctx, l.id, buffer[:count])
+			l.relayChunk(observer, buffer[:count])
 		}
 		if err != nil {
 			break
 		}
 	}
+	if l.terminal != nil {
+		l.terminal.close()
+	}
 	reason := l.endReason()
 	_ = l.connection.Close()
 	observer.SessionEnded(l.ctx, l.id, reason)
 	return reason
+}
+
+func (l *liveSession) relayChunk(observer Observer, chunk []byte) {
+	if l.terminal != nil {
+		chunk = l.terminal.receive(chunk)
+	}
+	if len(chunk) > 0 {
+		observer.SessionOutput(l.ctx, l.id, chunk)
+	}
+}
+
+func (l *liveSession) typeIn(keys []byte) error {
+	if l.terminal != nil {
+		return l.terminal.typeAsUser(keys)
+	}
+	_, err := l.shell.Write(keys)
+	return err
+}
+
+// serveTerminal runs the shell integration until the session ends. The returned
+// function waits for that, after the context of the session was cancelled.
+func (l *liveSession) serveTerminal() (wait func()) {
+	var serving sync.WaitGroup
+	if l.terminal != nil {
+		serving.Go(func() { l.terminal.serve(l.ctx) })
+	}
+	return serving.Wait
 }
 
 func (l *liveSession) endReason() EndReason {

@@ -1,0 +1,289 @@
+package session
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"fmt"
+	"time"
+)
+
+const (
+	// busyGrace is how long to wait for a prompt that is probably on its way.
+	busyGrace = 2 * time.Second
+	// promptSettle and promptPatience let the prompt be drawn before a command
+	// is typed at it. It is only about looks.
+	promptSettle   = 30 * time.Millisecond
+	promptPatience = 300 * time.Millisecond
+)
+
+// CheckCommand tells whether RunCommand would type the command right now, and
+// returns the session. Call it before asking the user anything about a command.
+//
+//	found, err := agentSessions.CheckCommand(ctx, owner, id, "uptime")
+func (a *AgentSessions) CheckCommand(
+	ctx context.Context, owner OwnerID, id ID, command string,
+) (AgentSession, error) {
+	if err := validateCommand(command); err != nil {
+		return AgentSession{}, err
+	}
+	found, terminal, err := a.findTerminal(ctx, owner, id)
+	if err != nil {
+		return AgentSession{}, err
+	}
+	return found, terminal.awaitPrompt(ctx)
+}
+
+// SessionEnd is closed when a session ends, and already is for one that ended or
+// never existed. It tells nothing else, so it needs no owner.
+//
+//	select { case <-agentSessions.SessionEnd(id): case <-answered: }
+func (a *AgentSessions) SessionEnd(id ID) <-chan struct{} {
+	a.registry.mutex.Lock()
+	defer a.registry.mutex.Unlock()
+	if end, isRunning := a.registry.ends[id]; isRunning {
+		return end
+	}
+	ended := make(chan struct{})
+	close(ended)
+	return ended
+}
+
+// RunCommand types a command in a session of owner, where the user sees it, and
+// waits for it to end, up to a minute. A command that takes longer keeps
+// running in the terminal and is reported as such, and the session takes no
+// other until it ends. The end of ctx only ends the wait. Ownership and the
+// switch of the host are read again before the command is typed and before its
+// output is returned.
+//
+//	report, err := agentSessions.RunCommand(ctx, owner, id, "systemctl status nginx")
+func (a *AgentSessions) RunCommand(
+	ctx context.Context, owner OwnerID, id ID, command string,
+) (CommandReport, error) {
+	if _, err := a.CheckCommand(ctx, owner, id, command); err != nil {
+		return CommandReport{}, err
+	}
+	// The wait for the prompt may have taken seconds.
+	_, terminal, err := a.findTerminal(ctx, owner, id)
+	if err != nil {
+		return CommandReport{}, err
+	}
+	report, err := terminal.runCommand(ctx, owner, command)
+	if err != nil {
+		return CommandReport{}, err
+	}
+	if _, err := a.Find(ctx, owner, id); err != nil {
+		return CommandReport{}, fmt.Errorf("%w: the session was taken away: %w", ErrCommandOutcomeUnknown, err)
+	}
+	return report, nil
+}
+
+// CommandOutput returns the state of the last command owner ran in a session,
+// with the lines of its output before the line before, or the last ones for 0.
+//
+//	earlier, err := agentSessions.CommandOutput(ctx, owner, id, report.Output.FirstLine)
+func (a *AgentSessions) CommandOutput(ctx context.Context, owner OwnerID, id ID, before int) (CommandReport, error) {
+	_, terminal, err := a.findTerminal(ctx, owner, id)
+	if err != nil {
+		return CommandReport{}, err
+	}
+	return terminal.lastReport(owner, before)
+}
+
+// findTerminal is Find for what needs the shell integration too.
+func (a *AgentSessions) findTerminal(
+	ctx context.Context, owner OwnerID, id ID,
+) (AgentSession, *commandTerminal, error) {
+	found, err := a.Find(ctx, owner, id)
+	if err != nil {
+		return AgentSession{}, nil, err
+	}
+	live, err := a.registry.sessions.find(id)
+	if err != nil {
+		return AgentSession{}, nil, err
+	}
+	if live.terminal == nil {
+		return AgentSession{}, nil, fmt.Errorf("%w: it is switched off", ErrNoShellIntegration)
+	}
+	return found, live.terminal, nil
+}
+
+// awaitPrompt returns nil once the shell is free. It waits for a session that
+// just opened and for a command that just ended, but not for a running one.
+func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
+	limits := t.phaseLimits()
+	for {
+		changed, phase := t.watch()
+		if err := refusal(phase); err != nil {
+			return err
+		}
+		if phase == phaseIdle {
+			return t.awaitDrawnPrompt(ctx)
+		}
+		select {
+		case <-changed:
+		case <-limits[phase]:
+			return overdue(phase)
+		case <-t.closed:
+			return ErrUnknownSession
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// phaseLimits returns when waiting for the end of each phase is over.
+func (t *commandTerminal) phaseLimits() map[terminalPhase]<-chan time.Time {
+	ready := time.After(t.limits.Ready)
+	return map[terminalPhase]<-chan time.Time{
+		phaseOpening: ready, phaseLoading: ready,
+		phaseSettling: time.After(busyGrace), phaseBusy: time.After(busyGrace),
+	}
+}
+
+// refusal returns why waiting for the prompt is of no use, or nil.
+func refusal(phase terminalPhase) error {
+	switch phase {
+	case phaseUnavailable:
+		return ErrNoShellIntegration
+	case phaseSending, phaseRunning:
+		return ErrCommandRunning
+	default:
+		return nil
+	}
+}
+
+func overdue(phase terminalPhase) error {
+	if phase == phaseBusy || phase == phaseSettling {
+		return ErrTerminalBusy
+	}
+	return fmt.Errorf("%w yet: the shell shows no prompt", ErrNoShellIntegration)
+}
+
+func (t *commandTerminal) awaitDrawnPrompt(ctx context.Context) error {
+	for limit := time.Now().Add(promptPatience); time.Now().Before(limit); {
+		t.mutex.Lock()
+		quiet := time.Since(t.lastOutput)
+		t.mutex.Unlock()
+		if quiet >= promptSettle {
+			return nil
+		}
+		select {
+		case <-time.After(promptSettle - quiet):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+
+// runCommand returns the state of the command after it ended, or after the
+// limit.
+func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command string) (CommandReport, error) {
+	run, err := t.begin(ctx, owner, command)
+	if err != nil {
+		return CommandReport{}, err
+	}
+	if err := t.awaitStart(ctx, run); err != nil {
+		return CommandReport{}, err
+	}
+	limit := time.NewTimer(t.limits.Run)
+	defer limit.Stop()
+	select {
+	case <-run.ended:
+	case <-limit.C:
+	case <-t.closed:
+	case <-ctx.Done():
+		return CommandReport{}, ctx.Err()
+	}
+	return t.reportOf(run)
+}
+
+// begin takes the terminal for one command. The shell gets it when it says that
+// it is ready to read: keys typed at a program would do something else.
+func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command string) (*commandRun, error) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if err := cmp.Or(ctx.Err(), refusal(t.phase)); err != nil {
+		return nil, err
+	}
+	if t.phase != phaseIdle {
+		return nil, ErrTerminalBusy
+	}
+	t.run = newCommandRun(rand.Text(), owner, command)
+	t.enter(phaseSending)
+	t.hide()
+	t.typeSoon(triggerKeys)
+	return t.run, nil
+}
+
+// awaitStart returns nil once the shell runs the command. When ctx ends first
+// it still waits, for the short time the shell takes to be free again.
+func (t *commandTerminal) awaitStart(ctx context.Context, run *commandRun) error {
+	limit := time.NewTimer(t.limits.Start)
+	defer limit.Stop()
+	cancelled := ctx.Done()
+	for {
+		select {
+		case <-run.started:
+		case <-run.ended:
+		case <-t.closed:
+		case <-limit.C:
+		case <-cancelled:
+			t.withdraw(run)
+			cancelled = nil
+			continue
+		}
+		err := t.startOf(run)
+		return cmp.Or(ctx.Err(), err)
+	}
+}
+
+// withdraw keeps the shell from getting a command it did not ask for yet.
+func (t *commandTerminal) withdraw(run *commandRun) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	run.withdrawn = !run.sent
+}
+
+// startOf returns why the command did not start, and then gives the terminal
+// back to the user.
+func (t *commandTerminal) startOf(run *commandRun) error {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if run.hasStarted() {
+		return nil
+	}
+	if t.phase == phaseSending && t.run == run {
+		t.enter(phaseBusy)
+		t.stopHiding()
+		t.releaseHeld()
+	}
+	if run.sent {
+		return ErrCommandOutcomeUnknown
+	}
+	run.withdrawn = true
+	return ErrCommandNotStarted
+}
+
+func (t *commandTerminal) reportOf(run *commandRun) (CommandReport, error) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	isOver := isClosed(run.ended) || isClosed(t.closed)
+	if isOver && !run.completed {
+		return CommandReport{}, ErrCommandOutcomeUnknown
+	}
+	return run.report(0, t.key), nil
+}
+
+func (t *commandTerminal) lastReport(owner OwnerID, before int) (CommandReport, error) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if t.run == nil || t.run.owner != owner || !t.run.hasStarted() {
+		return CommandReport{}, ErrNoCommandYet
+	}
+	if isClosed(t.run.ended) && !t.run.completed {
+		return CommandReport{}, ErrCommandOutcomeUnknown
+	}
+	return t.run.report(before, t.key), nil
+}

@@ -45,6 +45,10 @@ type OpenRequest struct {
 	Target      ssh.Target
 	Credentials CredentialSource
 	Size        ssh.WindowSize
+	// ShellIntegration lets agents run commands in the session, see
+	// AgentSessions.RunCommand. It needs bash or zsh as login shell, and
+	// changes nothing for the user with any other.
+	ShellIntegration bool
 }
 
 // Service opens sessions and routes calls to them by ID. It is safe for
@@ -57,6 +61,8 @@ type Service struct {
 	observer Observer
 	// keepalive is how every session is probed, see WithKeepalive.
 	keepalive ssh.Keepalive
+	// commands is how long commands of agents may take, see WithCommandLimits.
+	commands CommandLimits
 
 	mutex sync.Mutex
 	live  map[ID]*liveSession
@@ -101,6 +107,9 @@ func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 		return "", fmt.Errorf("open shell on %s: %w", request.Target.Endpoint, err)
 	}
 	opened := newLiveSession(ID(rand.Text()), connection, shell)
+	if request.ShellIntegration {
+		opened.terminal = newCommandTerminal(opened.id, shell, connection, s.commands)
+	}
 	if err := s.start(opened); err != nil {
 		_ = connection.Close()
 		return "", err
@@ -116,7 +125,7 @@ func (s *Service) Write(id ID, typed []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, err := target.shell.Write(typed); err != nil {
+	if err := target.typeIn(typed); err != nil {
 		return fmt.Errorf("write to session %q: %w", id, err)
 	}
 	return nil
@@ -185,10 +194,11 @@ func (s *Service) start(opened *liveSession) error {
 	s.live[opened.id] = opened
 	s.observer.SessionOpened(opened.id)
 	slog.Info("session_opened", "session_id", opened.id)
-	waitLiveness := s.watchLiveness(opened)
+	waitLiveness, waitTerminal := s.watchLiveness(opened), opened.serveTerminal()
 	go func() {
 		defer close(opened.done)
 		defer waitLiveness()
+		defer waitTerminal()
 		reason := opened.relayOutput(s.observer)
 		s.forget(opened.id)
 		slog.Info("session_ended", "session_id", opened.id, "reason", reason)

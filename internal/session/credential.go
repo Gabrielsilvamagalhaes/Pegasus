@@ -189,6 +189,8 @@ type HostSessions struct {
 	hosts    SavedHosts
 	registry *Registry
 	sources  HostSources
+	// integration is nil when no session gets shell integration.
+	integration ShellIntegrationSwitch
 }
 
 // NewHostSessions returns the HostSessions that opens through registry.
@@ -211,7 +213,9 @@ func (h *HostSessions) Open(ctx context.Context, id host.ID, opener Opener, size
 	source := h.sources.SourceOf(saved, opener)
 	target := ssh.Target{Endpoint: ssh.Endpoint{Address: saved.Address, Port: saved.Port}, User: saved.User}
 	origin := Origin{HostID: saved.ID, Label: saved.Name, Opener: opener}
-	opened, err := h.registry.Open(ctx, origin, OpenRequest{Target: target, Credentials: source, Size: size})
+	opened, err := h.registry.Open(ctx, origin, OpenRequest{
+		Target: target, Credentials: source, Size: size, ShellIntegration: h.wantsIntegration(ctx, id),
+	})
 	if err != nil {
 		return "", err
 	}
