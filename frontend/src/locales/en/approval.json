@@ -1,0 +1,13 @@
+{
+  "command": {
+    "title": "The agent wants to run this command"
+  },
+  "approve": "Approve",
+  "deny": "Deny",
+  "lines": "{count} lines. Scroll to read them all before you approve.",
+  "escaped": "The highlighted parts stand for characters you could not see otherwise, such as line ends (\\n).",
+  "errors": {
+    "not_pending": "The agent is no longer waiting for this answer.",
+    "unknown": "The answer could not be delivered: {detail}"
+  }
+}

@@ -1,17 +1,21 @@
 import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
+import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
+import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
 import { agentTabServiceKey, createWailsAgentTabService } from './agenttab/agentTabService'
+import { approvalServiceKey } from './approval/approvalService'
+import { createWailsApprovalService } from './approval/wailsApprovalService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { credentialServiceKey } from './credentials/credentialService'
@@ -26,6 +30,8 @@ import { keyAuthServiceKey } from './keyauth/keyAuthService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
 import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
+import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
+import { createWailsShellIntegrationService } from './shellintegration/wailsShellIntegrationService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
 import { createLocalFontSizeStorage, fontSizeStorageKey } from './terminal/fontSizeStorage'
 import { createWailsTerminalClipboard, terminalClipboardKey } from './terminal/terminalClipboard'
@@ -51,6 +57,11 @@ export function provideServices(app: App): void {
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
+  app.provide(approvalServiceKey, createWailsApprovalService(approvalBindings, Events))
+  app.provide(
+    shellIntegrationServiceKey,
+    createWailsShellIntegrationService(shellIntegrationBindings),
+  )
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))

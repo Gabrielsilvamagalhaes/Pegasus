@@ -35,13 +35,17 @@ func agentTools(deps dependencies) []mcp.Tool {
 		mcp.NewOpenSessionTool(deps.agentSessions),
 		mcp.NewListSessionsTool(deps.agentSessions),
 		mcp.NewCloseSessionTool(deps.agentSessions),
+		mcp.NewRunCommandTool(deps.agentSessions),
+		mcp.NewRunCommandOutputTool(deps.agentSessions),
 	}
 }
 
 // agentGates lists what every tool call goes through, one line per gate, the
-// outermost first.
-func agentGates(_ dependencies) []mcp.Gate {
-	return []mcp.Gate{}
+// outermost first. The order is in docs/adr/0001.
+func agentGates(deps dependencies) []mcp.Gate {
+	return []mcp.Gate{
+		mcp.NewApprovalGate(deps.agentSessions, deps.approvals),
+	}
 }
 
 // agentObservers lists who hears about agents coming and going, one line each.

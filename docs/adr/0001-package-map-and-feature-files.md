@@ -70,6 +70,9 @@ to the issue that owns the file.
 | `internal/app/wiring.go` | `composeDependencies(wails *application.App) dependencies` | how to build it |
 | `internal/app/wiring.go` | `boundServices(deps dependencies) []application.Service` | `application.NewService(NewHostService(deps.hosts)),` |
 | `internal/app/wiring.go` | `registerEvents()` | `application.RegisterEvent[HostChanged]("host:changed")` |
+| `internal/app/agentbridge_service.go` | `agentTools(deps dependencies) []mcp.Tool` | `mcp.NewRunCommandTool(deps.agentSessions),` |
+| `internal/app/agentbridge_service.go` | `agentGates(deps dependencies) []mcp.Gate`, outermost first | `mcp.NewApprovalGate(deps.agentSessions, deps.approvals),` |
+| `internal/app/agentbridge_service.go` | `agentObservers(deps dependencies) []mcp.ClientObserver` | `mcp.NewSessionReleaser(deps.agentSessions),` |
 | `frontend/src/services/provideServices.ts` | `provideServices(app: App): void` | `app.provide(hostServiceKey, createWailsHostService(hostBindings))` |
 | `frontend/src/views/shellRegions.ts` | `shellRegionEntries: readonly ShellRegionEntry[]` | `{ region: 'sidebar', content: HostList },` |
 | `frontend/src/components/hosts/__tests__/hostSectionFakes.ts` | `hostSectionFakes(): Record<symbol, object>`, for a section of the host form or settings | `[credentialServiceKey as symbol]: new FakeCredentialService(),` |
@@ -134,6 +137,87 @@ ends when the caller cancels or the application quits, not when the server hangs
 left during the question is only noticed after the call returns, so an implementation that waits for
 the user should have its own limit. `ssh.AcceptAnyHostKey` accepts everything and exists for the
 spike only: #7 replaces it in `composeDependencies`.
+
+### Port: `mcp.Gate`, the chain every agent call goes through
+
+```go
+type Gate interface {
+	Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error)
+}
+```
+
+A gate is one file, `internal/mcp/gate_<name>.go`, and one line in `agentGates`. It sees every call
+the agent makes, whatever the tool. A call that reaches no tool, because its name is unknown or its
+arguments do not fit, passes too, with a `RefusedInput`. Only a message that is no `tools/call`
+request at all stays with the SDK.
+
+Gates that do not know each other work together through the decision that travels with the call.
+`call.Decide(decision)` records it for the exact input of the call and `call.Decision()` reads it,
+also after `next` returned. A tool with `needsDecision`, such as `run_command`, runs only when the
+decision is `AllowedByPolicy` or `ApprovedByUser` and the input is still the one decided about. A
+missing gate therefore means that nothing runs. The order, outermost first:
+
+| Gate | Issue | What it does |
+| --- | --- | --- |
+| Panic | #17 | Answers with an `*AgentError` and does not call `next` while the agent is blocked. On the press: block first, then cancel the contexts it gave to `next`, then `approvals.DenyAll()` |
+| Audit | #16 | Calls `next`, then records `call.Input`, `call.Decision()` and the exit code in the `RunCommandOutput` |
+| Takeover | #19 | Answers `run_command` with the status of a user in control. `AgentSession.Control` says who that is |
+| Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
+| Sudo | #18 | `call.Decide(mcp.Undecided)` for a command that must be asked about in spite of the policy |
+| Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
+
+A gate that panics or fails before `next` refuses the call. One that fails after `next` succeeded
+cannot undo what the tool did: the agent then reads `ResultLostText`, which tells it not to repeat
+the call. An `*AgentError` returned after `next` is taken as a decision to withhold the result.
+
+### Port: `approval.Queue`
+
+`Ask(ctx, approval.Request{Kind, SessionID, HostID, Text})` waits for the user and returns a
+`Decision` with `Approved`, `Denied` or `Expired`. The interface answers by ID, and an answer is good
+for that request only. `DenyAll` denies whatever waits. Limits: one request per session and eight in
+all, five minutes to answer, a minute before the same request can come back after it was denied, not
+answered or dropped, and ten seconds before a session whose agent dropped a request can make another.
+
+A new kind of request (#15, #21, #24) is a constant of type `approval.Kind` in a file of its own and
+a `title` under `approval.<kind>` in `locales/en/approval.json`. `Text` holds all that the user must
+see, because it is what the request is compared by. An answer that says more, such as a message,
+becomes a field of `approval.Decision`.
+
+`session.VisibleCommand` turns the text into parts that hide nothing: line ends, controls, escape
+sequences, bidirectional marks and invisible letters are escaped and highlighted. The prompt never
+takes the focus and has no shortcut, because the agent chooses when it appears.
+
+`approval.Notifier` is how a request reaches a user who looks elsewhere. `app.DesktopNotifier`
+implements it and nothing calls it yet.
+
+### Commands and shell integration
+
+A session opened with `OpenRequest.ShellIntegration` has a `commandTerminal` between the shell and
+the observer. `HostSessions` and `AgentSessions` set it from the switch of the host, for sessions of
+the user too, since #22 shares them with the agent.
+
+1. A second channel asks the server for the login shell. For anything but bash and zsh nothing is
+   ever typed.
+2. Once the shell shows a prompt, Pegasus types a loader. It reads `shell_integration.sh` from the
+   terminal, so there is no file on the server, and what was typed is in no history. The echo is
+   held back from the user, and so are the keys of the user until the shell is done.
+3. For a command, Pegasus types two control characters. The shell answers that it is ready to read,
+   and only then gets the command, encoded, with a random ID. Whatever else is in the foreground
+   gets no command.
+4. The shell marks the start of the output and the end of the command, with its exit code, with that
+   ID (OSC 133 `C` and `D`). Other markers in the output are output.
+
+The ID is known to nobody but the shell, and is replaced in what the agent reads. Output, files and
+programs that the command starts cannot forge the end of a command. Code that the shell itself
+evaluates can, for instance a sourced script, and so can a program allowed to read the memory of the
+shell. What a background job prints while a command runs counts as output of that command.
+
+A command that outlasts a minute returns the status `running` and is left alone. The session takes
+no other command until it ends, and `run_command_output` tells when that is.
+
+The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
+session, which `commandTerminal.sudoPrompt` holds for #18. Programs started in the shell can read it
+from their environment, so it must only be answered while an approved command runs.
 
 ### Errors and events that cross to the frontend
 

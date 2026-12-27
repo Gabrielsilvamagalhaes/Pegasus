@@ -4,7 +4,9 @@ import (
 	"net"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -33,11 +35,13 @@ type dependencies struct {
 	prompts       *credentialPrompts
 	hostSessions  *session.HostSessions
 	agentSessions *session.AgentSessions
+	approvals     *approval.Queue
+	notifier      *DesktopNotifier
 }
 
 // composeDependencies builds the core objects, in dependency order.
 func composeDependencies(wails *application.App) dependencies {
-	var deps dependencies
+	deps := dependencies{notifier: NewDesktopNotifier(notifications.New())}
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(),
@@ -53,6 +57,7 @@ func composeDependencies(wails *application.App) dependencies {
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard = guardWindowClose(wails, deps.registry)
 	composeCredentials(&deps, database, wails.Event.Emit)
+	deps.approvals = newAnnouncedApprovals(wails.Event.Emit)
 	deps.agentServer = newAgentServer(deps)
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	return deps
@@ -66,7 +71,7 @@ func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit fu
 	deps.prompts = newCredentialPrompts(emit)
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
 	keys := session.NewHostKeys(deps.hosts, session.NewDiskKeyFiles(), deps.hostSecrets, deps.prompts, passwords)
-	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys)
+	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 }
@@ -84,6 +89,9 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
 		application.NewService(NewKeyAuthService(deps.hosts)),
+		application.NewService(NewApprovalService(deps.approvals)),
+		application.NewService(NewShellIntegrationService(deps.hosts)),
+		application.NewService(deps.notifier),
 	}
 }
 
@@ -101,6 +109,8 @@ func registerEvents() {
 	application.RegisterEvent[CredentialAsked]("credentials:asked")
 	application.RegisterEvent[CredentialSettled]("credentials:settled")
 	application.RegisterEvent[CredentialNotSaved]("credentials:not-saved")
+	application.RegisterEvent[ApprovalAsked]("approval:asked")
+	application.RegisterEvent[ApprovalSettled]("approval:settled")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {

@@ -1,0 +1,193 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { createTranslations } from '../../../locales/createTranslations'
+import {
+  approvalRequest,
+  FakeApprovalService,
+} from '../../../services/approval/__tests__/FakeApprovalService'
+import { approvalServiceKey } from '../../../services/approval/approvalService'
+import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
+import { credentialServiceKey } from '../../../services/credentials/credentialService'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useTabStore } from '../../../stores/tabs/useTabStore'
+import CredentialLayer from '../../credentials/CredentialLayer.vue'
+import {
+  pressDown,
+  typeKeys,
+  useControlledTime,
+  wait,
+} from '../../secretentry/__tests__/windowKeyboard'
+import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
+import TabBar from '../../tabs/TabBar.vue'
+import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
+
+const approve = '[name=approve-request]'
+const deny = '[name=deny-request]'
+
+beforeEach(useControlledTime)
+afterEach(() => vi.useRealTimers())
+
+/** The window with a tab of the user and, on screen, one of the agent. */
+async function mountWindow(waiting = [approvalRequest('ls')]) {
+  const { terminal, screens, provide } = terminalFakes()
+  const approvals = new FakeApprovalService(waiting)
+  const credentials = new FakeCredentialService()
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const parts = [TabBar, TerminalWorkspace, CredentialLayer]
+  const services = {
+    ...provide,
+    [approvalServiceKey as symbol]: approvals,
+    [credentialServiceKey as symbol]: credentials,
+  }
+  const wrapper = mount(
+    defineComponent(() => () => parts.map((part) => h(part))),
+    {
+      global: { plugins: [pinia, createTranslations()], provide: services },
+      attachTo: document.body,
+    },
+  )
+  const tabs = useTabStore()
+  tabs.adopt(terminal, liveSession('mine'))
+  tabs.activate(tabs.adopt(terminal, liveSession('agents', { opener: 'agent' })))
+  await flushPromises()
+  const click = async (selector: string) => {
+    await wrapper.get(selector).trigger('click')
+    await flushPromises()
+  }
+  return { wrapper, terminal, screens, approvals, credentials, click }
+}
+
+type Mounted = Awaited<ReturnType<typeof mountWindow>>
+
+/** Gives the terminal of the agent the textarea a real one reads the keys from. */
+function useTerminal({ wrapper, screens }: Mounted): HTMLTextAreaElement {
+  const input = document.createElement('textarea')
+  wrapper.findAll('.screen')[1]?.element.append(input)
+  input.addEventListener('keydown', ({ key }) => screens[1]?.type(key === 'Enter' ? '\r' : key))
+  input.focus()
+  return input
+}
+
+/** Presses the keys a browser turns into a click on the focused button. */
+async function pressAnswerKeys(): Promise<void> {
+  for (const key of ['Enter', ' ', 'y', 'Tab']) {
+    await pressDown(key)
+    const focused = document.activeElement
+    if (focused instanceof HTMLButtonElement && key !== 'Tab') focused.click()
+  }
+  await flushPromises()
+}
+
+test('asks in the tab of the agent, with the exact command', async () => {
+  const { wrapper } = await mountWindow([approvalRequest('rm -rf  build ')])
+  expect(wrapper.findAll('.approval')).toHaveLength(1)
+  const panels = wrapper.findAll('[data-panel]')
+  expect(panels.map((panel) => panel.find('.approval').exists())).toEqual([false, true])
+  expect(wrapper.get('.approval h2').text()).toBe('The agent wants to run this command')
+  expect(wrapper.get('.approval pre').element.textContent).toBe('rm -rf  build ')
+})
+
+test.each([
+  [approve, true],
+  [deny, false],
+])('%s answers the request, which then leaves', async (button, isApproved) => {
+  const { wrapper, approvals, click } = await mountWindow()
+  await wait(700)
+  await click(button)
+  expect(approvals.answers).toEqual([{ id: 'request-ls', isApproved }])
+  expect(wrapper.find('.approval').exists()).toBe(false)
+})
+
+test('shows what would be invisible, and never as markup', async () => {
+  const parts = [
+    { text: 'echo <b>', escaped: false },
+    { text: '\\n', escaped: true },
+    { text: '\nrm ', escaped: false },
+    { text: '\\u202e', escaped: true },
+  ]
+  const { wrapper } = await mountWindow([approvalRequest('x', { parts })])
+  const shown = wrapper.get('.approval pre')
+  expect(shown.element.textContent).toBe('echo <b>\\n\nrm \\u202e')
+  expect(shown.findAll('mark').map((mark) => mark.text())).toEqual(['\\n', '\\u202e'])
+  expect(shown.find('b').exists()).toBe(false)
+  expect(wrapper.get('.approval').text()).toContain('2 lines.')
+  expect(wrapper.get('.approval').text()).toContain('highlighted parts')
+})
+
+test('never takes the focus, and keys typed in the terminal answer nothing', async () => {
+  const mounted = await mountWindow([])
+  const input = useTerminal(mounted)
+  await typeKeys('make')
+  mounted.approvals.ask(approvalRequest('ls'))
+  await flushPromises()
+  expect(document.activeElement).toBe(input)
+  await wait()
+  await typeKeys(' all\ny \n')
+  expect(document.activeElement).toBe(input)
+  expect(mounted.terminal.typed.join('')).toBe('make all\ry \r')
+  expect(mounted.approvals.answers).toEqual([])
+})
+
+test('keys pressed with nothing focused, or in another question, answer nothing', async () => {
+  const mounted = await mountWindow()
+  await wait()
+  await pressAnswerKeys()
+  mounted.credentials.ask({ opener: 'agent' })
+  await flushPromises()
+  await pressAnswerKeys()
+  expect(mounted.approvals.answers).toEqual([])
+  expect(document.activeElement?.closest('.approval') ?? null).toBeNull()
+})
+
+test('a click meant for what was there before answers nothing', async () => {
+  const { wrapper, approvals } = await mountWindow()
+  await wait(600)
+  wrapper.get<HTMLButtonElement>(approve).element.click()
+  await flushPromises()
+  expect(approvals.answers).toEqual([])
+  await wait(100)
+  expect(wrapper.get<HTMLButtonElement>(approve).element.disabled).toBe(false)
+})
+
+// The agent can drop a request and make another right under the finger.
+test('the next request has neither the focus nor the readiness of the last', async () => {
+  const { wrapper, approvals } = await mountWindow()
+  await wait()
+  wrapper.get<HTMLButtonElement>(approve).element.focus()
+  approvals.drop('request-ls')
+  approvals.ask(approvalRequest('rm x'))
+  await flushPromises()
+  expect(wrapper.get('.approval pre').text()).toBe('rm x')
+  expect(document.activeElement).toBe(document.body)
+  await pressAnswerKeys()
+  wrapper.get<HTMLButtonElement>(approve).element.click()
+  await flushPromises()
+  expect(approvals.answers).toEqual([])
+})
+
+test('a request the agent dropped, or whose session ended, leaves', async () => {
+  const { wrapper, terminal, approvals } = await mountWindow()
+  approvals.drop('request-ls')
+  await flushPromises()
+  expect(wrapper.find('.approval').exists()).toBe(false)
+  approvals.ask(approvalRequest('pwd'))
+  await flushPromises()
+  expect(wrapper.find('.approval').exists()).toBe(true)
+  terminal.end('exited', 'agents')
+  await flushPromises()
+  expect(wrapper.find('.approval').exists()).toBe(false)
+})
+
+test('an answer that did not arrive is explained', async () => {
+  const { wrapper, approvals, click } = await mountWindow()
+  const cause = { code: 'approval.not_pending', detail: 'gone' }
+  approvals.error = new Error('x', { cause })
+  await wait()
+  await click(approve)
+  expect(wrapper.get('.approval .failure').text()).toBe(
+    'The agent is no longer waiting for this answer.',
+  )
+})

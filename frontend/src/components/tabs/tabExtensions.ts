@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { SessionTab } from '../../types/tabs/tab'
 import AgentTabMark from '../agenttab/AgentTabMark.vue'
+import ApprovalLayer from '../approval/ApprovalLayer.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
 
@@ -21,4 +22,4 @@ export const tabDecorationEntries: readonly TabExtension[] = [DisconnectedMark, 
  *
  * @example ReconnectOverlay,
  */
-export const tabOverlayEntries: readonly TabExtension[] = [ReconnectOverlay]
+export const tabOverlayEntries: readonly TabExtension[] = [ReconnectOverlay, ApprovalLayer]
