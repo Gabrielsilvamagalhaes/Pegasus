@@ -7,7 +7,8 @@ export type TerminalController = 'agent' | 'user'
  * Why the user cannot hand a terminal back right now, empty when they can. Each
  * one has a text under `takeover.blocked`.
  */
-export type HandBackBlock = '' | 'command_running' | 'line_waiting' | 'prompt_unknown'
+export type HandBackBlock =
+  '' | 'command_running' | 'other_prompt' | 'line_waiting' | 'prompt_unknown' | 'prompt_outdated'
 
 /** Who controls one terminal. */
 export interface TerminalControl {

@@ -80,9 +80,11 @@ test('tells what the agent will read before the terminal goes back', async () =>
 })
 
 test.each([
-  ['command_running', 'A command still runs in this terminal.'],
+  ['command_running', 'or lost its prompt hook, only another session helps.'],
   ['line_waiting', 'A line you typed still waits for the shell.'],
+  ['other_prompt', 'only another session helps: close this tab and ask the agent to open one.'],
   ['prompt_unknown', 'Press Enter at an empty prompt'],
+  ['prompt_outdated', 'any key can start a program. Press Ctrl+C'],
 ] as const)('without a clean prompt (%s) the button is off and says why', async (blocked, why) => {
   const mounted = await mountWindow(new FakeTakeoverService([userControl({ blocked })]))
   const { wrapper, takeover } = mounted
