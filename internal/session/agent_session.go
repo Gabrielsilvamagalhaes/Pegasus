@@ -213,6 +213,8 @@ func (a *AgentSessions) connect(ctx context.Context, saved host.Host, source Hos
 		Target:      ssh.Target{Endpoint: ssh.Endpoint{Address: saved.Address, Port: saved.Port}, User: saved.User},
 		Credentials: recheckedCredentials{source: source, recheck: recheck},
 		Size:        agentWindowSize,
+
+		ShellIntegration: a.hosts.wantsIntegration(ctx, saved.ID),
 	})
 	if errors.Is(err, ErrHostNotEnabled) {
 		return "", err

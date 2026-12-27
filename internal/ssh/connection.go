@@ -22,6 +22,8 @@ var ErrShellTimeout = errors.New("SSH server did not start a shell in time")
 type Connection interface {
 	// Prober lets an idle connection be kept alive and found dead (issue #9).
 	Prober
+	// Executor asks the server about itself (issue #13).
+	Executor
 	// OpenShell starts the login shell on a new PTY. Cancelling ctx while it
 	// is starting closes the whole connection, and so does a server that takes
 	// too long, which is reported as ErrShellTimeout.
