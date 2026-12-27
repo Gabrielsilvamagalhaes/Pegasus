@@ -13,6 +13,7 @@ const { t } = useI18n()
   <p class="effect">{{ t('sudo.approval.effect') }}</p>
   <ApprovalText :request="request" :shown="shown" @read="emit('read', $event)" />
   <p>{{ t('sudo.approval.password') }}</p>
+  <p>{{ t('sudo.approval.ticket') }}</p>
 </template>
 
 <style scoped>

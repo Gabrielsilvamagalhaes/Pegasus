@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSudoKeyboard } from '../../composables/sudo/useSudoKeyboard'
 import { useSudoPrompt } from '../../composables/sudo/useSudoPrompt'
 import type { SudoService } from '../../services/sudo/sudoService'
 import { useHostStore } from '../../stores/hosts/useHostStore'
-import { isSudoItself } from '../../types/sudo/sudoPrompt'
+import { isSudoItself, type SudoPromptState } from '../../types/sudo/sudoPrompt'
 import type { SessionTab } from '../../types/tabs/tab'
 
 const props = defineProps<{ tab: SessionTab; service: SudoService; shown: boolean }>()
@@ -16,15 +16,25 @@ const place = useTemplateRef<HTMLElement>('place')
 const state = useSudoPrompt(props.service, props.tab.sessionId)
 useSudoKeyboard(place, state, () => props.shown)
 
+function titleOf(asked: SudoPromptState): string {
+  if (asked === 'ticket_left') return 'sudo.prompt.ticketTitle'
+  return isSudoItself(asked) ? 'sudo.prompt.title' : 'sudo.prompt.doubt'
+}
+
 const isTrusted = computed(() => isSudoItself(state.value))
-const title = computed(() => t(isTrusted.value ? 'sudo.prompt.title' : 'sudo.prompt.doubt'))
+const title = computed(() => t(titleOf(state.value)))
+// Only news that ask for nothing can be put away.
+const isDismissed = ref(false)
+watch(state, () => {
+  isDismissed.value = false
+})
 const host = computed(() => hosts.hosts.find(({ id }) => id === props.tab.hostId) ?? null)
 </script>
 
 <template>
   <!-- The password is typed in the terminal: a field here would be one more place for it. -->
   <section
-    v-if="state"
+    v-if="state && !isDismissed"
     ref="place"
     class="sudo-prompt"
     :data-trusted="isTrusted"
@@ -40,6 +50,14 @@ const host = computed(() => hosts.hosts.find(({ id }) => id === props.tab.hostId
       @click="hosts.openEditor(host)"
     >
       {{ t(state === 'missing' ? 'sudo.prompt.save' : 'sudo.prompt.correct') }}
+    </button>
+    <button
+      v-if="state === 'ticket_left'"
+      type="button"
+      name="dismiss-sudo-ticket"
+      @click="isDismissed = true"
+    >
+      {{ t('sudo.prompt.dismiss') }}
     </button>
   </section>
 </template>
