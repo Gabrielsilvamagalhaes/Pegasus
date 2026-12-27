@@ -380,6 +380,9 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
   left, as when the connection is gone.
 - "No file was transferred" is said, and `not_run` recorded, only when nothing of the source was read.
   Otherwise the agent and the audit get the number of bytes that left it, and the outcome `unknown`.
+- The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
+  crash the next start turns the first into `not_run` and the second into `unknown`. The partial file
+  of such a copy stays, as nothing was there to remove it.
 
 ### Errors and events that cross to the frontend
 

@@ -24,3 +24,41 @@ func TestDescribeReplacesWhatAnEntrySays(t *testing.T) {
 		t.Errorf("List() = %+v, %v; want the description", page.Entries, err)
 	}
 }
+
+func reopen(t *testing.T, path string) *audit.Repository {
+	t.Helper()
+	database := sqlitedb.New(path, audit.Migrations())
+	t.Cleanup(func() { _ = database.Close() })
+	return audit.NewRepository(database)
+}
+
+// The application was gone before these transfers had a result: one waited for
+// the user and one was being copied. The command keeps what it had.
+func TestTransfersOfAnEarlierRunGetAResult(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "audit.db")
+	journal, ids := reopen(t, path), []audit.EntryID{}
+	for _, isTransfer := range []bool{true, true, false} {
+		id, err := journal.Begin(t.Context(), audit.Attempt{ClientID: "a", Command: "upload_file", IsTransfer: isTransfer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	if err := journal.Finish(t.Context(), ids[1], audit.Result{Decision: "approved", Outcome: audit.OutcomeRunning}); err != nil {
+		t.Fatal(err)
+	}
+	reopened := reopen(t, path)
+	if closed, err := reopened.CloseInterrupted(t.Context()); closed != 2 || err != nil {
+		t.Errorf("CloseInterrupted() = %d, %v; want two", closed, err)
+	}
+	page, err := reopened.List(t.Context(), audit.Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[audit.EntryID]audit.Outcome{ids[0]: audit.OutcomeNotRun, ids[1]: audit.OutcomeUnknown, ids[2]: audit.OutcomePending}
+	for _, entry := range page.Entries {
+		if entry.Outcome != want[entry.ID] || entry.IsTransfer != (entry.ID != ids[2]) {
+			t.Errorf("entry = %+v, want %q", entry, want[entry.ID])
+		}
+	}
+}

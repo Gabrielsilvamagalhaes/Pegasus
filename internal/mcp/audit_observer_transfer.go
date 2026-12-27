@@ -11,12 +11,6 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 )
 
-// describerKey carries the way to the entry of a transfer to the gate that
-// learns what it really is.
-type describerKey struct{}
-
-type describer func(ctx context.Context, text string) error
-
 // recordTransfer writes one entry per transfer, also for those that are denied
 // or refused, before anything happens (issue #24).
 func (g *auditGate) recordTransfer(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
@@ -28,27 +22,10 @@ func (g *auditGate) recordTransfer(ctx context.Context, call ToolCall, next Tool
 		slog.Error("audit_write_failed", "client_id", call.Client, "stage", "before_transfer", "error", err.Error())
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
-	describe := describer(func(ctx context.Context, text string) error {
-		writing, stop := context.WithTimeout(context.WithoutCancel(ctx), auditWriteLimit)
-		defer stop()
-		return g.journal.Describe(writing, id, text)
-	})
-	output, err := next(context.WithValue(ctx, describerKey{}, describe), call)
-	g.finish(call.Client, id, transferResult(call, output, err))
+	entry := &transferEntry{gate: g, id: id, client: call.Client}
+	output, err := next(context.WithValue(ctx, transferEntryKey{}, entry), call)
+	entry.close(transferResult(call, output, err))
 	return output, err
-}
-
-// describeTransfer replaces the text of the entry, if the call has one.
-func describeTransfer(ctx context.Context, text string) error {
-	describe, isAudited := ctx.Value(describerKey{}).(describer)
-	if !isAudited {
-		return nil
-	}
-	if err := describe(ctx, text); err != nil {
-		slog.Error("audit_write_failed", "stage", "transfer", "error", err.Error())
-		return err
-	}
-	return nil
 }
 
 // transferText is what an entry says once both ends are open: where the paths
@@ -63,7 +40,7 @@ func transferText(plan *transfer.Plan) string {
 // noteTransferred adds how far a transfer got that did not complete. The agent
 // is told even when that cannot be written, as with every result.
 func noteTransferred(ctx context.Context, plan *transfer.Plan, read int64) {
-	_ = describeTransfer(ctx, fmt.Sprintf("%s\nleft the source: %d of %d bytes", transferText(plan), read, plan.Source.Size()))
+	_ = transferEntryOf(ctx).describe(fmt.Sprintf("%s\nleft the source: %d of %d bytes", transferText(plan), read, plan.Source.Size()))
 }
 
 // askedTransfer is the entry of a transfer before anything looked at it. The

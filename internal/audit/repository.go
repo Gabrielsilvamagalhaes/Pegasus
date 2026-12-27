@@ -9,10 +9,11 @@ import (
 )
 
 const (
-	closeRunning = `UPDATE audit_entries SET outcome = 'unknown' WHERE outcome = 'running'`
-	insertEntry  = `INSERT INTO audit_entries
-		(recorded_at, client_id, session_id, host_id, host_name, command, cut, invalid_input, decision, outcome)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 'pending')`
+	closeInterrupted = `UPDATE audit_entries SET outcome = CASE outcome WHEN 'running' THEN 'unknown' ELSE 'not_run' END
+		WHERE outcome = 'running' OR (outcome = 'pending' AND is_transfer = 1)`
+	insertEntry = `INSERT INTO audit_entries
+		(recorded_at, client_id, session_id, host_id, host_name, command, cut, invalid_input, is_transfer, decision, outcome)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'pending')`
 	finishEntry = `UPDATE audit_entries SET decision = ?, outcome = ?, exit_code = ? WHERE seq = ?`
 )
 
@@ -71,7 +72,7 @@ func (r *Repository) Begin(ctx context.Context, attempt Attempt) (EntryID, error
 	command, cut := bounded(attempt.Command, MaxCommandBytes)
 	sessionID, _ := bounded(string(attempt.SessionID), maxSessionBytes)
 	written, err := handle.ExecContext(ctx, insertEntry, r.clock.Now().UnixMilli(), attempt.ClientID, sessionID,
-		attempt.HostID, attempt.HostName, []byte(command), cut, attempt.InvalidInput)
+		attempt.HostID, attempt.HostName, []byte(command), cut, attempt.InvalidInput, attempt.IsTransfer)
 	if err != nil {
 		return 0, fmt.Errorf("write an audit entry of client %q: %w", attempt.ClientID, err)
 	}
@@ -113,8 +114,10 @@ func (r *Repository) Finish(ctx context.Context, id EntryID, result Result) erro
 }
 
 // CloseInterrupted gives the commands that an earlier run of the application left
-// running an unknown outcome: nobody hears how they end anymore. Call it on startup,
-// before the first Begin. It returns how many there were.
+// running an unknown outcome: nobody hears how they end anymore. So it does with a
+// file transfer that was being copied, and one that never started did not run
+// (issue #24). Call it on startup, before the first Begin. It returns how many
+// there were.
 //
 //	closed, err := journal.CloseInterrupted(ctx)
 func (r *Repository) CloseInterrupted(ctx context.Context) (int64, error) {
@@ -122,7 +125,7 @@ func (r *Repository) CloseInterrupted(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	written, err := handle.ExecContext(ctx, closeRunning)
+	written, err := handle.ExecContext(ctx, closeInterrupted)
 	if err != nil {
 		return 0, fmt.Errorf("close the audit entries of an earlier run: %w", err)
 	}

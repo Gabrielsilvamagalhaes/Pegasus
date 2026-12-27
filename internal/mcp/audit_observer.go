@@ -106,7 +106,7 @@ func (g *auditGate) attemptOf(call ToolCall) audit.Attempt {
 	case UploadFileInput, DownloadFileInput:
 		asked, _ := transferCallOf(input)
 		attempt.SessionID = g.knownSession(call.Client, asked.sessionID)
-		attempt.Command = askedTransfer(call.Tool, asked.request)
+		attempt.Command, attempt.IsTransfer = askedTransfer(call.Tool, asked.request), true
 		g.nameHost(&attempt)
 	case RefusedInput:
 		attempt.Command, attempt.InvalidInput = string(input.Arguments), true

@@ -150,15 +150,10 @@ func TestACancelledCallStopsItsCopy(t *testing.T) {
 	pending := receive(t, desk.asked)
 	_ = desk.approvals.Answer(pending.ID, approval.Decision{Verdict: approval.Approved})
 	receive(t, results)
-	for limit := time.Now().Add(10 * time.Second); recorded(t, desk.journal)[0].Outcome == audit.OutcomePending; {
-		if time.Now().After(limit) {
-			t.Fatal("the entry stays without a result")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	awaitOutcome(t, desk.journal, audit.OutcomeUnknown)
 	entry := recorded(t, desk.journal)[0]
-	if entry.Outcome != audit.OutcomeUnknown || !strings.Contains(entry.Command, "left the source: 13 of 13 bytes") {
-		t.Errorf("entry = %+v, want it unknown and 13 bytes", entry)
+	if !strings.Contains(entry.Command, "left the source: 13 of 13 bytes") {
+		t.Errorf("entry = %+v, want 13 bytes", entry)
 	}
 }
 

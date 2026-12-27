@@ -80,6 +80,52 @@ func TestATransferThatCannotBeRecordedDoesNotRun(t *testing.T) {
 	}
 }
 
+func TestATransferThatCannotBeMarkedAsStartedDoesNotRun(t *testing.T) {
+	desk := newTransferDeskWith(t, FakeFailingJournal{FinishErr: errors.New("disk full")})
+	_, result := desk.decide(t, UploadFileName, desk.upload("/srv/c"), approval.Approved)
+	if _, exists := desk.remote.Content("/srv/c"); exists || !strings.Contains(received(t, result), unrecordedTransferText) {
+		t.Errorf("upload_file = %q, copied = %t; want it refused", received(t, result), exists)
+	}
+}
+
+// What the entry says at each moment is what the next start of the application
+// finds after a crash.
+func TestAnEntryIsPendingUntilTheCopyStartsAndRunningDuringIt(t *testing.T) {
+	desk := newTransferDesk(t)
+	during := make(chan audit.Entry, 1)
+	desk.local.OnRead = func(number int) {
+		if number == 1 {
+			during <- recorded(t, desk.journal)[0]
+		}
+	}
+	results := desk.startTransfer(t.Context(), UploadFileName, desk.upload("/srv/c"))
+	pending := receive(t, desk.asked)
+	if entry := recorded(t, desk.journal)[0]; entry.Outcome != audit.OutcomePending || !entry.IsTransfer {
+		t.Errorf("entry while the user is asked = %+v, want a pending transfer", entry)
+	}
+	_ = desk.approvals.Answer(pending.ID, approval.Decision{Verdict: approval.Approved})
+	if entry := receive(t, during); entry.Outcome != audit.OutcomeRunning || entry.Decision != "approved" {
+		t.Errorf("entry during the copy = %+v, want it approved and running", entry)
+	}
+	receive(t, results)
+	if entry := recorded(t, desk.journal)[0]; entry.Outcome != audit.OutcomeCompleted {
+		t.Errorf("entry = %+v, want it completed", entry)
+	}
+}
+
+// The panic button closes the entry while the call may still be on its way.
+func TestAClosedEntryDoesNotStart(t *testing.T) {
+	journal := &FakeAuditJournal{}
+	entry := &transferEntry{gate: &auditGate{journal: journal}, id: 1}
+	entry.close(audit.Result{Decision: "approved", Outcome: audit.OutcomeUnknown})
+	if err := entry.start(); err == nil {
+		t.Error("start() succeeded after close()")
+	}
+	if got := journal.Results(); len(got) != 1 || got[0].Outcome != audit.OutcomeNotRun {
+		t.Errorf("recorded %+v, want one that did not run", got)
+	}
+}
+
 func TestTheUserSeesWhereARemoteLinkLeads(t *testing.T) {
 	desk := newTransferDesk(t)
 	desk.remote.LeadsTo = map[string]string{"/srv/notes/config": "/root/.ssh/config", "/srv/b": "/etc/shadow"}
