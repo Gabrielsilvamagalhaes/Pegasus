@@ -1,23 +1,42 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useApprovalAnswer } from '../../composables/approval/useApprovalAnswer'
 import { useTabApprovals } from '../../composables/approval/useTabApprovals'
+import { useTopModalDialog } from '../../composables/panic/useTopModalDialog'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { injectRequired } from '../../services/injectRequired'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
+import ApprovalLateFailure from './ApprovalLateFailure.vue'
 import ApprovalPrompt from './ApprovalPrompt.vue'
 
 const props = defineProps<{ tab: SessionTab }>()
 
 const service = injectRequired(approvalServiceKey)
-const waiting = useTabApprovals(service, () => props.tab.sessionId)
+const waiting = useTabApprovals(service, () => props.tab)
 const tabs = useTabStore()
-const isShown = computed(() => tabs.activeTabId === props.tab.tabId && !tabs.covered)
-// Nothing can run in a session that ended.
-const request = computed(() => (props.tab.endReason ? null : (waiting.value[0] ?? null)))
+const dialog = useTopModalDialog()
+const isShown = computed(
+  () => tabs.activeTabId === props.tab.tabId && !tabs.covered && !dialog.value,
+)
+const request = computed(() => waiting.value[0] ?? null)
+const { answering, failure, lateFailure, approveOnce, alwaysAllow, deny, dismissLateFailure } =
+  useApprovalAnswer(service, () => request.value?.id ?? null)
 </script>
 
 <template>
+  <ApprovalLateFailure v-if="lateFailure" :failure="lateFailure" @dismiss="dismissLateFailure" />
   <!-- Keyed: a button focused for one request must not answer the next one. -->
-  <ApprovalPrompt v-if="request" :key="request.id" :request="request" :service="service" :shown="isShown" />
+  <ApprovalPrompt
+    v-if="request"
+    :key="request.id"
+    :request="request"
+    :host-name="tab.label"
+    :shown="isShown"
+    :answering="answering"
+    :failure="failure"
+    @approve="approveOnce"
+    @always="alwaysAllow"
+    @deny="deny"
+  />
 </template>

@@ -1,4 +1,4 @@
-import type { ApprovalId, ApprovalRequest } from '../../../types/approval/approval'
+import type { ApprovalId, ApprovalRequest, ApprovalTimeout } from '../../../types/approval/approval'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ApprovalService } from '../approvalService'
 
@@ -8,16 +8,27 @@ export function approvalRequest(
   over: Partial<ApprovalRequest> = {},
 ): ApprovalRequest {
   const parts = [{ text, escaped: false }]
-  return { id: `request-${text}`, kind: 'command', sessionId: 'agents', parts, ...over }
+  const id = `request-${text}`
+  return { id, kind: 'command', sessionId: 'agents', parts, noAlways: null, ...over }
+}
+
+/** An answer as the user gave it, for one request. */
+export interface FakeAnswer {
+  id: ApprovalId
+  choice: 'once' | 'always' | 'deny'
+  message?: string
 }
 
 /**
  * Lets a test play the agent with `ask` and `drop`. An answered request settles
- * by itself. Set `error` to make every answer reject with it.
+ * by itself. Set `error` to make every answer and the timeout reject with it, and
+ * `answering` to hold answers back until it resolves.
  */
 export class FakeApprovalService implements ApprovalService {
   error: Error | null = null
-  readonly answers: { id: ApprovalId; isApproved: boolean }[] = []
+  answering: Promise<void> = Promise.resolve()
+  timeout: ApprovalTimeout = { minutes: 5, min: 1, max: 60 }
+  readonly answers: FakeAnswer[] = []
   private readonly askedListeners = new Set<(request: ApprovalRequest) => void>()
   private readonly settledListeners = new Set<(id: ApprovalId) => void>()
 
@@ -42,15 +53,37 @@ export class FakeApprovalService implements ApprovalService {
     return () => this.settledListeners.delete(listener)
   }
 
-  async answer(id: ApprovalId, isApproved: boolean): Promise<void> {
+  approveOnce(id: ApprovalId): Promise<void> {
+    return this.take({ id, choice: 'once' })
+  }
+
+  alwaysAllow(id: ApprovalId): Promise<void> {
+    return this.take({ id, choice: 'always' })
+  }
+
+  deny(id: ApprovalId, message: string): Promise<void> {
+    return this.take({ id, choice: 'deny', message })
+  }
+
+  async readTimeout(): Promise<ApprovalTimeout> {
+    return this.timeout
+  }
+
+  async saveTimeout(minutes: number): Promise<void> {
     if (this.error) throw this.error
-    this.answers.push({ id, isApproved })
-    this.drop(id)
+    this.timeout = { ...this.timeout, minutes }
   }
 
   ask(request: ApprovalRequest): void {
     this.waiting = [...this.waiting, request]
     for (const listener of [...this.askedListeners]) listener(request)
+  }
+
+  private async take(answer: FakeAnswer): Promise<void> {
+    await this.answering
+    if (this.error) throw this.error
+    this.answers.push(answer)
+    this.drop(answer.id)
   }
 
   drop(id: ApprovalId): void {

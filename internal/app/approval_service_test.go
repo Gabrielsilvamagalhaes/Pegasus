@@ -1,11 +1,15 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -25,42 +29,135 @@ func (f FakeApprovalScreen) emit(_ string, data ...any) bool {
 	return true
 }
 
+func newFakeApprovalScreen() FakeApprovalScreen {
+	return FakeApprovalScreen{Asked: make(chan ApprovalAsked, 1), Settled: make(chan ApprovalSettled, 1)}
+}
+
+// FakeApprovalTimeouts keeps the minutes in memory and fails to save with Err.
+type FakeApprovalTimeouts struct {
+	Saved int
+	Err   error
+}
+
+func (f *FakeApprovalTimeouts) Minutes() int { return f.Saved }
+
+func (f *FakeApprovalTimeouts) SetMinutes(_ context.Context, minutes int) error {
+	if f.Err == nil {
+		f.Saved = minutes
+	}
+	return f.Err
+}
+
+// FakeStandingAnswers keeps nothing and refuses with Err.
+type FakeStandingAnswers struct{ Err error }
+
+func (f *FakeStandingAnswers) Check(context.Context, approval.Request) error { return f.Err }
+
+func (f *FakeStandingAnswers) Keep(context.Context, approval.Request) (func(context.Context) error, error) {
+	return func(context.Context) error { return nil }, f.Err
+}
+
+// askInBackground plays the agent.
+func askInBackground(t *testing.T, queue *approval.Queue, text string) <-chan approval.Decision {
+	t.Helper()
+	decisions := make(chan approval.Decision, 1)
+	go func() {
+		decision, _ := queue.Ask(t.Context(), approval.Request{Kind: approval.CommandKind, SessionID: "s", Text: text})
+		decisions <- decision
+	}()
+	return decisions
+}
+
 func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
-	for isApproved, want := range map[bool]approval.Verdict{true: approval.Approved, false: approval.Denied} {
-		events := FakeApprovalScreen{Asked: make(chan ApprovalAsked, 1), Settled: make(chan ApprovalSettled, 1)}
-		queue := newAnnouncedApprovals(events.emit)
-		service := NewApprovalService(queue)
-		decisions := make(chan approval.Decision, 1)
-		go func() {
-			decision, _ := queue.Ask(t.Context(), approval.Request{Kind: approval.CommandKind, SessionID: "s", Text: "ls\x1b"})
-			decisions <- decision
-		}()
-		asked := <-events.Asked
-		parts := []session.CommandPart{{Text: "ls"}, {Text: `\x1b`, Escaped: true}}
-		if asked.SessionID != "s" || asked.Kind != approval.CommandKind || !reflect.DeepEqual(asked.Parts, parts) {
-			t.Errorf("asked %+v, want the visible command for the session", asked)
-		}
-		if listed := service.ListApprovals(); !reflect.DeepEqual(listed, []ApprovalAsked{asked}) {
-			t.Errorf("ListApprovals() = %+v, want %+v", listed, asked)
-		}
-		if err := service.AnswerApproval(asked.ID, isApproved); err != nil {
-			t.Errorf("AnswerApproval() error = %v", err)
-		}
-		if decision := <-decisions; decision.Verdict != want {
-			t.Errorf("verdict = %q, want %q", decision.Verdict, want)
-		}
-		if settled := <-events.Settled; settled.ID != asked.ID || len(service.ListApprovals()) != 0 {
-			t.Errorf("settled %q, want %q and nothing listed", settled.ID, asked.ID)
-		}
-		var coded *CodedError
-		if err := service.AnswerApproval(asked.ID, true); !errors.As(err, &coded) || coded.Code != codeApprovalNotPending {
-			t.Errorf("second AnswerApproval() error = %v, want %s", err, codeApprovalNotPending)
-		}
+	answers := map[string]struct {
+		answer func(*ApprovalService, approval.ID) error
+		want   approval.Decision
+	}{
+		"once":   {func(s *ApprovalService, id approval.ID) error { return s.ApproveOnce(id) }, approval.Decision{Verdict: approval.Approved}},
+		"always": {func(s *ApprovalService, id approval.ID) error { return s.AlwaysAllow(t.Context(), id) }, approval.Decision{Verdict: approval.Approved}},
+		"deny": {
+			func(s *ApprovalService, id approval.ID) error { return s.DenyRequest(id, "not\nnow") },
+			approval.Decision{Verdict: approval.Denied, Message: "not now"},
+		},
+	}
+	for name, tc := range answers {
+		t.Run(name, func(t *testing.T) {
+			events := newFakeApprovalScreen()
+			queue := newAnnouncedApprovals(events.emit)
+			queue.KeepAnswers(approval.CommandKind, &FakeStandingAnswers{})
+			service := NewApprovalService(queue, nil, nil)
+			decisions := askInBackground(t, queue, "ls\x1b")
+			asked := <-events.Asked
+			parts := []session.CommandPart{{Text: "ls"}, {Text: `\x1b`, Escaped: true}}
+			if asked.SessionID != "s" || asked.Kind != approval.CommandKind || !reflect.DeepEqual(asked.Parts, parts) || asked.NoAlways != nil {
+				t.Errorf("asked %+v, want the visible command for the session", asked)
+			}
+			if listed := service.ListApprovals(); !reflect.DeepEqual(listed, []ApprovalAsked{asked}) {
+				t.Errorf("ListApprovals() = %+v, want %+v", listed, asked)
+			}
+			if err := tc.answer(service, asked.ID); err != nil {
+				t.Errorf("the answer failed: %v", err)
+			}
+			if decision := <-decisions; decision != tc.want {
+				t.Errorf("decision = %+v, want %+v", decision, tc.want)
+			}
+			if settled := <-events.Settled; settled.ID != asked.ID || len(service.ListApprovals()) != 0 {
+				t.Errorf("settled %q, want %q and nothing listed", settled.ID, asked.ID)
+			}
+			expectCode(t, service.ApproveOnce(asked.ID), codeApprovalNotPending)
+			expectCode(t, service.DenyRequest(asked.ID, ""), codeApprovalNotPending)
+			expectCode(t, service.AlwaysAllow(t.Context(), asked.ID), codeApprovalTooLateToKeep)
+		})
 	}
 }
 
+func TestApprovalServiceTellsWhyAnAnswerCannotBeKept(t *testing.T) {
+	_, refusal := policy.Policy{Level: policy.ApproveAll}.WithLine("deploy", "make")
+	for _, tc := range []struct {
+		cause       error
+		shown, sent ErrorCode
+	}{
+		{refusal, "policy.line_without_effect", "policy.line_without_effect"},
+		{host.ErrLoginChanged, codeApprovalHostChanged, codeApprovalHostChanged},
+		{errors.New("disk full"), codeApprovalAlwaysUnknown, codeApprovalNotKept},
+		{approval.ErrAskedEveryTime, codeApprovalAskedEveryTime, codeApprovalAskedEveryTime},
+	} {
+		events := newFakeApprovalScreen()
+		queue := newAnnouncedApprovals(events.emit)
+		queue.KeepAnswers(approval.CommandKind, &FakeStandingAnswers{Err: tc.cause})
+		service := NewApprovalService(queue, nil, nil)
+		askInBackground(t, queue, "make")
+		asked := <-events.Asked
+		if asked.NoAlways == nil || asked.NoAlways.Code != tc.shown {
+			t.Errorf("%v is shown as %+v, want %s", tc.cause, asked.NoAlways, tc.shown)
+		}
+		expectCode(t, service.AlwaysAllow(t.Context(), asked.ID), tc.sent)
+		if len(service.ListApprovals()) != 1 {
+			t.Errorf("%v took the request away, want it to wait", tc.cause)
+		}
+	}
+	if got := alwaysFailureCode(fmt.Errorf("%w: %w", approval.ErrAnswerLeftBehind, approval.ErrNotPending)); got != codeApprovalLeftBehind {
+		t.Errorf("code = %s, want %s", got, codeApprovalLeftBehind)
+	}
+}
+
+func TestApprovalServiceChangesTheTimeout(t *testing.T) {
+	timeouts := &FakeApprovalTimeouts{Saved: 5}
+	service := NewApprovalService(nil, timeouts, nil)
+	if err := service.SetApprovalTimeout(t.Context(), 10); err != nil {
+		t.Error(err)
+	}
+	if shown := service.ApprovalTimeout(); shown != (ApprovalTimeout{Minutes: 10, Min: 1, Max: 60}) {
+		t.Errorf("ApprovalTimeout() = %+v, want 10 of 1 to 60", shown)
+	}
+	timeouts.Err = &approval.InvalidTimeout{Minutes: 0}
+	expectCode(t, service.SetApprovalTimeout(t.Context(), 0), "approval.invalid_timeout")
+	timeouts.Err = errors.New("disk full")
+	expectCode(t, service.SetApprovalTimeout(t.Context(), 1), codeApprovalTimeoutStorage)
+}
+
 func TestQuittingReleasesTheAgent(t *testing.T) {
-	events := FakeApprovalScreen{Asked: make(chan ApprovalAsked, 1), Settled: make(chan ApprovalSettled, 1)}
+	events := newFakeApprovalScreen()
 	queue := newAnnouncedApprovals(events.emit)
 	failures := make(chan error, 1)
 	go func() {
@@ -68,7 +165,7 @@ func TestQuittingReleasesTheAgent(t *testing.T) {
 		failures <- err
 	}()
 	<-events.Asked
-	if err := NewApprovalService(queue).ServiceShutdown(); err != nil {
+	if err := NewApprovalService(queue, nil, nil).ServiceShutdown(); err != nil {
 		t.Errorf("ServiceShutdown() error = %v", err)
 	}
 	if err := <-failures; !errors.Is(err, approval.ErrClosed) {

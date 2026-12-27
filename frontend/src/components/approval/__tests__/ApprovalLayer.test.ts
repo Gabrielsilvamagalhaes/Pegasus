@@ -23,6 +23,7 @@ import {
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TabBar from '../../tabs/TabBar.vue'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
+import actionsSource from '../ApprovalActions.vue?raw'
 import textSource from '../ApprovalText.vue?raw'
 
 /** How tall the box of the command is, and all that is in it. */
@@ -36,6 +37,7 @@ function useBoxLayout(): void {
 }
 
 const approve = '[name=approve-request]'
+const always = '[name=always-allow]'
 const deny = '[name=deny-request]'
 
 beforeEach(useControlledTime)
@@ -65,7 +67,7 @@ async function mountWindow(waiting = [approvalRequest('ls')]) {
   )
   const tabs = useTabStore()
   tabs.adopt(terminal, liveSession('mine'))
-  tabs.activate(tabs.adopt(terminal, liveSession('agents', { opener: 'agent' })))
+  tabs.activate(tabs.adopt(terminal, liveSession('agents', { opener: 'agent', label: 'web-1' })))
   await flushPromises()
   const click = async (selector: string) => {
     await wrapper.get(selector).trigger('click')
@@ -105,13 +107,14 @@ test('asks in the tab of the agent, with the exact command', async () => {
 })
 
 test.each([
-  [approve, true],
-  [deny, false],
-])('%s answers the request, which then leaves', async (button, isApproved) => {
+  [approve, { choice: 'once' }],
+  [always, { choice: 'always' }],
+  [deny, { choice: 'deny', message: '' }],
+])('%s answers the request, which then leaves', async (button, answer) => {
   const { wrapper, approvals, click } = await mountWindow()
   await wait(700)
   await click(button)
-  expect(approvals.answers).toEqual([{ id: 'request-ls', isApproved }])
+  expect(approvals.answers).toEqual([{ id: 'request-ls', ...answer }])
   expect(wrapper.find('.approval').exists()).toBe(false)
 })
 
@@ -156,13 +159,65 @@ test('keys pressed with nothing focused, or in another question, answer nothing'
   expect(document.activeElement?.closest('.approval') ?? null).toBeNull()
 })
 
-test('a click meant for what was there before answers nothing', async () => {
-  const { wrapper, approvals } = await mountWindow()
+test.each([approve, always])(
+  'a click on %s meant for what was there before answers nothing',
+  async (button) => {
+    const { wrapper, approvals } = await mountWindow()
+    await wait(600)
+    wrapper.get<HTMLButtonElement>(button).element.click()
+    await flushPromises()
+    expect(approvals.answers).toEqual([])
+    await wait(100)
+    expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(false)
+  },
+)
+
+// The request can have waited for minutes behind what the user closes, or in a
+// window that they bring to the front with a click.
+test.each<[string, (tabs: ReturnType<typeof useTabStore>, isAway: boolean) => void]>([
+  [
+    'another layer',
+    (tabs, isAway) => {
+      tabs.covered = isAway
+    },
+  ],
+  ['another tab', (tabs, isAway) => tabs.activate(tabs.tabs[isAway ? 0 : 1]?.tabId ?? '')],
+  [
+    'another window',
+    (_, isAway) => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(!isAway)
+      window.dispatchEvent(new Event(isAway ? 'blur' : 'focus'))
+    },
+  ],
+])(
+  'the click that brings the request back from under %s does not answer it',
+  async (_, setAway) => {
+    const { wrapper, approvals } = await mountWindow()
+    const tabs = useTabStore()
+    setAway(tabs, true)
+    await wait(60_000)
+    setAway(tabs, false)
+    await flushPromises()
+    for (const button of [approve, always]) {
+      wrapper.get<HTMLButtonElement>(button).element.click()
+    }
+    await flushPromises()
+    expect(approvals.answers).toEqual([])
+    await wait(700)
+    expect(wrapper.get<HTMLButtonElement>(always).element.disabled).toBe(false)
+  },
+)
+
+test('the click that closes a dialog over the request does not answer it', async () => {
+  const { wrapper } = await mountWindow()
+  const dialog = document.body.appendChild(document.createElement('dialog'))
+  dialog.setAttribute('open', '')
+  await wait()
+  expect(wrapper.get<HTMLButtonElement>(approve).element.disabled).toBe(true)
+  dialog.remove()
   await wait(600)
-  wrapper.get<HTMLButtonElement>(approve).element.click()
-  await flushPromises()
-  expect(approvals.answers).toEqual([])
-  await wait(100)
+  expect(wrapper.get<HTMLButtonElement>(approve).element.disabled).toBe(true)
+  await wait(200)
   expect(wrapper.get<HTMLButtonElement>(approve).element.disabled).toBe(false)
 })
 
@@ -240,7 +295,7 @@ test('a command that fits is read only while its tab is on screen and nothing co
   await flushPromises()
   expect(button.disabled).toBe(true)
   tabs.covered = false
-  await flushPromises()
+  await wait()
   expect(button.disabled).toBe(false)
 })
 
@@ -248,7 +303,90 @@ test('a command that was not read, or not even drawn, can be denied at once', as
   box.content = 900
   const { approvals, click } = await mountWindow()
   await click(deny)
-  expect(approvals.answers).toEqual([{ id: 'request-ls', isApproved: false }])
+  expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'deny', message: '' }])
+})
+
+test('the message goes with the denial, and Enter in it answers nothing', async () => {
+  const { wrapper, approvals, click } = await mountWindow()
+  const field = wrapper.get<HTMLInputElement>('[name=denial-message]')
+  expect(field.element.closest('form')).toBeNull()
+  expect(field.element.maxLength).toBe(500)
+  await wait()
+  field.element.focus()
+  await typeKeys('use staging\n')
+  expect(approvals.answers).toEqual([])
+  await click(deny)
+  expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'deny', message: 'use staging' }])
+})
+
+test('always allow says what it does, on which host', async () => {
+  const { wrapper } = await mountWindow()
+  const text = wrapper.get('.approval').text()
+  expect(text).toContain('adds exactly this line to the allowlist of web-1')
+  expect(text).toContain('until you remove the line in the settings of the host')
+})
+
+test('where always allow is not offered, the reason stands in its place', async () => {
+  const noAlways = { code: 'policy.line_not_plain', detail: 'x', params: {} }
+  const { wrapper, click, approvals } = await mountWindow([approvalRequest('a | b', { noAlways })])
+  expect(wrapper.find(always).exists()).toBe(false)
+  expect(wrapper.get('.approval').text()).toContain(
+    'It cannot be always allowed. An allowlist entry',
+  )
+  await wait()
+  await click(approve)
+  expect(approvals.answers).toEqual([{ id: 'request-a | b', choice: 'once' }])
+})
+
+test('the most dangerous button comes last, and where no other one is', async () => {
+  const { wrapper, approvals } = await mountWindow()
+  const names = () => wrapper.findAll('.actions button').map((button) => button.attributes('name'))
+  expect(names()).toEqual(['deny-request', 'approve-request', 'always-allow'])
+  const noAlways = { code: 'approval.asked_every_time', detail: 'x', params: {} }
+  approvals.drop('request-ls')
+  approvals.ask(approvalRequest('pwd', { noAlways }))
+  await flushPromises()
+  expect(names()).toEqual(['deny-request', 'approve-request'])
+  const grid = /\.actions \{([^}]*)\}/.exec(actionsSource)?.[1]
+  expect(grid).toContain('grid-template-columns: auto auto 1fr;')
+})
+
+test('a line that could not be saved leaves the request waiting', async () => {
+  const { wrapper, approvals, click } = await mountWindow()
+  const cause = { code: 'approval.not_kept', detail: 'disk full' }
+  approvals.error = new Error('x', { cause })
+  await wait()
+  await click(always)
+  expect(wrapper.get('.approval .failure').text()).toContain('so nothing ran')
+  approvals.error = null
+  await click(approve)
+  expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'once' }])
+})
+
+test('what became of an answer is told after its request left', async () => {
+  const { wrapper, approvals, click } = await mountWindow()
+  const cause = { code: 'approval.left_behind', detail: 'x' }
+  approvals.error = new Error('x', { cause })
+  await wait()
+  approvals.answering = new Promise((resolve) => setTimeout(resolve, 100))
+  await click(always)
+  approvals.drop('request-ls')
+  await wait(100)
+  expect(wrapper.find('.approval').exists()).toBe(false)
+  expect(wrapper.get('.late-failure').text()).toContain('Remove it in the settings of the host.')
+  await click('[name=dismiss-late-failure]')
+  expect(wrapper.find('.late-failure').exists()).toBe(false)
+})
+
+test('a kind this window cannot show can only be denied', async () => {
+  const { wrapper, approvals, click } = await mountWindow([approvalRequest('x', { kind: 'new' })])
+  await wait()
+  expect(wrapper.get('.approval h2').text()).toContain('You can only deny it.')
+  for (const button of [approve, always]) {
+    expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
+  }
+  await click(deny)
+  expect(approvals.answers).toHaveLength(1)
 })
 
 test('a box without a height shows nothing of the command', async () => {

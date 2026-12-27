@@ -1,21 +1,31 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
 // Failures of the approvals, translated under errors in
 // locales/en/approval.json.
 const (
-	codeApprovalNotPending ErrorCode = "approval.not_pending"
-	codeApprovalFailure    ErrorCode = "approval.unknown"
+	codeApprovalNotPending     ErrorCode = "approval.not_pending"
+	codeApprovalFailure        ErrorCode = "approval.unknown"
+	codeApprovalTooLateToKeep  ErrorCode = "approval.too_late_to_keep"
+	codeApprovalLeftBehind     ErrorCode = "approval.left_behind"
+	codeApprovalNotKept        ErrorCode = "approval.not_kept"
+	codeApprovalAskedEveryTime ErrorCode = "approval.asked_every_time"
+	codeApprovalHostChanged    ErrorCode = "approval.host_changed"
+	codeApprovalAlwaysUnknown  ErrorCode = "approval.always_unknown"
+	codeApprovalTimeoutStorage ErrorCode = "approval.timeout_storage"
 )
 
-// ApprovalAsked is the payload of "approval:asked": the agent waits for
-// AnswerApproval. Parts is the exact text of the request, ready to be shown.
+// ApprovalAsked is the payload of "approval:asked": the agent waits for an
+// answer. Parts is the exact text of the request, ready to be shown.
 //
 //	emit("approval:asked", ApprovalAsked{ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID})
 type ApprovalAsked struct {
@@ -23,6 +33,8 @@ type ApprovalAsked struct {
 	Kind      approval.Kind         `json:"kind"`
 	SessionID session.ID            `json:"sessionId"`
 	Parts     []session.CommandPart `json:"parts"`
+	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
+	NoAlways *CodedError `json:"noAlways"`
 }
 
 // ApprovalSettled is the payload of "approval:settled": the request was
@@ -33,25 +45,45 @@ type ApprovalSettled struct {
 	ID approval.ID `json:"id"`
 }
 
+// ApprovalTimeout is how long a request waits, in minutes, and what the user can
+// choose from.
+//
+//	ApprovalTimeout{Minutes: 5, Min: approval.MinTimeoutMinutes, Max: approval.MaxTimeoutMinutes}
+type ApprovalTimeout struct {
+	Minutes int `json:"minutes"`
+	Min     int `json:"min"`
+	Max     int `json:"max"`
+}
+
 // approvalQueue is the part of approval.Queue this service uses.
 type approvalQueue interface {
 	Answer(id approval.ID, decision approval.Decision) error
+	AnswerAlways(ctx context.Context, id approval.ID) error
 	Pending() []approval.Pending
 	Close()
 }
 
-// ApprovalService is the frontend's access to what the agent waits for.
-//
-//	service := NewApprovalService(deps.approvals)
-type ApprovalService struct {
-	queue approvalQueue
+// approvalTimeouts is the part of approval.TimeoutSetting this service uses.
+type approvalTimeouts interface {
+	Minutes() int
+	SetMinutes(ctx context.Context, minutes int) error
 }
 
-// NewApprovalService returns the service over queue.
+// ApprovalService is the frontend's access to what the agent waits for.
 //
-//	application.NewService(NewApprovalService(deps.approvals))
-func NewApprovalService(queue approvalQueue) *ApprovalService {
-	return &ApprovalService{queue: queue}
+//	service := NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)
+type ApprovalService struct {
+	queue    approvalQueue
+	timeouts approvalTimeouts
+	notices  *approvalNotices
+}
+
+// NewApprovalService returns the service over queue. It stops notices with the
+// application.
+//
+//	application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices))
+func NewApprovalService(queue approvalQueue, timeouts approvalTimeouts, notices *approvalNotices) *ApprovalService {
+	return &ApprovalService{queue: queue, timeouts: timeouts, notices: notices}
 }
 
 // newAnnouncedApprovals returns the queue whose requests reach the frontend as
@@ -64,10 +96,14 @@ func newAnnouncedApprovals(emit func(name string, data ...any) bool) *approval.Q
 }
 
 func askedEvent(pending approval.Pending) ApprovalAsked {
-	return ApprovalAsked{
+	asked := ApprovalAsked{
 		ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID,
 		Parts: session.VisibleCommand(pending.Text),
 	}
+	if pending.NoAlways != nil {
+		asked.NoAlways = codeError(pending.NoAlways, noAlwaysCode)
+	}
+	return asked
 }
 
 // ListApprovals returns the requests that wait, oldest first. Later ones arrive
@@ -82,18 +118,61 @@ func (a *ApprovalService) ListApprovals() []ApprovalAsked {
 	return listed
 }
 
-// AnswerApproval lets the agent do what it asked for, once, or denies it. It
-// fails when the request does not wait anymore.
+// ApproveOnce lets the agent do what it asked for, once. It fails when the
+// request does not wait anymore.
 //
-//	err := service.AnswerApproval(asked.ID, true)
-func (a *ApprovalService) AnswerApproval(id approval.ID, isApproved bool) error {
-	verdict := approval.Denied
-	if isApproved {
-		verdict = approval.Approved
+//	err := service.ApproveOnce(asked.ID)
+func (a *ApprovalService) ApproveOnce(id approval.ID) error {
+	return a.answer(id, approval.Decision{Verdict: approval.Approved})
+}
+
+// DenyRequest denies the request. The agent reads message, which may be empty
+// and is cut to approval.MaxDenialMessage characters.
+//
+//	err := service.DenyRequest(asked.ID, "use the staging host")
+func (a *ApprovalService) DenyRequest(id approval.ID, message string) error {
+	return a.answer(id, approval.Decision{Verdict: approval.Denied, Message: message})
+}
+
+func (a *ApprovalService) answer(id approval.ID, decision approval.Decision) error {
+	if err := a.queue.Answer(id, decision); err != nil {
+		return codeError(err, answerFailureCode)
 	}
-	if err := a.queue.Answer(id, approval.Decision{Verdict: verdict}); err != nil {
-		return codeError(err, approvalFailureCode)
+	return nil
+}
+
+// AlwaysAllow approves the request, and every later one that is exactly the same
+// on the same host. When that cannot be saved nothing runs, and the request
+// still waits.
+//
+//	err := service.AlwaysAllow(ctx, asked.ID)
+func (a *ApprovalService) AlwaysAllow(ctx context.Context, id approval.ID) error {
+	if err := a.queue.AnswerAlways(ctx, id); err != nil {
+		failure := codeError(err, alwaysFailureCode)
+		// Only the code: the message can hold an entry, which is a command.
+		slog.Warn("approval_not_kept", "code", failure.Code)
+		return failure
 	}
+	return nil
+}
+
+// ApprovalTimeout returns how long requests wait from now on.
+//
+//	shown := service.ApprovalTimeout()
+func (a *ApprovalService) ApprovalTimeout() ApprovalTimeout {
+	return ApprovalTimeout{
+		Minutes: a.timeouts.Minutes(), Min: approval.MinTimeoutMinutes, Max: approval.MaxTimeoutMinutes,
+	}
+}
+
+// SetApprovalTimeout changes how long requests wait, from the next one on.
+//
+//	err := service.SetApprovalTimeout(ctx, 10)
+func (a *ApprovalService) SetApprovalTimeout(ctx context.Context, minutes int) error {
+	if err := a.timeouts.SetMinutes(ctx, minutes); err != nil {
+		return codeError(err, func(error) ErrorCode { return codeApprovalTimeoutStorage })
+	}
+	slog.Info("approval_timeout_changed", "minutes", minutes)
 	return nil
 }
 
@@ -103,12 +182,39 @@ func (a *ApprovalService) AnswerApproval(id approval.ID, isApproved bool) error 
 //	err := service.ServiceShutdown()
 func (a *ApprovalService) ServiceShutdown() error {
 	a.queue.Close()
+	a.notices.close()
 	return nil
 }
 
-func approvalFailureCode(err error) ErrorCode {
+func answerFailureCode(err error) ErrorCode {
 	if errors.Is(err, approval.ErrNotPending) {
 		return codeApprovalNotPending
 	}
 	return codeApprovalFailure
+}
+
+func alwaysFailureCode(err error) ErrorCode {
+	switch {
+	case errors.Is(err, approval.ErrAnswerLeftBehind):
+		return codeApprovalLeftBehind
+	case errors.Is(err, approval.ErrNotPending):
+		return codeApprovalTooLateToKeep
+	default:
+		return knownAlwaysCode(err, codeApprovalNotKept)
+	}
+}
+
+// noAlwaysCode covers what carries no code of its own. A command that no entry
+// can stand for brings one from package policy.
+func noAlwaysCode(err error) ErrorCode { return knownAlwaysCode(err, codeApprovalAlwaysUnknown) }
+
+func knownAlwaysCode(err error, unknown ErrorCode) ErrorCode {
+	switch {
+	case errors.Is(err, approval.ErrAskedEveryTime):
+		return codeApprovalAskedEveryTime
+	case errors.Is(err, host.ErrLoginChanged):
+		return codeApprovalHostChanged
+	default:
+		return unknown
+	}
 }
