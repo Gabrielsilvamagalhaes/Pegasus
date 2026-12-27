@@ -161,7 +161,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 
 | Gate | Issue | What it does |
 | --- | --- | --- |
-| Audit | #16 | Calls `next`, then records `call.Input`, `call.Decision()` and the exit code in the `RunCommandOutput` |
+| Audit | #16 | Records `call.Input`, calls `next`, then records `call.Decision()` and the outcome. How a command ends it hears from the session, see `session.CommandObserver` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
 | Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next` |
@@ -175,7 +175,7 @@ blocked, and only the user lifts the block, in the interface. The session layer 
 of a command once more right before it types (`commandTerminal.takeOutbox`), so a cancelled call
 types nothing. Takeover comes after Panic: a blocked agent does not learn who has a terminal. The
 audit records a command that the user took over while it ran as running, not as one that did not
-run. In the window, the panic control moves into whatever modal dialog is on top, because everything
+run, and writes its exit code once it ends. In the window, the panic control moves into whatever modal dialog is on top, because everything
 outside it is inert: a new dialog needs to do nothing for that.
 
 A gate that panics or fails before `next` refuses the call. One that fails after `next` succeeded
@@ -274,7 +274,25 @@ the integration in place of the login shell, which has none once that shell exit
 startup file asks with `read -e` takes the loader for its answer.
 
 A command that outlasts a minute returns the status `running` and is left alone. The session takes
-no other command until it ends, and `run_command_output` tells when that is.
+no other command until it ends, and `run_command_output` and `read_screen` tell when that is.
+
+A command that prints nothing for `CommandLimits.Quiet`, 15 seconds unless `WithCommandLimits` says
+otherwise, returns `running_or_waiting_for_input` right then. Nothing tells work from a question, so
+Pegasus says that it does not know and types nothing. The goroutine that types for the session looks
+at the clock (`command_watch.go`), so nothing outlives the session. `AgentSessions.OnCommandWaiting`
+tells the interface, which marks the tab, and the user by a notification with the name of the host
+alone: one for each silence, and a minute apart at least in one session.
+
+`session.WithCommandObserver` has somebody hear how one command ends, whatever became of the call and
+of the agent: with its exit code, as not run, or as lost when the session closes first. The audit
+gate closes its entry with that. The observer belongs to one call, so no end can be taken for the one
+of another command.
+
+`read_screen` returns what the terminal showed, across commands, in pages of the same size as the
+output of a command, and as much of it is kept. It gives nothing out while the user has the terminal.
+All that an agent reads is masked in one place, `commandTerminal.masked`: the secrets of the markers,
+and the signs that sudo can show for the letters of a password. A terminal shows nothing of what is
+typed with the echo off.
 
 The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a new one for each
 session, which `commandTerminal.sudoPrompt` holds for #18. Programs started in the shell can read it
@@ -299,18 +317,36 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
 - The output of a command is recorded for the agent up to that key. What the terminal shows from
   then on is kept apart, and readable as `Screen` only once the user handed the terminal back. It is
   never dropped before the agent got it: the result of the next command brings it otherwise.
+  `read_screen` has it too from the hand-back on, and does not count as having brought it.
 - A call of `run_command` made before a hand-back does not run after it, whatever was approved. It
   returns `handed_back` with that screen. The gate notes when the call was made, and
   `commandTerminal` compares.
 - The user can hand a terminal back at a clean prompt only (`control_prompt.go`): the last marker is a
-  prompt (`A;1`), it had no input waiting when the shell showed it, and no line was entered since.
-  The shell finds that out by itself, in its prompt hook. Pegasus sends it no signal, runs nothing
-  to look, and guesses from no silence. Bash asks `read -t 0`, zsh `zselect`.
-- A line still on its way at that prompt shows with the marker `S`, which bash prints from `PS0` and
-  zsh from `preexec`. The terminal is the user's again then, also after the hand-back. When something
-  changed those hooks, the prompt says so (`A;2`) and is not clean. The hooks are back for the next one,
-  so an empty line is enough, unless the change comes at every prompt.
-- Markers go to `/dev/tty`, never to where the user sent the output of the shell.
+  prompt (`A;1`), it had no input waiting when the shell showed it, and it came after every key of the
+  user. The shell finds the first two out by itself, in its prompt hook. Pegasus sends it no signal,
+  runs nothing to look, and guesses from no silence. Bash asks `read -t 0`, zsh `zselect`.
+- That it came after every key is a proof by counting (`control_lines.go`), because a line and a
+  prompt can cross each other on the network, and a slow prompt is drawn long after its marker. The
+  shell takes lines in order and shows no prompt without a reason. So a prompt accounts for one line
+  that was sent, the oldest, unless a command of the agent or a line that started (`S`) brought it.
+  A line typed while something ran stays pending, since only the program knows whether it took it,
+  and the user is asked for Ctrl+C or Enter, whose prompt settles it. At most four are held against
+  them. The second prompt of an unfinished line (`PS2`) has no marker, so it is none of this.
+- A key without a line counts too, because it can start a program through a key binding, as fzf does.
+  So half a line must be left with Ctrl+C before the terminal goes back.
+- What is left is a prompt without any of those reasons, for instance after a signal that another
+  program sent to the shell, or more than three empty lines on their way together ahead of a line.
+- A line of the user that starts shows with the marker `S`, which bash prints from `PS0` and zsh from
+  `preexec`. The line that takes a command of the agent prints none. So an `S` after a hand-back, at any
+  moment before the shell asked for the command, gives the terminal to the user, and the command goes
+  to nobody. When something changed those hooks, the prompt says so (`A;2`) and is not clean. The hooks
+  are back for the next one, so an empty line is enough, unless the change comes at every prompt.
+- `PS0` holds the marker as text and runs nothing: a subshell would set off the `CHLD` trap of the user
+  at every line. It goes where bash writes its prompt, and a prompt there that is no terminal is not
+  clean. The other markers go to `/dev/tty`, never to where the user sent the output of the shell.
+- After `exec bash`, or once the prompt hook is gone, no marked prompt ever comes. A line editor that
+  reads without one, or a second line without a prompt in between, shows that (`other_prompt`), and the
+  banner says that only another session helps.
 - Without shell integration nothing is typed for the agent, and the terminal goes back at any time.
 - A key before the first prompt with markers leaves the session without shell integration, also after
   the hand-back.

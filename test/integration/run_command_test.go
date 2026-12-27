@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"path/filepath"
@@ -77,7 +78,7 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 	desk.agent = connectAgent(t, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
-			mcp.NewListSessionsTool(sessions),
+			mcp.NewListSessionsTool(sessions), mcp.NewReadScreenTool(sessions),
 		},
 		Gates: []mcp.Gate{
 			mcp.NewControlGate(sessions), mcp.NewPolicyGate(sessions, registry, desk.hosts),
@@ -106,11 +107,18 @@ func (d *commandDesk) open(t *testing.T, id host.ID) {
 	d.id = opened.SessionID
 }
 
-// handBack is the user pressing the button that returns the terminal, as soon as
-// it works.
+// handBack is the user doing what the banner says until the button that returns
+// the terminal works. They press Ctrl+C once per prompt that is too old.
 func (d *commandDesk) handBack(t *testing.T) {
 	t.Helper()
-	check(t, WaitFor(t.Context(), "a clean prompt", func(context.Context) error { return d.agents.HandBack(d.id) }))
+	check(t, WaitFor(t.Context(), "a clean prompt", func(context.Context) error {
+		err := d.agents.HandBack(d.id)
+		var refused *session.HandBackError
+		if errors.As(err, &refused) && refused.Block == session.BlockPromptOutdated {
+			d.press(t, "\x03")
+		}
+		return err
+	}))
 }
 
 // call decodes the result of a tool in output, or returns why it failed.
