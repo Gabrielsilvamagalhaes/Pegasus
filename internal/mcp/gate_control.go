@@ -15,7 +15,7 @@ const StatusUserInControl CommandStatus = "user_in_control"
 // What the agent reads when the user is in control.
 const (
 	userInControlNotice = "The command did not run and nothing was typed: the user is in control of this terminal. Only they " +
-		"can hand it back, in its tab. Tell them what you need and wait. Do not open another session to work around it. " +
+		"can hand it back, in its tab, once nothing of theirs runs there. Tell them what you need and wait. Do not open another session to work around it. " +
 		"list_sessions tells who is in control. After they hand it back, use run_command_output to read what the terminal " +
 		"showed meanwhile, before you run another command."
 	handedBackNotice = "The command did not run and nothing was typed: after this call was made, the user took control of the " +

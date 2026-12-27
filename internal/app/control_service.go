@@ -12,6 +12,7 @@ import (
 const (
 	codeControlSessionOver ErrorCode = "takeover.session_over"
 	codeControlNoAgent     ErrorCode = "takeover.no_agent"
+	codeControlNotClean    ErrorCode = "takeover.not_clean"
 	codeControlFailure     ErrorCode = "takeover.unknown"
 )
 
@@ -49,7 +50,8 @@ func announceControl(sessions *session.AgentSessions, emit func(name string, dat
 func (c *ControlService) ListControls() []session.ControlState { return c.sessions.Controls() }
 
 // HandBackControl returns the terminal to the agent, which can then read what it
-// showed since the user took it. Only a gesture of the user may cause the call.
+// showed since the user took it. Only a gesture of the user may cause the call. It
+// is refused while the terminal shows no clean prompt, see session.HandBackBlock.
 //
 //	err := service.HandBackControl(id)
 func (c *ControlService) HandBackControl(id session.ID) error {
@@ -66,6 +68,8 @@ func controlFailureCode(err error) ErrorCode {
 		return codeControlSessionOver
 	case errors.Is(err, session.ErrNoAgentInSession):
 		return codeControlNoAgent
+	case errors.Is(err, session.ErrPromptNotClean):
+		return codeControlNotClean
 	default:
 		return codeControlFailure
 	}

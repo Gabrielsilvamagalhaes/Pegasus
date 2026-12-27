@@ -46,16 +46,6 @@ func (t *commandTerminal) yieldLoad() {
 	}
 }
 
-// handBack lets the agent type again, and read what the terminal showed since
-// the user took over.
-func (t *commandTerminal) handBack() error {
-	t.typing.Lock()
-	defer t.typing.Unlock()
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	return t.control.giveBack()
-}
-
 // leaveToUser is for an agent that disconnected.
 func (t *commandTerminal) leaveToUser() {
 	t.typing.Lock()

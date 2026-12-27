@@ -265,13 +265,16 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
 - A call of `run_command` made before a hand-back does not run after it, whatever was approved. It
   returns `handed_back` with that screen. The gate notes when the call was made, and
   `commandTerminal` compares.
-- After a line of the user, the agent types only at a new prompt of the shell. A line typed while the
-  shell was busy may start right after that prompt, and no output tells it from one that a program
-  read. So the shell is asked (`command_typeahead.go`): a signal goes to it on an `exec` channel,
-  after the keys typed before, and it answers with a marker only from its line editor, at the first
-  line of a command, with no key waiting. SIGURG for zsh and SIGWINCH for bash, which other programs
-  ignore. Without an answer the terminal stays busy. Bash with a WINCH trap or an exported PS2 of the
-  user, and zsh with a TRAPURG, cannot be asked.
+- The user can hand a terminal back at a clean prompt only (`control_prompt.go`): the last marker is a
+  prompt (`A;1`), it had no input waiting when the shell showed it, and no line was entered since.
+  The shell finds that out by itself, in its prompt hook. Pegasus sends it no signal, runs nothing
+  to look, and guesses from no silence. Bash asks `read -t 0`, zsh `zselect`.
+- A line still on its way at that prompt shows with the marker `S`, which bash prints from `PS0` and
+  zsh from `preexec`. The terminal is the user's again then, also after the hand-back. When something
+  changed those hooks, the prompt says so (`A;2`) and is not clean. The hooks are back for the next one,
+  so an empty line is enough, unless the change comes at every prompt.
+- Markers go to `/dev/tty`, never to where the user sent the output of the shell.
+- Without shell integration nothing is typed for the agent, and the terminal goes back at any time.
 - A key before the first prompt with markers leaves the session without shell integration, also after
   the hand-back.
 

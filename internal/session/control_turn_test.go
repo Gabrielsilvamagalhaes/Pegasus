@@ -15,7 +15,7 @@ func TestACallFromBeforeTheHandBackIsRefusedWhereItWouldType(t *testing.T) {
 	}
 	press(t, terminal, "k")
 	for range 2 { // the second does nothing
-		if err := terminal.handBack(); err != nil {
+		if err := terminal.handBack(hasArrived); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -41,7 +41,7 @@ func TestAScreenIsOnlyDroppedOnceItWasRead(t *testing.T) {
 		if page := terminal.readTurn(t.Context()); page.TotalLines != 0 {
 			t.Errorf("readTurn() = %+v while the user is in control, want nothing", page)
 		}
-		if err := terminal.handBack(); err != nil {
+		if err := terminal.handBack(hasArrived); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -69,7 +69,9 @@ func TestTheIDOfTheCommandIsMaskedOnTheScreenToo(t *testing.T) {
 	id := terminal.running(t)
 	press(t, terminal.commandTerminal, "k")
 	terminal.receive([]byte("id " + id + " key " + terminal.key + "\r\n"))
-	if err := terminal.handBack(); err != nil {
+	terminal.prints("D;0", id)
+	terminal.prints("A;1", terminal.key)
+	if err := terminal.handBack(hasArrived); err != nil {
 		t.Fatal(err)
 	}
 	if page := terminal.readTurn(t.Context()); strings.Contains(page.Text, id) || page.Text != "id *** key ***" {

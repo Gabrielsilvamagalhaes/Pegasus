@@ -39,6 +39,7 @@ func TestControlServiceExplainsWhyATerminalStays(t *testing.T) {
 		session.ErrUnknownSession:   codeControlSessionOver,
 		session.ErrNoAgentInSession: codeControlNoAgent,
 		errors.New("x"):             codeControlFailure,
+		&session.HandBackError{Block: session.BlockLineWaiting}: codeControlNotClean,
 	} {
 		service := NewControlService(&FakeControlledSessions{Err: fmt.Errorf("wrapped: %w", reason)})
 		var coded *CodedError

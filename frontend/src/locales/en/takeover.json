@@ -11,10 +11,16 @@
     "title": "You control this terminal.",
     "detail": "The agent that opened it has disconnected."
   },
+  "blocked": {
+    "command_running": "A command still runs in this terminal. You can hand it back once the command ends, or once you stop it with Ctrl+C.",
+    "line_waiting": "A line you typed still waits for the shell. You can hand the terminal back once that line has run.",
+    "prompt_unknown": "The shell does not tell whether it is free. Press Enter at an empty prompt, and then hand the terminal back."
+  },
   "handBack": "Hand back to the agent",
   "errors": {
     "session_over": "This terminal has already ended.",
     "no_agent": "The agent that opened this terminal has disconnected.",
+    "not_clean": "The terminal was not handed back: something you typed was still on its way to the shell.",
     "unknown": "The terminal could not be handed back: {detail}"
   }
 }

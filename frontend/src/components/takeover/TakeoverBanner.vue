@@ -17,9 +17,11 @@ const control = useTerminalControl(service, props.sessionId)
 const { handingBack, failure, handBack } = useHandBack(service, props.sessionId)
 
 const holder = computed(() => (control.value.agentGone ? 'gone' : control.value.controller))
-const detail = computed(() =>
-  failure.value ? textOf(failure.value) : t(`takeover.${holder.value}.detail`),
-)
+const blocked = computed(() => (holder.value === 'user' ? control.value.blocked : ''))
+const detail = computed(() => {
+  if (blocked.value) return t(`takeover.blocked.${blocked.value}`)
+  return failure.value ? textOf(failure.value) : t(`takeover.${holder.value}.detail`)
+})
 </script>
 
 <template>
@@ -35,7 +37,7 @@ const detail = computed(() =>
       v-if="holder === 'user'"
       type="button"
       name="hand-back"
-      :disabled="handingBack"
+      :disabled="handingBack || blocked !== ''"
       @click="handBack"
     >
       {{ t('takeover.handBack') }}

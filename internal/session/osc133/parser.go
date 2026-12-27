@@ -16,8 +16,8 @@ import (
 type Kind byte
 
 // The markers this package knows. The letters are the ones terminals agree on,
-// except InputWanted, PromptLines, LoadRefused, ShellProcess and ShellAnswer, which
-// only Pegasus uses and terminals ignore.
+// except InputWanted, PromptLines, LoadRefused and LineStart, which only Pegasus
+// uses and terminals ignore.
 const (
 	PromptStart Kind = 'A'
 	PromptEnd   Kind = 'B'
@@ -26,19 +26,17 @@ const (
 	InputWanted Kind = 'R'
 	PromptLines Kind = 'L'
 	LoadRefused Kind = 'F'
-	// ShellProcess carries the process ID of the shell, and ShellAnswer whether it
-	// is free.
-	ShellProcess Kind = 'P'
-	ShellAnswer  Kind = 'I'
+	// LineStart comes before the output of a line that the user entered.
+	LineStart Kind = 'S'
 )
 
 const (
 	escape     = 0x1b
 	bell       = 0x07
 	prefix     = "\x1b]133;"
-	knownKinds = "ABCDRLFPI"
+	knownKinds = "ABCDRLFS"
 	// numberedKinds have a number as their first option.
-	numberedKinds = "DLPI"
+	numberedKinds = "ADL"
 	idOption      = "aid="
 	// maxBody keeps a sequence that never ends from holding output back.
 	maxBody = 256
@@ -50,8 +48,8 @@ const (
 type Marker struct {
 	Kind Kind
 	// Number is the exit code of a CommandEnd, how many line ends the prompt of a
-	// PromptLines has, or what ShellProcess and ShellAnswer say. It is only
-	// meaningful with HasNumber.
+	// PromptLines has, or what Pegasus has a PromptStart say about the prompt. It
+	// is only meaningful with HasNumber.
 	Number    int
 	HasNumber bool
 	// ID is the value of the option "aid", or empty.

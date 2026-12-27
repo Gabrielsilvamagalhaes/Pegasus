@@ -89,9 +89,20 @@ func (d *commandDesk) refuses(t *testing.T, want error) {
 
 func (d *commandDesk) handBack(t *testing.T) {
 	t.Helper()
-	if err := d.HandBack(d.id); err != nil {
-		t.Fatalf("HandBack() error = %v", err)
-	}
+	eventually(t, "a clean prompt", func() bool {
+		err := d.HandBack(d.id)
+		if err != nil && !errors.Is(err, session.ErrPromptNotClean) {
+			t.Fatalf("HandBack() error = %v", err)
+		}
+		return err == nil
+	})
+}
+
+// atPrompt runs a command and waits for the prompt after it.
+func (d *commandDesk) atPrompt(t *testing.T) {
+	t.Helper()
+	d.runs(t, "ls", "got ls", 2)
+	eventually(t, "the prompt", func() bool { return strings.HasSuffix(d.observer.Output(), "got ls\r\n\x1b[?2004h$ ") })
 }
 
 func eventually(t *testing.T, what string, isTrue func() bool) {
@@ -253,14 +264,16 @@ func TestTheUserKeepsTheTerminalTheyUse(t *testing.T) {
 
 func TestATerminalTheUserStartedSomethingInIsBusy(t *testing.T) {
 	desk := newCommandDesk(t, shortLimits(), echoing).open(t)
-	desk.runs(t, "ls", "got ls", 2)
+	desk.atPrompt(t)
 	// Ctrl+D is answered by no prompt of the fake shell.
 	if err := desk.registry.Sessions().Write(desk.id, []byte("\x04")); err != nil {
 		t.Fatal(err)
 	}
+	var refused *session.HandBackError
+	if err := desk.HandBack(desk.id); !errors.As(err, &refused) {
+		t.Errorf("HandBack() error = %v, want a *HandBackError", err)
+	}
 	desk.refuses(t, session.ErrUserInControl)
-	desk.handBack(t)
-	desk.refuses(t, session.ErrTerminalBusy)
 }
 
 func TestACancelledCallDoesNotRunItsCommand(t *testing.T) {

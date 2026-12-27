@@ -31,6 +31,8 @@ type ControlState struct {
 	// AgentGone is set for good when the agent disconnected. The user is in
 	// control then, and cannot hand the terminal back.
 	AgentGone bool `json:"agentGone"`
+	// Blocked is why the user cannot hand the terminal back now, or empty.
+	Blocked HandBackBlock `json:"blocked"`
 }
 
 // terminalControl is who controls the terminal of one agent session. A session
@@ -45,15 +47,17 @@ type terminalControl struct {
 	announcing sync.Mutex
 	listener   func(ControlState)
 
-	mutex     sync.Mutex
-	state     ControlState
-	isChanged bool
+	mutex sync.Mutex
+	state ControlState
+	// announced is what the listener was told last.
+	announced ControlState
 	handBacks int
 	queries   cursorQueries
 }
 
 func newTerminalControl(listener func(ControlState)) *terminalControl {
-	return &terminalControl{listener: listener, state: ControlState{Controller: ControllerAgent}}
+	state := ControlState{Controller: ControllerAgent}
+	return &terminalControl{listener: listener, state: state, announced: state}
 }
 
 // current returns the zero value for a session of the user.
@@ -76,7 +80,9 @@ func (c *terminalControl) take() (wasAgents bool) {
 
 // abandon is take for an agent that will not come back.
 func (c *terminalControl) abandon() (wasAgents bool) {
-	return c.change(func(state *ControlState) { state.Controller, state.AgentGone = ControllerUser, true })
+	return c.change(func(state *ControlState) {
+		*state = ControlState{SessionID: state.SessionID, Controller: ControllerUser, AgentGone: true}
+	})
 }
 
 // giveBack does nothing when the agent already has the terminal.
@@ -86,13 +92,22 @@ func (c *terminalControl) giveBack() error {
 			if state.Controller == ControllerUser {
 				c.handBacks++
 			}
-			state.Controller = ControllerAgent
+			state.Controller, state.Blocked = ControllerAgent, NotBlocked
 		}
 	})
 	if state := c.current(); c == nil || state.AgentGone {
 		return fmt.Errorf("hand back session %q: %w", state.SessionID, ErrNoAgentInSession)
 	}
 	return nil
+}
+
+// noteBlock is only news to a user who can hand the terminal back.
+func (c *terminalControl) noteBlock(block HandBackBlock) {
+	c.change(func(state *ControlState) {
+		if state.Controller == ControllerUser && !state.AgentGone {
+			state.Blocked = block
+		}
+	})
 }
 
 func (c *terminalControl) handBacksSoFar() int {
@@ -125,10 +140,9 @@ func (c *terminalControl) change(apply func(state *ControlState)) (wasAgents boo
 	}
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	before := c.state
+	before := c.state.Controller
 	apply(&c.state)
-	c.isChanged = c.isChanged || c.state != before
-	return before.Controller == ControllerAgent
+	return before == ControllerAgent
 }
 
 // announce tells the listener about a change nobody told it yet. No other lock
@@ -140,8 +154,8 @@ func (c *terminalControl) announce() {
 	c.announcing.Lock()
 	defer c.announcing.Unlock()
 	c.mutex.Lock()
-	state, isChanged := c.state, c.isChanged
-	c.isChanged = false
+	state, isChanged := c.state, c.state != c.announced
+	c.announced = state
 	c.mutex.Unlock()
 	if isChanged {
 		c.listener(state)
@@ -174,7 +188,7 @@ func (l *liveSession) useControl(control *terminalControl) {
 	if control == nil {
 		return
 	}
-	control.state.SessionID = l.id
+	control.state.SessionID, control.announced.SessionID = l.id, l.id
 	l.control = control
 	if l.terminal != nil {
 		l.terminal.control = control
@@ -208,7 +222,7 @@ func (l *liveSession) closeForAgent() error {
 func (l *liveSession) handBack() error {
 	defer l.control.announce()
 	if l.terminal != nil {
-		return l.terminal.handBack()
+		return l.terminal.handBack(l.connection.Probe)
 	}
 	return l.control.giveBack()
 }

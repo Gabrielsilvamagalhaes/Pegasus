@@ -29,8 +29,9 @@ func (a *AgentSessions) Controls() []ControlState {
 
 // HandBack returns the terminal of a session to the agent. It is for a gesture
 // of the user in the interface alone: no tool may reach it, or the agent could
-// take back what the user took. It fails with ErrUnknownSession, or with
-// ErrNoAgentInSession when there is no agent to give the terminal to.
+// take back what the user took. It fails with a *HandBackError while the terminal
+// shows no clean prompt, with ErrUnknownSession, or with ErrNoAgentInSession when
+// there is no agent to give the terminal to.
 //
 //	err := agentSessions.HandBack(id)
 func (a *AgentSessions) HandBack(id ID) error {

@@ -15,11 +15,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh/sshtest"
 )
 
-const (
-	fakePrompt = "\x1b[?2004h$ "
-	// fakeProcess is the process ID of every fake shell.
-	fakeProcess = "4242"
-)
+const fakePrompt = "\x1b[?2004h$ "
 
 var (
 	loaderID    = regexp.MustCompile(`133\\;R\\;aid=(\w+)`)
@@ -51,8 +47,6 @@ type FakeIntegratedShell struct {
 	more  *sync.Cond
 	ended bool
 	key   string
-	// isBusy is set while a command runs.
-	isBusy bool
 }
 
 // NewFakeIntegratedShell returns a shell that shows its prompt and runs
@@ -150,7 +144,7 @@ func (f *FakeIntegratedShell) serve() {
 		case strings.Contains(line, "__pegasus_script"):
 			f.load(line)
 		default:
-			f.Print(line + "\n" + fakePrompt)
+			f.runLine(line)
 		}
 	}
 }
@@ -165,37 +159,35 @@ func (f *FakeIntegratedShell) load(loader string) {
 		f.mutex.Lock()
 		f.key = found[1]
 		f.mutex.Unlock()
-		f.Print("\x1b]133;P;" + fakeProcess + ";aid=" + found[1] + "\x07")
 	}
 	f.prompt()
 }
 
-func (f *FakeIntegratedShell) setBusy(isBusy bool) {
-	f.mutex.Lock()
-	defer f.mutex.Unlock()
-	f.isBusy = isBusy
-}
-
-// answerIfFree is what the shell does when it gets the signal that asks. A key it
-// makes nothing of, such as Ctrl+D, stays unread and keeps it from being free.
-func (f *FakeIntegratedShell) answerIfFree() {
-	f.mutex.Lock()
-	isBusy, isFree, key := f.isBusy, f.typed.Len() == 0, f.key
-	f.mutex.Unlock()
-	switch {
-	case isBusy || key == "":
-	case isFree:
-		f.Print("\x1b]133;I;1;aid=" + key + "\x07")
-	default:
-		f.Print("\x1b]133;I;0;aid=" + key + "\x07")
+// runLine takes a line of the user, and shows it as the output.
+func (f *FakeIntegratedShell) runLine(line string) {
+	if key := f.Key(); key != "" {
+		f.Print("\x1b]133;S;aid=" + key + "\x07")
 	}
+	f.Print(line + "\n")
+	f.prompt()
 }
 
+// prompt says that the prompt is clean unless keys wait. One the shell makes
+// nothing of, such as Ctrl+D, waits forever.
 func (f *FakeIntegratedShell) prompt() {
 	if key := f.Key(); key != "" {
-		f.Print("\x1b]133;A;aid=" + key + "\x07")
+		f.Print(fmt.Sprintf("\x1b]133;A;%d;aid=%s\x07", f.cleanness(), key))
 	}
 	f.Print(fakePrompt)
+}
+
+func (f *FakeIntegratedShell) cleanness() int {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	if f.typed.Len() > 0 {
+		return 0
+	}
+	return 1
 }
 
 func (f *FakeIntegratedShell) takeCommand() {
@@ -208,9 +200,7 @@ func (f *FakeIntegratedShell) takeCommand() {
 		return
 	}
 	f.Print("echo of the payload\r\n\x1b]133;C;aid=" + id + "\x07")
-	f.setBusy(true)
 	code := f.run(decodeCommand(encoded), f.Print)
-	f.setBusy(false)
 	f.Print(fmt.Sprintf("\x1b]133;D;%d;aid=%s\x07", code, id))
 	f.prompt()
 }
@@ -279,15 +269,6 @@ func (f *FakeIntegratedServer) Shell(number int) *FakeIntegratedShell {
 type integratedConnection struct {
 	*sshtest.FakeConnection
 	shell *FakeIntegratedShell
-}
-
-// Exec implements ssh.Connection.
-func (i integratedConnection) Exec(ctx context.Context, command string) (string, error) {
-	if strings.HasPrefix(command, "kill -URG "+fakeProcess+";") {
-		i.shell.answerIfFree()
-		return "", nil
-	}
-	return i.FakeConnection.Exec(ctx, command)
 }
 
 // OpenShell implements ssh.Connection.
