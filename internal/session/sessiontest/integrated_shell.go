@@ -249,6 +249,9 @@ type FakeIntegratedServer struct {
 	Run FakeCommand
 	// LoginShell is the answer about the login shell, /bin/bash when empty.
 	LoginShell string
+	// AboutTerminal is what the server also says to every question beside the
+	// shell, such as which program reads the terminal.
+	AboutTerminal string
 
 	mutex  sync.Mutex
 	shells []*FakeIntegratedShell
@@ -266,7 +269,7 @@ func (f *FakeIntegratedServer) Dial(context.Context, ssh.Target, ssh.Credential)
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	f.shells = append(f.shells, shell)
-	info := &sshtest.FakeConnection{ExecOutput: "welcome\npegasus-shell:" + loginShell + "\n"}
+	info := &sshtest.FakeConnection{ExecOutput: "welcome\npegasus-shell:" + loginShell + "\n" + f.AboutTerminal}
 	return integratedConnection{FakeConnection: info, shell: shell}, nil
 }
 

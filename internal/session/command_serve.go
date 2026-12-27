@@ -8,6 +8,7 @@ import (
 // serve puts the shell integration in the shell and then types what the other
 // methods ask for, until ctx ends. showLate shows what takeLate returns.
 func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
+	defer t.followSudo(ctx)()
 	shell, err := findLoginShell(ctx, t.server)
 	if err != nil {
 		t.fail("the login shell is not known to be bash or zsh")

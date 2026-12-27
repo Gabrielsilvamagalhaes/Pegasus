@@ -61,6 +61,7 @@ type commandTerminal struct {
 	// sudoPrompt is what sudo asks for a password with, for issue #18. Programs
 	// can read it from their environment, so it proves nothing by itself.
 	sudoPrompt string
+	sudo       sudoWatch
 	// work wakes serve up. closed ends with the session.
 	work   chan struct{}
 	closed chan struct{}
@@ -164,7 +165,7 @@ func (t *commandTerminal) takeBack() bool {
 func (t *commandTerminal) typeAsUser(keys []byte) error {
 	t.typing.Lock()
 	defer t.typing.Unlock()
-	if t.holdsBack(keys) {
+	if !t.takesPassword(keys) && t.holdsBack(keys) {
 		return nil
 	}
 	_, err := t.shell.Write(keys)
