@@ -18,8 +18,9 @@ const (
 	MaxPending           = 8
 	// DefaultTimeout is how long a request waits for an answer.
 	DefaultTimeout = 5 * time.Minute
-	// RepeatCooldown is how long the same request is refused in a session after
-	// the user denied it, did not answer, or the agent dropped it.
+	// RepeatCooldown is how long a session may request nothing at all after the
+	// user denied a request, and how long the same request is refused after the
+	// user did not answer it or the agent dropped it.
 	RepeatCooldown = time.Minute
 	// AbandonCooldown is how long a session may request nothing at all after
 	// the agent dropped a request.
@@ -31,7 +32,7 @@ var (
 	// ErrTooManyPending means that MaxPendingPerSession or MaxPending was reached.
 	ErrTooManyPending = errors.New("too many requests wait for the user")
 	// ErrAskedAgain means that RepeatCooldown or AbandonCooldown did not pass.
-	ErrAskedAgain = errors.New("the request was refused or dropped a moment ago")
+	ErrAskedAgain = errors.New("a request was refused or dropped a moment ago")
 	// ErrNotPending means that the request was answered, expired or dropped.
 	ErrNotPending = errors.New("request not pending")
 	// ErrClosed means that Close already ran.

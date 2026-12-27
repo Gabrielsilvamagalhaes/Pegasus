@@ -148,7 +148,9 @@ func TestACommandTheUserDoesNotApproveNeverRuns(t *testing.T) {
 	if denied.Status != StatusDenied || denied.ExitCode != nil || denied.Notice != deniedNotice {
 		t.Errorf("run_command = %+v, want it denied", denied)
 	}
-	expectLimit(t, receive(t, desk.start(t.Context(), "rm x")), "a moment ago")
+	expectLimit(t, receive(t, desk.start(t.Context(), "rm  x")), "a moment ago")
+	desk.expectNothingTyped(t)
+	desk = newCommandDesk(t, repeating).open(t)
 	results = desk.start(t.Context(), "rm y")
 	receive(t, desk.asked)
 	desk.alarm <- time.Time{}
@@ -346,11 +348,11 @@ func TestTheGatesShareTheDecisionAboutACall(t *testing.T) {
 	}
 	desk = newCommandDesk(t, repeating, audit, FakePolicyGate{Decision: Undecided}).open(t)
 	receive(t, audit.Decisions)
-	for command, tc := range map[string]struct {
+	for _, tc := range []struct {
 		verdict approval.Verdict
 		want    CallDecision
-	}{"a": {approval.Approved, ApprovedByUser}, "b": {approval.Denied, DeniedByUser}} {
-		results := desk.start(t.Context(), command)
+	}{{approval.Approved, ApprovedByUser}, {approval.Denied, DeniedByUser}} {
+		results := desk.start(t.Context(), "ls")
 		desk.answer(t, tc.verdict)
 		receive(t, results)
 		if decision := receive(t, audit.Decisions); decision != tc.want {
