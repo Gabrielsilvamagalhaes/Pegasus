@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -61,6 +62,48 @@ func TestParsePrivateKeyTellsAnUnsupportedKeyFromSomethingElse(t *testing.T) {
 				t.Errorf("ParsePrivateKey(%s, passphrase given: %t) error = %v, want ErrKeyUnsupported",
 					name, passphrase != "", err)
 			}
+		}
+	}
+}
+
+// oldPEMKey is an encrypted PEM file as openssl writes with -traditional. Its
+// block is noise: what matters is the cipher DEK-Info names.
+func oldPEMKey(cipherName string) []byte {
+	headers := map[string]string{"Proc-Type": "4,ENCRYPTED", "DEK-Info": cipherName + ",00112233445566778899AABBCCDDEEFF"}
+	return pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Headers: headers, Bytes: make([]byte, 32)})
+}
+
+func TestParsePrivateKeyAsksNoPassphraseForAnOldPEMCipherItCannotDecrypt(t *testing.T) {
+	for _, cipherName := range []string{"CAMELLIA-256-CBC", "SEED-CBC"} {
+		if _, err := ParsePrivateKey(oldPEMKey(cipherName), nil); !errors.Is(err, ErrKeyUnsupported) {
+			t.Errorf("ParsePrivateKey(%s) error = %v, want ErrKeyUnsupported", cipherName, err)
+		}
+	}
+}
+
+// A good key must never be called unsupported: every cipher the standard
+// library decrypts still asks for its passphrase and opens with it.
+func TestParsePrivateKeyOpensEveryOldPEMCipher(t *testing.T) {
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der := x509.MarshalPKCS1PrivateKey(private)
+	ciphers := []x509.PEMCipher{
+		x509.PEMCipherDES, x509.PEMCipher3DES, x509.PEMCipherAES128, x509.PEMCipherAES192, x509.PEMCipherAES256,
+	}
+	for _, cipher := range ciphers {
+		//nolint:staticcheck // the only way to write the format under test
+		block, err := x509.EncryptPEMBlock(rand.Reader, "RSA PRIVATE KEY", der, []byte("opens"), cipher)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := pem.EncodeToMemory(block)
+		if _, err := ParsePrivateKey(content, nil); !errors.Is(err, ErrPassphraseRequired) {
+			t.Errorf("%s without passphrase: error = %v", block.Headers["DEK-Info"], err)
+		}
+		if _, err := ParsePrivateKey(content, []byte("opens")); err != nil {
+			t.Errorf("%s with passphrase: error = %v", block.Headers["DEK-Info"], err)
 		}
 	}
 }

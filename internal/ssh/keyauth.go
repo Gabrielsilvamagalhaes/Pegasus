@@ -70,13 +70,19 @@ func parseSigner(content, passphrase []byte) (gossh.Signer, error) {
 	return gossh.ParsePrivateKeyWithPassphrase(content, passphrase)
 }
 
+// oldPEMCiphers are the DEK-Info names crypto/x509 decrypts.
+var oldPEMCiphers = []string{"DES-CBC", "DES-EDE3-CBC", "AES-128-CBC", "AES-192-CBC", "AES-256-CBC"}
+
 // undecryptable reports an encryption x/crypto has no code for.
 func undecryptable(block *pem.Block) bool {
 	if block.Type == encryptedPKCS8 {
 		return true
 	}
+	if block.Type != opensshBlock {
+		return unknownOldPEMCipher(block)
+	}
 	body, found := bytes.CutPrefix(block.Bytes, []byte(opensshMagic))
-	if block.Type != opensshBlock || !found {
+	if !found {
 		return false
 	}
 	var header struct {
@@ -84,6 +90,13 @@ func undecryptable(block *pem.Block) bool {
 		Rest       []byte `ssh:"rest"`
 	}
 	return gossh.Unmarshal(body, &header) == nil && !slices.Contains(opensshCiphers, header.CipherName)
+}
+
+// unknownOldPEMCipher reads the header of a PEM file encrypted as in RFC 1421,
+// which names its cipher before anything is decrypted.
+func unknownOldPEMCipher(block *pem.Block) bool {
+	name, _, found := strings.Cut(block.Headers["DEK-Info"], ",")
+	return found && strings.Contains(block.Headers["Proc-Type"], "ENCRYPTED") && !slices.Contains(oldPEMCiphers, name)
 }
 
 // keyFailure replaces the library's error, whose text may quote the file.
