@@ -26,9 +26,23 @@ export interface HostFields {
 /** Runs after the host is saved. A rejection keeps the form open and is shown. */
 export type HostSavedHook = (host: Host) => Promise<void>
 
+/**
+ * Refuses a save by throwing an Error whose cause is a `CallFailure`, as
+ * `readCallFailure` reads it.
+ */
+export type HostSaveCheck = () => void
+
 /** What a section of the host form can do. */
 export interface HostFormSectionContext {
   onSaved(hook: HostSavedHook): void
+  /**
+   * Checks the section's own fields before the host is saved. Use it for what
+   * must not leave a host half configured, such as a key path, a host policy or
+   * a sudo password: `onSaved` runs when the host already exists.
+   *
+   * @example useHostFormSection().beforeSave(() => assertKeyPath(keyPath.value))
+   */
+  beforeSave(check: HostSaveCheck): void
 }
 
 export const hostFormSectionKey: InjectionKey<HostFormSectionContext> = Symbol('HostFormSection')
@@ -82,21 +96,28 @@ export interface HostForm {
 
 type SaveHost = (id: HostId | null, details: HostDetails) => Promise<Host>
 
-/** Saves the host, then lets each section save what belongs to it. */
+/** What the sections registered. */
+interface SectionHooks {
+  checks: HostSaveCheck[]
+  saved: HostSavedHook[]
+}
+
+/** Saves the host if no section refuses, then lets each save what belongs to it. */
 async function saveWithSections(
   form: Pick<HostForm, 'fields' | 'saved'>,
   save: SaveHost,
-  hooks: readonly HostSavedHook[],
+  hooks: SectionHooks,
 ): Promise<void> {
+  for (const check of hooks.checks) check()
   const host = await save(form.saved.value?.id ?? null, detailsOf(form.fields))
   form.saved.value = host
-  for (const hook of hooks) await hook(host)
+  for (const hook of hooks.saved) await hook(host)
 }
 
 async function submitForm(
   form: Pick<HostForm, 'fields' | 'saved' | 'saving' | 'failure'>,
   save: SaveHost,
-  hooks: readonly HostSavedHook[],
+  hooks: SectionHooks,
 ): Promise<boolean> {
   form.saving.value = true
   form.failure.value = null
@@ -122,8 +143,11 @@ export function useHostForm(initial: Host | null, save: SaveHost): HostForm {
   const saved = shallowRef(initial)
   const saving = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
-  const hooks: HostSavedHook[] = []
-  const section: HostFormSectionContext = { onSaved: (hook) => hooks.push(hook) }
+  const hooks: SectionHooks = { checks: [], saved: [] }
+  const section: HostFormSectionContext = {
+    onSaved: (hook) => hooks.saved.push(hook),
+    beforeSave: (check) => hooks.checks.push(check),
+  }
 
   const state = { fields, saved, saving, failure }
   return { ...state, section, submit: () => submitForm(state, save, hooks) }

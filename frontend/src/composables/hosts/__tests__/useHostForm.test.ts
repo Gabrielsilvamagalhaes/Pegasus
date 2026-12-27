@@ -61,3 +61,23 @@ test('editing starts from the saved host', () => {
 test('a section outside the form is told where it belongs', () => {
   expect(() => useHostFormSection()).toThrow('expected a section listed in hostFormSections')
 })
+
+test('a section that refuses keeps the host from being saved', async () => {
+  const { saves, save } = recordingSave()
+  const form = useHostForm(null, save)
+  const detail = 'invalid key path: id; expected /absolute or ~/path'
+  let refusing = true
+  form.section.beforeSave(() => {
+    if (!refusing) return
+    throw new Error(detail, {
+      cause: { code: 'keyauth.path_relative', detail, params: { value: 'id' } },
+    })
+  })
+  expect(await form.submit()).toBe(false)
+  expect(form.failure.value?.code).toBe('keyauth.path_relative')
+  expect(saves).toEqual([])
+  expect(form.saved.value).toBeNull()
+  refusing = false
+  expect(await form.submit()).toBe(true)
+  expect(saves).toHaveLength(1)
+})

@@ -64,3 +64,17 @@ test.each([
   const names = empty.map((section) => String(Reflect.get(section, '__name')))
   expect(names, 'sections without a line in hostSectionFakes.ts').toEqual([])
 })
+
+test('a key path that cannot be used saves no host and says why', async () => {
+  const hosts = new FakeHostService(savedHosts())
+  const provide = { ...hostSectionFakes(), [hostServiceKey as symbol]: hosts }
+  const global = { plugins: [createPinia(), createTranslations()], provide }
+  const wrapper = mount(HostEditor, { props: { host: null }, global })
+  await wrapper.get('input[value="key"]').setValue()
+  await wrapper.get('input[name="key-path"]').setValue('id_ed25519')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('The key path id_ed25519 is relative.')
+  expect(wrapper.emitted('close')).toBeUndefined()
+  expect(await hosts.list()).toHaveLength(savedHosts().length)
+})

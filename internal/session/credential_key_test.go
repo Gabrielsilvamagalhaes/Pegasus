@@ -279,3 +279,32 @@ func TestDiskKeyFilesReadsRegularFilesAndExpandsHome(t *testing.T) {
 		t.Error("ReadKey of a directory succeeded")
 	}
 }
+
+func TestAnUnsupportedKeyHasItsOwnCodeAndAsksNothing(t *testing.T) {
+	run := newKeyRun(t, "")
+	run.files.Files[keyPath] = pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("noise")})
+	assertKeyError(t, run.open(t, 0), "keyauth.unsupported")
+	if len(run.prompter.Questions) != 0 || len(run.dialer.Credentials) != 0 {
+		t.Errorf("questions = %d, dials = %d; want none", len(run.prompter.Questions), len(run.dialer.Credentials))
+	}
+}
+
+func TestAKeyFileOverTheSizeLimitIsUnreadable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "huge")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 1<<20+1); err != nil {
+		t.Fatal(err)
+	}
+	run := newKeyRun(t, "")
+	run.methods.Current.KeyPath = path
+	sources := session.NewHostKeys(run.methods, session.NewDiskKeyFiles(), &run.secrets, &run.prompter,
+		session.NewHostPasswords(&run.secrets, &run.prompter))
+	_, err := sources.SourceOf(host.Host{ID: savedHostID}, session.OpenerUser).
+		Credential(t.Context(), session.CredentialRequest{Attempt: 1})
+	var failure *session.KeyError
+	if !errors.As(err, &failure) || failure.FailureCode() != "keyauth.unreadable" {
+		t.Errorf("Credential() error = %v, want keyauth.unreadable", err)
+	}
+}

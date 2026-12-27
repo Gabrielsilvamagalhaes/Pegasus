@@ -35,6 +35,36 @@ func testKey(t *testing.T, passphrase string) []byte {
 	return pem.EncodeToMemory(block)
 }
 
+// opensshKey builds the header of an encrypted OpenSSH file. Its key block is
+// noise: what matters is the cipher it names.
+func opensshKey(cipherName string) []byte {
+	header := struct {
+		CipherName, KdfName, KdfOpts string
+		NumKeys                      uint32
+		PubKey, PrivKeyBlock         []byte
+	}{cipherName, "bcrypt", "", 1, []byte("public"), make([]byte, 32)}
+	body := append([]byte("openssh-key-v1\x00"), gossh.Marshal(header)...)
+	return pem.EncodeToMemory(&pem.Block{Type: "OPENSSH PRIVATE KEY", Bytes: body})
+}
+
+func TestParsePrivateKeyTellsAnUnsupportedKeyFromSomethingElse(t *testing.T) {
+	pkcs8 := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: []byte("noise")})
+	cases := map[string][]byte{
+		"encrypted PKCS#8": pkcs8,
+		"AES-GCM":          opensshKey("aes256-gcm@openssh.com"),
+		"ChaCha20":         opensshKey("chacha20-poly1305@openssh.com"),
+		"DSA":              pem.EncodeToMemory(&pem.Block{Type: "DSA PRIVATE KEY", Bytes: []byte("noise")}),
+	}
+	for name, content := range cases {
+		for _, passphrase := range []string{"", "opens"} {
+			if _, err := ParsePrivateKey(content, []byte(passphrase)); !errors.Is(err, ErrKeyUnsupported) {
+				t.Errorf("ParsePrivateKey(%s, passphrase given: %t) error = %v, want ErrKeyUnsupported",
+					name, passphrase != "", err)
+			}
+		}
+	}
+}
+
 // pemKey is a PKCS#1-style PEM file, as older ssh-keygen wrote.
 func pemKey(t *testing.T) []byte {
 	t.Helper()
