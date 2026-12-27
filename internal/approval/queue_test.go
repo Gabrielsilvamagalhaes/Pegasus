@@ -170,6 +170,17 @@ func TestACancelledRequestLeavesTheScreen(t *testing.T) {
 	}
 }
 
+// The panic button cancels a call that did not get to the question yet.
+func TestACallThatWasCancelledBeforeIsNotEvenShown(t *testing.T) {
+	d := newDesk(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	expect(t, receive(t, d.ask(ctx, command("a", "ls"))), "", context.Canceled)
+	if len(d.asked) != 0 {
+		t.Error("the request was shown")
+	}
+}
+
 func TestASessionHasOneRequestAndAllHaveALimit(t *testing.T) {
 	d := newDesk(t)
 	d.ask(t.Context(), command("0", "ls"))
