@@ -57,6 +57,25 @@ func TestTakeoverMeetsThePromptAtAnyMoment(t *testing.T) {
 	})
 }
 
+// f64: Ctrl+G brings a prompt all by itself in zsh, and that is not the one after
+// the line that follows it on a slow network.
+func TestTakeoverAfterAKeyThatShowsAPrompt(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := login(t, server.behindSlowNetwork(t, 60*time.Millisecond), user)
+		desk.expectRun(t, "echo ready", "ready", 0)
+		for round := range 8 {
+			file := fmt.Sprintf("/tmp/ctrl-g-%s-%d", user, round)
+			desk.press(t, "\x07")
+			time.Sleep(time.Duration(20+3*round) * time.Millisecond)
+			desk.press(t, "cat -v > "+file+"\r")
+			desk.tryUntilTheProgramRuns(t, server, "\r")
+			desk.press(t, "\x04")
+			desk.handBack(t)
+			desk.expectRun(t, "tr -d '\\n' < "+file, "", 0)
+		}
+	})
+}
+
 // f64: the user is at the second line of a command, where Enter goes on with it.
 // The command of the agent would complete the line.
 func TestTakeoverNeverCompletesALineOfTheUser(t *testing.T) {
@@ -191,8 +210,12 @@ func (d *commandDesk) handBackAfterEnter(t *testing.T) {
 	check(t, WaitFor(t.Context(), "a known prompt", func(context.Context) error {
 		err := d.agents.HandBack(d.id)
 		var refused *session.HandBackError
-		if errors.As(err, &refused) && refused.Block == session.BlockPromptUnknown {
+		switch {
+		case err == nil || !errors.As(err, &refused):
+		case refused.Block == session.BlockPromptUnknown:
 			d.press(t, "\r")
+		case refused.Block == session.BlockPromptOutdated:
+			d.press(t, "\x03")
 		}
 		return err
 	}))

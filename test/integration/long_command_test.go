@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -138,7 +139,7 @@ func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 	for name, command := range map[string]string{
 		"sudo":               "sudo -k; sudo id -u",
 		"sudo with feedback": "sudo -k; sudo id -u; echo with feedback",
-		"a silent read":      "printf 'password: '; read -rs secret; echo; echo 0",
+		"a silent read":      "ask=word; printf \"pass$ask: \"; read -rs secret; echo; echo 0",
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name == "sudo with feedback" {
@@ -157,13 +158,16 @@ func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 				desk.expect(t, "password: *") // the user does see it
 			}
 			for _, read := range []string{desk.readScreen(t, 0).Screen, desk.lastCommand(t).Screen, desk.lastCommand(t).Output} {
-				if strings.Contains(read, string(TestPassword)) || strings.Contains(read, "password: *") {
+				if strings.Contains(read, string(TestPassword)) || sudoFeedback.MatchString(read) {
 					t.Errorf("the agent reads %q", read)
 				}
 			}
 		})
 	}
 }
+
+// sudoFeedback matches anything beside the question for the password.
+var sudoFeedback = regexp.MustCompile(`password: [^\n]`)
 
 // f48: the record of a command ends as the command did, whatever the agent does.
 func TestLongCommandIsRecordedToItsEnd(t *testing.T) {
