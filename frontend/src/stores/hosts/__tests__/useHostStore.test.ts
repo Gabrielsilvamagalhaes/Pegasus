@@ -62,3 +62,20 @@ test('failures are kept for the list, and thrown for the form', async () => {
   expect(store.hosts).toHaveLength(2)
   await expect(store.save(service, 'a', savedHosts()[0] as never)).rejects.toBe(service.error)
 })
+
+test('the tag filter follows the spelling the options show', async () => {
+  const { store, service } = await loadedStore()
+  store.tagFilter = 'Prod'
+  await store.remove(service, 'b')
+  expect(store.allTags).toContain(store.tagFilter)
+  expect(names(store.visibleHosts)).toEqual(['db-1'])
+})
+
+test('asking to connect closes the editor', async () => {
+  const { store } = await loadedStore()
+  const [database] = store.hosts
+  if (!database) throw new Error('fixture is empty')
+  store.openEditor(null)
+  store.requestConnect(database)
+  expect(store.editing).toBeNull()
+})

@@ -1,4 +1,13 @@
-import { type InjectionKey, inject, reactive, ref, shallowRef } from 'vue'
+import {
+  type InjectionKey,
+  inject,
+  type Reactive,
+  type Ref,
+  reactive,
+  ref,
+  type ShallowRef,
+  shallowRef,
+} from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { Host, HostDetails, HostId } from '../../types/hosts/host'
 
@@ -59,40 +68,63 @@ function detailsOf(fields: HostFields): HostDetails {
   return { ...fields, port: parsePort(fields.port), tags: tags.filter(Boolean) }
 }
 
+/** State and actions of the host form. */
+export interface HostForm {
+  fields: Reactive<HostFields>
+  /** The host as last saved, null for a new one that was not saved yet. */
+  saved: ShallowRef<Host | null>
+  saving: Ref<boolean>
+  failure: ShallowRef<CallFailure | null>
+  section: HostFormSectionContext
+  /** Resolves to whether everything was saved. */
+  submit(): Promise<boolean>
+}
+
+type SaveHost = (id: HostId | null, details: HostDetails) => Promise<Host>
+
+/** Saves the host, then lets each section save what belongs to it. */
+async function saveWithSections(
+  form: Pick<HostForm, 'fields' | 'saved'>,
+  save: SaveHost,
+  hooks: readonly HostSavedHook[],
+): Promise<void> {
+  const host = await save(form.saved.value?.id ?? null, detailsOf(form.fields))
+  form.saved.value = host
+  for (const hook of hooks) await hook(host)
+}
+
+async function submitForm(
+  form: Pick<HostForm, 'fields' | 'saved' | 'saving' | 'failure'>,
+  save: SaveHost,
+  hooks: readonly HostSavedHook[],
+): Promise<boolean> {
+  form.saving.value = true
+  form.failure.value = null
+  try {
+    await saveWithSections(form, save, hooks)
+    return true
+  } catch (error) {
+    form.failure.value = readCallFailure(error)
+    return false
+  } finally {
+    form.saving.value = false
+  }
+}
+
 /**
  * State of the host form. `save` creates when the ID is null. Once saved, a
  * retry updates that host instead of creating a second one.
  *
  * @example const form = useHostForm(host, (id, details) => store.save(service, id, details))
  */
-export function useHostForm(
-  initial: Host | null,
-  save: (id: HostId | null, details: HostDetails) => Promise<Host>,
-) {
+export function useHostForm(initial: Host | null, save: SaveHost): HostForm {
   const fields = reactive(fieldsOf(initial))
   const saved = shallowRef(initial)
   const saving = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
   const hooks: HostSavedHook[] = []
-
-  /** Resolves to whether everything was saved. */
-  async function submit(): Promise<boolean> {
-    saving.value = true
-    failure.value = null
-    try {
-      const host = await save(saved.value?.id ?? null, detailsOf(fields))
-      saved.value = host
-      for (const hook of hooks) await hook(host)
-      return true
-    } catch (error) {
-      failure.value = readCallFailure(error)
-      return false
-    } finally {
-      saving.value = false
-    }
-  }
-
   const section: HostFormSectionContext = { onSaved: (hook) => hooks.push(hook) }
 
-  return { fields, saved, saving, failure, section, submit }
+  const state = { fields, saved, saving, failure }
+  return { ...state, section, submit: () => submitForm(state, save, hooks) }
 }

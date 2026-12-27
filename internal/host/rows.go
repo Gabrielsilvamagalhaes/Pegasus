@@ -6,7 +6,9 @@ import (
 	"errors"
 )
 
-func readHosts(ctx context.Context, handle *sql.DB, tags map[ID][]Tag) (listed []Host, err error) {
+// readHosts reads hosts and tags in one statement, which sees one snapshot: a
+// host saved meanwhile cannot show up without its tags.
+func readHosts(ctx context.Context, handle *sql.DB) (listed []Host, err error) {
 	rows, err := handle.QueryContext(ctx, selectHosts)
 	if err != nil {
 		return nil, err
@@ -14,31 +16,28 @@ func readHosts(ctx context.Context, handle *sql.DB, tags map[ID][]Tag) (listed [
 	defer func() { err = errors.Join(err, rows.Close()) }()
 	listed = []Host{}
 	for rows.Next() {
-		var next Host
-		if err := rows.Scan(&next.ID, &next.Name, &next.Address, &next.Port, &next.User); err != nil {
+		if listed, err = scanRow(rows, listed); err != nil {
 			return nil, err
 		}
-		// An empty slice, not nil, so the frontend always receives a list.
-		next.Tags = append([]Tag{}, tags[next.ID]...)
-		listed = append(listed, next)
 	}
 	return listed, rows.Err()
 }
 
-func readTags(ctx context.Context, handle *sql.DB) (tags map[ID][]Tag, err error) {
-	rows, err := handle.QueryContext(ctx, selectTags)
-	if err != nil {
+// scanRow appends the host of the row, or only its tag when the row belongs to
+// the last host.
+func scanRow(rows *sql.Rows, listed []Host) ([]Host, error) {
+	// An empty slice, not nil, so the frontend always receives a list.
+	next := Host{Details: Details{Tags: []Tag{}}}
+	var tag sql.Null[Tag]
+	if err := rows.Scan(&next.ID, &next.Name, &next.Address, &next.Port, &next.User, &tag); err != nil {
 		return nil, err
 	}
-	defer func() { err = errors.Join(err, rows.Close()) }()
-	tags = map[ID][]Tag{}
-	for rows.Next() {
-		var id ID
-		var tag Tag
-		if err := rows.Scan(&id, &tag); err != nil {
-			return nil, err
-		}
-		tags[id] = append(tags[id], tag)
+	if len(listed) == 0 || listed[len(listed)-1].ID != next.ID {
+		listed = append(listed, next)
 	}
-	return tags, rows.Err()
+	if tag.Valid {
+		last := &listed[len(listed)-1]
+		last.Tags = append(last.Tags, tag.V)
+	}
+	return listed, nil
 }
