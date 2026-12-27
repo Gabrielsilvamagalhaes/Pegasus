@@ -101,6 +101,17 @@ function receiveOutput(
   return stopOutput
 }
 
+function attachedTerminal(screen: TerminalScreen, stopOutput: () => void): AttachedTerminal {
+  return {
+    focus: () => screen.focus(),
+    setFontSize: (pixels) => screen.setFontSize(pixels),
+    detach: () => {
+      stopOutput()
+      screen.dispose()
+    },
+  }
+}
+
 /**
  * Carries input, size, paced output and clipboard between sessions and screens.
  *
@@ -115,15 +126,7 @@ export function useTerminalStream(
     const screen = openScreen(container)
     sendUserActions(screen, service, id)
     handleShortcuts(screen, comforts)
-    const stopOutput = receiveOutput(screen, service, id)
-    return {
-      focus: () => screen.focus(),
-      setFontSize: (pixels) => screen.setFontSize(pixels),
-      detach: () => {
-        stopOutput()
-        screen.dispose()
-      },
-    }
+    return attachedTerminal(screen, receiveOutput(screen, service, id))
   }
 
   return { attach }

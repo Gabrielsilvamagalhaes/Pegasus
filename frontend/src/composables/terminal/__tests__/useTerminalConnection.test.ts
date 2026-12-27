@@ -40,6 +40,24 @@ test('leaves the user on a tab picked while connecting', async () => {
   expect(tabs.activeTabId).toBe('elsewhere')
 })
 
+test.each(['keydown', 'click'])('shows no tab after the user did something (%s)', async (name) => {
+  const connection = connectionOver(new FakeTerminalService())
+  const pending = connection.connect(login)
+  window.dispatchEvent(new Event(name))
+  await pending
+  expect(useTabStore().tabs).toHaveLength(1)
+  expect(useTabStore().activeTabId).toBeNull()
+})
+
+test('shows no tab while something covers the workspace', async () => {
+  const tabs = useTabStore()
+  const connection = connectionOver(new FakeTerminalService())
+  const pending = connection.connect(login)
+  tabs.covered = true
+  await pending
+  expect(tabs.activeTabId).toBeNull()
+})
+
 test('exposes why connecting failed and clears it on the next try', async () => {
   const service = new FakeTerminalService()
   const connection = connectionOver(service)

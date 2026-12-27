@@ -39,22 +39,10 @@ function toLiveSession(sent: BackendSession): LiveSession {
   return { ...sent, opener: sent.opener === 'agent' ? 'agent' : 'user' }
 }
 
-/**
- * Creates the TerminalService that talks to the Go backend.
- *
- * @example createWailsTerminalService(terminalBindings, Events)
- */
-export function createWailsTerminalService(
-  bindings: TerminalBindings,
-  events: TerminalEventSource,
-): TerminalService {
+type Subscriptions = Pick<TerminalService, 'onOpened' | 'onOutput' | 'onEnded'>
+
+function subscriptionsOf(events: TerminalEventSource): Subscriptions {
   return {
-    openWithPassword: async (login) => bindings.OpenWithPassword(login),
-    write: async (id, typed) => bindings.Write(id, encodeBase64(typed)),
-    resize: async (id, size) => bindings.Resize(id, size),
-    grantOutputCredit: async (id, bytes) => bindings.GrantOutputCredit(id, bytes),
-    close: async (id) => bindings.Close(id),
-    listSessions: async () => ((await bindings.ListSessions()) ?? []).map(toLiveSession),
     onOpened: (listener) =>
       events.On('session:opened', ({ data }) => listener(toLiveSession(data))),
     onOutput: (id, listener) =>
@@ -65,5 +53,25 @@ export function createWailsTerminalService(
       events.On('terminal:ended', ({ data }) => {
         if (data.sessionId === id) listener(data.reason as TerminalEndReason)
       }),
+  }
+}
+
+/**
+ * Creates the TerminalService that talks to the Go backend.
+ *
+ * @example createWailsTerminalService(terminalBindings, Events)
+ */
+export function createWailsTerminalService(
+  bindings: TerminalBindings,
+  events: TerminalEventSource,
+): TerminalService {
+  return {
+    ...subscriptionsOf(events),
+    openWithPassword: async (login) => bindings.OpenWithPassword(login),
+    write: async (id, typed) => bindings.Write(id, encodeBase64(typed)),
+    resize: async (id, size) => bindings.Resize(id, size),
+    grantOutputCredit: async (id, bytes) => bindings.GrantOutputCredit(id, bytes),
+    close: async (id) => bindings.Close(id),
+    listSessions: async () => ((await bindings.ListSessions()) ?? []).map(toLiveSession),
   }
 }

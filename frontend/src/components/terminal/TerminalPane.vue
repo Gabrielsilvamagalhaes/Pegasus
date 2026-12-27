@@ -29,7 +29,8 @@ onMounted(() => {
   if (!container.value) return
   attached = stream.attach(container.value, props.sessionId)
   attached.setFontSize(fontSize.size())
-  focusIfMine()
+  // A terminal can appear by itself, as on reconnection: never take a field's focus.
+  if (document.activeElement === null || document.activeElement === document.body) focusIfMine()
 })
 watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
 // After the DOM update: a hidden or inert terminal cannot take the focus.

@@ -87,11 +87,11 @@ async function endSession(service: TerminalService, id: TerminalSessionId): Prom
   }
 }
 
-function tabActions(tabs: Tabs, selection: TabSelectionState) {
-  const watchers = useEndWatchers(tabs)
-  let created = 0
+type EndWatchers = ReturnType<typeof useEndWatchers>
 
-  function adopt(service: TerminalService, session: LiveSession): TabId {
+function tabAdopter(tabs: Tabs, watchers: EndWatchers): TabStore['adopt'] {
+  let created = 0
+  return (service, session) => {
     const existing = tabs.value.find((tab) => tab.sessionId === session.sessionId)
     if (existing) return existing.tabId
     const tabId = `tab-${++created}`
@@ -99,15 +99,19 @@ function tabActions(tabs: Tabs, selection: TabSelectionState) {
     watchers.start(service, session.sessionId)
     return tabId
   }
+}
 
-  async function close(service: TerminalService, tabId: TabId): Promise<void> {
+function tabCloser(
+  tabs: Tabs,
+  selection: TabSelectionState,
+  watchers: EndWatchers,
+): TabStore['close'] {
+  return async (service, tabId) => {
     const removed = removeTab(tabs, selection, tabId)
     if (!removed) return
     watchers.stop(removed.sessionId)
     await endSession(service, removed.sessionId)
   }
-
-  return { adopt, close, watchers }
 }
 
 /** The new session may already have a tab of its own, from the backend event. */
@@ -123,21 +127,12 @@ function mergeDuplicate(
   tabs.value = tabs.value.filter((tab) => tab !== duplicate)
 }
 
-/**
- * The tabs of the window, one per session. Actions take the service, so
- * nothing here reaches the backend on its own.
- *
- * @example const tabs = useTabStore(); tabs.activate(tabs.adopt(service, session))
- */
-export const useTabStore = defineStore('tabs', (): TabStore => {
-  const tabs = shallowRef<SessionTab[]>([])
-  const selection = useTabSelection()
-  const { adopt, close, watchers } = tabActions(tabs, selection)
-  const activeTab = computed(
-    () => tabs.value.find((tab) => tab.tabId === selection.activeTabId.value) ?? null,
-  )
-
-  function replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void {
+function tabReplacer(
+  tabs: Tabs,
+  selection: TabSelectionState,
+  watchers: EndWatchers,
+): TabStore['replaceSession'] {
+  return (service, tabId, session) => {
     const old = tabs.value.find((tab) => tab.tabId === tabId)
     if (!old || old.sessionId === session.sessionId) return
     const known = tabs.value.find((tab) => tab.sessionId === session.sessionId)
@@ -148,6 +143,27 @@ export const useTabStore = defineStore('tabs', (): TabStore => {
     if (!known) watchers.start(service, session.sessionId)
     void endSession(service, old.sessionId)
   }
+}
 
-  return { tabs, activeTab, ...selection, adopt, replaceSession, close }
+/**
+ * The tabs of the window, one per session. Actions take the service, so
+ * nothing here reaches the backend on its own.
+ *
+ * @example const tabs = useTabStore(); tabs.activate(tabs.adopt(service, session))
+ */
+export const useTabStore = defineStore('tabs', (): TabStore => {
+  const tabs = shallowRef<SessionTab[]>([])
+  const selection = useTabSelection()
+  const watchers = useEndWatchers(tabs)
+  const activeTab = computed(
+    () => tabs.value.find((tab) => tab.tabId === selection.activeTabId.value) ?? null,
+  )
+  return {
+    tabs,
+    activeTab,
+    ...selection,
+    adopt: tabAdopter(tabs, watchers),
+    replaceSession: tabReplacer(tabs, selection, watchers),
+    close: tabCloser(tabs, selection, watchers),
+  }
 })
