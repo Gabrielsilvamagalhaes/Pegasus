@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -43,6 +44,7 @@ func (ExecRunner) Run(ctx context.Context, path string, args ...string) (string,
 	output := &boundedOutput{limit: outputLimit}
 	command := exec.CommandContext(ctx, path, args...)
 	command.Dir, command.WaitDelay = folder, pipeWait
+	killWithChildren(command)
 	command.Stdout, command.Stderr = output, output
 	err = command.Run()
 	// ErrWaitDelay means the program succeeded and left a child behind.
@@ -50,6 +52,20 @@ func (ExecRunner) Run(ctx context.Context, path string, args ...string) (string,
 		err = nil
 	}
 	return output.String(), err
+}
+
+// killWithChildren gives the command a process group of its own and makes the
+// end of its context kill all of it: killing `claude` alone would leave the
+// processes it started running.
+func killWithChildren(command *exec.Cmd) {
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	command.Cancel = func() error {
+		err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
 }
 
 // boundedOutput keeps the first limit bytes and drops the rest. exec uses one

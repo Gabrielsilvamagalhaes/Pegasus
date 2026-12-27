@@ -27,34 +27,106 @@ func installed() *claudecodetest.FakeCommandRunner {
 	}
 }
 
-func TestRegistrationFollowsWhatClaudeAnswers(t *testing.T) {
+// entry is what `claude mcp get pegasus` prints.
+func entry(scope, command, args string) claudecodetest.Reply {
+	return claudecodetest.Reply{Output: "pegasus:\n  Scope: " + scope +
+		"\n  Status: - Not checked\n  Type: stdio\n  Command: " + command + "\n  Args: " + args + "\n  Environment:"}
+}
+
+func userEntry(command string) claudecodetest.Reply {
+	return entry("User config (available in all your projects)", command, "")
+}
+
+func TestRegistrationReadsWhatClaudeAnswers(t *testing.T) {
 	for name, test := range map[string]struct {
-		reply      claudecodetest.Reply
-		registered bool
-		failed     bool
+		reply          claudecodetest.Reply
+		state          claudecode.State
+		command, scope string
 	}{
-		"registered":     {claudecodetest.Reply{Output: "pegasus:"}, true, false},
-		"not registered": {claudecodetest.Reply{Output: `No MCP server named "pegasus".`, Err: errExit}, false, false},
-		"broken":         {claudecodetest.Reply{Output: "bad config", Err: errExit}, false, true},
+		"current relay":  {userEntry(beside), claudecode.StateRegistered, "", ""},
+		"other path":     {userEntry("/old/pegasus-mcp"), claudecode.StateOtherCommand, "/old/pegasus-mcp", ""},
+		"extra argument": {entry("User config", beside, "--x"), claudecode.StateOtherCommand, beside + " --x", ""},
+		"web server": {
+			claudecodetest.Reply{Output: "pegasus:\n  Scope: User config\n  Type: http\n  URL: https://x.test/mcp"},
+			claudecode.StateOtherCommand, "https://x.test/mcp", "",
+		},
+		"other scope": {
+			entry("Enterprise config (managed by your organization)", beside, ""),
+			claudecode.StateOtherScope, "", "Enterprise config (managed by your organization)",
+		},
+		"new scope name": {entry("Galaxy config", beside, ""), claudecode.StateUnknown, "", ""},
+		"new format":     {claudecodetest.Reply{Output: "pegasus is here"}, claudecode.StateUnknown, "", ""},
+		"no command":     {claudecodetest.Reply{Output: "pegasus:\n  Scope: User config\n  Type: stdio"}, claudecode.StateUnknown, "", ""},
+		"not registered": {
+			claudecodetest.Reply{Output: `No MCP server named "pegasus".`, Err: errExit},
+			claudecode.StateNotRegistered, "", "",
+		},
+		"broken": {claudecodetest.Reply{Output: "bad config", Err: errExit}, claudecode.StateUnknown, "", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			runner := installed()
 			runner.Replies[get] = test.reply
-			got, err := claudecode.NewClient(runner, executable).Registration(context.Background())
-			if got.Registered != test.registered || (err != nil) != test.failed || !got.CLIFound {
-				t.Errorf("Registration() = %+v, %v", got, err)
+			got := claudecode.NewClient(runner, executable).Registration(context.Background())
+			if got.State != test.state || got.FoundCommand != test.command || got.FoundScope != test.scope {
+				t.Errorf("Registration() = %+v", got)
 			}
 		})
+	}
+}
+
+func TestAnUnknownStateKeepsTheOutputAndTheCommandToRun(t *testing.T) {
+	runner := installed()
+	runner.Replies[get] = claudecodetest.Reply{Output: "bad config", Err: errExit}
+	got := claudecode.NewClient(runner, executable).Registration(context.Background())
+	if got.Output != "bad config" || got.QueryCommand != "claude mcp get pegasus" || got.Problem == "" {
+		t.Errorf("Registration() = %+v, want the failure explained", got)
+	}
+	if got.ManualCommand != "claude "+add {
+		t.Errorf("ManualCommand = %q", got.ManualCommand)
+	}
+}
+
+func TestOnlyTheEntryOfTheCurrentRelayIsRemoved(t *testing.T) {
+	for name, reply := range map[string]claudecodetest.Reply{
+		"other path":  userEntry("/old/pegasus-mcp"),
+		"other scope": entry("Managed settings", beside, ""),
+		"unreadable":  {Output: "?"},
+	} {
+		runner := installed()
+		runner.Replies[get] = reply
+		err := claudecode.NewClient(runner, executable).Unregister(context.Background())
+		var changed *claudecode.ChangedError
+		if !errors.As(err, &changed) || len(runner.Ran) != 1 {
+			t.Errorf("%s: Unregister() = %v after %q", name, err, runner.Ran)
+		}
+	}
+}
+
+func TestReplaceRemovesOnlyTheEntryThatWasShown(t *testing.T) {
+	runner := installed()
+	runner.Replies[get] = userEntry("/old/pegasus-mcp")
+	client, ctx := claudecode.NewClient(runner, executable), context.Background()
+	var changed *claudecode.ChangedError
+	if err := client.Replace(ctx, "/another"); !errors.As(err, &changed) || len(runner.Ran) != 1 {
+		t.Fatalf("Replace() = %v after %q", err, runner.Ran)
+	}
+	runner.Ran = nil
+	if err := client.Replace(ctx, "/old/pegasus-mcp"); err != nil {
+		t.Fatalf("Replace() error = %v", err)
+	}
+	want := []string{"/bin/claude " + get, "/bin/claude " + remove, "/bin/claude " + add}
+	if !reflect.DeepEqual(runner.Ran, want) {
+		t.Errorf("ran %q, want %q", runner.Ran, want)
 	}
 }
 
 func TestWithoutClaudeTheCommandToRunIsGiven(t *testing.T) {
 	runner := installed()
 	delete(runner.Paths, "claude")
-	got, err := claudecode.NewClient(runner, executable).Registration(context.Background())
+	got := claudecode.NewClient(runner, executable).Registration(context.Background())
 	want := "claude mcp add --scope user pegasus -- " + beside
-	if err != nil || got.CLIFound || got.ManualCommand != want || len(runner.Ran) != 0 {
-		t.Errorf("Registration() = %+v, %v; want command %q", got, err, want)
+	if got.CLIFound || got.ManualCommand != want || len(runner.Ran) != 0 {
+		t.Errorf("Registration() = %+v; want command %q", got, want)
 	}
 }
 
@@ -62,7 +134,7 @@ func TestTheRelayInPathIsUsedWhenNoneIsBesideTheApplication(t *testing.T) {
 	runner := installed()
 	delete(runner.Paths, beside)
 	runner.Paths["pegasus-mcp"] = "/home/a user's/pegasus-mcp"
-	got, _ := claudecode.NewClient(runner, executable).Registration(context.Background())
+	got := claudecode.NewClient(runner, executable).Registration(context.Background())
 	want := `claude mcp add --scope user pegasus -- '/home/a user'\''s/pegasus-mcp'`
 	if got.ManualCommand != want {
 		t.Errorf("ManualCommand = %q, want %q", got.ManualCommand, want)
@@ -71,12 +143,13 @@ func TestTheRelayInPathIsUsedWhenNoneIsBesideTheApplication(t *testing.T) {
 
 func TestRegisterAndUnregisterRunTheCommandsOfClaude(t *testing.T) {
 	runner := installed()
+	runner.Replies[get] = userEntry(beside)
 	client := claudecode.NewClient(runner, executable)
 	ctx := context.Background()
 	if err := errors.Join(client.Register(ctx), client.Unregister(ctx)); err != nil {
 		t.Fatalf("error = %v", err)
 	}
-	want := []string{"/bin/claude " + add, "/bin/claude " + remove}
+	want := []string{"/bin/claude " + add, "/bin/claude " + get, "/bin/claude " + remove}
 	if !reflect.DeepEqual(runner.Ran, want) {
 		t.Errorf("ran %q, want %q", runner.Ran, want)
 	}
@@ -97,6 +170,7 @@ func TestAFailedCommandCarriesItsOutput(t *testing.T) {
 
 func TestACommandPastItsDeadlineSaysSo(t *testing.T) {
 	runner := installed()
+	runner.Replies[get] = userEntry(beside)
 	runner.Replies[remove] = claudecodetest.Reply{Err: context.DeadlineExceeded}
 	err := claudecode.NewClient(runner, executable).Unregister(context.Background())
 	var failed *claudecode.CommandError
@@ -107,9 +181,18 @@ func TestACommandPastItsDeadlineSaysSo(t *testing.T) {
 
 func TestRemovingWhatIsNotRegisteredSucceeds(t *testing.T) {
 	runner := installed()
-	runner.Replies[remove] = claudecodetest.Reply{Output: `No MCP server named "pegasus" in user scope`, Err: errExit}
+	runner.Replies[get] = claudecodetest.Reply{Output: `No MCP server named "pegasus".`, Err: errExit}
 	if err := claudecode.NewClient(runner, executable).Unregister(context.Background()); err != nil {
 		t.Errorf("Unregister() = %v", err)
+	}
+}
+
+func TestAFailedRemovalIsNotSwallowed(t *testing.T) {
+	runner := installed()
+	runner.Replies[get] = userEntry(beside)
+	runner.Replies[remove] = claudecodetest.Reply{Output: `No MCP server named "pegasus" in user scope`, Err: errExit}
+	if err := claudecode.NewClient(runner, executable).Unregister(context.Background()); err == nil {
+		t.Error("Unregister() succeeded and removed nothing")
 	}
 }
 

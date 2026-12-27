@@ -11,8 +11,10 @@ export interface ClaudeCodeRegistrationState {
   busy: Ref<boolean>
   /** Why the last command or read failed. */
   failure: ShallowRef<CallFailure | null>
-  /** Registers, or removes the registration when there is one. */
+  /** Registers, or removes the registration of the current relay. */
   toggle: () => Promise<void>
+  /** Registers over the entry that runs `seen`. Call it after the user agreed. */
+  replace: (seen: string) => Promise<void>
   /** Asks again, for a user who ran the command by hand. */
   refresh: () => Promise<void>
 }
@@ -50,13 +52,17 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
   }
 
   const refresh = () => exclusively(read)
-  const toggle = () =>
+  const change = (command: () => Promise<void>) =>
     exclusively(async () => {
-      const remove = registration.value?.registered
-      await attempt(() => (remove ? service.unregister() : service.register()))
+      await attempt(command)
       // Read even after a failure: the command may have done part of its work.
       await read()
     })
+  const toggle = () => {
+    const remove = registration.value?.state === 'registered'
+    return change(() => (remove ? service.unregister() : service.register()))
+  }
+  const replace = (seen: string) => change(() => service.replace(seen))
 
   onScopeDispose(
     service.watchAgentConnection((connected) => {
@@ -64,5 +70,5 @@ export function useClaudeCodeRegistration(service: ClaudeCodeService): ClaudeCod
     }),
   )
   void refresh()
-  return { registration, agentConnected, busy, failure, toggle, refresh }
+  return { registration, agentConnected, busy, failure, toggle, replace, refresh }
 }

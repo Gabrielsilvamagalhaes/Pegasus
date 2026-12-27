@@ -15,9 +15,10 @@ const codeClaudeCodeUnknown ErrorCode = "claudecode.unknown"
 
 // claudeCodeRegistrar is the part of claudecode.Client this service uses.
 type claudeCodeRegistrar interface {
-	Registration(ctx context.Context) (claudecode.Registration, error)
+	Registration(ctx context.Context) claudecode.Registration
 	Register(ctx context.Context) error
 	Unregister(ctx context.Context) error
+	Replace(ctx context.Context, seen string) error
 }
 
 // connectedAgents is the part of mcp.Server that counts the agents.
@@ -51,16 +52,12 @@ func newClaudeCodeClient() *claudecode.Client {
 	return claudecode.NewClient(claudecode.ExecRunner{}, executable)
 }
 
-// Registration returns whether Pegasus is registered in Claude Code. It runs
-// `claude`, so ask on demand and not in a loop.
+// Registration returns what Claude Code has under the name of Pegasus. It
+// runs `claude`, so ask on demand and not in a loop.
 //
-//	registration, err := service.Registration(ctx)
-func (c *ClaudeCodeService) Registration(ctx context.Context) (claudecode.Registration, error) {
-	registration, err := c.registrar.Registration(ctx)
-	if err != nil {
-		return registration, codeError(err, claudeCodeFailureCode)
-	}
-	return registration, nil
+//	registration := service.Registration(ctx)
+func (c *ClaudeCodeService) Registration(ctx context.Context) claudecode.Registration {
+	return c.registrar.Registration(ctx)
 }
 
 // Register adds the relay to Claude Code.
@@ -82,6 +79,18 @@ func (c *ClaudeCodeService) Unregister(ctx context.Context) error {
 		return codeError(err, claudeCodeFailureCode)
 	}
 	slog.Info("claude_code_unregistered")
+	return nil
+}
+
+// Replace registers the current relay over the entry that runs seen, which the
+// user agreed to remove.
+//
+//	err := service.Replace(ctx, registration.FoundCommand)
+func (c *ClaudeCodeService) Replace(ctx context.Context, seen string) error {
+	if err := c.registrar.Replace(ctx, seen); err != nil {
+		return codeError(err, claudeCodeFailureCode)
+	}
+	slog.Info("claude_code_registration_replaced")
 	return nil
 }
 

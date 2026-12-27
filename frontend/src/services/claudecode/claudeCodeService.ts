@@ -10,6 +10,8 @@ export interface ClaudeCodeService {
   registration(): Promise<ClaudeCodeRegistration>
   register(): Promise<void>
   unregister(): Promise<void>
+  /** Registers over the entry that runs `seen`, which the user agreed to remove. */
+  replace(seen: string): Promise<void>
   /** Tells the listener, now and then again, whether an agent is connected. */
   watchAgentConnection(listener: (connected: boolean) => void): Unsubscribe
 }

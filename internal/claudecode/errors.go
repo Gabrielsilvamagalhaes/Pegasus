@@ -69,6 +69,29 @@ func (e *RelayMissingError) FailureParams() map[string]string {
 	return map[string]string{"searched": e.Searched}
 }
 
+// ChangedError is a removal refused because the entry is not the one the user
+// was shown.
+//
+//	err := &claudecode.ChangedError{State: claudecode.StateOtherScope}
+type ChangedError struct{ State State }
+
+// Error says what is there now.
+//
+//	err.Error()
+func (e *ChangedError) Error() string {
+	return fmt.Sprintf("remove %s: its state is now %s; expected the entry that was shown", serverName, e.State)
+}
+
+// FailureCode names the failure for the interface.
+//
+//	err.FailureCode() // "claudecode.changed"
+func (e *ChangedError) FailureCode() string { return "claudecode.changed" }
+
+// FailureParams returns nil: the message needs none.
+//
+//	err.FailureParams()
+func (e *ChangedError) FailureParams() map[string]string { return nil }
+
 // CLIMissingError is a system without the `claude` command in PATH.
 //
 //	err := &claudecode.CLIMissingError{Err: exec.ErrNotFound}

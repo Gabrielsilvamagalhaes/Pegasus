@@ -1,4 +1,7 @@
-import type { ClaudeCodeRegistration } from '../../../types/claudecode/claudeCode'
+import type {
+  ClaudeCodeRegistration,
+  RegistrationState,
+} from '../../../types/claudecode/claudeCode'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ClaudeCodeService } from '../claudeCodeService'
 
@@ -10,13 +13,18 @@ export class FakeClaudeCodeService implements ClaudeCodeService {
   commandError: Error | null = null
   readError: Error | null = null
   state: ClaudeCodeRegistration
-  readonly calls: ('register' | 'unregister')[] = []
+  readonly calls: string[] = []
   readonly listeners = new Set<(connected: boolean) => void>()
 
   constructor(state: Partial<ClaudeCodeRegistration> = {}) {
     this.state = {
       cliFound: true,
-      registered: false,
+      state: 'not_registered',
+      foundCommand: '',
+      foundScope: '',
+      queryCommand: '',
+      output: '',
+      problem: '',
       relayPath: '/usr/bin/pegasus-mcp',
       relaySearched: '/usr/bin/pegasus-mcp, PATH',
       manualCommand: 'claude mcp add --scope user pegasus -- /usr/bin/pegasus-mcp',
@@ -30,11 +38,15 @@ export class FakeClaudeCodeService implements ClaudeCodeService {
   }
 
   async register(): Promise<void> {
-    this.change('register', true)
+    this.change('register', 'registered')
   }
 
   async unregister(): Promise<void> {
-    this.change('unregister', false)
+    this.change('unregister', 'not_registered')
+  }
+
+  async replace(seen: string): Promise<void> {
+    this.change(`replace ${seen}`, 'registered')
   }
 
   watchAgentConnection(listener: (connected: boolean) => void): Unsubscribe {
@@ -46,9 +58,9 @@ export class FakeClaudeCodeService implements ClaudeCodeService {
     for (const listener of this.listeners) listener(connected)
   }
 
-  private change(call: 'register' | 'unregister', registered: boolean): void {
+  private change(call: string, state: RegistrationState): void {
     this.calls.push(call)
     if (this.commandError) throw this.commandError
-    this.state.registered = registered
+    this.state.state = state
   }
 }

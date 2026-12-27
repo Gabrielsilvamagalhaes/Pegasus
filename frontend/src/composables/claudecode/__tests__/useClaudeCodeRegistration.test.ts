@@ -16,9 +16,9 @@ test('toggle registers, and removes once registered', async () => {
   const service = new FakeClaudeCodeService()
   const { state } = await open(service)
   await state.toggle()
-  expect(state.registration.value?.registered).toBe(true)
+  expect(state.registration.value?.state).toBe('registered')
   await state.toggle()
-  expect(state.registration.value?.registered).toBe(false)
+  expect(state.registration.value?.state).toBe('not_registered')
   expect(service.calls).toEqual(['register', 'unregister'])
 })
 
@@ -39,4 +39,12 @@ test('watches the agent only while the scope lives', async () => {
   expect(state.agentConnected.value).toBe(true)
   scope.stop()
   expect(service.listeners.size).toBe(0)
+})
+
+test('replace passes the command the user saw', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const { state } = await open(service)
+  await state.replace('/old')
+  expect(service.calls).toEqual(['replace /old'])
+  expect(state.registration.value?.state).toBe('registered')
 })

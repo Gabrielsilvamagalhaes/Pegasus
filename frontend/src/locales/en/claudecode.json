@@ -4,6 +4,17 @@
   "working": "Running claude…",
   "registered": "Registered in Claude Code",
   "notRegistered": "Not registered in Claude Code",
+  "otherCommandStatus": "Another pegasus server is registered",
+  "otherScopeStatus": "Registered in another scope",
+  "unknownStatus": "Registration unknown",
+  "replace": "Replace registration",
+  "otherCommand": "Claude Code has a pegasus server that runs something else: {command}",
+  "confirmReplace": "This removes the pegasus server that runs {command} and registers {relay} in its place.",
+  "confirm": "Remove and register",
+  "cancel": "Cancel",
+  "otherScope": "Claude Code has a pegasus server in another scope: {scope}. This button does not change or remove it.",
+  "unknown": "Could not tell whether Pegasus is registered. The answer of {command} is below.",
+  "manual": "To register by hand, run:",
   "agentConnected": "Agent connected",
   "noAgent": "No agent connected",
   "cliMissing": "The claude command was not found. Run this in a terminal where Claude Code is installed:",
@@ -16,6 +27,7 @@
     "timed_out": "The command took too long and was stopped: {command}",
     "relay_missing": "The pegasus-mcp relay was not found. Searched: {searched}",
     "cli_missing": "The claude command was not found.",
+    "changed": "Nothing was removed: the registration is no longer the one that was shown.",
     "unknown": "Claude Code could not be reached: {detail}"
   }
 }

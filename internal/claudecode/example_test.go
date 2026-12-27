@@ -13,10 +13,10 @@ func ExampleNewClient() {
 		Paths: map[string]string{"/usr/bin/pegasus-mcp": "/usr/bin/pegasus-mcp"},
 	}
 	client := claudecode.NewClient(runner, "/usr/bin/pegasus")
-	registration, err := client.Registration(context.Background())
-	fmt.Println(registration.CLIFound, err)
+	registration := client.Registration(context.Background())
+	fmt.Println(registration.CLIFound, registration.State)
 	fmt.Println(registration.ManualCommand)
 	// Output:
-	// false <nil>
+	// false unknown
 	// claude mcp add --scope user pegasus -- /usr/bin/pegasus-mcp
 }
