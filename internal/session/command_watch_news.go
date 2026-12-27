@@ -8,7 +8,7 @@ import (
 
 const (
 	// maxQueuedNews is how many news wait for a slow listener. Beyond it only the
-	// last of each session is kept.
+	// last of each session is kept, so more wait only when more sessions have some.
 	maxQueuedNews = 64
 	// newsPatience is how long the end of the application waits for a listener.
 	newsPatience = time.Second
@@ -36,31 +36,29 @@ func (n *newsLane[News]) post(news News) {
 	if n.isClosed {
 		return
 	}
-	if len(n.queued) >= maxQueuedNews {
-		n.dropOne()
-	}
 	n.queued = append(n.queued, news)
+	if len(n.queued) > maxQueuedNews {
+		n.dropReplaced()
+	}
 	if n.telling == nil {
 		n.telling = make(chan struct{})
 		go n.deliver(n.telling)
 	}
 }
 
-// dropOne drops the oldest news that later ones of the same session replace, or
-// the oldest of all.
-func (n *newsLane[News]) dropOne() {
+// dropReplaced drops the oldest news that later ones of the same session replace.
+// The last news of a session stay: they are how it is, and nothing tells it again.
+func (n *newsLane[News]) dropReplaced() {
 	latest := map[ID]int{}
 	for index, news := range n.queued {
 		latest[n.sessionOf(news)] = index
 	}
-	dropped := 0
 	for index, news := range n.queued {
 		if latest[n.sessionOf(news)] != index {
-			dropped = index
-			break
+			n.queued = append(n.queued[:index:index], n.queued[index+1:]...)
+			return
 		}
 	}
-	n.queued = append(n.queued[:dropped:dropped], n.queued[dropped+1:]...)
 }
 
 func (n *newsLane[News]) deliver(done chan struct{}) {
