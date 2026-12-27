@@ -12,6 +12,8 @@ import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicy
 import { policyServiceKey } from '../../../services/policy/policyService'
 import { FakeShellIntegrationService } from '../../../services/shellintegration/__tests__/FakeShellIntegrationService'
 import { shellIntegrationServiceKey } from '../../../services/shellintegration/shellIntegrationService'
+import { FakeSudoService } from '../../../services/sudo/__tests__/FakeSudoService'
+import { sudoServiceKey } from '../../../services/sudo/sudoService'
 
 /**
  * The fakes of every service the sections in `hostFormSections` and
@@ -30,5 +32,6 @@ export function hostSectionFakes(): Record<symbol, object> {
     [keyAuthServiceKey as symbol]: new FakeKeyAuthService(),
     [policyServiceKey as symbol]: new FakePolicyService(),
     [shellIntegrationServiceKey as symbol]: new FakeShellIntegrationService(),
+    [sudoServiceKey as symbol]: new FakeSudoService(),
   }
 }

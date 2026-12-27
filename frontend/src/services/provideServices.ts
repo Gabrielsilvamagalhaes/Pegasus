@@ -13,6 +13,7 @@ import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhae
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
+import * as sudoBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sudoservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
@@ -45,6 +46,8 @@ import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
 import { createWailsShellIntegrationService } from './shellintegration/wailsShellIntegrationService'
+import { sudoServiceKey } from './sudo/sudoService'
+import { createWailsSudoService } from './sudo/wailsSudoService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
 import { takeoverServiceKey } from './takeover/takeoverService'
 import { createWailsTakeoverService } from './takeover/wailsTakeoverService'
@@ -88,6 +91,7 @@ export function provideServices(app: App): void {
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
+  app.provide(sudoServiceKey, createWailsSudoService(sudoBindings, Events))
   app.provide(auditServiceKey, createWailsAuditService(auditBindings))
   app.provide(
     credentialServiceKey,

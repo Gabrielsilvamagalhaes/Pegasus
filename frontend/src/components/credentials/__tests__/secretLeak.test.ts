@@ -72,3 +72,14 @@ test('a password typed in the host form reaches the service and nothing else', a
   expect(credentials.passwords.get('a')).toBe('s3cret')
   expect(leaks(mounted)).toEqual([])
 })
+
+test('a sudo password typed in the host form reaches the service and nothing else', async () => {
+  const mounted = await mountHosts()
+  const { wrapper, submit, click } = mounted
+  await click('[data-host=b] [name=edit]')
+  await wrapper.get('[name=saved-sudo-password]').setValue('s3cret')
+  expect(leaks(mounted)).toEqual([])
+  await submit('.editor form')
+  expect(wrapper.find('.editor').exists()).toBe(false)
+  expect(leaks(mounted)).toEqual([])
+})

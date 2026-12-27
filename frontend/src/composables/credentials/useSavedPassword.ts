@@ -3,6 +3,12 @@ import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { CredentialService } from '../../services/credentials/credentialService'
 import type { HostId } from '../../types/hosts/host'
 
+/** The calls about one kind of saved password, which other kinds have too. */
+export type SavedPasswordCalls = Pick<
+  CredentialService,
+  'hasPassword' | 'savePassword' | 'forgetPassword'
+>
+
 /** Whether a host has a saved password. The password itself never comes back. */
 export interface SavedPassword {
   saved: Ref<boolean>
@@ -18,7 +24,7 @@ export interface SavedPassword {
  *
  * @example const { saved, load, forget } = useSavedPassword(service); await load(host.id)
  */
-export function useSavedPassword(service: CredentialService): SavedPassword {
+export function useSavedPassword(service: SavedPasswordCalls): SavedPassword {
   const saved = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
   async function update(read: () => Promise<boolean>): Promise<void> {
