@@ -3,7 +3,8 @@ import { type AuditEntry, auditDecisions, auditOutcomes } from '../../types/audi
 import type { AuditService } from './auditService'
 
 /** As the backend sends it: the generated types are wider than these unions. */
-export type SentAuditEntry = Omit<AuditEntry, 'parts' | 'decision' | 'outcome'> & {
+export type SentAuditEntry = Omit<AuditEntry, 'session' | 'parts' | 'decision' | 'outcome'> & {
+  session: AuditEntry['session'] | null
   parts: AuditEntry['parts'] | null
   decision: string
   outcome: string
@@ -22,6 +23,7 @@ export interface AuditBindings {
 function readEntry(sent: SentAuditEntry): AuditEntry {
   return {
     ...sent,
+    session: sent.session ?? [],
     parts: sent.parts ?? [],
     decision: auditDecisions.find((known) => known === sent.decision) ?? 'undecided',
     outcome: auditOutcomes.find((known) => known === sent.outcome) ?? 'unknown',

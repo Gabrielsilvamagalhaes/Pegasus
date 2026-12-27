@@ -82,3 +82,10 @@ func TestAuditServiceFailuresCarryACode(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAuditEntryShowsWhatHidesInASessionID(t *testing.T) {
+	shown := shownEntry(audit.Entry{Attempt: audit.Attempt{SessionID: "a\u202eb"}})
+	if len(shown.Session) != 3 || !shown.Session[1].Escaped {
+		t.Errorf("Session = %+v, want the mark escaped", shown.Session)
+	}
+}

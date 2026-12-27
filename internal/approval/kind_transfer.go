@@ -1,0 +1,37 @@
+package approval
+
+import (
+	"strconv"
+	"strings"
+)
+
+// TransferKind is a file to copy between this computer and a host. It is asked
+// about every time: no answer to it is kept (issue #24).
+const TransferKind Kind = "transfer"
+
+// TransferSummary is what the user is shown of a transfer. No field may hold a
+// line break, except HostName, which comes last.
+//
+//	approval.TransferSummary{Direction: "upload", From: "/tmp/a", To: "/srv/a", Size: 3, HostName: "web-1"}
+type TransferSummary struct {
+	Direction  string
+	From       string
+	To         string
+	Size       int64
+	Overwrites bool
+	HostName   string
+}
+
+// Text returns the summary one field a line, in the order the interface reads
+// them in.
+//
+//	request.Text = summary.Text()
+func (s TransferSummary) Text() string {
+	destination := "new"
+	if s.Overwrites {
+		destination = "overwrite"
+	}
+	return strings.Join([]string{
+		s.Direction, s.From, s.To, strconv.FormatInt(s.Size, 10), destination, s.HostName,
+	}, "\n")
+}

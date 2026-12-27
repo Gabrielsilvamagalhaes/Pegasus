@@ -38,6 +38,8 @@ func agentTools(deps dependencies) []mcp.Tool {
 		mcp.NewRunCommandTool(deps.agentSessions),
 		mcp.NewRunCommandOutputTool(deps.agentSessions),
 		mcp.NewReadScreenTool(deps.agentSessions),
+		mcp.NewUploadFileTool(),
+		mcp.NewDownloadFileTool(),
 	}
 }
 
@@ -49,6 +51,7 @@ func agentGates(deps dependencies) []mcp.Gate {
 		deps.panicGate,
 		mcp.NewControlGate(deps.agentSessions),
 		mcp.NewPolicyGate(deps.agentSessions, deps.registry, deps.hosts),
+		newTransferGate(deps),
 		mcp.NewApprovalGate(deps.agentSessions, deps.approvals),
 	}
 }

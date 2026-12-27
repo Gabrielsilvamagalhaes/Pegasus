@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
@@ -22,6 +23,7 @@ const auditWriteLimit = 10 * time.Second
 type AuditJournal interface {
 	Begin(ctx context.Context, attempt audit.Attempt) (audit.EntryID, error)
 	Finish(ctx context.Context, id audit.EntryID, result audit.Result) error
+	Describe(ctx context.Context, id audit.EntryID, text string) error
 }
 
 // SessionDirectory tells which sessions are live. *session.Registry implements
@@ -35,6 +37,10 @@ type SessionDirectory interface {
 type auditGate struct {
 	journal   AuditJournal
 	directory SessionDirectory
+
+	mutex sync.Mutex
+	// opened is what tells the sessions of a client, see knownSession.
+	opened []openedSession
 }
 
 // NewAuditGate returns the gate that records every command of an agent, also
@@ -50,10 +56,16 @@ func NewAuditGate(journal AuditJournal, directory SessionDirectory) Gate {
 
 // Pass implements Gate.
 func (g *auditGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
-	if call.Tool != RunCommandName {
+	switch call.Tool {
+	case RunCommandName:
+		return g.record(ctx, call, next)
+	case UploadFileName, DownloadFileName:
+		return g.recordTransfer(ctx, call, next)
+	case OpenSessionName:
+		return g.noteOpened(ctx, call, next)
+	default:
 		return next(ctx, call)
 	}
-	return g.record(ctx, call, next)
 }
 
 // record writes the entry before anything happens, so that nothing runs without
@@ -89,7 +101,12 @@ func (g *auditGate) attemptOf(call ToolCall) audit.Attempt {
 	attempt := audit.Attempt{ClientID: audit.ClientID(call.Client)}
 	switch input := call.Input.(type) {
 	case RunCommandInput:
-		attempt.SessionID, attempt.Command = input.SessionID, input.Command
+		attempt.SessionID, attempt.Command = g.knownSession(call.Client, input.SessionID), input.Command
+		g.nameHost(&attempt)
+	case UploadFileInput, DownloadFileInput:
+		asked, _ := transferCallOf(input)
+		attempt.SessionID = g.knownSession(call.Client, asked.sessionID)
+		attempt.Command = askedTransfer(call.Tool, asked.request)
 		g.nameHost(&attempt)
 	case RefusedInput:
 		attempt.Command, attempt.InvalidInput = string(input.Arguments), true

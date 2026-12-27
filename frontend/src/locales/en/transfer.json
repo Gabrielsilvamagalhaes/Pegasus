@@ -1,0 +1,18 @@
+{
+  "title": "The agent wants to copy a file",
+  "direction": {
+    "upload": "Upload from this computer to {host}",
+    "download": "Download from {host} to this computer"
+  },
+  "upload": {
+    "from": "Read this file of your computer:",
+    "to": "Write it on the host:"
+  },
+  "download": {
+    "from": "Read this file of the host:",
+    "to": "Write it on your computer:"
+  },
+  "size": "Size: {bytes} bytes",
+  "overwrites": "A file is already there and will be overwritten.",
+  "newFile": "A new file: nothing is overwritten."
+}

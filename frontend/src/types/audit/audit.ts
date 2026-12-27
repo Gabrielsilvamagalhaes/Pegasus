@@ -23,7 +23,8 @@ export interface AuditEntry {
   /** Milliseconds since 1970. */
   at: number
   clientId: string
-  sessionId: string
+  /** The session ID, with what would hide in it escaped. */
+  session: ApprovalPart[]
   /** Empty, like `hostName`, when the session named no saved host. */
   hostId: string
   hostName: string

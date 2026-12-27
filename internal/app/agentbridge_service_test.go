@@ -134,3 +134,21 @@ func TestAgentGatesAuditThenApplyThePolicyThenAsk(t *testing.T) {
 		t.Errorf("the approval gate is at %d of %d, want it last", previous, len(gates))
 	}
 }
+
+// The audit sees what every other gate answered only while it is the first one
+// (issue #24, f49): without it an agent leaves no trace.
+func TestTheAuditGateIsRegisteredFirst(t *testing.T) {
+	gates := agentGates(dependencies{})
+	if len(gates) == 0 || reflect.TypeOf(gates[0]) != reflect.TypeOf(mcp.NewAuditGate(nil, nil)) {
+		t.Errorf("agentGates() = %T, want the audit gate first", gates)
+	}
+}
+
+func TestTheTransferGateStandsBeforeTheApprovalGate(t *testing.T) {
+	gates := agentGates(dependencies{})
+	want := reflect.TypeOf(mcp.NewTransferGate(nil, nil, nil, nil))
+	index := slices.IndexFunc(gates, func(gate mcp.Gate) bool { return reflect.TypeOf(gate) == want })
+	if index != len(gates)-2 {
+		t.Errorf("the transfer gate is at %d of %d, want it right before the approval gate", index, len(gates))
+	}
+}

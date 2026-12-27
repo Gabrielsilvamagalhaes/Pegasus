@@ -134,3 +134,7 @@ type RecordedHost struct {
 	ID   host.ID `json:"id"`
 	Name string  `json:"name"`
 }
+
+// InvalidSessionID is recorded in place of a session ID that names no live
+// session of the client that sent it: the agent chooses those bytes.
+const InvalidSessionID = "invalid"

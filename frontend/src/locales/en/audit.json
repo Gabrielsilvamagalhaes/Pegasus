@@ -11,7 +11,8 @@
   "exitCode": "Exit code {code}",
   "invalidInput": "The call did not fit the tool. These are the arguments it sent:",
   "cut": "Too long to keep whole: the rest is not recorded.",
-  "origin": "Client {client}, session {session}",
+  "origin": "Client {client}, session:",
+  "invalidSession": "Not a session of this client",
   "decision": {
     "undecided": "Not decided",
     "allowed_by_policy": "Allowed by policy",
