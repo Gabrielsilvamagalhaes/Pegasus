@@ -61,7 +61,9 @@ type Outcome string
 // The outcomes of a command.
 const (
 	// OutcomePending is an entry without a result: the call is still in
-	// progress, or its result could not be written.
+	// progress, or its result could not be written. The next run of the
+	// application makes it OutcomeUnknown, or OutcomeNotRun for a file transfer
+	// that did not start.
 	OutcomePending Outcome = "pending"
 	// OutcomeRunning means that the command outlasted its call, and that its
 	// end was not seen since.

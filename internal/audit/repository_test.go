@@ -152,17 +152,17 @@ func TestCommandsOfAnEarlierRunAreNotRunningForever(t *testing.T) {
 	}
 	begin(t, journal, Attempt{})
 	reopened := openJournal(t, path)
-	if closed, err := reopened.CloseInterrupted(context.Background()); closed != 1 || err != nil {
-		t.Errorf("CloseInterrupted() = %d, %v; want one", closed, err)
+	if closed, err := reopened.CloseInterrupted(context.Background()); closed != 2 || err != nil {
+		t.Errorf("CloseInterrupted() = %d, %v; want two", closed, err)
 	}
-	got := []Outcome{}
+	got, decisions := []Outcome{}, []Decision{}
 	for _, entry := range listed(t, reopened, Query{}).Entries {
-		got = append(got, entry.Outcome)
-		if entry.Outcome == OutcomeUnknown && entry.Decision != "approved" {
-			t.Errorf("entry = %+v, want its decision kept", entry)
-		}
+		got, decisions = append(got, entry.Outcome), append(decisions, entry.Decision)
 	}
-	if want := []Outcome{OutcomePending, OutcomeNotRun, OutcomeCompleted, OutcomeUnknown}; !slices.Equal(got, want) {
+	if want := []Outcome{OutcomeUnknown, OutcomeNotRun, OutcomeCompleted, OutcomeUnknown}; !slices.Equal(got, want) {
 		t.Errorf("outcomes = %q, want %q", got, want)
+	}
+	if want := []Decision{"", "denied", "approved", "approved"}; !slices.Equal(decisions, want) {
+		t.Errorf("decisions = %q, want them kept: %q", decisions, want)
 	}
 }

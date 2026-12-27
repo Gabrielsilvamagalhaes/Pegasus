@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"net"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -53,8 +54,22 @@ type interruptedLog interface {
 	CloseInterrupted(ctx context.Context) (int64, error)
 }
 
-// closeInterruptedEntries runs before an agent can connect. A log that cannot be
-// written is no reason not to start: no command runs without it.
+// journaledServer closes the entries of an earlier run before an agent can
+// connect. Only the application that owns the agent socket gets to serve, so a
+// second one leaves the commands that run in the first alone (issue #22, f87).
+type journaledServer struct {
+	agentServer
+	log interruptedLog
+}
+
+// Serve implements agentServer.
+func (j journaledServer) Serve(ctx context.Context, listener net.Listener) error {
+	closeInterruptedEntries(ctx, j.log)
+	return j.agentServer.Serve(ctx, listener)
+}
+
+// closeInterruptedEntries fails silently: a log that cannot be written is no
+// reason not to serve, since no command runs without it.
 func closeInterruptedEntries(ctx context.Context, log interruptedLog) {
 	closed, err := log.CloseInterrupted(ctx)
 	if err != nil {
