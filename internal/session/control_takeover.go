@@ -13,6 +13,7 @@ func (t *commandTerminal) yieldToUser() {
 	t.yieldCommand()
 	t.yieldLoad()
 	t.enter(t.phase) // wakes the calls that wait for the prompt
+	t.wake()         // for watchCommand
 }
 
 func (t *commandTerminal) yieldCommand() {

@@ -135,12 +135,14 @@ func (f *FakeIntegratedShell) Print(text string) { _, _ = io.WriteString(f.remot
 func (f *FakeIntegratedShell) serve() {
 	f.Print("Welcome\r\n" + fakePrompt)
 	for {
-		line, ok := f.readUntil("\r", "\x18\x1f")
+		line, ok := f.readUntil("\r", "\x18\x1f", "\x03")
 		switch {
 		case !ok:
 			return
 		case strings.HasSuffix(line, "\x18\x1f"):
 			f.takeCommand()
+		case strings.HasSuffix(line, "\x03"):
+			f.prompt()
 		case strings.Contains(line, "__pegasus_script"):
 			f.load(line)
 		default:
@@ -163,9 +165,10 @@ func (f *FakeIntegratedShell) load(loader string) {
 	f.prompt()
 }
 
-// runLine takes a line of the user, and shows it as the output.
+// runLine takes a line of the user, and shows it as the output. An empty one runs
+// nothing.
 func (f *FakeIntegratedShell) runLine(line string) {
-	if key := f.Key(); key != "" {
+	if key := f.Key(); key != "" && line != "\r" {
 		f.Print("\x1b]133;S;aid=" + key + "\x07")
 	}
 	f.Print(line + "\n")
@@ -213,19 +216,29 @@ func decodeCommand(encoded string) string {
 }
 
 // readUntil waits for one of the ends to be typed and returns what came up to
-// it, or false when the shell ended.
+// the first of them, or false when the shell ended.
 func (f *FakeIntegratedShell) readUntil(ends ...string) (string, bool) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	for !f.ended {
-		for _, end := range ends {
-			if at := bytes.Index(f.typed.Bytes(), []byte(end)); at >= 0 {
-				return string(f.typed.Next(at + len(end))), true
-			}
+		if length := lengthUntil(f.typed.Bytes(), ends); length > 0 {
+			return string(f.typed.Next(length)), true
 		}
 		f.more.Wait()
 	}
 	return "", false
+}
+
+// lengthUntil returns 0 when there is no end yet.
+func lengthUntil(typed []byte, ends []string) int {
+	length := 0
+	for _, end := range ends {
+		at := bytes.Index(typed, []byte(end))
+		if at >= 0 && (length == 0 || at+len(end) < length) {
+			length = at + len(end)
+		}
+	}
+	return length
 }
 
 // FakeIntegratedServer gives every connection a FakeIntegratedShell of its own.

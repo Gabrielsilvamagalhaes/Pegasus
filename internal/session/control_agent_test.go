@@ -54,16 +54,26 @@ func TestTheFirstKeyTakesTheTerminalAndOnlyHandBackReturnsIt(t *testing.T) {
 			desk.press(t, "s")
 			desk.expectController(t, session.ControllerUser)
 			desk.handBack(t)
-			desk.handBack(t)
+			if err := desk.HandBack(desk.id); err != nil {
+				t.Errorf("HandBack() of a terminal of the agent error = %v, want nothing to happen", err)
+			}
 			desk.expectController(t, session.ControllerAgent)
-			want := []session.ControlState{
-				{SessionID: desk.id, Controller: session.ControllerUser}, {SessionID: desk.id, Controller: session.ControllerAgent},
+			blocks := []session.HandBackBlock{session.BlockPromptOutdated, session.NotBlocked}
+			if isOff {
+				blocks = blocks[1:]
 			}
-			if got := []session.ControlState{<-changes, <-changes}; !slices.Equal(got, want) || len(changes) != 0 {
-				t.Errorf("changes = %+v and %d more, want %+v", got, len(changes), want)
+			want := []session.ControlState{}
+			for _, block := range blocks {
+				want = append(want, session.ControlState{SessionID: desk.id, Controller: session.ControllerUser, Blocked: block})
 			}
-			if controls := desk.Controls(); !slices.Equal(controls, want[1:]) {
-				t.Errorf("Controls() = %+v, want %+v", controls, want[1:])
+			want = append(want, session.ControlState{SessionID: desk.id, Controller: session.ControllerAgent})
+			for step, state := range want {
+				if got := <-changes; got != state {
+					t.Errorf("change %d = %+v, want %+v", step, got, state)
+				}
+			}
+			if controls := desk.Controls(); len(changes) != 0 || !slices.Equal(controls, want[len(want)-1:]) {
+				t.Errorf("Controls() = %+v and %d more changes, want the agent alone", controls, len(changes))
 			}
 		})
 	}

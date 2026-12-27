@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"errors"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/osc133"
@@ -14,20 +13,27 @@ import (
 type HandBackBlock string
 
 // The user hands a terminal back at a clean prompt only: one of the shell itself,
-// with nothing typed that it still has to read. Anywhere else the first command
-// of the agent would be typed into whatever runs there.
+// that came after every key they typed. Anywhere else the first command of the
+// agent would be typed into whatever runs there.
 const (
 	// NotBlocked is also for a session without shell integration, where nothing is
 	// ever typed for the agent.
 	NotBlocked HandBackBlock = ""
 	// BlockCommandRunning means that no prompt came since the last line.
 	BlockCommandRunning HandBackBlock = "command_running"
+	// BlockOtherPrompt means that something else than the shell of the session
+	// shows a prompt: a program, or a shell in its place. After "exec bash", or
+	// when the shell lost its prompt hook, the terminal never goes back.
+	BlockOtherPrompt HandBackBlock = "other_prompt"
 	// BlockLineWaiting means that a line waited for the shell when it showed its
 	// prompt. The shell runs it next.
 	BlockLineWaiting HandBackBlock = "line_waiting"
 	// BlockPromptUnknown means that something changed the hooks the shell tells
 	// about its prompt with. They are back since, so the next prompt will do.
 	BlockPromptUnknown HandBackBlock = "prompt_unknown"
+	// BlockPromptOutdated means that the prompt may be older than a key of the
+	// user. The one after Ctrl+C, or Enter on an empty line, will do.
+	BlockPromptOutdated HandBackBlock = "prompt_outdated"
 )
 
 // ErrPromptNotClean means that the terminal was not handed back, see
@@ -57,70 +63,58 @@ const (
 	promptIsClean   = 1
 )
 
-// userLines is about the lines the user entered since the last clean prompt.
-type userLines struct {
-	// isEntered is set by the first of them.
-	isEntered bool
-	// isAhead is set by one that the shell was not at its prompt for. It may still
-	// be on its way to the server, after the prompt that seems to follow it.
-	isAhead bool
-	// recent is the end of the output since that prompt.
-	recent []byte
-	// block is why the terminal is busy.
-	block HandBackBlock
-}
-
-// noteLines runs before the phase changes. A second line in the same keys is
-// ahead of the shell as well.
-func (t *commandTerminal) noteLines(keys []byte) {
-	at := bytes.IndexAny(keys, entersLine)
-	if at < 0 {
-		return
-	}
-	isMore := bytes.ContainsAny(keys[at+1:], entersLine)
-	t.lines = userLines{isEntered: true, isAhead: t.phase != phaseIdle || isMore, block: BlockCommandRunning}
-}
-
-// noteLineStart is the shell taking a line. At a prompt that seemed clean, it is
-// one of the user that was still on its way. If they handed the terminal back in
-// between, it is theirs again, as with any key. The line that runs a command of
-// the agent starts in phaseSending.
+// noteLineStart is the shell taking a line of the user: the one that takes a
+// command of the agent prints no such marker. If they handed the terminal back in
+// between, it is theirs again, as with any key. Until the shell says that it got
+// the keys that announce a command, they may be going to that line, and then the
+// command is not given to anybody.
 func (t *commandTerminal) noteLineStart() {
-	if t.phase != phaseIdle && t.phase != phaseBusy {
+	isSending := t.phase == phaseSending && !t.run.isAsked
+	if t.phase != phaseIdle && t.phase != phaseBusy && !isSending {
 		return
 	}
-	t.lines.isEntered, t.lines.block = true, BlockCommandRunning
-	t.enter(phaseBusy)
+	t.lines.take()
 	if t.control.take() {
 		t.yieldToUser()
 	}
-}
-
-// noteEditorOutput finds a line typed ahead that the shell took and does not run
-// yet, because it is only the first of a command. The line editor says so where
-// bracketed paste is on, and nothing does where it is off.
-func (t *commandTerminal) noteEditorOutput(raw []byte) {
-	if t.phase != phaseIdle || !t.lines.isAhead {
+	if t.phase == phaseSending {
+		t.loseTrigger()
 		return
 	}
-	t.lines.recent = append(t.lines.recent, raw...)
-	if bytes.Contains(t.lines.recent, []byte(editorOff)) {
-		t.noteLineStart()
-		return
-	}
-	t.lines.recent = bytes.Clone(t.lines.recent[max(0, len(t.lines.recent)-len(editorOff)+1):])
+	t.enter(phaseBusy)
 }
 
-// notePrompt frees the terminal at a clean prompt, and at any while the user
-// entered no line: then none can be waiting.
+// loseTrigger ends the wait for a shell that does something else, which must get
+// the keys of the user and be seen.
+func (t *commandTerminal) loseTrigger() {
+	t.takeBack()
+	t.endRun(t.run, 0, false)
+	t.enter(phaseBusy)
+	t.stopHiding()
+	t.releaseHeld()
+}
+
+// noteOtherPrompt runs with all output.
+func (t *commandTerminal) noteOtherPrompt(raw []byte) {
+	isProgram := t.phase == phaseRunning || t.phase == phaseBusy && t.lines.isTaken
+	if isProgram && t.lines.noteEditor(raw) {
+		t.control.noteBlock(t.handBackBlock())
+	}
+}
+
+// notePrompt frees the terminal at a clean prompt that is past the user, and at
+// any while they typed nothing: then nothing of theirs can be waiting.
 func (t *commandTerminal) notePrompt(marker osc133.Marker) {
+	t.lines.pass(t.phase != phaseIdle && t.phase != phaseBusy)
 	isClean := marker.HasNumber && marker.Number == promptIsClean
-	t.lines.recent = nil
+	isUntouched := !t.lines.isEntered && t.lines.arePast()
 	switch {
-	case isClean || !t.lines.isEntered:
+	case isUntouched, isClean && t.lines.arePast():
 		t.lines.isEntered = false
 		t.enter(phaseIdle)
 		return
+	case isClean:
+		t.lines.block = BlockPromptOutdated
 	case marker.HasNumber && marker.Number == promptWithInput:
 		t.lines.block = BlockLineWaiting
 	default:
@@ -130,10 +124,15 @@ func (t *commandTerminal) notePrompt(marker osc133.Marker) {
 }
 
 func (t *commandTerminal) handBackBlock() HandBackBlock {
-	switch t.phase {
-	case phaseIdle, phaseUnavailable:
+	isProgram := t.phase == phaseRunning || t.phase == phaseBusy && t.lines.block == BlockCommandRunning
+	switch {
+	case t.phase == phaseUnavailable, t.phase == phaseIdle && t.lines.arePast():
 		return NotBlocked
-	case phaseBusy:
+	case t.phase == phaseIdle:
+		return BlockPromptOutdated
+	case isProgram && t.lines.hasOtherPrompt:
+		return BlockOtherPrompt
+	case t.phase == phaseBusy && t.lines.block != NotBlocked:
 		return t.lines.block
 	default:
 		return BlockCommandRunning
@@ -141,13 +140,8 @@ func (t *commandTerminal) handBackBlock() HandBackBlock {
 }
 
 // handBack lets the agent type again, and read what the terminal showed since
-// the user took over. arrive waits until the server has all that was typed.
-func (t *commandTerminal) handBack(arrive func() error) error {
-	if t.isLineAhead() {
-		if err := arrive(); err != nil {
-			return err
-		}
-	}
+// the user took over. A key that is being typed comes first.
+func (t *commandTerminal) handBack() error {
 	t.typing.Lock()
 	defer t.typing.Unlock()
 	t.mutex.Lock()
@@ -156,10 +150,4 @@ func (t *commandTerminal) handBack(arrive func() error) error {
 		return &HandBackError{Block: block}
 	}
 	return t.control.giveBack()
-}
-
-func (t *commandTerminal) isLineAhead() bool {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	return t.lines.isAhead && t.handBackBlock() == NotBlocked
 }

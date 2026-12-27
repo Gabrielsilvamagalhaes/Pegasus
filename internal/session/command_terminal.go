@@ -38,10 +38,6 @@ const (
 // output is something else, and the user must see it.
 const maxHidden = 256 * 1024
 
-// entersLine holds the keys that can make a shell leave its prompt: Enter,
-// Ctrl+J, Ctrl+O, Ctrl+D, and Ctrl+X, which starts key sequences.
-const entersLine = "\r\n\x0f\x04\x18"
-
 // modeSwitch matches the sequences that switch a mode of the terminal, which
 // must reach it even when they come among output that is hidden.
 var modeSwitch = regexp.MustCompile(`\x1b\[\?[0-9;]*[hl]|\x1b[=>]`)
@@ -98,13 +94,22 @@ type commandTerminal struct {
 	control *terminalControl
 	turn    *userTurn
 	lines   userLines
+	// shown is the output of the session as the user saw it.
+	shown recording
+	// sudoFeedback matches what must not be read after sudoPrompt.
+	sudoFeedback *regexp.Regexp
+	watching     commandWatch
+	// unreported are the commands that ended and whose observer did not hear yet.
+	unreported []*commandRun
 }
 
 func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits CommandLimits) *commandTerminal {
+	sudoPrompt := "[pegasus sudo " + rand.Text()[:10] + "] password: "
 	return &commandTerminal{
 		session: session, shell: shell, server: server, limits: limits.withDefaults(),
-		key: rand.Text(), loadID: rand.Text(), sudoPrompt: "[pegasus sudo " + rand.Text()[:10] + "] password: ",
-		work: make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
+		key: rand.Text(), loadID: rand.Text(), sudoPrompt: sudoPrompt, sudoFeedback: feedbackAfter(sudoPrompt),
+		watching: commandWatch{clock: systemCommandClock{}},
+		work:     make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
 }
 
@@ -201,7 +206,7 @@ func (t *commandTerminal) hold(keys []byte) {
 }
 
 func (t *commandTerminal) noteUserKeys(keys []byte) {
-	t.noteLines(keys)
+	t.lines.send(keys)
 	switch {
 	case t.phase == phaseUnavailable:
 		t.noteUnreadKeys(keys)
@@ -210,6 +215,8 @@ func (t *commandTerminal) noteUserKeys(keys []byte) {
 		t.giveUp("the user typed first")
 	case t.phase == phaseIdle && bytes.ContainsAny(keys, entersLine):
 		t.enter(phaseBusy)
+	default:
+		t.control.noteBlock(t.handBackBlock())
 	}
 }
 

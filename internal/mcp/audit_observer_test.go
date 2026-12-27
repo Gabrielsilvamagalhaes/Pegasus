@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -136,29 +137,96 @@ func TestACallWithInvalidArgumentsIsRecordedBounded(t *testing.T) {
 	}
 }
 
-func TestTheEndOfALongCommandIsRecordedWhenItIsSeen(t *testing.T) {
-	journal := openAuditJournal(t)
-	release := make(chan struct{})
-	directory := &FakeLateDirectory{}
-	desk := newCommandDesk(t, func(string, func(string)) int { <-release; return 3 },
-		NewAuditGate(journal, directory), FakePolicyGate{Decision: AllowedByPolicy})
-	directory.registry = desk.registry
-	desk.open(t)
+// f48: whatever the agent does, the entry of a command ends as the command did.
+func TestTheEndOfACommandIsRecordedWithoutTheAgent(t *testing.T) {
+	for name, meanwhile := range map[string]func(desk *commandDesk, cancel context.CancelFunc, results <-chan *mcpsdk.CallToolResult){
+		"the call is cancelled": func(_ *commandDesk, cancel context.CancelFunc, _ <-chan *mcpsdk.CallToolResult) { cancel() },
+		"nobody asks how it ended": func(desk *commandDesk, _ context.CancelFunc, results <-chan *mcpsdk.CallToolResult) {
+			receive(t, results)
+			receive(t, desk.start(t.Context(), "refused meanwhile"))
+		},
+		"the agent leaves": func(desk *commandDesk, _ context.CancelFunc, results <-chan *mcpsdk.CallToolResult) {
+			receive(t, results)
+			_ = desk.agent.Close()
+		},
+		"the user takes over": func(desk *commandDesk, _ context.CancelFunc, results <-chan *mcpsdk.CallToolResult) {
+			desk.press(t, "k")
+			receive(t, results)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			journal, release := openAuditJournal(t), make(chan struct{})
+			desk := newLongDesk(t, journal, release)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			results := desk.start(ctx, "sleep 300")
+			desk.awaitShown(t, "started\r\n")
+			meanwhile(desk, cancel, results)
+			awaitOutcome(t, journal, audit.OutcomeRunning)
+			close(release)
+			awaitOutcome(t, journal, audit.OutcomeCompleted)
+			expectEntry(t, recorded(t, journal)[0], AllowedByPolicy, audit.OutcomeCompleted, 3)
+		})
+	}
+}
+
+func TestTheEndOfTheSessionClosesTheEntry(t *testing.T) {
+	journal, release := openAuditJournal(t), make(chan struct{})
+	defer close(release)
+	desk := newLongDesk(t, journal, release)
 	receive(t, desk.start(t.Context(), "sleep 300"))
-	expectEntry(t, recorded(t, journal)[0], AllowedByPolicy, audit.OutcomeRunning, -1)
-	// A command refused meanwhile leaves the first one followed.
-	receive(t, desk.start(t.Context(), "ls"))
-	close(release)
-	read := ReadCommandInput{SessionID: desk.id}
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
-		output := answered[RunCommandOutput](t, call(t, desk.agent, RunCommandOutputName, read))
-		if output.Status == StatusCompleted {
-			break
+	awaitOutcome(t, journal, audit.OutcomeRunning)
+	if err := desk.registry.Sessions().Close(desk.id); err != nil {
+		t.Fatal(err)
+	}
+	// Close waits for the entry, or an application that quits would lose it.
+	expectEntry(t, recorded(t, journal)[0], AllowedByPolicy, audit.OutcomeUnknown, -1)
+}
+
+func TestACallCancelledBeforeItsCommandWasTakenDidNotRun(t *testing.T) {
+	journal := openAuditJournal(t)
+	gate, ctx := NewAuditGate(journal, FakeSessionDirectory{}), t.Context()
+	_, _ = gate.Pass(ctx, commandCall(), func(_ context.Context, call ToolCall) (ToolOutput, error) {
+		call.Decide(ApprovedByUser)
+		return nil, context.Canceled
+	})
+	expectEntry(t, recorded(t, journal)[0], ApprovedByUser, audit.OutcomeNotRun, -1)
+}
+
+// The two may end in any order, also at once.
+func TestAnEntryEndsAsItsCommandDidInAnyOrder(t *testing.T) {
+	code := 3
+	for name, ending := range map[audit.Outcome]session.CommandEnding{
+		audit.OutcomeCompleted: {State: session.CommandCompleted, ExitCode: code},
+		audit.OutcomeNotRun:    {State: session.CommandNotRun},
+		audit.OutcomeUnknown:   {State: session.CommandLost},
+	} {
+		for range 200 {
+			journal := &FakeAuditJournal{}
+			entry := &commandEntry{gate: &auditGate{journal: journal}}
+			entry.CommandGiven()
+			both := sync.WaitGroup{}
+			both.Go(func() { entry.CommandEnded(ending) })
+			both.Go(func() { entry.callReturned(audit.Result{Decision: "approved", Outcome: audit.OutcomeUnknown}) })
+			both.Wait()
+			results := journal.Results()
+			last := results[len(results)-1]
+			if last.Outcome != name || last.Decision != "approved" || (last.ExitCode != nil) != (name == audit.OutcomeCompleted) {
+				t.Fatalf("recorded %+v, want %s last", results, name)
+			}
 		}
 	}
-	entries := recorded(t, journal)
-	expectEntry(t, entries[0], AllowedByPolicy, audit.OutcomeCompleted, 3)
-	expectEntry(t, entries[1], AllowedByPolicy, audit.OutcomeNotRun, -1)
+}
+
+func TestAnEndThatTheCallKnewIsWrittenOnce(t *testing.T) {
+	code, journal := 0, &FakeAuditJournal{}
+	entry := &commandEntry{gate: &auditGate{journal: journal}}
+	entry.CommandGiven()
+	entry.callReturned(audit.Result{Outcome: audit.OutcomeCompleted, ExitCode: &code})
+	entry.CommandEnded(session.CommandEnding{State: session.CommandCompleted})
+	if got := journal.Results(); len(got) != 1 {
+		t.Errorf("recorded %+v, want one result", got)
+	}
 }
 
 func TestACommandThatCannotBeRecordedDoesNotRun(t *testing.T) {
@@ -206,16 +274,29 @@ func TestAFailureAfterAnAllowedCommandIsNotTakenForNotRun(t *testing.T) {
 	}
 }
 
-func TestAnEndReadWhileAnotherCommandIsInFlightIsNotAttributed(t *testing.T) {
-	gate := NewAuditGate(FakeFailingJournal{}, &FakeLateDirectory{}).(*auditGate)
-	held := runningEntry{id: 1}
-	gate.follow("s", held, audit.OutcomeRunning)
-	gate.enter("s")
-	if gate.release("s", held) {
-		t.Error("release() = true while a command is in flight")
-	}
-	gate.leave("s")
-	if !gate.release("s", held) || gate.release("s", held) {
-		t.Error("release() must succeed once")
+// newLongDesk has commands that end with the exit code 3 once release is closed.
+func newLongDesk(t *testing.T, journal AuditJournal, release <-chan struct{}) *commandDesk {
+	t.Helper()
+	directory := &FakeLateDirectory{}
+	desk := newCommandDesk(t, func(_ string, print func(string)) int {
+		print("started\r\n")
+		<-release
+		return 3
+	}, NewAuditGate(journal, directory), FakePolicyGate{Decision: AllowedByPolicy})
+	directory.registry = desk.registry
+	return desk.open(t)
+}
+
+func commandCall() ToolCall {
+	return ToolCall{Tool: RunCommandName, Input: RunCommandInput{Command: "ls"}, record: &callRecord{}}
+}
+
+// awaitOutcome waits for the outcome of the first command.
+func awaitOutcome(t *testing.T, journal *audit.Repository, want audit.Outcome) {
+	t.Helper()
+	for limit := time.Now().Add(5 * time.Second); recorded(t, journal)[0].Outcome != want; time.Sleep(time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatalf("entry = %+v, want the outcome %s", recorded(t, journal)[0], want)
+		}
 	}
 }
