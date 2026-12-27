@@ -3,6 +3,7 @@ import { textFields } from '../../services/credentials/fieldInUse'
 import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 
 const keyboardEvents = ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste'] as const
+const tabStops = 'button:not(:disabled), input, textarea, select'
 const controls = `button:not(:disabled), label, ${textFields}`
 
 function swallow(event: Event): void {
@@ -16,21 +17,37 @@ function blurField(target: EventTarget | null): void {
   if (target instanceof HTMLElement && target.matches(textFields)) target.blur()
 }
 
+function isOnScreen(layer: Element): boolean {
+  return !layer.closest('[inert]')
+}
+
 /**
  * Tells the keys that may not reach their target. Secret layers mark themselves
  * with `data-secret-layer`. While all of them wait under another layer, such as
- * the host editor, the keyboard belongs to that one.
+ * the host editor, the keyboard belongs to that one. An interruption never waits.
  */
 function useKeyOwnership(): (target: EventTarget | null) => boolean {
   const entries = useSecretEntryStore()
   return (target) => {
+    if (entries.interrupted) return true
     if (!entries.held) return false
     const layers = [...document.querySelectorAll('[data-secret-layer]')]
-    const onScreen = layers.filter((layer) => !layer.closest('[inert]'))
+    const onScreen = layers.filter(isOnScreen)
     if (layers.length > 0 && onScreen.length === 0) return false
-    if (entries.interrupted) return true
     return !(target instanceof Node && onScreen.some((layer) => layer.contains(target)))
   }
+}
+
+/** Takes Tab from one end of a dialog to the other: outside it would be stuck. */
+function keepTabInside(event: Event): void {
+  if (!(event instanceof KeyboardEvent) || event.type !== 'keydown' || event.key !== 'Tab') return
+  const layer = event.target instanceof Element && event.target.closest('[data-secret-layer]')
+  if (!layer || !isOnScreen(layer)) return
+  const stops = [...layer.querySelectorAll<HTMLElement>(tabStops)]
+  const [from, to] = event.shiftKey ? [stops.at(0), stops.at(-1)] : [stops.at(-1), stops.at(0)]
+  if (event.target !== from) return
+  event.preventDefault()
+  to?.focus()
 }
 
 /** A key pressed for a secret stays its own until it is released, as a held Enter. */
@@ -73,14 +90,13 @@ export function useSecretKeyboardGuard(target: Window = window): void {
   const isMisplaced = useKeyOwnership()
   const isHeldKey = useHeldKey()
   listenOn(target, keyboardEvents, (event) => {
-    if (event.type === 'keydown') entries.noteKey()
     const isOld = isHeldKey(event)
-    if (!isMisplaced(event.target)) return isOld ? swallow(event) : undefined
-    swallow(event)
-    blurField(event.target)
+    const isStray = isMisplaced(event.target)
+    if (isOld || isStray) swallow(event)
+    if (isStray) blurField(event.target)
+    else keepTabInside(event)
   })
   listenOn(target, ['pointerdown', 'click'], (event) => {
-    if (event.type === 'pointerdown') entries.notePointer()
     if (isPick(event)) entries.acknowledge()
   })
   listenOn(target, ['focusin'], ({ target: focused }) => {

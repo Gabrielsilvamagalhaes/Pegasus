@@ -5,7 +5,8 @@ import type { SecretEntry } from '../../stores/credentials/useSecretEntryStore'
 
 /**
  * The dialog of every secret the app asks for. The secret leaves it only
- * through `answer`, which resolves to whether it was accepted.
+ * through `answer`, which resolves to whether it was accepted. It opens without
+ * the focus unless `takesFocus` says that the user waits for exactly this one.
  */
 const props = defineProps<{
   entry: SecretEntry
@@ -15,6 +16,7 @@ const props = defineProps<{
   answering: boolean
   answer: (secret: string) => Promise<boolean>
   dismiss: () => Promise<boolean>
+  takesFocus?: () => boolean
 }>()
 defineSlots<{ default(): unknown; options(): unknown }>()
 
@@ -23,7 +25,11 @@ const input = useTemplateRef<HTMLInputElement>('input')
 const { onSecretSubmit, onSecretInput, onDismissClick } = useSecretPrompt(
   { form, input },
   props.entry,
-  { answer: (secret) => props.answer(secret), dismiss: () => props.dismiss() },
+  {
+    answer: (secret) => props.answer(secret),
+    dismiss: () => props.dismiss(),
+    takesFocus: () => props.takesFocus?.() ?? false,
+  },
 )
 </script>
 

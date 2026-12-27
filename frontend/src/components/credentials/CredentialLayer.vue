@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useAwaitedQuestion } from '../../composables/credentials/useAwaitedQuestion'
 import { useCredentialQuestions } from '../../composables/credentials/useCredentialQuestions'
 import { useSecretKeyboardGuard } from '../../composables/secretentry/useSecretKeyboardGuard'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
@@ -12,6 +14,9 @@ import CredentialPrompt from './CredentialPrompt.vue'
 const store = useCredentialStore()
 const entries = useSecretEntryStore()
 const hosts = useHostStore()
+const isAwaited = useAwaitedQuestion()
+// An interruption locks the editor too, so it must show over it.
+const isUnderEditor = computed(() => hosts.editing !== null && !entries.interrupted)
 useCredentialQuestions(injectRequired(credentialServiceKey))
 // Here because this layer is always mounted. It covers every secret dialog.
 useSecretKeyboardGuard()
@@ -19,10 +24,20 @@ useSecretKeyboardGuard()
 
 <template>
   <!-- Under the host editor, which a question must not close or type into. -->
-  <div v-if="store.current || entries.interrupted" class="credential-layer" :inert="hosts.editing !== null">
+  <div
+    v-if="store.current || entries.interrupted"
+    class="credential-layer"
+    :class="{ locking: entries.interrupted }"
+    :inert="isUnderEditor"
+  >
     <!-- First: the next question must not appear under the keys meant for the last. -->
     <SecretInterruption v-if="entries.interrupted" :name="entries.interrupted.name" />
-    <CredentialPrompt v-else-if="store.current" :key="store.current.questionId" :question="store.current" />
+    <CredentialPrompt
+      v-else-if="store.current"
+      :key="store.current.questionId"
+      :question="store.current"
+      :takes-focus="isAwaited"
+    />
   </div>
 </template>
 
@@ -34,5 +49,9 @@ useSecretKeyboardGuard()
   inset: 0;
   overflow: auto;
   background: var(--surface);
+}
+
+.locking {
+  z-index: 35;
 }
 </style>

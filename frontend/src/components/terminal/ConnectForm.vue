@@ -22,9 +22,12 @@ const submitText = computed(() =>
   t(props.connecting ? 'terminal.form.connecting' : 'terminal.form.submit'),
 )
 
+let hasSubmitted = false
 function onConnectSubmit(): void {
   const input = passwordInput.value
-  if (!input) return
+  // A held Enter repeats the submission with the field already emptied (issue #5).
+  if (!input || (hasSubmitted && !input.value)) return
+  hasSubmitted = true
   emit('connect', { ...target, password: input.value, size: initialSize })
   input.value = ''
 }
