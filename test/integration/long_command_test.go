@@ -137,12 +137,13 @@ func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 	desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 500 * time.Millisecond})
 	desk.open(t, desk.save(t, SudoUser))
 	for name, command := range map[string]string{
-		"sudo":               "sudo -k; sudo id -u",
-		"sudo with feedback": "sudo -k; sudo id -u; echo with feedback",
-		"a silent read":      "ask=word; printf \"pass$ask: \"; read -rs secret; echo; echo 0",
+		"sudo":                                 "sudo -k; sudo id -u",
+		"sudo with feedback":                   "sudo -k; sudo id -u; echo with feedback",
+		"sudo with feedback at another prompt": "sudo -k; sudo -p 'password: ' id -u",
+		"a silent read":                        "ask=word; printf \"pass$ask: \"; read -rs secret; echo; echo 0",
 	} {
 		t.Run(name, func(t *testing.T) {
-			if name == "sudo with feedback" {
+			if strings.HasPrefix(name, "sudo with feedback") {
 				server.Exec(t.Context(), t, "sh", "-c", "echo 'Defaults pwfeedback' > /etc/sudoers.d/feedback")
 			}
 			if output := desk.run(t, command); output.Status != mcp.StatusMaybeWaiting || !strings.Contains(output.Output, "password: ") {
@@ -154,7 +155,7 @@ func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 			desk.press(t, "\r")
 			desk.handBack(t)
 			desk.awaitExitCode(t, 0)
-			if name == "sudo with feedback" {
+			if strings.HasPrefix(name, "sudo with feedback") {
 				desk.expect(t, "password: *") // the user does see it
 			}
 			for _, read := range []string{desk.readScreen(t, 0).Screen, desk.lastCommand(t).Screen, desk.lastCommand(t).Output} {
@@ -167,7 +168,7 @@ func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 }
 
 // sudoFeedback matches anything beside the question for the password.
-var sudoFeedback = regexp.MustCompile(`password: [^\n]`)
+var sudoFeedback = regexp.MustCompile(`(?m)^(?:\[pegasus sudo \w+\] )?password: [^\n]`)
 
 // f48: the record of a command ends as the command did, whatever the agent does.
 func TestLongCommandIsRecordedToItsEnd(t *testing.T) {
