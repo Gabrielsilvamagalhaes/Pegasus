@@ -12,6 +12,8 @@ import type { ClaudeCodeService } from '../claudeCodeService'
 export class FakeClaudeCodeService implements ClaudeCodeService {
   commandError: Error | null = null
   readError: Error | null = null
+  /** Makes replace remove the entry and then reject. */
+  lostEntryError: Error | null = null
   state: ClaudeCodeRegistration
   readonly calls: string[] = []
   readonly listeners = new Set<(connected: boolean) => void>()
@@ -46,6 +48,10 @@ export class FakeClaudeCodeService implements ClaudeCodeService {
   }
 
   async replace(seen: string): Promise<void> {
+    if (this.lostEntryError) {
+      this.change(`replace ${seen}`, 'not_registered')
+      throw this.lostEntryError
+    }
     this.change(`replace ${seen}`, 'registered')
   }
 

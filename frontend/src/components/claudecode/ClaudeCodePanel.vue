@@ -12,8 +12,9 @@ const props = defineProps<{ service: ClaudeCodeService; clipboard: TerminalClipb
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { registration, agentConnected, busy, failure, toggle, replace, refresh } =
-  useClaudeCodeRegistration(props.service)
+const claudeCode = useClaudeCodeRegistration(props.service)
+const { registration, agentConnected, busy, failure, restoreCommand } = claudeCode
+const { toggle, replace, refresh } = claudeCode
 const confirming = ref(false)
 
 const state = computed(() => (registration.value?.cliFound ? registration.value.state : null))
@@ -51,6 +52,13 @@ const agentText = computed(() =>
 )
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 const output = computed(() => failure.value?.params.output ?? '')
+const recovery = computed(() => {
+  if (restoreCommand.value) {
+    return { intro: t('claudecode.restoreBy'), command: restoreCommand.value }
+  }
+  const command = failure.value?.params.replaceBy
+  return command ? { intro: t('claudecode.replaceBy'), command } : null
+})
 </script>
 
 <template>
@@ -64,6 +72,7 @@ const output = computed(() => failure.value?.params.output ?? '')
       :registration="registration"
       :failure-text="failureText"
       :output="output"
+      :recovery="recovery"
       :busy="busy"
       :clipboard="clipboard"
       @check-again="refresh"

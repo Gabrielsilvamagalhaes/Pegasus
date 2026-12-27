@@ -23,7 +23,10 @@ type FakeCommandRunner struct {
 	// Replies is keyed by the arguments joined with spaces. A command without
 	// one succeeds in silence.
 	Replies map[string]Reply
-	Ran     []string
+	// AfterRun is keyed like Replies and runs once the command answered, to
+	// change what the next one finds.
+	AfterRun map[string]func()
+	Ran      []string
 }
 
 // LookPath answers from Paths.
@@ -43,5 +46,8 @@ func (f *FakeCommandRunner) Run(_ context.Context, path string, args ...string) 
 	line := strings.Join(args, " ")
 	f.Ran = append(f.Ran, path+" "+line)
 	reply := f.Replies[line]
+	if after := f.AfterRun[line]; after != nil {
+		after()
+	}
 	return reply.Output, reply.Err
 }

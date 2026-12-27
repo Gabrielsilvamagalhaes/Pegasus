@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { ClaudeCodeRegistration } from '../../types/claudecode/claudeCode'
+import ClaudeCodeCommand from './ClaudeCodeCommand.vue'
 
 const props = defineProps<{
   registration: ClaudeCodeRegistration | null
   failureText: string
   output: string
+  /** How to get out of a failed replacement by hand. */
+  recovery: { intro: string; command: string } | null
   busy: boolean
   clipboard: TerminalClipboard
 }>()
 const emit = defineEmits<{ checkAgain: [] }>()
 
 const { t } = useI18n()
-const copied = ref(false)
 
 const known = computed(() => (props.registration?.cliFound ? props.registration : null))
 const unknown = computed(() => (known.value?.state === 'unknown' ? known.value : null))
@@ -42,14 +44,10 @@ const shown = computed(
       unknown.value ||
       conflict.value ||
       missingRelay.value ||
-      props.failureText
+      props.failureText ||
+      props.recovery
     ),
 )
-
-async function onCopyCommandClick(): Promise<void> {
-  await props.clipboard.write(manualCommand.value)
-  copied.value = true
-}
 </script>
 
 <template>
@@ -63,13 +61,20 @@ async function onCopyCommandClick(): Promise<void> {
       <pre data-query>{{ unknown.output || unknown.problem }}</pre>
     </template>
     <p v-if="missingRelay">{{ t('claudecode.relayMissing', { searched: missingRelay }) }}</p>
-    <template v-if="manualCommand">
-      <p>{{ manualIntro }}</p>
-      <pre data-command>{{ manualCommand }}</pre>
-      <button type="button" name="claude-code-copy" @click="onCopyCommandClick">
-        {{ t(copied ? 'claudecode.copied' : 'claudecode.copy') }}
-      </button>
-    </template>
+    <ClaudeCodeCommand
+      v-if="manualCommand"
+      :key="manualCommand"
+      :intro="manualIntro"
+      :command="manualCommand"
+      :clipboard="clipboard"
+    />
+    <ClaudeCodeCommand
+      v-if="recovery"
+      :key="recovery.command"
+      :intro="recovery.intro"
+      :command="recovery.command"
+      :clipboard="clipboard"
+    />
     <button type="button" name="claude-code-check" :disabled="busy" @click="emit('checkAgain')">
       {{ t('claudecode.checkAgain') }}
     </button>

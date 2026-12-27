@@ -22,12 +22,17 @@
   "copy": "Copy command",
   "copied": "Copied",
   "checkAgain": "Check again",
+  "restoreBy": "To put the previous pegasus server back, run:",
+  "replaceBy": "To replace it by hand, run:",
   "errors": {
     "command_failed": "The command failed: {command}",
     "timed_out": "The command took too long and was stopped: {command}",
     "relay_missing": "The pegasus-mcp relay was not found. Searched: {searched}",
     "cli_missing": "The claude command was not found.",
     "changed": "Nothing was removed: the registration is no longer the one that was shown.",
+    "not_restorable": "Nothing was removed: the current pegasus server cannot be rebuilt exactly, so it could not be put back if registering failed.",
+    "restored": "Replacing failed. The previous pegasus server was restored.",
+    "restore_failed": "Replacing failed and the previous pegasus server could not be restored.",
     "unknown": "Claude Code could not be reached: {detail}"
   }
 }

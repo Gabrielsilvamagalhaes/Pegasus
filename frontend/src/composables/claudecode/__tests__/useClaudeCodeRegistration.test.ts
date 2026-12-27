@@ -48,3 +48,17 @@ test('replace passes the command the user saw', async () => {
   expect(service.calls).toEqual(['replace /old'])
   expect(state.registration.value?.state).toBe('registered')
 })
+
+test('the command that restores a lost entry outlasts the failure until it is back', async () => {
+  const service = new FakeClaudeCodeService({ state: 'other_command', foundCommand: '/old' })
+  const cause = { code: 'claudecode.restore_failed', detail: 'x', params: { restore: 'add old' } }
+  service.lostEntryError = new Error('x', { cause })
+  const { state } = await open(service)
+  await state.replace('/old')
+  await state.refresh()
+  expect(state.failure.value).toBeNull()
+  expect(state.restoreCommand.value).toBe('add old')
+  service.state.state = 'other_command'
+  await state.refresh()
+  expect(state.restoreCommand.value).toBe('')
+})
