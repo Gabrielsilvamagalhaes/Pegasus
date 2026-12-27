@@ -19,10 +19,10 @@ func (t *commandTerminal) followSudo(ctx context.Context) (wait func()) {
 	following.Go(func() {
 		for {
 			changed, _ := t.watch()
-			t.reportRefusal()
 			t.announceSudo()
 			t.answerSudo(ctx)
 			t.announceSudo()
+			t.reportRefusal()
 			select {
 			case <-changed:
 			case <-ctx.Done():
@@ -38,6 +38,8 @@ type sudoQuestion struct {
 	run    *commandRun
 	prompt int
 	source sudoSource
+	// typedTo is the sudo that got the saved password for this command already.
+	typedTo processID
 	// state is set when the saved password is out of the question.
 	state SudoPromptState
 }
@@ -50,14 +52,17 @@ func (t *commandTerminal) answerSudo(ctx context.Context) {
 		return
 	}
 	password, state := asked.savedPassword(ctx, t.session)
-	if !t.isSudoReading(ctx) {
+	reader, isFound := t.findSudoReading(ctx)
+	switch {
+	case !isFound:
 		t.settleSudo(asked, SudoUnconfirmed)
-		return
+	case reader == asked.typedTo:
+		// It asks again, so it did not take the password. Another sudo of the same
+		// command is a question of its own.
+		t.settleSudo(asked, SudoPasswordRejected)
+	case state != SudoNotAsking || !t.typeSudoPassword(asked, password, reader):
+		t.settleSudo(asked, cmp.Or(state, SudoPasswordWithheld))
 	}
-	if state == SudoNotAsking && t.typeSudoPassword(asked, password) {
-		return
-	}
-	t.settleSudo(asked, cmp.Or(state, SudoPasswordWithheld))
 }
 
 func (t *commandTerminal) takeSudoQuestion() (asked sudoQuestion, isOpen bool) {
@@ -71,11 +76,11 @@ func (t *commandTerminal) takeSudoQuestion() (asked sudoQuestion, isOpen bool) {
 		t.sudo.state = SudoNotApproved
 		return sudoQuestion{}, false
 	}
-	asked = sudoQuestion{run: t.run, prompt: t.sudo.prompts, source: t.sudo.source}
+	asked = sudoQuestion{run: t.run, prompt: t.sudo.prompts, source: t.sudo.source, typedTo: t.sudo.typedTo}
 	switch {
 	case t.sudo.isRefused:
 		asked.state = SudoPasswordRejected
-	case t.sudo.isUsed:
+	case t.sudo.typedTo != "":
 		asked.state = SudoPasswordSpent
 	case t.run.isCalledOff():
 		asked.state = SudoPasswordWithheld
@@ -109,10 +114,10 @@ func (q sudoQuestion) savedPassword(ctx context.Context, id ID) (vault.Secret, S
 
 // typeSudoPassword holds the typing lock, as the keys of the user do: whatever
 // they type comes before the last look, and stops it, or after the password.
-func (t *commandTerminal) typeSudoPassword(asked sudoQuestion, password vault.Secret) (isTyped bool) {
+func (t *commandTerminal) typeSudoPassword(asked sudoQuestion, password vault.Secret, reader processID) (isTyped bool) {
 	t.typing.Lock()
 	defer t.typing.Unlock()
-	if !t.spendSudoApproval(asked) {
+	if !t.spendSudoApproval(asked, password, reader) {
 		return false
 	}
 	keys := append([]byte(password), '\r')
@@ -124,14 +129,16 @@ func (t *commandTerminal) typeSudoPassword(asked sudoQuestion, password vault.Se
 }
 
 // spendSudoApproval is the last look before the password leaves. The user may
-// have taken the terminal, or stopped the agent, which ends the call.
-func (t *commandTerminal) spendSudoApproval(asked sudoQuestion) bool {
+// have taken the terminal, or stopped the agent, which ends the call. From here on
+// the agent reads the password nowhere in the session.
+func (t *commandTerminal) spendSudoApproval(asked sudoQuestion, password vault.Secret, reader processID) bool {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if !t.isStillAsked(asked) || !t.sudo.isApproved || t.sudo.isUsed || asked.run.isCalledOff() {
+	if !t.isStillAsked(asked) || asked.run.isCalledOff() || isClosed(t.closed) {
 		return false
 	}
-	t.sudo.isUsed, t.sudo.isSecret = true, true
+	t.sudo.typedTo, t.sudo.isSecret = reader, true
+	t.typed.add(password)
 	return true
 }
 
@@ -149,6 +156,10 @@ func (t *commandTerminal) settleSudo(asked sudoQuestion, state SudoPromptState) 
 	}
 	isConfirmed := state != SudoUnconfirmed
 	t.sudo.state, t.sudo.isConfirmed, t.sudo.isSecret = state, isConfirmed, isConfirmed
+	if isConfirmed && asked.typedTo != "" {
+		t.sudo.isSettled = true
+		t.sudo.isRefused = state == SudoPasswordRejected
+	}
 }
 
 func (t *commandTerminal) reportRefusal() {
@@ -180,7 +191,8 @@ func (t *commandTerminal) sudoNews() (changed SudoPrompt, announce func(SudoProm
 		return SudoPrompt{}, nil
 	}
 	t.sudo.told = state
-	isNotice := state != SudoNotAsking && state != SudoNotApproved && !t.sudo.isNoticed
+	isForLater := state == SudoNotAsking || state == SudoNotApproved || state == SudoTicketLeft
+	isNotice := !isForLater && !t.sudo.isNoticed
 	t.sudo.isNoticed = t.sudo.isNoticed || isNotice
 	return SudoPrompt{SessionID: t.session, State: state, Notify: isNotice}, t.sudo.source.announce
 }

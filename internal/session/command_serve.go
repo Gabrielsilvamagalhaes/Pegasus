@@ -9,6 +9,7 @@ import (
 // methods ask for, until ctx ends. showLate shows what takeLate returns.
 func (t *commandTerminal) serve(ctx context.Context, showLate func()) {
 	defer t.followSudo(ctx)()
+	defer t.followTicket(ctx)()
 	shell, err := findLoginShell(ctx, t.server)
 	if err != nil {
 		t.fail("the login shell is not known to be bash or zsh")

@@ -62,6 +62,10 @@ type commandTerminal struct {
 	// can read it from their environment, so it proves nothing by itself.
 	sudoPrompt string
 	sudo       sudoWatch
+	// ticket is what sudo may still allow without a password, and typed holds the
+	// passwords that Pegasus typed, to keep them from the agent.
+	ticket ticketState
+	typed  typedPasswords
 	// work wakes serve up. closed ends with the session.
 	work   chan struct{}
 	closed chan struct{}
@@ -114,8 +118,14 @@ func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits C
 	}
 }
 
-// close tells whoever waits that the session ended. Call it once.
-func (t *commandTerminal) close() { close(t.closed) }
+// close tells whoever waits that the session ended, and forgets the passwords that
+// were typed in it. Call it once.
+func (t *commandTerminal) close() {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	t.typed.wipe()
+	close(t.closed)
+}
 
 // enter changes the phase. It runs under the mutex, as every method below that
 // does not take it.

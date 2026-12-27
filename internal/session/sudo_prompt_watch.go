@@ -5,7 +5,6 @@ import (
 	"context"
 	"regexp"
 	"slices"
-	"strings"
 )
 
 // sudoWatch follows the prompt of sudo through the output of one command of an
@@ -18,16 +17,19 @@ type sudoWatch struct {
 	// told is the state that was announced last.
 	told SudoPromptState
 
-	run *commandRun
-	// isApproved is whether the user approved run knowing that it runs sudo.
+	// isApproved is whether the user approved the command knowing that it runs
+	// sudo.
 	isApproved bool
-	// isUsed is set by the one time the saved password is typed for run.
-	isUsed bool
+	// typedTo is the sudo that got the saved password, which is typed only once
+	// for a command.
+	typedTo processID
 	// afterUse is the start of the output since then, to tell a refusal, and
-	// isRefused is what it told. isReported is set once the source knows.
-	afterUse              []byte
-	isRefused, isReported bool
-	isNoticed             bool
+	// isRefused is what it told. isSettled is set by the next prompt: what a sudo
+	// says from there on is about another password. isReported is set once the
+	// source knows of the refusal.
+	afterUse                         []byte
+	isRefused, isSettled, isReported bool
+	isNoticed                        bool
 
 	// tail is the end of the output, and isAsking whether it is the prompt.
 	// prompts counts them, and isOpen is set until somebody looked at this one.
@@ -52,15 +54,16 @@ var sudoGaveUp = regexp.MustCompile(`(?m)^sudo: (?:\S+ )?[0-9]+ `)
 
 // beginSudo runs under the mutex, with the command that was just taken.
 func (t *commandTerminal) beginSudo(ctx context.Context) {
-	t.sudo = sudoWatch{
-		source: t.sudo.source, told: t.sudo.told, run: t.run, isApproved: isApprovedSudo(ctx, t.run.command),
+	t.sudo = sudoWatch{source: t.sudo.source, told: t.sudo.told, isApproved: isApprovedSudo(ctx, t.run.command)}
+	if t.sudo.isApproved {
+		t.ticket = ticketInUse
 	}
 }
 
 // showWatched is show, which records the output for the agent, without what is on
 // the line of a password.
 func (t *commandTerminal) showWatched(raw []byte) []byte {
-	if t.phase != phaseRunning || t.control == nil || t.control.isUser() || t.run == nil || t.sudo.run != t.run {
+	if t.phase != phaseRunning || t.control == nil || t.control.isUser() {
 		return t.show(raw)
 	}
 	before, secret := len(t.run.raw), t.sudo.secretPart(raw)
@@ -88,7 +91,7 @@ func (s *sudoWatch) secretPart(raw []byte) int {
 // note returns whether something changed that somebody has to look at.
 func (s *sudoWatch) note(raw []byte, prompt string) (isNews bool) {
 	wasAsking, wasRefused := s.isAsking, s.isRefused
-	s.noteOutcome(raw, prompt)
+	s.noteOutcome(raw)
 	if wasAsking && s.isConfirmed && isPasswordFeedback(raw) {
 		return false
 	}
@@ -105,23 +108,20 @@ func (s *sudoWatch) note(raw []byte, prompt string) (isNews bool) {
 // isPasswordFeedback holds for what sudo draws with the option pwfeedback.
 func isPasswordFeedback(raw []byte) bool { return len(bytes.Trim(raw, "*\b ")) == 0 }
 
-// noteOutcome tells a refusal from a line with more than one sudo by the one line
-// that sudo prints before it asks again. The words depend on the language. Output
-// that forges it only has the user type the password.
-func (s *sudoWatch) noteOutcome(raw []byte, prompt string) {
-	if !s.isUsed || s.isRefused || len(s.afterUse) >= maxAfterUse {
+// noteOutcome finds the line of a sudo that gave up on the password it got. A sudo
+// that asks again is told by its process, in settleSudo. Output that forges the
+// line only has the user type the password.
+func (s *sudoWatch) noteOutcome(raw []byte) {
+	if s.typedTo == "" || s.isSettled || len(s.afterUse) >= maxAfterUse {
 		return
 	}
 	s.afterUse = append(s.afterUse, raw[:min(len(raw), maxAfterUse-len(s.afterUse))]...)
-	said, isAskingAgain := strings.CutSuffix(string(s.afterUse), prompt)
-	lines := strings.FieldsFunc(said, func(char rune) bool { return char == '\r' || char == '\n' })
-	s.isRefused = isAskingAgain && len(lines) == 1 || sudoGaveUp.MatchString(said)
+	s.isRefused = sudoGaveUp.Match(s.afterUse)
 }
 
 // isSudoAsking runs under the mutex.
 func (t *commandTerminal) isSudoAsking() bool {
-	return t.sudo.isAsking && t.sudo.run == t.run && t.phase == phaseRunning && !isClosed(t.run.ended) &&
-		t.control != nil && !t.control.isUser()
+	return t.sudo.isAsking && t.phase == phaseRunning && t.control != nil && !t.control.isUser()
 }
 
 func (t *commandTerminal) sudoState() SudoPromptState {
@@ -132,10 +132,14 @@ func (t *commandTerminal) sudoState() SudoPromptState {
 
 // shownSudoState runs under the mutex.
 func (t *commandTerminal) shownSudoState() SudoPromptState {
-	if !t.isSudoAsking() {
+	switch {
+	case t.isSudoAsking():
+		return t.sudo.state
+	case t.ticket == ticketLeft:
+		return SudoTicketLeft
+	default:
 		return SudoNotAsking
 	}
-	return t.sudo.state
 }
 
 // takesPassword holds for keys the user types for the sudo they approved. They do

@@ -12,7 +12,7 @@ import (
 )
 
 // SudoPromptState is why the user has to act when a command of an agent asks for
-// the sudo password. The interface explains each one under sudo.prompt.
+// the sudo password, or has to know that sudo may ask for none. The interface explains each one under sudo.prompt.
 //
 //	if prompt.State == session.SudoPasswordRejected { offerToCorrectTheSavedOne() }
 type SudoPromptState string
@@ -40,6 +40,10 @@ const (
 	SudoUnconfirmed SudoPromptState = "unconfirmed"
 	// SudoNotApproved means that the user approved no sudo for this command.
 	SudoNotApproved SudoPromptState = "not_approved"
+	// SudoTicketLeft is about no prompt. A command with sudo ended, and Pegasus
+	// could not make sudo forget the password: it may ask for none for some
+	// minutes, whatever runs it. It lasts until that works.
+	SudoTicketLeft SudoPromptState = "ticket_left"
 )
 
 // ErrSudoPasswordRefused is how SudoPasswords withholds a password that sudo
@@ -47,7 +51,7 @@ const (
 var ErrSudoPasswordRefused = errors.New("sudo refused the saved password before")
 
 // SudoPrompt tells that the user has to type the sudo password in the terminal
-// of an agent, or does not anymore. It holds no secret and nothing of the command.
+// of an agent, or does not anymore, see SudoPromptState. It holds no secret and nothing of the command.
 // It is the payload of the event "sudo:prompt-changed".
 //
 //	agentSessions.OnSudoPrompt(func(changed session.SudoPrompt) { emit("sudo:prompt-changed", changed) })
@@ -97,8 +101,8 @@ func (a *AgentSessions) OnSudoPrompt(listener func(SudoPrompt)) {
 	a.sudo.listeners = append(a.sudo.listeners, listener)
 }
 
-// SudoPrompts returns the sessions where the user has to type a sudo password,
-// oldest first.
+// SudoPrompts returns the sessions with something to tell about sudo, oldest
+// first.
 //
 //	for _, prompt := range agentSessions.SudoPrompts() { showBanner(prompt) }
 func (a *AgentSessions) SudoPrompts() []SudoPrompt {

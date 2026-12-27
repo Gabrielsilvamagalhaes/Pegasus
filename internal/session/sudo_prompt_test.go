@@ -15,31 +15,56 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
 
-const (
-	savedSudoPassword = "s3cret-sudo"
-	// What the server says about a terminal that sudo, or another program, reads.
-	sudoInFront  = settingsMark + "\nisig icanon -echo echoe;\n" + processesMark + "\nSs 1000 bash\nS+ 0 sudo\n"
-	shellInFront = settingsMark + "\nisig icanon -echo echoe;\n" + processesMark + "\nSs+ 1000 bash\n"
+const savedSudoPassword = "s3cret-sudo"
+
+// What the server says about a terminal that sudo, another sudo, or no sudo reads.
+var (
+	oneSudo      = sudoAt("100")
+	anotherSudo  = sudoAt("200")
+	shellInFront = seenTwice(echoOff, "0 1", "90 90 90 1000 bash -bash")
 )
 
 // FakeTerminalAsker answers what is asked beside the shell.
 type FakeTerminalAsker struct {
-	mutex  sync.Mutex
-	answer string
-	err    error
-	asked  int
-	// meanwhile runs while the question is on its way.
-	meanwhile func()
+	mutex sync.Mutex
+	// answer is about the terminal, and ticketAnswer about the ticket of sudo.
+	answer, ticketAnswer string
+	err, ticketErr       error
+	// asked and forgotten count the questions of each kind.
+	asked, forgotten int
+	// meanwhile runs while a question about the terminal is on its way, and
+	// forgetting while sudo forgets.
+	meanwhile, forgetting func()
 }
 
-func (f *FakeTerminalAsker) Exec(context.Context, string) (string, error) {
+func (f *FakeTerminalAsker) Exec(_ context.Context, command string) (string, error) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
-	f.asked++
-	if f.meanwhile != nil {
-		f.meanwhile()
+	if command == forgetTicketCommand {
+		f.forgotten++
+		f.forgetting()
+		return f.ticketAnswer, f.ticketErr
 	}
+	f.asked++
+	f.meanwhile()
 	return f.answer, f.err
+}
+
+// says changes the answer about the terminal.
+func (f *FakeTerminalAsker) says(answer string) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.answer = answer
+}
+
+func (f *FakeTerminalAsker) timesForgotten() int {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.forgotten
+}
+
+func newFakeTerminalAsker() *FakeTerminalAsker {
+	return &FakeTerminalAsker{answer: oneSudo, ticketAnswer: ticketMark + "\n", meanwhile: func() {}, forgetting: func() {}}
 }
 
 // sudoDesk is a terminal of an agent whose command runs and whose shell the test
@@ -50,6 +75,7 @@ type sudoDesk struct {
 	// saved and savedErr are the saved password, and refusals counts NoteRefused.
 	saved    vault.Secret
 	savedErr error
+	reads    atomic.Int32
 	refusals atomic.Int32
 	prompts  chan SudoPrompt
 }
@@ -60,19 +86,19 @@ func newSudoDesk(t *testing.T, prepare func(*sudoDesk)) *sudoDesk {
 	t.Helper()
 	desk := &sudoDesk{
 		playedTerminal: newPlayedTerminal(t, CommandLimits{}), prompts: make(chan SudoPrompt, 99),
-		server: &FakeTerminalAsker{answer: sudoInFront}, saved: savedSudoPassword,
+		server: newFakeTerminalAsker(), saved: savedSudoPassword,
 	}
 	desk.commandTerminal.server = desk.server
 	desk.control = newTerminalControl(func(ControlState) {})
 	desk.sudo.source = sudoSource{
-		password: func(context.Context) (vault.Secret, error) { return desk.saved, desk.savedErr },
+		password: func(context.Context) (vault.Secret, error) { desk.reads.Add(1); return desk.saved, desk.savedErr },
 		refused:  func() { desk.refusals.Add(1) },
 		announce: func(prompt SudoPrompt) { desk.prompts <- prompt },
 	}
 	prepare(desk)
 	ctx, stop := context.WithCancel(context.Background())
-	wait := desk.followSudo(ctx)
-	t.Cleanup(func() { stop(); wait() })
+	wait, waitTicket := desk.followSudo(ctx), desk.followTicket(ctx)
+	t.Cleanup(func() { stop(); wait(); waitTicket() })
 	return desk
 }
 
@@ -152,7 +178,7 @@ func TestTheSavedPasswordIsTypedOnceAtTheRealPrompt(t *testing.T) {
 // Whatever comes back on the line of a password is kept from the agent, also when
 // something turned the echo on after Pegasus looked.
 func TestTheLineOfThePasswordIsNotRecorded(t *testing.T) {
-	for _, echoed := range []string{savedSudoPassword, "***********\b \b\b \b", "x"} {
+	for _, echoed := range []string{"y0urs-too", "***********\b \b\b \b", "x"} {
 		desk := newSudoDesk(t, asIs)
 		desk.runApproved(t)
 		desk.output(desk.sudoPrompt)
@@ -160,7 +186,8 @@ func TestTheLineOfThePasswordIsNotRecorded(t *testing.T) {
 		for _, char := range echoed {
 			desk.output(string(char))
 		}
-		desk.output("tail\r\ndone\r\n")
+		desk.output("tail\r\ndo")
+		desk.output("ne")
 		if report := desk.ends(t); report.Output.Text != desk.sudoPrompt+"\ndone" {
 			t.Errorf("output = %q, want nothing of %q", report.Output.Text, echoed)
 		}
@@ -301,6 +328,7 @@ func TestARefusalWithoutAnotherTryIsNoticed(t *testing.T) {
 		"\r\nsudo: 1 tentativa de senha incorreta\r\n":                          1,
 		"\r\nsudo: Maximum 1 incorrect authentication attempts reached\r\n":     1,
 		"\r\nsudo: nosuch: command not found\r\n":                               0,
+		"\r\nmy sudo: 1 incorrect password attempt\r\n":                         0,
 		"\r\n" + strings.Repeat("x", 600) + "\r\nsudo: 1 incorrect attempt\r\n": 0,
 	} {
 		desk := newSudoDesk(t, asIs)
@@ -322,10 +350,16 @@ func TestASecondSudoOfTheSameLineIsForTheUser(t *testing.T) {
 	desk.runApproved(t)
 	desk.output(desk.sudoPrompt)
 	desk.typesPassword(t)
-	desk.output("\r\n" + desk.sudoPrompt)
+	desk.server.says(anotherSudo)
+	desk.output("\r\nroot\r\n" + desk.sudoPrompt)
 	desk.expectState(t, SudoPasswordSpent)
-	if desk.expectNoPasswordAgain(t); desk.refusals.Load() != 0 {
-		t.Error("a second sudo counts as a refusal")
+	desk.expectNoPasswordAgain(t)
+	// What this one says is about what the user typed.
+	_ = desk.typeAsUser([]byte("wrong\r"))
+	desk.output("\r\nsudo: 1 incorrect password attempt\r\n")
+	time.Sleep(10 * time.Millisecond)
+	if desk.ends(t); desk.refusals.Load() != 0 {
+		t.Error("a second sudo counts as a refusal of the saved password")
 	}
 }
 
@@ -428,33 +462,6 @@ func TestASessionOfTheUserIsLeftAlone(t *testing.T) {
 	desk.expectNoPassword(t)
 	if len(desk.prompts) != 0 {
 		t.Errorf("announced %+v, want nothing", <-desk.prompts)
-	}
-}
-
-func TestOnlySudoItselfInFrontWithoutEchoIsBelieved(t *testing.T) {
-	answer := func(settings string, processes ...string) string {
-		return "motd\n" + settingsMark + "\nspeed 38400 baud; " + settings + "\n" + processesMark + "\n" + strings.Join(processes, "\n") + "\n"
-	}
-	for _, tc := range []struct {
-		answer string
-		want   bool
-	}{
-		{answer("-echo echok", "Ss 1000 bash", "S+ 0 sudo"), true},
-		{answer("lflags: icanon -echo;", "S+ 0 /usr/bin/sudo"), true},
-		{answer("-echo", "S+ 0 sudo-rs", "S+ 1000 tail"), true},
-		{answer("echo -echok -echonl", "S+ 0 sudo"), false},
-		{answer("-echo", "S+ 1000 sudo"), false},
-		{answer("-echo", "S 0 sudo"), false},
-		{answer("-echo", "S+ 0 passwd"), false},
-		{answer("-echo", "S+ 0 sudo evil"), false},
-		{answer("-echo", "Ss+ 1000 bash"), false},
-		{answer("-echo"), false},
-		{processesMark + "\nS+ 0 sudo\n" + settingsMark + "\n-echo\n", false},
-		{"", false},
-	} {
-		if got := saysSudoReads(tc.answer); got != tc.want {
-			t.Errorf("saysSudoReads(%q) = %t, want %t", tc.answer, got, tc.want)
-		}
 	}
 }
 
