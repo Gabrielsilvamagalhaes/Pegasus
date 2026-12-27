@@ -12,6 +12,12 @@ const service = inject(policyServiceKey, null)
 </script>
 
 <template>
-  <!-- The key reads the policy again: a host whose new user can be root lost automatic. -->
-  <PolicySettings v-if="service" :key="host.user" :host="host" :service="service" />
+  <!-- The key reads the policy again: a host whose new user can be root lost automatic,
+       and with any other login it lost the lines of the user (issue #15). -->
+  <PolicySettings
+    v-if="service"
+    :key="JSON.stringify([host.user, host.address, host.port])"
+    :host="host"
+    :service="service"
+  />
 </template>

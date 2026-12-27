@@ -12,7 +12,7 @@ import (
 
 func TestWithLineAllowsThatLineAndNothingElse(t *testing.T) {
 	before := shipped()
-	for _, command := range []string{"systemctl restart nginx", "docker  ps", "ls --color=auto", strings.Repeat("x", 200)} {
+	for _, command := range []string{"systemctl restart nginx", "docker  ps", "ls --color=auto", "bash deploy.sh", "test -e x", "fcron", strings.Repeat("x", 200)} {
 		extended, err := before.WithLine(login, command)
 		if err != nil {
 			t.Errorf("WithLine(%q) error = %v", command, err)
@@ -53,6 +53,16 @@ func TestWithLineRefusesWhatAnEntryCannotStandFor(t *testing.T) {
 		{"policy.line_too_long", allowlist, []string{strings.Repeat("x", 201), "make\n" + strings.Repeat("x", 8000)}},
 		// Each name stands for all the arguments that only read.
 		{"policy.line_stands_for_more", listing(), []string{"ls", "sort", "grep", "systemctl", "hostname"}},
+		{"policy.line_runs_other_text", allowlist, []string{
+			"fc", "fc -s touch", "fc -e -", "FC -s", "r", "R", "history", "history -s x", "eval x", "source x", "exec x", "command x",
+			"builtin fc -s", "alias", "unalias x", "function x", "hash -p x y", "enable -f x y", "trap", "set -x", "unset x", "export x",
+			"declare x", "typeset x", "local x", "cd /srv", "pushd x", "popd", "sudo reboot", "su", "doas x", "Sudo x",
+			"time fc -s", "noglob x", "nocorrect x", "bind -x x", "mapfile -C x", "complete -C x", "jobs -x x", "printf -v PATH x", "print -z x",
+			"autoload x", "emulate zsh -c x", "zmodload x", "setopt x", "shopt -s x", "chdir x", "readonly x", "umask 0", "exit",
+			// Through a program that runs its arguments.
+			"nohup sudo x", "timeout 5 sudo x", "env /usr/bin/sudo x", "nice su x", "pkexec x", "run0 x",
+			"bash", "sh", "bash -c id", "zsh -ic r", "bash -ic fc", "env zsh -ic r", "nohup /bin/bash -i", "timeout 5 sh",
+		}},
 		{"policy.line_without_effect", policy.Policy{Level: policy.ApproveAll}, []string{"make", "ls"}},
 		{"policy.too_many_entries", full, []string{"make"}},
 		{"policy.invalid_entry", listing("a;b"), []string{"make"}},
@@ -83,5 +93,16 @@ func TestWithLineAddsNothingThatIsAllowedAlready(t *testing.T) {
 		if err != nil || !slices.Equal(extended.Allowlist, tc.chosen.Allowlist) {
 			t.Errorf("WithLine(%q) = %+v, %v; want the policy as it was", tc.command, extended, err)
 		}
+	}
+}
+
+// Two answers can start from the same policy, whose slice may have room left.
+func TestWithLineSharesNoMemoryWithThePolicyItCameFrom(t *testing.T) {
+	roomy := listing()
+	roomy.Allowlist = append(make([]policy.Entry, 0, 9), "ls")
+	first, firstErr := roomy.WithLine(login, "make one")
+	second, secondErr := roomy.WithLine(login, "make two")
+	if firstErr != nil || secondErr != nil || first.Allowlist[1] != "make one" || second.Allowlist[1] != "make two" {
+		t.Errorf("WithLine() = %q and %q, want one line in each", first.Allowlist, second.Allowlist)
 	}
 }

@@ -40,6 +40,8 @@ func checkLine(command string) error {
 		return lineRefusal("policy.line_too_long", command, fmt.Sprintf("at most %d characters", maxEntryLength))
 	case !line.isPlain() || strings.TrimSpace(command) != command:
 		return lineRefusal("policy.line_not_plain", command, entryFormat)
+	case line.runsOtherText():
+		return lineRefusal("policy.line_runs_other_text", command, "a program, not a word of the shell, a shell or a change of user")
 	case line.isOnDefaultList():
 		return lineRefusal("policy.line_stands_for_more", command, "a command that is not a name of the default list")
 	default:
