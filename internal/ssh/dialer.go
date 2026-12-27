@@ -30,7 +30,8 @@ var (
 	ErrUnreachable = errors.New("SSH server unreachable")
 	// ErrAuthRejected means the server refused the credential.
 	ErrAuthRejected = errors.New("SSH credential rejected")
-	// ErrHostKeyRejected means the HostKeyVerifier refused the server's key.
+	// ErrHostKeyRejected means the HostKeyVerifier refused the server's key, or
+	// the server had only a certificate to present.
 	ErrHostKeyRejected = errors.New("SSH host key rejected")
 )
 
@@ -104,7 +105,7 @@ func (d *Dialer) handshake(
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		return nil, progress.classify(err)
+		return nil, progress.classify(explainMissingHostKey(target.Endpoint, err))
 	}
 	deadline.clear()
 	return gossh.NewClient(clientConn, channels, requests), nil
@@ -129,6 +130,9 @@ func (d *Dialer) hostKeyCallback(
 	ctx context.Context, endpoint Endpoint, deadline handshakeDeadline,
 ) gossh.HostKeyCallback {
 	return func(_ string, _ net.Addr, key gossh.PublicKey) error {
+		if err := refuseHostCertificate(endpoint, key); err != nil {
+			return fmt.Errorf("%w: %w", ErrHostKeyRejected, err)
+		}
 		deadline.clear()
 		defer deadline.start()
 		if err := d.verifier.VerifyHostKey(ctx, endpoint, newHostKey(key)); err != nil {

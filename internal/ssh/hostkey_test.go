@@ -2,19 +2,16 @@ package ssh_test
 
 import (
 	"context"
-	"crypto"
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/rsa"
 	"errors"
 	"fmt"
 	"maps"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -252,30 +249,24 @@ func TestNoCredentialReachesAServerWhoseKeyIsRefused(t *testing.T) {
 	}
 }
 
-// FakeManyKeyServer is an SSH server on the loopback interface that serves
-// HostKeys, which sshtest.LoopbackServer cannot: it has a single key. It
-// accepts typedPassword and opens no shell. HostKeys may change between dials.
+// FakeManyKeyServer is an SSH server in memory that serves HostKeys, which
+// sshtest.LoopbackServer cannot: it has a single key. It accepts typedPassword
+// and opens no shell. HostKeys may change between dials.
 type FakeManyKeyServer struct {
 	HostKeys []gossh.Signer
 
-	listener net.Listener
-	serving  sync.WaitGroup
+	serving sync.WaitGroup
 }
 
 func newFakeManyKeyServer(t *testing.T, keys ...gossh.Signer) *FakeManyKeyServer {
 	t.Helper()
-	var config net.ListenConfig
-	listener, err := config.Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := &FakeManyKeyServer{HostKeys: keys, listener: listener}
-	t.Cleanup(func() { _ = listener.Close(); server.serving.Wait() })
+	server := &FakeManyKeyServer{HostKeys: keys}
+	t.Cleanup(server.serving.Wait)
 	return server
 }
 
-// DialContext connects to the server whatever the address.
-func (f *FakeManyKeyServer) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
+// DialContext returns the client end of a new connection to the server.
+func (f *FakeManyKeyServer) DialContext(context.Context, string, string) (net.Conn, error) {
 	config := &gossh.ServerConfig{PasswordCallback: func(_ gossh.ConnMetadata, typed []byte) (*gossh.Permissions, error) {
 		if string(typed) != typedPassword {
 			return nil, errors.New("wrong password")
@@ -285,47 +276,34 @@ func (f *FakeManyKeyServer) DialContext(ctx context.Context, _, _ string) (net.C
 	for _, key := range f.HostKeys {
 		config.AddHostKey(key)
 	}
-	f.serving.Go(func() { f.serveOne(config) })
-	var network net.Dialer
-	return network.DialContext(ctx, "tcp", f.listener.Addr().String())
+	ends, err := connectedPair()
+	if err != nil {
+		return nil, err
+	}
+	f.serving.Go(func() { serveNoShell(ends[1], config) })
+	return ends[0], nil
 }
 
-func (f *FakeManyKeyServer) serveOne(config *gossh.ServerConfig) {
-	conn, err := f.listener.Accept()
-	if err != nil {
-		return
-	}
+func serveNoShell(conn net.Conn, config *gossh.ServerConfig) {
 	defer func() { _ = conn.Close() }()
 	if _, _, requests, err := gossh.NewServerConn(conn, config); err == nil {
 		gossh.DiscardRequests(requests)
 	}
 }
 
-func newSigner(t *testing.T, private crypto.Signer, err error) gossh.Signer {
-	t.Helper()
+// connectedPair is what sshtest uses too. net.Pipe would deadlock, because it
+// has no buffer and both ends of an SSH connection start by writing.
+func connectedPair() (ends [2]net.Conn, err error) {
+	descriptors, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
 	if err != nil {
-		t.Fatal(err)
+		return ends, err
 	}
-	signer, err := gossh.NewSignerFromSigner(private)
-	if err != nil {
-		t.Fatal(err)
+	for i, descriptor := range descriptors {
+		file := os.NewFile(uintptr(descriptor), "socketpair")
+		conn, wrapErr := net.FileConn(file)
+		ends[i], err = conn, errors.Join(err, wrapErr, file.Close())
 	}
-	return signer
-}
-
-func newEd25519(t *testing.T) gossh.Signer {
-	_, private, err := ed25519.GenerateKey(rand.Reader)
-	return newSigner(t, private, err)
-}
-
-func newECDSA(t *testing.T) gossh.Signer {
-	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	return newSigner(t, private, err)
-}
-
-func newRSA(t *testing.T) gossh.Signer {
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	return newSigner(t, private, err)
+	return ends, err
 }
 
 // certified returns key with a new host certificate, as each renewal makes.
@@ -362,7 +340,10 @@ func expectAsked(t *testing.T, confirmer *FakeHostKeyConfirmer, want ...string) 
 }
 
 func TestHostCertificateIsTrustedByTheKeyInsideIt(t *testing.T) {
-	for name, key := range map[string]gossh.Signer{"ed25519": newEd25519(t), "ecdsa": newECDSA(t), "rsa": newRSA(t)} {
+	keys := map[string]gossh.Signer{
+		"ed25519": newEd25519(t), "ecdsa": newECDSA(t), "rsa": newRSA(t), "mldsa44-ed25519": newMLDSA44Ed25519(t),
+	}
+	for name, key := range keys {
 		t.Run(name, func(t *testing.T) {
 			confirmer := &FakeHostKeyConfirmer{Answers: []bool{true}}
 			verifier := ssh.NewTrustOnFirstUse(&FakeKnownHosts{}, confirmer)
@@ -375,6 +356,48 @@ func TestHostCertificateIsTrustedByTheKeyInsideIt(t *testing.T) {
 				t.Errorf("Dial() after the certificate was renewed = %v", err)
 			}
 			expectAsked(t, confirmer, gossh.FingerprintSHA256(key.PublicKey()))
+		})
+	}
+}
+
+// plainlyNamed announces a certificate under the name of the key inside it,
+// against RFC 4253, so the negotiated algorithm says nothing about it.
+type plainlyNamed struct{ gossh.Signer }
+
+type plainlyNamedCertificate struct{ *gossh.Certificate }
+
+func (p plainlyNamedCertificate) Type() string { return p.Key.Type() }
+
+func (p plainlyNamed) PublicKey() gossh.PublicKey {
+	return plainlyNamedCertificate{p.Signer.PublicKey().(*gossh.Certificate)}
+}
+
+func TestHostCertificateIsNeverTakenForAHostKey(t *testing.T) {
+	certificate := certified(t, newEd25519(t))
+	servers := map[string]gossh.Signer{
+		"announced as a certificate": certificate,
+		"announced as a plain key":   plainlyNamed{certificate},
+		"mldsa44-ed25519":            certified(t, newMLDSA44Ed25519(t)),
+	}
+	for name, hostKey := range servers {
+		t.Run(name, func(t *testing.T) {
+			confirmer := &FakeHostKeyConfirmer{Answers: []bool{true}}
+			known := &FakeKnownHosts{}
+			err := dialOnce(t, newFakeManyKeyServer(t, hostKey), ssh.NewTrustOnFirstUse(known, confirmer))
+			var failure *ssh.HostKeyFailure
+			if !errors.As(err, &failure) || failure.FailureCode() != "hostkey.certificate" {
+				t.Fatalf("Dial() error = %v, want code hostkey.certificate", err)
+			}
+			if endpoint := failure.FailureParams()["endpoint"]; endpoint != "test.invalid:22" {
+				t.Errorf("endpoint param = %q, want test.invalid:22", endpoint)
+			}
+			if !errors.Is(err, ssh.ErrHostKeyRejected) {
+				t.Errorf("Dial() error = %v, want ErrHostKeyRejected", err)
+			}
+			expectAsked(t, confirmer)
+			if _, err := known.Find(t.Context(), testTarget().Endpoint); !errors.Is(err, ssh.ErrUnknownHostKey) {
+				t.Errorf("Find() error = %v, want nothing stored", err)
+			}
 		})
 	}
 }

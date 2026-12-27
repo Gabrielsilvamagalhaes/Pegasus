@@ -23,6 +23,7 @@
     "declined": "You did not trust the host key of {endpoint}, so the connection was stopped.",
     "unanswered": "The host key of {endpoint} was not confirmed in time, so the connection was stopped. Connect again to see it.",
     "unreadable": "The host key stored for {endpoint} cannot be read, so connections to it are blocked. To confirm the server's key again, replace the stored one in the settings of the saved host.",
+    "certificate": "{endpoint} identified itself with a host certificate and offered no plain host key that Pegasus supports. Pegasus does not accept host certificates, so the connection was stopped. The server's administrator has to enable a plain host key.",
     "storage": "The stored host keys could not be read or written: {detail}",
     "not_waiting": "The connection is no longer waiting for this answer.",
     "unknown": "The host key could not be handled: {detail}"
