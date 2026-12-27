@@ -42,7 +42,7 @@ test('only the layer on screen gets keys', () => {
   document.body.innerHTML = '<div><form data-secret-layer><input></form></div><input id="other">'
   const own = document.querySelector('form input') as HTMLInputElement
   const other = document.querySelector('#other') as HTMLInputElement
-  useSecretEntryStore().open(entry)
+  useSecretEntryStore().open(entry, 'window')
   expect([arrives('keydown', own), arrives('keydown', other)]).toEqual([true, false])
   other.focus()
   expect(document.activeElement).not.toBe(other)

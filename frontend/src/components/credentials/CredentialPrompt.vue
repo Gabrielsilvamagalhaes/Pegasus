@@ -8,7 +8,10 @@ import { injectRequired } from '../../services/injectRequired'
 import type { OpenCredentialQuestion } from '../../types/credentials/credential'
 import SecretPrompt from '../secretentry/SecretPrompt.vue'
 
-const props = defineProps<{ question: OpenCredentialQuestion }>()
+const props = defineProps<{
+  question: OpenCredentialQuestion
+  takesFocus: (question: OpenCredentialQuestion) => boolean
+}>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
@@ -34,6 +37,7 @@ const saveText = computed(() =>
     :answering="answering"
     :answer="(secret) => answer(secret, saveInput?.checked ?? false)"
     :dismiss="dismiss"
+    :takes-focus="() => takesFocus(question)"
   >
     <h1 id="credential-title">{{ t('credentials.prompt.title', { name: question.label }) }}</h1>
     <p>{{ t('credentials.prompt.target', { ...question }) }}</p>

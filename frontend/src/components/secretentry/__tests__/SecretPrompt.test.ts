@@ -5,6 +5,7 @@ import { shellRegionEntries } from '../../../views/shellRegions'
 import CredentialLayer from '../../credentials/CredentialLayer.vue'
 import HostWorkspaceLayer from '../../hosts/HostWorkspaceLayer.vue'
 import SecretPrompt from '../SecretPrompt.vue'
+import { hasPasswordField } from './passwordFields'
 import { mountOpenTab, pointAt, typeKeys, useControlledTime } from './windowKeyboard'
 
 beforeEach(useControlledTime)
@@ -26,7 +27,7 @@ async function mountFeaturePrompt() {
     h(HostWorkspaceLayer),
     asking.value ? sudoPrompt() : null,
   ])
-  const mounted = await mountOpenTab(undefined, layers)
+  const mounted = await mountOpenTab(layers)
   asking.value = true
   await flushPromises()
   return { ...mounted, asking, sent }
@@ -60,15 +61,30 @@ test('the window has the layer that mounts the guard', () => {
 /** The quick connection form closes only for a tab the user waits for untouched. */
 const unguarded = ['../../terminal/ConnectForm.vue']
 
-test('every password field is in SecretPrompt or uses useFormSecret', () => {
-  const sources = import.meta.glob<string>('../../**/*.vue', {
+test('every password field of the frontend is in SecretPrompt or uses useFormSecret', () => {
+  const sources = import.meta.glob<string>(['../../../**/*.{vue,ts}', '!**/__tests__/**'], {
     query: '?raw',
     import: 'default',
     eager: true,
   })
+  expect(Object.keys(sources)).toContain('../../../views/WindowShell.vue')
   const bare = Object.entries(sources)
-    .filter(([, source]) => /type="password"/.test(source))
+    .filter(([, source]) => hasPasswordField(source))
     .filter(([, source]) => !/useSecretPrompt\(|useFormSecret\(/.test(source))
     .map(([path]) => path)
   expect(bare).toEqual(unguarded)
+})
+
+test.each([
+  ['<input name="a" type="password" />', true],
+  ["<input\n  type='password'>", true],
+  [`<input @input="() => a > b" :type="shown ? 'text' : 'password'" />`, true],
+  ['<input v-bind:type="fieldType">', true],
+  ['<input v-bind="attributes" />', true],
+  ["h('input', { type: 'password' })", true],
+  ["field.setAttribute('type', 'password')", true],
+  ['<input type="checkbox" name="password" />', false],
+  ['<button :type="kind" />', false],
+])('%s holds a password: %s', (source, expected) => {
+  expect(hasPasswordField(source)).toBe(expected)
 })

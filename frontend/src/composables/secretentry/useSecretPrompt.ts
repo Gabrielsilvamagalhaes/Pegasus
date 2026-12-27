@@ -3,8 +3,8 @@ import { isFieldFocused } from '../../services/credentials/fieldInUse'
 import { type SecretEntry, useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useSecretDeparture } from './useSecretDeparture'
 
-/** A pause this long in the typing means that the next key is a new decision. */
-const typingPauseMs = 1000
+/** A tab and all that is in it, as SessionPanel marks it. */
+const tabPanel = '[data-panel]'
 
 /** The elements of a secret dialog. */
 export interface SecretPromptElements {
@@ -17,6 +17,11 @@ export interface SecretPromptCalls {
   /** Never called with an empty secret. */
   answer(secret: string): Promise<boolean>
   dismiss(): Promise<boolean>
+  /**
+   * Asked once, as the dialog appears: whether the user is waiting for exactly
+   * this one. Without it the dialog opens without the focus.
+   */
+  takesFocus?(): boolean
 }
 
 /** The events of a secret dialog. */
@@ -26,13 +31,17 @@ export interface SecretPromptControl {
   onDismissClick(): void
 }
 
-/** Takes the focus only from nothing, and only if nobody is typing blindly. */
-function useFreeFocus({ form, input }: SecretPromptElements): void {
+/** Registers the dialog, which only then has a place, and focuses it if awaited. */
+function useAppearance(
+  { form, input }: SecretPromptElements,
+  entry: SecretEntry,
+  takesFocus: () => boolean,
+): void {
   const entries = useSecretEntryStore()
   onMounted(() => {
     const isHidden = entries.interrupted !== null || !!form.value?.closest('[inert]')
-    const isTyping = Date.now() - entries.lastKeyAt <= typingPauseMs
-    if (!isHidden && !isTyping && !isFieldFocused()) input.value?.focus()
+    entries.open(entry, form.value?.closest(tabPanel) ? 'tab' : 'window')
+    if (!isHidden && !isFieldFocused() && takesFocus()) input.value?.focus()
   })
 }
 
@@ -45,10 +54,9 @@ function useFreeFocus({ form, input }: SecretPromptElements): void {
 export function useSecretPrompt(
   elements: SecretPromptElements,
   entry: SecretEntry,
-  { answer, dismiss }: SecretPromptCalls,
+  { answer, dismiss, takesFocus = () => false }: SecretPromptCalls,
 ): SecretPromptControl {
-  useSecretEntryStore().open(entry)
-  useFreeFocus(elements)
+  useAppearance(elements, entry, takesFocus)
   const { decide, undecide } = useSecretDeparture(elements.form, () => entry)
   function onSecretSubmit(): void {
     const input = elements.input.value

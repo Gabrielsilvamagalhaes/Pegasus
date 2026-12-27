@@ -15,12 +15,12 @@ const tabs = useTabStore()
 // A terminal under the editor or a prompt must not take the keyboard.
 watchEffect(() => {
   const coveredByHost = store.editing !== null || store.requested !== null
-  tabs.covered = coveredByHost || credentials.current !== null || entries.held !== null
+  tabs.covered = coveredByHost || credentials.current !== null || entries.covers
 })
 </script>
 
 <template>
-  <HostSession :inert="store.editing !== null || credentials.current !== null || entries.held !== null" />
+  <HostSession :inert="store.editing !== null || credentials.current !== null || entries.covers" />
   <HostEditor
     v-if="store.editing"
     :key="store.editing.host?.id ?? 'new'"

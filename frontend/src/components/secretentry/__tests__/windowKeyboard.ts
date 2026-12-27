@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { vi } from 'vitest'
+import type { Component } from 'vue'
 import { type MountedHosts, mountHosts } from '../../hosts/__tests__/mountHosts'
 
 /** The time a test controls. Call it in `beforeEach`. */
@@ -26,10 +27,10 @@ function insertText(target: EventTarget | null, key: string): void {
  * Presses a key where the browser would send it: on whatever has the focus, or
  * else on the document. The key acts only if nothing stopped it.
  */
-export async function pressDown(key: string): Promise<void> {
+export async function pressDown(key: string, shiftKey = false): Promise<void> {
   const focused = document.activeElement
   const target = focused && focused !== document.body ? focused : document
-  const pressed = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+  const pressed = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })
   target.dispatchEvent(pressed)
   if (!pressed.defaultPrevented) insertText(target, key)
   await flushPromises()
@@ -66,10 +67,12 @@ function wireTerminalInput({ wrapper, screens }: MountedHosts): HTMLTextAreaElem
   return input
 }
 
-/** A window with the tab of the host `b` open, whose terminal has the keyboard. */
-export async function mountOpenTab(...setup: Parameters<typeof mountHosts>) {
-  const [service, layer] = setup
-  const mounted = await mountHosts(service, layer, true)
+/**
+ * A window with the tab of the host `b` open, whose terminal has the keyboard.
+ * `terminals` is false when `layer` brings the workspace itself.
+ */
+export async function mountOpenTab(layer?: Component, terminals = true) {
+  const mounted = await mountHosts(undefined, layer, terminals)
   await mounted.click('[data-host=b] [name=connect]')
   mounted.credentials.succeed('b')
   await flushPromises()
