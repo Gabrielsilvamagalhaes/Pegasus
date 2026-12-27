@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -81,16 +82,55 @@ func (d *Dialer) hostKeyAlgorithms(ctx context.Context, endpoint Endpoint) ([]st
 }
 
 // preferHostKeyType lists the algorithms of plain keys, those of keyType first.
-// Certificates are left out: nothing here checks who signed one, and its
-// fingerprint changes with every renewal while the key inside stays.
+// Certificates are left out, so that a server that has one presents its key.
 func preferHostKeyType(keyType string) []string {
 	// Old servers have nothing better than ssh-rsa, which x/crypto lists apart.
 	all := append(gossh.SupportedAlgorithms().HostKeys, gossh.KeyAlgoRSA)
-	plain := slices.DeleteFunc(all, func(algorithm string) bool { return strings.Contains(algorithm, "-cert-") })
+	plain := slices.DeleteFunc(all, func(algorithm string) bool { return !isPlainHostKeyAlgorithm(algorithm) })
 	slices.SortStableFunc(plain, func(a, b string) int {
 		return hostKeyRank(a, keyType) - hostKeyRank(b, keyType)
 	})
 	return plain
+}
+
+// isPlainHostKeyAlgorithm names what is allowed, because certificate algorithms
+// follow no naming rule: "ssh-mldsa44-ed25519-cert" lacks the usual "-cert-v01".
+// An algorithm x/crypto adds is not requested until it is listed here.
+func isPlainHostKeyAlgorithm(algorithm string) bool {
+	switch algorithm {
+	case gossh.KeyAlgoED25519,
+		gossh.KeyAlgoECDSA256, gossh.KeyAlgoECDSA384, gossh.KeyAlgoECDSA521,
+		gossh.KeyAlgoRSASHA256, gossh.KeyAlgoRSASHA512, gossh.KeyAlgoRSA,
+		gossh.KeyAlgoMLDSA44, gossh.KeyAlgoMLDSA65, gossh.KeyAlgoMLDSA87, gossh.KeyAlgoMLDSA44Ed25519:
+		return true
+	default:
+		return false
+	}
+}
+
+// refuseHostCertificate fails for a certificate, whatever algorithm was
+// negotiated. Nothing here checks who signed one, and its fingerprint changes
+// with every renewal, so it must never be shown or stored as a host key.
+func refuseHostCertificate(endpoint Endpoint, key gossh.PublicKey) error {
+	if certificate, ok := key.(*gossh.Certificate); ok {
+		return hostCertificateOnly(endpoint, certificate.Type())
+	}
+	return nil
+}
+
+// explainMissingHostKey recognizes a server that has nothing but certificates
+// to offer, and returns any other err as it is. The names only choose the
+// message: the connection has already failed.
+func explainMissingHostKey(endpoint Endpoint, err error) error {
+	var negotiation *gossh.AlgorithmNegotiationError
+	if !errors.As(err, &negotiation) || negotiation.What != "host key" {
+		return err
+	}
+	offered := negotiation.RequestedAlgorithms
+	if !slices.ContainsFunc(offered, func(name string) bool { return strings.Contains(name, "-cert") }) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrHostKeyRejected, hostCertificateOnly(endpoint, offered...))
 }
 
 func hostKeyRank(algorithm, keyType string) int {

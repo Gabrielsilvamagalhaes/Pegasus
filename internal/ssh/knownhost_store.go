@@ -121,7 +121,7 @@ func canonicalAddress(endpoint Endpoint) string {
 func unreadableHostKey(endpoint Endpoint, err error) error {
 	return &HostKeyFailure{
 		code:   "hostkey.unreadable",
-		params: map[string]string{"endpoint": endpoint.String()},
+		params: endpointParam(endpoint),
 		cause:  fmt.Errorf("%w: %s: expected a key in SSH wire format: %w", ErrHostKeyUnreadable, endpoint, err),
 	}
 }

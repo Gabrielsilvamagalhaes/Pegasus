@@ -32,6 +32,9 @@ var (
 	// ErrHostKeyUnreadable means the entry stored for the endpoint is not a
 	// key. It blocks the endpoint until the user forgets the entry.
 	ErrHostKeyUnreadable = errors.New("SSH host key stored but unreadable")
+	// ErrHostCertificate means the server identified itself with a host
+	// certificate and offered no plain key, which is all Pegasus trusts.
+	ErrHostCertificate = errors.New("SSH host certificate not accepted")
 )
 
 // ErrUnknownHostKey is what KnownHosts.Find returns for an endpoint without a
@@ -86,6 +89,18 @@ func hostKeyDeclined(endpoint Endpoint, presented HostKey) error {
 func hostKeyUnanswered(endpoint Endpoint, presented HostKey) error {
 	return refusedHostKey("hostkey.unanswered", ErrHostKeyUnanswered, endpoint, presented,
 		fmt.Sprintf("an answer within %s", HostKeyAnswerLimit))
+}
+
+func endpointParam(endpoint Endpoint) map[string]string {
+	return map[string]string{"endpoint": endpoint.String()}
+}
+
+func hostCertificateOnly(endpoint Endpoint, offered ...string) error {
+	return &HostKeyFailure{
+		code:   "hostkey.certificate",
+		params: endpointParam(endpoint),
+		cause:  fmt.Errorf("%w: %s offered %q, expected a plain host key", ErrHostCertificate, endpoint, offered),
+	}
 }
 
 func refusedHostKey(code string, reason error, endpoint Endpoint, presented HostKey, expected string) *HostKeyFailure {

@@ -2,7 +2,12 @@ package ssh_test
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,16 +22,41 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
+func newSigner(t *testing.T, private crypto.Signer, err error) gossh.Signer {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := gossh.NewSignerFromSigner(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signer
+}
+
+func newEd25519(t *testing.T) gossh.Signer {
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	return newSigner(t, private, err)
+}
+
+func newECDSA(t *testing.T) gossh.Signer {
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return newSigner(t, private, err)
+}
+
+func newRSA(t *testing.T) gossh.Signer {
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	return newSigner(t, private, err)
+}
+
+func newMLDSA44Ed25519(t *testing.T) gossh.Signer {
+	private, err := gossh.GenerateCompositeKey(gossh.KeyAlgoMLDSA44Ed25519)
+	return newSigner(t, private, err)
+}
+
 func newHostKey(t *testing.T) ssh.HostKey {
 	t.Helper()
-	public, _, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, err := gossh.NewPublicKey(public)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := newEd25519(t).PublicKey()
 	return ssh.HostKey{Algorithm: key.Type(), Fingerprint: gossh.FingerprintSHA256(key), Marshaled: key.Marshal()}
 }
 
