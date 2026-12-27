@@ -1,0 +1,8 @@
+{
+  "title": "Shell integration",
+  "switch": "Let the agent follow commands in this host's shell",
+  "hint": "Adds invisible marks around the prompt in bash and zsh, for sessions opened from now on. The agent needs them to run commands. Nothing is written to the server.",
+  "errors": {
+    "storage": "The shell integration of this host could not be read or saved: {detail}"
+  }
+}

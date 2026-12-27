@@ -1,5 +1,10 @@
 import { FakeAgentTabService } from '../../../services/agenttab/__tests__/FakeAgentTabService'
 import { agentTabServiceKey } from '../../../services/agenttab/agentTabService'
+import {
+  approvalRequest,
+  FakeApprovalService,
+} from '../../../services/approval/__tests__/FakeApprovalService'
+import { approvalServiceKey } from '../../../services/approval/approvalService'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
 import { FakeReconnectService } from '../../../services/reconnect/__tests__/FakeReconnectService'
@@ -17,6 +22,9 @@ import { reconnectServiceKey } from '../../../services/reconnect/reconnectServic
 export function tabExtensionFakes(): Record<symbol, object> {
   return {
     [agentTabServiceKey as symbol]: new FakeAgentTabService(),
+    [approvalServiceKey as symbol]: new FakeApprovalService([
+      approvalRequest('ls', { sessionId: 'agent-a-null' }),
+    ]),
     [credentialServiceKey as symbol]: new FakeCredentialService(),
     [reconnectServiceKey as symbol]: new FakeReconnectService(),
   }

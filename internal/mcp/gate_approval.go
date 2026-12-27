@@ -1,0 +1,124 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// What the agent reads when the user is not even asked.
+const (
+	approvalPendingText = "The command did not run and the user was not asked: another request is waiting for the user. " +
+		"Wait for that call to return."
+	askedAgainFormat = "The command did not run and the user was not asked: a request in this session was denied, " +
+		"left unanswered or cancelled a moment ago. Wait up to %.0f seconds, and ask the user how to go on."
+	quittingText = "The command did not run: Pegasus is closing."
+)
+
+// CommandChecker tells whether a command could run, before the user is asked.
+// *session.AgentSessions implements it.
+//
+//	var sessions mcp.CommandChecker = session.NewAgentSessions(hosts, hostSessions, registry)
+type CommandChecker interface {
+	CheckCommand(ctx context.Context, owner session.OwnerID, id session.ID, command string) (session.AgentSession, error)
+	// SessionEnd is closed when the session ends.
+	SessionEnd(id session.ID) <-chan struct{}
+}
+
+// Approver asks the user. *approval.Queue implements it.
+//
+//	var approver mcp.Approver = approval.NewQueue()
+type Approver interface {
+	Ask(ctx context.Context, request approval.Request) (approval.Decision, error)
+}
+
+type approvalGate struct {
+	sessions CommandChecker
+	approver Approver
+}
+
+// NewApprovalGate returns the gate that asks the user about every command no
+// outer gate allowed with ToolCall.Decide. It belongs last in the list, next to
+// the tools: what waits for the user has passed every other gate. The approval
+// is for that call only. The tool looks at the session again when it runs.
+//
+//	gates := []mcp.Gate{mcp.NewApprovalGate(agentSessions, approvals)}
+func NewApprovalGate(sessions CommandChecker, approver Approver) Gate {
+	return approvalGate{sessions: sessions, approver: approver}
+}
+
+// Pass implements Gate.
+func (g approvalGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
+	input, isCommand := call.Input.(RunCommandInput)
+	if !isCommand || call.isAllowed() {
+		return next(ctx, call)
+	}
+	decision, err := g.ask(ctx, call.Client, input)
+	if err != nil {
+		return nil, err
+	}
+	switch decision.Verdict {
+	case approval.Approved:
+		call.Decide(ApprovedByUser)
+		return next(ctx, call)
+	case approval.Expired:
+		call.Decide(ApprovalExpired)
+		return RunCommandOutput{Status: StatusApprovalTimedOut, Notice: approvalTimedOutNotice}, nil
+	default:
+		call.Decide(DeniedByUser)
+		return RunCommandOutput{Status: StatusDenied, Notice: deniedNotice}, nil
+	}
+}
+
+func (g approvalGate) ask(ctx context.Context, client ClientID, input RunCommandInput) (approval.Decision, error) {
+	found, err := g.sessions.CheckCommand(ctx, session.OwnerID(client), input.SessionID, input.Command)
+	if err != nil {
+		return approval.Decision{}, commandFailure(err)
+	}
+	decision, err := g.askWhileOpen(ctx, approval.Request{
+		Kind: approval.CommandKind, SessionID: found.ID, HostID: found.HostID, Text: input.Command,
+	})
+	if err != nil {
+		return approval.Decision{}, approvalFailure(err)
+	}
+	return decision, nil
+}
+
+// askWhileOpen drops the request when its session ends, instead of having the
+// agent wait for an answer that changes nothing.
+func (g approvalGate) askWhileOpen(ctx context.Context, request approval.Request) (approval.Decision, error) {
+	end := g.sessions.SessionEnd(request.SessionID)
+	asking, giveUp := context.WithCancel(ctx)
+	var watching sync.WaitGroup
+	defer watching.Wait()
+	defer giveUp()
+	watching.Go(func() {
+		select {
+		case <-end:
+			giveUp()
+		case <-asking.Done():
+		}
+	})
+	decision, err := g.approver.Ask(asking, request)
+	if err != nil && ctx.Err() == nil && asking.Err() != nil {
+		return approval.Decision{}, session.ErrUnknownSession
+	}
+	return decision, err
+}
+
+func approvalFailure(err error) error {
+	switch {
+	case errors.Is(err, approval.ErrTooManyPending):
+		return &AgentError{Message: approvalPendingText}
+	case errors.Is(err, approval.ErrAskedAgain):
+		return &AgentError{Message: fmt.Sprintf(askedAgainFormat, approval.RepeatCooldown.Seconds())}
+	case errors.Is(err, approval.ErrClosed):
+		return &AgentError{Message: quittingText}
+	default:
+		return ownedSessionFailure(err)
+	}
+}

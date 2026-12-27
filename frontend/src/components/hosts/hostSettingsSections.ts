@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { Host } from '../../types/hosts/host'
 import ForwardSettingsSection from '../forward/ForwardSettingsSection.vue'
 import HostKeySettings from '../hostkey/HostKeySettings.vue'
+import ShellIntegrationSection from '../shellintegration/ShellIntegrationSection.vue'
 
 /** What every settings section receives. */
 export interface HostSettingsSectionProps {
@@ -14,4 +15,8 @@ export interface HostSettingsSectionProps {
  *
  * @example HostKeySettings,
  */
-export const hostSettingsSections: readonly Component[] = [ForwardSettingsSection, HostKeySettings]
+export const hostSettingsSections: readonly Component[] = [
+  ForwardSettingsSection,
+  HostKeySettings,
+  ShellIntegrationSection,
+]
