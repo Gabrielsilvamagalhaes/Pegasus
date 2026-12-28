@@ -1,7 +1,8 @@
 name: Release
 
-# A version tag builds the .deb and publishes it: v1.2.3 as a release,
-# v1.2.3-rc.1 as a pre-release.
+# A version tag builds the .deb and publishes it: v1.2.3 as a release, which
+# installed copies of Pegasus then offer to their users, and v1.2.3-rc.1 as a
+# pre-release, which they do not.
 on:
   push:
     tags: ['v*']
@@ -12,7 +13,8 @@ permissions:
 concurrency:
   group: release-${{ github.ref }}
 
-# One job and no matrix: the repository is private and minutes are metered.
+# One job and no matrix: there is one package, and nothing may be published before
+# every check passed.
 jobs:
   release:
     runs-on: ubuntu-24.04
@@ -108,10 +110,17 @@ jobs:
       - name: Integration tests
         run: go test -count=1 -timeout 30m -tags=integration ./test/integration/...
 
-      # PEGASUS_VERSION, set by the first step, becomes the package version.
+      # PEGASUS_VERSION, set by the first step, becomes the package version and, at
+      # link time, the version that the application compares with later releases.
       - name: Build the .deb
         run: |
           wails3 package
+          # Without it the application would never offer a later release.
+          if ! strings -n 5 bin/pegasus | grep -xF "$PEGASUS_VERSION" >/dev/null; then
+            echo "bin/pegasus has no version: expected $PEGASUS_VERSION, set with -ldflags -X in Taskfile.yml"
+            exit 1
+          fi
+          # internal/update looks for this name.
           mv bin/pegasus.deb "bin/pegasus_${PEGASUS_VERSION}_amd64.deb"
 
       - name: Create the GitHub release

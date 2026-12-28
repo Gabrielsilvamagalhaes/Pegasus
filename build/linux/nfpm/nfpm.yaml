@@ -76,9 +76,11 @@ depends:
   - libgtk-4-1
   - libwebkitgtk-6.0-4
 
-# Secret Service providers: the keyring that holds saved passwords.
 recommends:
+  # Secret Service providers: the keyring that holds saved passwords.
   - gnome-keyring | keepassxc
+  # Asks for the administrator password when Pegasus updates itself.
+  - pkexec
 
 scripts:
   postinstall: "./build/linux/nfpm/scripts/postinstall.sh"
