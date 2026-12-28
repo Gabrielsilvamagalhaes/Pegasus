@@ -111,6 +111,7 @@ func (t *commandTerminal) notePrompt(marker osc133.Marker) {
 	switch {
 	case isUntouched, isClean && t.lines.arePast():
 		t.lines.isEntered = false
+		t.recordReadable(t.passwordLine.pass()) // from before this prompt
 		t.isUnseen = t.isUnseen && !isClean
 		t.enter(phaseIdle)
 		return

@@ -128,6 +128,32 @@ func TestAttachGoesOnFromWhereTheUserIs(t *testing.T) {
 	})
 }
 
+// asksWithSigns draws its whole line anew for each key, as some forms do.
+const asksWithSigns = `printf 'Secret: '; stty -echo -icanon min 1
+while IFS= read -r -n 1 key && [ -n "$key" ]; do signs="$signs*"; printf '\r\033[K\033[?25lSecret: %s\033[?25h' "$signs"; done
+stty sane; echo; echo "* taken $((6*7))"`
+
+func TestAttachShowsNoSignOfAPasswordThatTheUserTypes(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		server.Exec(t.Context(), t, "sh", "-c", `printf '%s\n' "$0" > /tmp/ask.sh; chmod a+r /tmp/ask.sh`, asksWithSigns)
+		desk := newAttachDesk(t, server, user)
+		desk.attached(t)
+		desk.enter(t, "bash /tmp/ask.sh")
+		desk.expect(t, "Secret: ")
+		for signs, key := range "*unter" {
+			desk.press(t, string(key))
+			desk.expect(t, "Secret: "+strings.Repeat("*", signs+1))
+		}
+		desk.press(t, "\r")
+		desk.expect(t, "* taken 42")
+		desk.handBack(t)
+		read := desk.everythingRead(t)
+		if !strings.Contains(read, "Secret: ") || !strings.Contains(read, "* taken 42") || strings.Contains(strings.ReplaceAll(read, "* taken", ""), "*") {
+			t.Errorf("the agent reads %q, want no sign of the password", read)
+		}
+	})
+}
+
 func TestAttachRefusedLeavesTheTabAlone(t *testing.T) {
 	desk := newAttachDesk(t, Start(t.Context(), t), PasswordUser)
 	answer := desk.attach(t, approval.Decision{Verdict: approval.Denied, Message: "not this one"})
