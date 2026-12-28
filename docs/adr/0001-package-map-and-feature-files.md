@@ -166,8 +166,8 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
-| Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, and asks again when that changes. See "What an agent types into a running command" |
 | Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
+| Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, and asks again when that changes. See "What an agent types into a running command" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
 Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
@@ -498,6 +498,13 @@ of the policy, with `approval.InputKind`. No answer is kept.
   reads can be refused too, such as SQL. Those are for the user.
 - After an input no saved sudo password is typed for that command anymore: a shell in it could have started
   another sudo.
+- In a tab that the user shares, all of this holds for the client that has it, and only while the agent has
+  the terminal. Before the hand-over, after a takeover and once sharing stopped, nothing is asked or typed,
+  also not Ctrl+C. The end of sharing withdraws the request that waits.
+- While sudo may be unlocked (`approval.SudoTicketLeft`) nothing changes: every input is asked about anyway,
+  and Ctrl+C runs nothing. The `sudo -K` of a hand-over has a goroutine and a channel of its own, so it never
+  waits for the answer to a prompt of sudo nor holds an input up. No command of the agent runs until it is
+  over, so there is nothing an input could reach either.
 - The audit has one entry for each input, marked by the column `is_input`. `completed` means typed. The text
   is only added once a look at the program found no question for a secret, or under sudo once the program
   showed the input. In any other case, such as while the user has the terminal, after the end of the command
@@ -549,7 +556,7 @@ the password if all of this holds:
 1. The user approved this exact command as sudo in the call that still waits for it. A call that was
    blocked, cancelled or returned is over.
 2. The prompt is the very end of the output of that command, and nothing came after it.
-3. The agent has the terminal, in a session that it opened.
+3. The agent has the terminal, in a session that it opened or in a tab that the user shares with it.
 4. A second channel shows, twice with 0.2 seconds in between, the same sudo that still asks: it leads the
    foreground group of the terminal of the session, its effective user is root, it has no child process,
    its command line has none of `-S`, `-A`, `-n` and `-e` or their long forms, and the echo is off. A sudo
@@ -559,10 +566,11 @@ the password if all of this holds:
    as one with BusyBox, cannot show it. SSH itself tells the client nothing about the echo. The question
    is a constant: nothing of the host or of the agent gets into it.
 5. The line is one plain call of sudo and nothing else (`policy.IsSoleSudo`): `sudo` or `/usr/bin/sudo`, out
-   of the options only `-E`, `-H`, `-P`, `-i`, `-k`, `-g` and `-u`, a program, and literal arguments. There is no
+   of the options only `-E`, `-H`, `-P`, `-i`, `-k`, `-g` and `-u`, a program, and literal arguments. The program is
+   a name or a path of ASCII letters, digits and `_ - . /`, so `sudo %1` and `sudo @x` are not plain. There is no
    `;`, `&`, `|`, group, substitution, variable, pattern, redirection or line end. In `sudo id; read x` the
    second command could read the password. The user types it for any other line, and the request says so
-   beforehand (`approval.SudoNotAlone`).
+   beforehand (`approval.SudoNotAlone`, or `approval.SudoNotAloneTicketLeft` while sudo may be unlocked too).
 6. The agent typed nothing into the command, also not Ctrl+C. The last look checks the approval once more,
    under the lock that the keys of the agent take, and any of those takes it back. From the prompt on none is
    typed at all.
@@ -645,7 +653,7 @@ tool calls it but through `TabOffer.Accept`, after the approval.
 - A shared session belongs to one client, in `AgentSessions.owners`, as one that the client opened. So
   `Find` finds it, and every tool and gate treats it alike. It counts for `MaxAgentSessions` and for
   `MaxAgentSessionsPerClient`. The
-  audit marks its commands and file transfers (`shared`), and `list_sessions` marks it too. The user
+  audit marks its commands, inputs and file transfers (`shared`), and `list_sessions` marks it too. The user
   shares without a call, so the audit gate asks `AgentSessions.IsSharedWith` whose tab it is. From the
   moment sharing stops its ID is recorded as `invalid`, as any that is no session of the client.
 - It can be shared when it is of a saved host with the "allow agent" switch on, has shell integration
@@ -675,6 +683,8 @@ tool calls it but through `TabOffer.Accept`, after the approval.
   and so do the end of the client, the switch of the host and its deletion. Switching the host on again
   shares nothing. None of that waits for a server: a tab whose server hangs would keep the agent in the
   others. A command whose bytes left Pegasus before may still arrive there.
+- A password of sudo can be on its way when sharing stops. What the terminal shows meanwhile is kept back,
+  and is then dropped for the next agent. That the shell got the password is still noticed, for the user.
 - A session that the user stopped to share is in the state of one whose agent left. The frontend shows a
   tab of the user as shared while it has an agent in `ControlState`, so there is no second event.
 
