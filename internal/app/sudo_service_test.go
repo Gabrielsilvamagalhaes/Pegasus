@@ -49,6 +49,7 @@ func newSudoDesk(t *testing.T) *sudoDesk {
 	t.Cleanup(deps.registry.Sessions().CloseAll)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, FakeHostSources{}).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
+	deps.agentSessions.Connect(sudoAgent)
 	desk.SudoService = newSudoService(deps, desk.events.emit)
 	desk.hosts = NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))
 	desk.deps = deps

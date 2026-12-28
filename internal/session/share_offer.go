@@ -10,7 +10,7 @@ import (
 )
 
 // Reasons AgentSessions.OfferTabs fails that callers branch on with errors.Is,
-// besides ErrHostNotEnabled and ErrTooManyAgentSessions.
+// besides ErrHostNotEnabled, ErrTooManyAgentSessions and ErrTooManyClientSessions.
 var (
 	// ErrNoTabToShare means that the user has no tab on the host that they could
 	// share and do not share yet.
@@ -88,6 +88,8 @@ func (a *AgentSessions) placeOffer(offer *TabOffer) error {
 		return ErrNoTabToShare
 	case a.sessionsOfAgents() >= MaxAgentSessions:
 		return ErrTooManyAgentSessions
+	case a.isClientFull(offer.owner):
+		return ErrTooManyClientSessions
 	}
 	a.sharing.offers[offer.Anchor()] = offer
 	return nil
@@ -137,7 +139,7 @@ type OfferedTab struct {
 //
 //	question := agentSessions.OfferedTabs(asked.SessionID)
 type TabQuestion struct {
-	Client AgentClient
+	Client OwnerID
 	Tabs   []OfferedTab
 }
 
@@ -154,21 +156,11 @@ func (a *AgentSessions) OfferedTabs(anchor ID) TabQuestion {
 	if !isWaiting {
 		return question
 	}
-	question.Client = a.clientOf(offer.owner)
+	question.Client = offer.owner
 	for _, id := range offer.tabs {
 		if _, live, err := a.findTab(id); err == nil {
 			question.Tabs = append(question.Tabs, OfferedTab{ID: id, IsBusy: live.isBusy()})
 		}
 	}
 	return question
-}
-
-// clientOf also knows the ID of one that left a moment ago.
-func (a *AgentSessions) clientOf(owner OwnerID) AgentClient {
-	for _, client := range a.Clients() {
-		if client.ID == owner {
-			return client
-		}
-	}
-	return AgentClient{ID: owner}
 }

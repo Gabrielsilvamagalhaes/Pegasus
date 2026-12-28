@@ -59,6 +59,7 @@ func newTransferDeskWith(t *testing.T, journal AuditJournal, outer ...Gate) *tra
 		Gates: append(append([]Gate{NewAuditGate(journal, desk.registry, sessions)}, outer...),
 			desk.gate,
 			NewApprovalGate(sessions, desk.approvals)),
+		Observers: []ClientObserver{NewSessionReleaser(sessions)},
 	})
 	desk.agent = desk.connect(t)
 	desk.open(t)

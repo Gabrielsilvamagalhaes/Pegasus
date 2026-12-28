@@ -39,7 +39,7 @@ func newApprovalDesk(t *testing.T, server *Server, user string) *approvalDesk {
 	desk.queue.OnSettled(func(id approval.ID) { desk.settled <- id })
 	desk.queue.FollowControl(desk.agents)
 	desk.queue.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(desk.registry, desk.hosts))
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
 		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents)},
 		Gates: []mcp.Gate{
 			mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),

@@ -266,7 +266,8 @@ func (r recheckedCredentials) Credential(ctx context.Context, request Credential
 	return credential, nil
 }
 
-// show registers the session, which gives it a tab, and makes owner its owner.
+// show registers the session, which gives it a tab, and makes owner its owner. It is
+// the user's when the client left meanwhile.
 // In this order: an owner can close the session from another call, and nobody
 // may hear that a session closed before hearing that it opened (issue #13).
 func (a *AgentSessions) show(owner OwnerID, saved host.Host, id ID) {
@@ -277,7 +278,10 @@ func (a *AgentSessions) show(owner OwnerID, saved host.Host, id ID) {
 	for _, listener := range a.registry.register(entry) {
 		listener(entry)
 	}
-	a.claim(owner, id)
+	if !a.claim(owner, id) {
+		a.leaveToUser([]ID{id})
+		return
+	}
 	a.tellOwned()
 }
 
@@ -352,15 +356,6 @@ func (a *AgentSessions) Close(ctx context.Context, owner OwnerID, id ID) error {
 		listener(ClosedByAgent{SessionID: id})
 	}
 	return nil
-}
-
-// Release forgets a disconnected client and what it owned. Its sessions stay open
-// for the user, who controls them from then on, and no client owns them anymore. No
-// tab can be shared with it anymore.
-//
-//	agentSessions.Release(owner)
-func (a *AgentSessions) Release(owner OwnerID) {
-	a.leaveToUser(a.disown(owner))
 }
 
 func (a *AgentSessions) requireEnabled(ctx context.Context, id host.ID) error {

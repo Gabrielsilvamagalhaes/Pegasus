@@ -20,7 +20,6 @@ const otherOwner session.OwnerID = "two"
 func tabDesk(t *testing.T, run sessiontest.FakeCommand) *commandDesk {
 	t.Helper()
 	desk := newCommandDesk(t, shortLimits(), run)
-	desk.Connect(commandOwner)
 	desk.Connect(otherOwner)
 	desk.id = desk.openTab(t)
 	return desk
@@ -236,7 +235,6 @@ func TestATabThatCannotBeSharedSaysWhy(t *testing.T) {
 func TestATabIsNotSharedBeforeItsFirstPrompt(t *testing.T) {
 	desk := newCommandDesk(t, shortLimits(), echoing)
 	desk.server.LoginShell = "/bin/fish"
-	desk.Connect(commandOwner)
 	id, err := desk.hosts.Open(t.Context(), savedHostID, session.OpenerUser, ssh.WindowSize{Columns: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
@@ -312,12 +310,12 @@ func TestAnAgentThatLeavesTakesNoTabAlong(t *testing.T) {
 	desk.Release(commandOwner)
 	desk.isLost(t)
 	desk.isTheUsers(t)
-	if clients := desk.Clients(); len(clients) != 1 || clients[0].ID != otherOwner {
-		t.Errorf("Clients() = %+v, want the one that stayed", clients)
+	if owned := desk.OwnedCounts(); len(owned) != 0 {
+		t.Errorf("OwnedCounts() = %v, want nobody with a session", owned)
 	}
 	desk.share(t, otherOwner)
-	if clients := desk.Clients(); clients[0].Sessions != 1 {
-		t.Errorf("Clients() = %+v, want it with one session", clients)
+	if owned := desk.OwnedCounts(); len(owned) != 1 || owned[otherOwner] != 1 {
+		t.Errorf("OwnedCounts() = %v, want one for the client that stayed", owned)
 	}
 }
 
@@ -431,8 +429,8 @@ func TestASharedTabEndsWithItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	desk.isLost(t)
-	if len(desk.Controls()) != 0 || desk.Clients()[0].Sessions != 0 {
-		t.Errorf("%+v controlled and %+v connected, want no session left", desk.Controls(), desk.Clients())
+	if len(desk.Controls()) != 0 || len(desk.OwnedCounts()) != 0 {
+		t.Errorf("%+v controlled and %v owned, want no session left", desk.Controls(), desk.OwnedCounts())
 	}
 	// A reconnection is another session.
 	desk.id = desk.openTab(t)

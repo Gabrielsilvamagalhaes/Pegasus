@@ -18,7 +18,9 @@ type AgentClient struct {
 	ID mcp.ClientID `json:"id"`
 	// ConnectedAt is in milliseconds since 1970.
 	ConnectedAt int64 `json:"connectedAt"`
-	Sessions    int   `json:"sessions"`
+	// Sessions counts what it opened and the tabs the user shares with it, and tells
+	// nothing about which those are.
+	Sessions int `json:"sessions"`
 }
 
 // connectedClientList is the part of mcp.Server this service uses.
@@ -62,7 +64,7 @@ func (a *AgentClientsService) ListAgentClients() []AgentClient {
 }
 
 // ownershipNews is the part of session.AgentSessions that tells when a client gets
-// or closes a session.
+// or loses a session.
 type ownershipNews interface {
 	OnOwned(listener func())
 	OnClosed(listener func(session.ClosedByAgent))

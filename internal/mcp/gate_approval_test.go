@@ -80,6 +80,7 @@ func newApprovalDeskRunning(t *testing.T, run sessiontest.FakeCommand, prepare .
 			NewPolicyGate(desk.sessions, desk.registry, desk.hosts),
 			NewSudoGate(desk.sessions, desk.registry, desk.approvals), NewApprovalGate(desk.sessions, desk.approvals),
 		},
+		Observers: []ClientObserver{NewSessionReleaser(desk.sessions)},
 	})
 	desk.agent = desk.connect(t)
 	for _, change := range prepare {

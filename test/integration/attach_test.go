@@ -27,14 +27,19 @@ type attachDesk struct {
 	hostID host.ID
 	queue  *approval.Queue
 	asked  chan approval.Pending
+	// arrived has the client of agent.
+	arrived arrivals
 }
 
 func newAttachDesk(t *testing.T, server *Server, user string) *attachDesk {
 	t.Helper()
-	desk := &attachDesk{panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(), asked: make(chan approval.Pending, 99)}
+	desk := &attachDesk{
+		panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(),
+		asked: make(chan approval.Pending, 99), arrived: make(arrivals, 1),
+	}
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.queue.FollowControl(desk.agents)
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewListSessionsTool(desk.agents), mcp.NewCloseSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents),
 			mcp.NewRunCommandOutputTool(desk.agents), mcp.NewReadScreenTool(desk.agents),
@@ -44,7 +49,7 @@ func newAttachDesk(t *testing.T, server *Server, user string) *attachDesk {
 			desk.gate, mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
-		Observers: []mcp.ClientObserver{mcp.NewSessionReleaser(desk.agents)},
+		Observers: []mcp.ClientObserver{desk.arrived},
 	})
 	desk.hostID = desk.save(t, user)
 	check(t, desk.hosts.SetAgentPolicy(t.Context(), desk.hostID, policy.Policy{Level: policy.Automatic}))
@@ -212,8 +217,9 @@ func TestAttachEndsAtOnceWhenTheUserStopsSharing(t *testing.T) {
 func TestAttachNeverLeavesACommandBehind(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		desk := newAttachDesk(t, server, user)
+		client := session.OwnerID(receiveWithin(t, desk.arrived))
 		for round := range 20 {
-			check(t, desk.agents.Share(t.Context(), desk.agents.Clients()[0].ID, desk.id))
+			check(t, desk.agents.Share(t.Context(), client, desk.id))
 			desk.handBack(t)
 			status := desk.start(t, "echo agent; sleep 0.05")
 			time.Sleep(time.Duration(round) * 3 * time.Millisecond)

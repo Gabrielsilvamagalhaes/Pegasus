@@ -61,6 +61,7 @@ func newCommandDesk(t *testing.T, limits session.CommandLimits, run sessiontest.
 	sources := session.NewHostPasswords(&FakeHostSecrets{Password: "saved"}, &FakeCredentialPrompter{})
 	hosts := session.NewHostSessions(FakeSavedHosts{}, desk.registry, sources).WithShellIntegration(desk.switches)
 	desk.AgentSessions, desk.hosts = session.NewAgentSessions(desk.switches, hosts, desk.registry), hosts
+	desk.Connect(commandOwner)
 	return desk
 }
 
