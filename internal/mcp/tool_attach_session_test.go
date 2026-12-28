@@ -328,6 +328,28 @@ func (d *sharingDesk) expectNoSessionOf(t *testing.T) {
 	expectRefusal(t, call(t, d.agent, CloseSessionName, CloseSessionInput{SessionID: d.id}), unknownSessionText)
 }
 
+// Or an agent could show the question over and over by dropping its calls.
+func TestADroppedRequestForATabCountsAsRefused(t *testing.T) {
+	desk := newSharingDesk(t, repeating)
+	ctx, cancel := context.WithCancel(t.Context())
+	results := desk.attach(ctx)
+	receive(t, desk.asked)
+	cancel()
+	receive(t, results)
+	receive(t, desk.settled)
+	desk.openTab(t) // the next question would be shown there
+	for limit := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		text := received(t, receive(t, desk.attach(t.Context())))
+		if strings.Contains(text, "a moment ago") {
+			return
+		}
+		// The offer ends right after its request.
+		if text != attachPendingText || time.Now().After(limit) {
+			t.Fatalf("attach_session = %q, want it refused for a while", text)
+		}
+	}
+}
+
 func TestARequestForATabEndsWithTheCallTheTabAndThePanicButton(t *testing.T) {
 	for name, tc := range map[string]struct {
 		end  func(*testing.T, *sharingDesk, context.CancelFunc)

@@ -82,7 +82,7 @@ func (t *commandTerminal) share() error {
 	t.shown.output = outputBuffer{}
 	t.turn = &userTurn{}
 	isEmptyPrompt := t.phase == phaseIdle && t.handBackBlock() == NotBlocked
-	t.isUnseen = !isEmptyPrompt || t.hiding || len(t.late) > 0
+	t.isUnseen = !isEmptyPrompt || len(t.late) > 0
 	t.control.share(t.handBackBlock())
 	return nil
 }
