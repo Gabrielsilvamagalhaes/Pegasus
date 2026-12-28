@@ -1,14 +1,14 @@
 # Pegasus
 
 Desktop SSH client with an MCP bridge that lets Claude Code work on a remote host without being
-given its credentials. Linux only. This is a release candidate, not a stable version.
+given its credentials. Linux only.
 
 ## What it does
 
 As an SSH client:
 
 - Connects to a saved host or to an address you type, each session in a tab of its own. Saved hosts
-  have tags to filter by. A lost connection can be opened again in its tab, as a new session.
+  have tags to filter by, and Ctrl+Shift+P finds hosts, tabs and actions. A lost connection can be opened again in its tab, as a new session.
 - Logs in with a password or a private key file. Passwords and passphrases are saved in the system
   keyring or asked for on each connection, never written to a file. The key file is not copied.
 - Asks you to confirm the host key of a server it does not know, and blocks the connection when a
