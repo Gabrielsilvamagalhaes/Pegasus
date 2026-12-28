@@ -97,3 +97,26 @@ func TestAnApprovedSudoNeedsNoSecondApprovalForTheTicket(t *testing.T) {
 		t.Errorf("begin() error = %v, want it to run", err)
 	}
 }
+
+// Issue #21: the user decides knowing whether sudo asks for the password. It can stop
+// asking after that.
+func TestAnApprovalEndsWhenSudoIsUnlockedMeanwhile(t *testing.T) {
+	asking := newAskingTerminal(t)
+	seen := asking.look(t)
+	if seen.isSudoUnlocked {
+		t.Error("sudo counts as unlocked for a command without it")
+	}
+	asking.mutex.Lock()
+	asking.ticket = ticketLeft
+	asking.mutex.Unlock()
+	if _, err := asking.typeInput(t.Context(), "one", yes, seen); !errors.Is(err, ErrScreenChanged) {
+		t.Errorf("typeInput() error = %v, want ErrScreenChanged", err)
+	}
+	if err := asking.types(t.Context(), yes, seen); !errors.Is(err, ErrScreenChanged) {
+		t.Errorf("error = %v, want ErrScreenChanged", err)
+	}
+	asking.expectTyped(t, "")
+	if err := asking.types(t.Context(), yes, asking.look(t)); err != nil {
+		t.Errorf("error = %v for an approval that knows it", err)
+	}
+}

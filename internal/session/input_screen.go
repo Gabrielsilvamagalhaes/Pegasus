@@ -40,13 +40,15 @@ type inputScreen struct {
 	isEditing bool
 	// line is the one of the run by then.
 	line AgentLine
+	// isSudoUnlocked is what the user has to know about sudo, see InputView.
+	isSudoUnlocked bool
 }
 
-// isSame tells whether nothing changed that somebody could see. A colour that nothing is
+// isSame tells whether nothing changed that somebody could see, or was told beside it. A colour that nothing is
 // drawn with yet, a title and a question to the terminal emulator are no change.
 func (s inputScreen) isSame(other inputScreen) bool {
 	return s.run == other.run && s.lines == other.lines && s.total == other.total && s.column == other.column &&
-		s.look == other.look && s.isEditing == other.isEditing
+		s.look == other.look && s.isEditing == other.isEditing && s.isSudoUnlocked == other.isSudoUnlocked
 }
 
 // readable is what the user is shown: the end counts, so the start is cut.
@@ -62,7 +64,9 @@ func (t *commandTerminal) seeInputScreen(ctx context.Context, owner OwnerID) (in
 	seen, refusal := inputScreen{}, error(nil)
 	t.digest(&t.shown, func() {
 		if refusal = t.inputRefusal(ctx, owner); refusal == nil {
-			seen = inputScreen{run: t.run, revision: t.input.revision, isEditing: t.input.isEditing, line: t.run.line}
+			seen = inputScreen{
+				run: t.run, revision: t.input.revision, isEditing: t.input.isEditing, line: t.run.line, isSudoUnlocked: t.isSudoUnlocked(),
+			}
 		}
 	})
 	if refusal != nil {

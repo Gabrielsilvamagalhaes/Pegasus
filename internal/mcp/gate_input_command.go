@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
@@ -31,6 +32,22 @@ func (a inputAttempt) commandRefusal(ctx context.Context, view session.InputView
 		return &AgentError{Message: inputCommandText}
 	}
 	return nil
+}
+
+// rootWarning returns why the user has to know that the input can run as root, or nothing.
+// What the agent typed is no sign of that once sudo asks for no password: a script does as
+// well (issue #21).
+func (a inputAttempt) rootWarning(ctx context.Context, view session.InputView) approval.Reason {
+	switch {
+	case view.IsSudoUnlocked:
+		return approval.InputSudoUnlocked
+	case isRootLogin(ctx, a.gate.sessions, a.gate.logins, a.call.Client, a.input.SessionID):
+		return ""
+	case a.input.typed().HandsOverEdited(view.Line):
+		return approval.InputLineEdited
+	default:
+		return ""
+	}
 }
 
 // canEscalate also puts the text behind what the agent typed before. Once there is

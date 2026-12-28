@@ -101,6 +101,26 @@ func TestAnApprovalOfAScreenThatIsGoneCountsForNothing(t *testing.T) {
 	}
 }
 
+// An approval that counted for nothing leaves no word about it in the audit.
+func TestAWarningThatWasForAScreenThatIsGoneIsNotRecorded(t *testing.T) {
+	desk := newInputDesk(t, sessiontest.TerminalEchoes).underSudo(t)
+	id, err := desk.journal.Begin(t.Context(), audit.Attempt{Command: inputText(yes, false), IsInput: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := ToolCall{Tool: SendInputName, Client: desk.client(t), Input: SendInputInput{SessionID: desk.id, Text: "y", Keys: "enter"}, record: &callRecord{}}
+	entry := &inputEntry{gate: &auditGate{journal: desk.journal}, id: id, call: call, outcome: audit.OutcomeNotRun}
+	approver, seen := &FakeRacingApprover{Change: func(int) {}}, []string{}
+	_, _ = NewInputGate(desk.sessions, desk.registry, approver).Pass(withInputEntry(t.Context(), entry), call, func(context.Context, ToolCall) (ToolOutput, error) {
+		approver.Change = func(int) { seen = append(seen, recorded(t, desk.journal)[1].Command) }
+		seen = append(seen, recorded(t, desk.journal)[1].Command)
+		return nil, session.ErrScreenChanged
+	})
+	if len(seen) < 2 || seen[0] != yesWarned || seen[1] != yesRecorded {
+		t.Errorf("recorded %q, want the warning only while the approval counts", seen)
+	}
+}
+
 // typeAs is the handler behind the gate.
 func (d *inputDesk) typeAs(input session.AgentInput) ToolHandler {
 	return func(ctx context.Context, call ToolCall) (ToolOutput, error) {

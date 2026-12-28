@@ -54,7 +54,8 @@ type inputGate struct {
 // taken back and asked again with the new one, which says so. It belongs after the
 // panic gate and before the approval gate. Unless the session is logged in as root, it
 // refuses a text that would run as another user if a shell read it: the sudo gate asks
-// about those, and only about commands.
+// about those, and only about commands. The question says when the input can run as root
+// all the same, see rootWarning.
 //
 //	gates := []mcp.Gate{mcp.NewInputGate(agentSessions, registry, approvals)}
 func NewInputGate(sessions InputSessions, logins SessionLogins, approver InputApprover) Gate {
@@ -114,8 +115,16 @@ func (a inputAttempt) run(ctx context.Context) (ToolOutput, error) {
 		if !isOutdated {
 			return output, err
 		}
-		a.call.Decide(Undecided)
+		if err := a.forgetApproval(ctx); err != nil {
+			return nil, err
+		}
 	}
+}
+
+// forgetApproval is for one that counts for nothing, because its screen is gone.
+func (a inputAttempt) forgetApproval(ctx context.Context) error {
+	a.call.Decide(Undecided)
+	return noteRootWarning(ctx, false)
 }
 
 // look also has the audit know the input, unless it may be a secret.
@@ -133,7 +142,9 @@ func (a inputAttempt) owner() session.OwnerID { return session.OwnerID(a.call.Cl
 // because the screen changed. An approval can be outdated too: the session layer looks
 // once more right before it types.
 func (a inputAttempt) ask(ctx context.Context, view session.InputView, asked int) (output ToolOutput, isOutdated bool, err error) {
-	decision, isOutdated, err := a.askWhileSame(ctx, a.requestFor(view, asked > 0), view, asked == maxInputRequests-1)
+	request := a.requestFor(view, asked > 0)
+	request.Reason = a.rootWarning(ctx, view)
+	decision, isOutdated, err := a.askWhileSame(ctx, request, view, asked == maxInputRequests-1)
 	if err != nil || isOutdated {
 		return nil, isOutdated, err
 	}
@@ -141,6 +152,9 @@ func (a inputAttempt) ask(ctx context.Context, view session.InputView, asked int
 		return inputNotApproved(a.call, decision), false, nil
 	}
 	a.call.Decide(ApprovedByUser)
+	if err := noteRootWarning(ctx, request.Reason != ""); err != nil {
+		return nil, false, err
+	}
 	output, err = a.next(withInputView(ctx, view), a.call)
 	return output, errors.Is(err, session.ErrScreenChanged), err
 }

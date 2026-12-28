@@ -12,6 +12,16 @@ import (
 // (issue #21).
 const InputKind Kind = "input"
 
+// Why the request about an input says that it can run as root (issue #21).
+const (
+	// InputSudoUnlocked means that sudo asks for no password while the command runs, or may
+	// not. Any program can use that, so the text of the input does not matter.
+	InputSudoUnlocked Reason = "input_sudo_unlocked"
+	// InputLineEdited means that keys changed the line that Enter hands over: it can be
+	// another than the text shows.
+	InputLineEdited Reason = "input_line_edited"
+)
+
 // InputSummary is what the user is shown of an input. Text and Keys hold no line
 // break.
 //

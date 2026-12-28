@@ -40,6 +40,13 @@ func (t *commandTerminal) keepsTicket(ctx context.Context) bool {
 	return t.ticketMoment().state == ticketLeft
 }
 
+// isSudoUnlocked tells whether what the running command reads could run as root without the
+// password: the ticket lives as long as a command approved with sudo, which can also run as
+// root itself, or could not be taken away (issue #21). It runs under the mutex.
+func (t *commandTerminal) isSudoUnlocked() bool {
+	return t.run.isApprovedSudo || t.ticket == ticketLeft
+}
+
 // awaitTicketTry returns whether followTicket had something to do.
 func (t *commandTerminal) awaitTicketTry(ctx context.Context) (hasTried bool) {
 	for {

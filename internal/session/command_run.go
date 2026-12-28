@@ -126,6 +126,8 @@ type commandRun struct {
 	passwordLine sudoFilter
 	// line is what the agent typed into it and did not end yet.
 	line AgentLine
+	// isApprovedSudo is set when the user approved it knowing that it runs sudo.
+	isApprovedSudo bool
 	// sent is set once the shell was given the command, and withdrawn when the
 	// caller stopped waiting before that. Never both.
 	sent      bool

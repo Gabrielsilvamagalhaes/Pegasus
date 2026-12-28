@@ -62,6 +62,7 @@ func (t *commandTerminal) beginSudo(ctx context.Context) {
 		source: t.sudo.source, told: t.sudo.told,
 		isApproved: isApprovedSudo(ctx, t.run.command), isSole: policy.IsSoleSudo(t.run.command),
 	}
+	t.run.isApprovedSudo = t.sudo.isApproved
 	if t.sudo.isApproved {
 		t.ticket = ticketInUse
 	}

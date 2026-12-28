@@ -52,7 +52,10 @@ type InputView struct {
 	Line AgentLine
 	// IsEditing is set while a line editor, such as that of a shell, reads the input.
 	IsEditing bool
-	seen      inputScreen
+	// IsSudoUnlocked is set while sudo may run something without asking for the password: the
+	// user approved the command as one with sudo, or KeepsSudoTicket holds.
+	IsSudoUnlocked bool
+	seen           inputScreen
 }
 
 // LastLine returns the last line of the screen, where the cursor is as a rule.
@@ -84,7 +87,7 @@ func (a *AgentSessions) LookAtInput(ctx context.Context, owner OwnerID, id ID, i
 	return InputView{
 		AgentSession: found, Command: seen.run.command, Screen: seen.readable(), Marked: seen.marked,
 		IsUnproven: verdict == echoToProve,
-		Line:       seen.line, IsEditing: seen.isEditing, seen: seen,
+		Line:       seen.line, IsEditing: seen.isEditing, IsSudoUnlocked: seen.isSudoUnlocked, seen: seen,
 	}, nil
 }
 
@@ -215,7 +218,7 @@ func (t *commandTerminal) takeInput(
 
 // answerRefusal is about what is typed for one screen alone. It runs under the mutex.
 func (t *commandTerminal) answerRefusal(seen inputScreen) error {
-	if t.run != seen.run {
+	if t.run != seen.run || t.isSudoUnlocked() != seen.isSudoUnlocked {
 		return ErrScreenChanged
 	}
 	return nil

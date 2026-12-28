@@ -24,6 +24,8 @@ const (
 	// leftInputText is a line of its own after the text. Without quotes, no text of an
 	// agent looks like it.
 	leftInputText = "The command ended without reading it, and the shell ran it as a command."
+	// warnedInputText is another one.
+	warnedInputText = "The user approved it with the warning that it can run as root."
 )
 
 // inputEntry is the entry of one input in the audit. The call, which the panic button
@@ -37,7 +39,9 @@ type inputEntry struct {
 	mutex sync.Mutex
 	// text is what was asked for, once it is known to be no secret.
 	text string
-	// isLeft is set when the shell got the input.
+	// isWarned is set when the user approved it knowing that it can run as root, and isLeft
+	// when the shell got it.
+	isWarned bool
 	isLeft   bool
 	isClosed bool
 	// outcome is OutcomeNotRun until the keys left.
@@ -130,8 +134,31 @@ func (e *inputEntry) InputLeftToShell() {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	e.isLeft = true
-	// A failure is in the log.
-	_ = e.writeText(cmp.Or(e.text, inputText(e.input(), false)))
+	_ = e.rewriteText() // a failure is in the log
+}
+
+// noteRootWarning tells the entry whether the approval that counts came with the warning
+// that the input can run as root. The input is not typed when this fails.
+func noteRootWarning(ctx context.Context, isWarned bool) error {
+	entry := inputEntryOf(ctx)
+	if entry == nil {
+		return nil
+	}
+	entry.mutex.Lock()
+	defer entry.mutex.Unlock()
+	if entry.isWarned == isWarned {
+		return nil
+	}
+	entry.isWarned = isWarned
+	if err := entry.rewriteText(); err != nil {
+		return &AgentError{Message: unrecordedInputText}
+	}
+	return nil
+}
+
+// rewriteText is for something new about the input. It runs under the mutex.
+func (e *inputEntry) rewriteText() error {
+	return e.writeText(cmp.Or(e.text, inputText(e.input(), false)))
 }
 
 func (e *inputEntry) input() SendInputInput {
@@ -141,6 +168,9 @@ func (e *inputEntry) input() SendInputInput {
 
 // writeText runs under the mutex.
 func (e *inputEntry) writeText(text string) error {
+	if e.isWarned {
+		text += "\n" + warnedInputText
+	}
 	if e.isLeft {
 		text += "\n" + leftInputText
 	}
