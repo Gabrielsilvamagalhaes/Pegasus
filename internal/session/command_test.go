@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -365,32 +366,41 @@ func typedLoader(t *testing.T, shell *sshtest.FakeShell) string {
 	return "\x1b]133;R;aid=" + id[1] + "\x07"
 }
 
+// The bubble has a clock of its own, so a busy machine cannot make the wait look
+// longer than it is (issue #23, f89).
 func TestAShellThatIsSlowGetsTheKeysOfTheUserInOrder(t *testing.T) {
-	shell, observer, typeKeys := openSilent(t, shortLimits())
-	shell.Print("\x1b[?2004h% ")
-	marker := typedLoader(t, shell)
-	typed := time.Now()
-	typeKeys("early ")
-	if strings.Contains(shell.Typed(), "early") {
-		t.Error("the keys of the user were mixed with the loader")
-	}
-	eventually(t, "the keys held back", func() bool { return strings.HasSuffix(shell.Typed(), "\rearly ") })
-	if took := time.Since(typed); took > 2500*time.Millisecond {
-		t.Errorf("the keys were held for %s, want 2s", took)
-	}
-	typeKeys("ls\r")
-	// Only now the shell gets to it: the loader reads what was typed after it.
-	shell.Print("% printf __pegasus_script=\r\n\x1b[?2004l" + marker)
-	eventually(t, "the keys typed again", func() bool { return strings.HasSuffix(shell.Typed(), "\x03early ls\r") })
-	shell.Print("^C\r\n\x1b[?2004h% ")
-	shell.Print(marker) // it asks once: a second time is output
-	time.Sleep(20 * time.Millisecond)
-	if !strings.HasSuffix(shell.Typed(), "\x03early ls\r") {
-		t.Errorf("typed %q, want nothing more", shell.Typed())
-	}
-	if screen := observer.Output(); strings.Contains(screen, "__pegasus") || !strings.HasSuffix(screen, "^C\r\n\x1b[?2004h% "+marker) {
-		t.Errorf("screen = %q, want nothing of the loader", screen)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		shell, observer, typeKeys := openSilent(t, shortLimits())
+		shell.Print("\x1b[?2004h% ")
+		marker := typedLoader(t, shell)
+		typeKeys("early ")
+		time.Sleep(2*time.Second - time.Nanosecond)
+		synctest.Wait()
+		if strings.Contains(shell.Typed(), "early") {
+			t.Error("the keys of the user were mixed with the loader")
+		}
+		time.Sleep(time.Nanosecond)
+		synctest.Wait()
+		if typed := shell.Typed(); !strings.HasSuffix(typed, "\rearly ") {
+			t.Errorf("typed %q after 2s, want the keys held back", typed)
+		}
+		typeKeys("ls\r")
+		// Only now the shell gets to it: the loader reads what was typed after it.
+		shell.Print("% printf __pegasus_script=\r\n\x1b[?2004l" + marker)
+		synctest.Wait()
+		if typed := shell.Typed(); !strings.HasSuffix(typed, "\x03early ls\r") {
+			t.Errorf("typed %q, want the keys typed again", typed)
+		}
+		shell.Print("^C\r\n\x1b[?2004h% ")
+		shell.Print(marker) // it asks once: a second time is output
+		synctest.Wait()
+		if !strings.HasSuffix(shell.Typed(), "\x03early ls\r") {
+			t.Errorf("typed %q, want nothing more", shell.Typed())
+		}
+		if screen := observer.Output(); strings.Contains(screen, "__pegasus") || !strings.HasSuffix(screen, "^C\r\n\x1b[?2004h% "+marker) {
+			t.Errorf("screen = %q, want nothing of the loader", screen)
+		}
+	})
 }
 
 func TestWhatFollowsAnAnswerThatWasNotTheShellsIsShownByItself(t *testing.T) {
