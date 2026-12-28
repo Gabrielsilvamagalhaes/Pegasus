@@ -17,17 +17,19 @@ const (
 	settingsMark  = "pegasus-settings:"
 	processesMark = "pegasus-processes:"
 	parentsMark   = "pegasus-parents:"
-	// readerQuestion asks, beside the shell, how the terminal of the session is
-	// set, which programs are on it and which processes of the server have a child.
-	// The login shell and this question have the same parent, the process of the
+	// findTerminalQuestion finds the terminal of the session, beside the shell. The
+	// login shell and this question have the same parent, the process of the
 	// server that serves the connection, which has one shell. "command -p" leaves
-	// the PATH of the user out. It looks twice: a sudo that asks for nothing has no
-	// child either, for the moment before it starts one.
+	// the PATH of the user out.
+	findTerminalQuestion = `exec 2>/dev/null; ` +
+		`tty=$(command -p ps -A -o ppid= -o tty= | while read -r parent tty; do ` +
+		`if [ "$parent" = "$PPID" ]; then case "$tty" in ("?"*) ;; (*) echo "$tty"; break ;; esac; fi; done); `
+	// readerQuestion asks how that terminal is set, which programs are on it and
+	// which processes of the server have a child. It looks twice: a sudo that asks
+	// for nothing has no child either, for the moment before it starts one.
 	//
 	// It is a constant: nothing of the host or of the agent gets into it.
-	readerQuestion = `exec 2>/dev/null; ` +
-		`tty=$(command -p ps -A -o ppid= -o tty= | while read -r parent tty; do ` +
-		`if [ "$parent" = "$PPID" ]; then case "$tty" in ("?"*) ;; (*) echo "$tty"; break ;; esac; fi; done); ` +
+	readerQuestion = findTerminalQuestion +
 		`look() { echo "` + settingsMark + `"; command -p stty -a < "/dev/$tty"; ` +
 		`echo "` + processesMark + `"; command -p ps -ww -t "$tty" -o pid= -o pgid= -o tpgid= -o uid= -o comm= -o args=; ` +
 		`echo "` + parentsMark + `"; command -p ps -A -o ppid=; }; ` +
@@ -83,8 +85,7 @@ func sudoInAnswer(answer string) (reader processID, isFound bool) {
 func sudoInLook(look string) (reader processID, isAsking bool) {
 	settings, rest, hasProcesses := strings.Cut(look, processesMark)
 	processes, parents, hasParents := strings.Cut(rest, parentsMark)
-	words := strings.FieldsFunc(settings, func(char rune) bool { return strings.ContainsRune(" \t\r\n;", char) })
-	if !hasProcesses || !hasParents || !slices.Contains(words, "-echo") {
+	if !hasProcesses || !hasParents || !slices.Contains(settingWords(settings), "-echo") {
 		return "", false
 	}
 	for process := range strings.Lines(processes) {
@@ -93,6 +94,11 @@ func sudoInLook(look string) (reader processID, isAsking bool) {
 		}
 	}
 	return "", false
+}
+
+// settingWords splits what stty says about a terminal.
+func settingWords(settings string) []string {
+	return strings.FieldsFunc(settings, func(char rune) bool { return strings.ContainsRune(" \t\r\n;", char) })
 }
 
 // leadingSudo reads the process, its group, the group in front of the terminal,

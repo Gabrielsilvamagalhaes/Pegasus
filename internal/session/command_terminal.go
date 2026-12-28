@@ -108,6 +108,8 @@ type commandTerminal struct {
 	// passwordLine filters what goes in shown and in turn.
 	passwordLine sudoFilter
 	watching     commandWatch
+	// input follows what an input of the agent depends on.
+	input inputWatch
 	// unreported are the commands that ended and whose observer did not hear yet.
 	unreported []*commandRun
 }
