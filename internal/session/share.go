@@ -125,23 +125,29 @@ func (a *AgentSessions) Share(ctx context.Context, owner OwnerID, id ID) error {
 // the terminal: no tool finds it anymore, a call in progress returns, and what was
 // not typed for the agent yet never is. The session goes on for the user. It does
 // nothing for one that is not shared, and fails with ErrUnknownSession for one that
-// ended or that an agent opened.
+// ended or that an agent opened. It waits for no server.
 //
 //	err := agentSessions.StopSharing(id)
 func (a *AgentSessions) StopSharing(id ID) error {
 	if _, _, err := a.findTab(id); err != nil {
 		return err
 	}
-	a.detach(id, "")
+	if !a.detach(id, "") {
+		// Its client may be leaving at this moment, and no owner is left to drop.
+		a.leaveToUser([]ID{id})
+	}
 	return nil
 }
 
-// detach is StopSharing for the session of one client, or of whichever has it.
-func (a *AgentSessions) detach(id ID, only OwnerID) {
-	if a.dropOwner(id, only) {
-		a.leaveToUser([]ID{id})
-		slog.Info("session_sharing_stopped", "session_id", id)
+// detach is StopSharing for the session of one client, or of whichever has it. It
+// returns whether there was one.
+func (a *AgentSessions) detach(id ID, only OwnerID) (wasOwned bool) {
+	if !a.dropOwner(id, only) {
+		return false
 	}
+	a.leaveToUser([]ID{id})
+	slog.Info("session_sharing_stopped", "session_id", id)
+	return true
 }
 
 // StopSharingHost is StopSharing for every shared session on a host, for when it is

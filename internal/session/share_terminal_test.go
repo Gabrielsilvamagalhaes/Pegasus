@@ -22,10 +22,21 @@ func sharedTerminal(t *testing.T) (*commandTerminal, func() string) {
 	return terminal, shell.Typed
 }
 
+// takenFrom are the ways an agent loses a tab. The last is a stop whose second half
+// comes after the next Share, and then leaves the new agent alone.
+var takenFrom = map[string]func(*testing.T, *commandTerminal){
+	"sharing stopped": func(_ *testing.T, terminal *commandTerminal) { terminal.leaveToUser() },
+	"shared with another in between": func(t *testing.T, terminal *commandTerminal) {
+		if err := terminal.share(); err != nil {
+			t.Fatal(err)
+		}
+	},
+}
+
 // Each case is one place where the user can stop sharing between the decision to run
 // a command and its last byte. What the shell already waits for ends empty, or it
 // would take the next line of the user for the command.
-func TestNothingQueuedForTheAgentIsTypedOnceSharingStopped(t *testing.T) {
+func TestNothingQueuedForTheAgentIsTypedOnceItLostTheTab(t *testing.T) {
 	for name, tc := range map[string]struct {
 		until func(*commandTerminal)
 		after func(*commandTerminal)
@@ -41,27 +52,32 @@ func TestNothingQueuedForTheAgentIsTypedOnceSharingStopped(t *testing.T) {
 			func(*commandTerminal) {}, triggerKeys + abortPayload,
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			terminal, typed := sharedTerminal(t)
-			run := beginCommand(t, terminal)
-			tc.until(terminal)
-			terminal.leaveToUser()
-			terminal.typeOutbox()
-			tc.after(terminal)
-			terminal.typeOutbox()
-			terminal.prints("A;1", terminal.key)
-			press(t, terminal, "k")
-			terminal.typeOutbox()
-			if typed() != tc.want+"k" {
-				t.Errorf("typed %q, want %q", typed(), tc.want+"k")
-			}
-			if err := terminal.startOf(run); !errors.Is(err, ErrUserInControl) {
-				t.Errorf("startOf() error = %v, want ErrUserInControl", err)
-			}
-			if _, err := terminal.begin(t.Context(), "one", "ls"); !errors.Is(err, ErrUserInControl) {
-				t.Errorf("begin() error = %v, want ErrUserInControl", err)
-			}
-		})
+		for way, take := range takenFrom {
+			t.Run(name+", "+way, func(t *testing.T) {
+				terminal, typed := sharedTerminal(t)
+				run := beginCommand(t, terminal)
+				tc.until(terminal)
+				take(t, terminal)
+				if !terminal.control.isUser() {
+					t.Error("the agent is in control, want the user")
+				}
+				terminal.typeOutbox()
+				tc.after(terminal)
+				terminal.typeOutbox()
+				terminal.prints("A;1", terminal.key)
+				press(t, terminal, "k")
+				terminal.typeOutbox()
+				if typed() != tc.want+"k" {
+					t.Errorf("typed %q, want %q", typed(), tc.want+"k")
+				}
+				if err := terminal.startOf(run); !errors.Is(err, ErrUserInControl) {
+					t.Errorf("startOf() error = %v, want ErrUserInControl", err)
+				}
+				if _, err := terminal.begin(t.Context(), "one", "ls"); !errors.Is(err, ErrUserInControl) {
+					t.Errorf("begin() error = %v, want ErrUserInControl", err)
+				}
+			})
+		}
 	}
 }
 
@@ -152,7 +168,7 @@ func TestACallFromAnEarlierShareRunsNothingInALaterOne(t *testing.T) {
 }
 
 // A key or a command can be stuck on its way to the server. The agent is out and the
-// interface knows all the same, and the call returns once that was typed.
+// interface knows all the same.
 func TestSharingStopsWhileTheServerHangs(t *testing.T) {
 	terminal, _ := sharedTerminal(t)
 	told := make(chan ControlState, 9)
@@ -161,19 +177,9 @@ func TestSharingStopsWhileTheServerHangs(t *testing.T) {
 	live.control.announce() // that it is shared
 	<-told
 	terminal.typing.Lock()
-	left := make(chan struct{})
-	go func() {
-		defer close(left)
-		live.leaveToUser()
-	}()
+	defer terminal.typing.Unlock()
+	live.leaveToUser()
 	if changed := <-told; !changed.AgentGone || terminal.control.hasAgent() {
 		t.Errorf("told %+v, want the agent gone", changed)
 	}
-	select {
-	case <-left:
-		t.Error("leaveToUser() returned while something was being typed")
-	default:
-	}
-	terminal.typing.Unlock()
-	<-left
 }

@@ -203,3 +203,43 @@ func TestSudoThatOutlivesItsCallIsFollowedToItsEnd(t *testing.T) {
 		})
 	}
 }
+
+// hiddenSudo is a script that nobody is asked about, and that tells whether it could
+// become root without a password.
+const hiddenSudo = "sh /tmp/hidden.sh 2>/dev/null; echo root-$?"
+
+// usesSudo has the user type their password in the terminal, which the script then
+// needs no more.
+func (d *panicDesk) usesSudo(t *testing.T, round int) {
+	t.Helper()
+	d.press(t, fmt.Sprintf("echo round-$((%[1]d+40)); sudo -k; sudo echo unlocked-$((%[1]d+60))\r", round))
+	d.expect(t, fmt.Sprintf("round-%d\r\n[pegasus sudo", round+40))
+	d.press(t, string(TestPassword)+"\r")
+	d.expect(t, fmt.Sprintf("unlocked-%d\r\n", round+60))
+	d.press(t, fmt.Sprintf("%s-$((%d+50))\r", hiddenSudo, round))
+	d.expect(t, fmt.Sprintf("root-0-%d", round+50))
+}
+
+// Issue #22: whoever hands a terminal over hands over no root with it, the first time
+// and every other time.
+func TestTheSudoOfTheUserEndsWhenTheyHandTheTerminalOver(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		server.Exec(t.Context(), t, "sh", "-c", "echo 'sudo -n true' > /tmp/hidden.sh; chmod a+r /tmp/hidden.sh")
+		shared := newAttachDesk(t, server, user)
+		opened := newSudoDesk(t, server, user, "")
+		shared.usesSudo(t, 0)
+		shared.attached(t)
+		for name, desk := range map[string]*panicDesk{"shared": shared.panicDesk, "of the agent": opened.panicDesk} {
+			for round := range 2 {
+				desk.usesSudo(t, round+1)
+				desk.handBack(t)
+				if got := desk.run(t, hiddenSudo); got.Output != "root-1" {
+					t.Errorf("run_command in the tab %s = %+v, want sudo to ask", name, got)
+				}
+			}
+		}
+		if len(shared.asked)+len(opened.asked) != 0 {
+			t.Errorf("%d questions, want none", len(shared.asked)+len(opened.asked))
+		}
+	})
+}

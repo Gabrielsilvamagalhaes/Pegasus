@@ -333,6 +333,51 @@ func TestDisablingAHostEndsTheSharingForGood(t *testing.T) {
 	desk.isTheUsers(t)
 }
 
+// A key of the user that a server does not take holds up its own tab alone.
+func TestATabWhoseServerHangsKeepsNoOtherOneShared(t *testing.T) {
+	for name, stop := range map[string]func(*commandDesk, session.ID){
+		"the agent leaves":      func(d *commandDesk, _ session.ID) { d.Release(commandOwner) },
+		"the host is disabled":  func(d *commandDesk, _ session.ID) { d.StopSharingHost(savedHostID) },
+		"the user stops in one": func(d *commandDesk, other session.ID) { _ = d.StopSharing(other); _ = d.StopSharing(d.id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			desk := tabDesk(t, echoing)
+			hung := desk.id
+			desk.share(t, commandOwner)
+			desk.handBack(t)
+			desk.id = desk.openTab(t)
+			desk.share(t, commandOwner)
+			desk.handBack(t)
+			desk.server.Shell(0).Hang()
+			defer desk.server.Shell(0).Resume()
+			go func() { _, _ = desk.RunCommand(t.Context(), commandOwner, hung, "ls") }()
+			eventually(t, "a command on its way", func() bool { return desk.isHeldUp(t, hung) })
+			stopped := make(chan struct{})
+			go func() { defer close(stopped); stop(desk, hung) }()
+			select {
+			case <-stopped:
+			case <-time.After(5 * time.Second):
+				t.Error("still waits for the server that hangs")
+			}
+			for _, state := range desk.Controls() {
+				if state.Controller != session.ControllerUser || !state.AgentGone {
+					t.Errorf("control = %+v, want the user alone with their tab", state)
+				}
+			}
+			if listed := desk.registry.List(); listed[0].Shared || listed[1].Shared {
+				t.Errorf("registered %+v, want nothing shared", listed)
+			}
+		})
+	}
+}
+
+// isHeldUp tells whether the session is busy with a command of the agent.
+func (d *commandDesk) isHeldUp(t *testing.T, id session.ID) bool {
+	t.Helper()
+	_, err := d.CheckCommand(t.Context(), commandOwner, id, "ls")
+	return errors.Is(err, session.ErrCommandRunning)
+}
+
 func TestSharedTabsCountAsSessionsOfAgents(t *testing.T) {
 	desk := tabDesk(t, echoing)
 	desk.share(t, commandOwner)

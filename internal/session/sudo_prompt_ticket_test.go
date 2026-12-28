@@ -20,7 +20,7 @@ func (d *sudoDesk) expectTicket(t *testing.T, want ticketState) {
 	t.Helper()
 	got := ticketUnknown
 	for limit := time.Now().Add(5 * time.Second); time.Now().Before(limit); time.Sleep(time.Millisecond) {
-		if got, _ = d.ticketAndRun(); got == want {
+		if got = d.ticketMoment().state; got == want {
 			return
 		}
 	}
@@ -142,13 +142,13 @@ func TestSudoForgetsBeforeTheFirstApprovedCommand(t *testing.T) {
 
 func TestNewsOfATicketFromBeforeACommandAreDropped(t *testing.T) {
 	desk := newSudoDesk(t, asIs)
-	before, run := desk.ticketAndRun()
+	before := desk.ticketMoment()
 	desk.runApproved(t)
-	desk.noteTicket(before, run, ticketGone)
-	desk.noteTicket(ticketInUse, run, ticketGone)
-	desk.expectTicket(t, ticketInUse)
-	desk.noteTicket(before, desk.commandTerminal.run, ticketGone)
-	desk.expectTicket(t, ticketInUse)
+	now := desk.ticketMoment()
+	for _, old := range []ticketMoment{before, {state: now.state, run: before.run}, {state: before.state, run: now.run}} {
+		desk.noteTicket(old, ticketGone)
+		desk.expectTicket(t, ticketInUse)
+	}
 }
 
 func TestSudoHasAShortTimeToForget(t *testing.T) {
@@ -168,4 +168,59 @@ func TestTheEndOfTheCallOrTheSessionIsNoTicketLeft(t *testing.T) {
 	desk.server.forgetting = desk.close
 	desk.clearTicket(WithApprovedSudo(t.Context(), sudoLine), sudoLine)
 	desk.expectTicket(t, ticketUnknown)
+}
+
+// Issue #22: the user may have typed the password before they gave the terminal over,
+// and a script of the agent would run as root on that.
+func TestSudoForgetsWheneverTheUserHandsTheTerminalOver(t *testing.T) {
+	forgetting, forgot := make(chan struct{}, 9), make(chan struct{})
+	desk := newSudoDesk(t, func(d *sudoDesk) {
+		d.server.forgetting = func() { forgetting <- struct{}{}; <-forgot }
+	})
+	for range 2 {
+		desk.handBackAfterCtrlC(t)
+		<-forgetting
+		if _, err := desk.begin(t.Context(), "one", "sh script"); !errors.Is(err, ErrTerminalBusy) {
+			t.Errorf("begin() error = %v before sudo forgot, want ErrTerminalBusy", err)
+		}
+		forgot <- struct{}{}
+		if err := desk.awaitPrompt(t.Context()); err != nil {
+			t.Errorf("awaitPrompt() error = %v", err)
+		}
+		desk.expectTicket(t, ticketGone)
+	}
+	// It was the agent's already, so nothing changed hands.
+	if err := desk.commandTerminal.handBack(); err != nil || desk.owesTicket() {
+		t.Errorf("handBack() error = %v, owes a ticket: %t; want nothing to do", err, desk.owesTicket())
+	}
+}
+
+// The answer is about the time before: they may have used sudo since.
+func TestSudoForgetsAgainWhenTheUserHadTheTerminalMeanwhile(t *testing.T) {
+	forgetting, forgot := make(chan struct{}, 9), make(chan struct{})
+	desk := newSudoDesk(t, func(d *sudoDesk) {
+		d.server.forgetting = func() { forgetting <- struct{}{}; <-forgot }
+	})
+	desk.handBackAfterCtrlC(t)
+	<-forgetting
+	desk.handBackAfterCtrlC(t)
+	forgot <- struct{}{}
+	<-forgetting
+	if !desk.owesTicket() {
+		t.Error("the answer to the first hand-over counts for the second")
+	}
+	forgot <- struct{}{}
+	desk.expectTicket(t, ticketGone)
+}
+
+func TestATicketOfTheUserThatStaysIsToldAndTriedAgain(t *testing.T) {
+	desk := newSudoDesk(t, func(d *sudoDesk) { d.server.ticketAnswer = "sudo: cannot" })
+	desk.handBackAfterCtrlC(t)
+	desk.expectState(t, SudoTicketLeft)
+	desk.server.mutex.Lock()
+	desk.server.ticketAnswer = ticketMark
+	desk.server.mutex.Unlock()
+	desk.clearTicket(t.Context(), "sh script")
+	desk.expectState(t, SudoNotAsking)
+	desk.expectTicket(t, ticketGone)
 }

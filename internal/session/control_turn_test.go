@@ -26,6 +26,7 @@ func TestACallFromBeforeTheHandBackIsRefusedWhereItWouldType(t *testing.T) {
 	if err := terminal.awaitPrompt(made); !errors.Is(err, ErrHandedBack) {
 		t.Errorf("awaitPrompt() error = %v, want ErrHandedBack", err)
 	}
+	terminal.sudoForgot()
 	later := WithHandBacks(t.Context(), terminal.control.handBacksSoFar())
 	if _, err := terminal.begin(later, "one", "ls"); err != nil {
 		t.Errorf("begin() of a later call error = %v", err)
