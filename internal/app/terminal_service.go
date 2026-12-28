@@ -148,6 +148,9 @@ func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (sessio
 		},
 		Credentials: session.TypedPassword{Password: login.Password},
 		Size:        ssh.WindowSize(login.Size),
+		// It draws the blocks. A saved host has a switch for it, which only
+		// OpenSavedHost reads.
+		ShellIntegration: login.HostID == "",
 	}
 	if t.registry == nil {
 		return t.sessions.Open(ctx, request)
