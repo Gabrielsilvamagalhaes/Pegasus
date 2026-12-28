@@ -45,6 +45,7 @@ type dependencies struct {
 	journal         *audit.Repository
 	panicGate       *mcp.PanicGate
 	sudo            *SudoService
+	clientNews      mcp.ClientObserver
 }
 
 // composeDependencies builds the core objects, in dependency order.
@@ -100,6 +101,7 @@ func composeAgentBridge(
 	deps.approvalNotices = newApprovalNotices(deps.approvals, deps.notifier, deps.registry, focus)
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
 	deps.sudo = newSudoService(*deps, emit)
+	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
 	deps.agentServer = newAgentServer(*deps)
 }
 
@@ -118,10 +120,10 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewKeyAuthService(deps.hosts)),
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
+		application.NewService(NewAgentClientsService(deps.agentServer, deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)),
-		application.NewService(NewAuditService(deps.journal)),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry)),
 		application.NewService(deps.sudo), application.NewService(deps.notifier),
 	}
@@ -146,6 +148,7 @@ func registerEvents() {
 	application.RegisterEvent[session.ControlState]("session:control-changed")
 	application.RegisterEvent[session.CommandWaiting]("session:command-waiting")
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
+	application.RegisterEvent[application.Void]("agentclients:changed")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {
