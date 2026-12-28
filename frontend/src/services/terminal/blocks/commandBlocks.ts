@@ -38,8 +38,8 @@ function openBlockOf(blocks: readonly CommandBlock[]): CommandBlock | null {
 }
 
 /**
- * Of several prompts in a row at which nothing ran, the first one stays, so that a line
- * still parts them from the output above.
+ * Of several prompts in a row at which nothing ran, the first one stays, so that they
+ * are no part of the output above.
  */
 function closeBlock(
   block: CommandBlock,

@@ -70,9 +70,9 @@ function createLabels(over: HTMLElement, block: CommandBlock, face: BlockFace): 
   return labels
 }
 
-function classesOf({ block, isCut, isPointedAt }: DrawnBlock): string {
+function classesOf({ block, isPointedAt }: DrawnBlock): string {
   const isFailed = isFailedBlock(block)
-  const flags = { failed: isFailed, agent: block.starter === 'agent', cut: isCut, hot: isPointedAt }
+  const flags = { failed: isFailed, agent: block.starter === 'agent', hot: isPointedAt }
   return Object.entries(flags)
     .filter(([, isSet]) => isSet)
     .map(([name]) => ` ${name}`)

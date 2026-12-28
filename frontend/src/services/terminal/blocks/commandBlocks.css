@@ -39,15 +39,10 @@
   position: absolute;
   right: 0;
   left: 0;
-  border-top: 1px solid var(--border);
-}
-
-.block-ground.cut {
-  border-top-color: transparent;
 }
 
 .block-ground.failed {
-  background: var(--surface-failure) padding-box;
+  background: var(--surface-failure);
 }
 
 .block-ground.agent::before {
