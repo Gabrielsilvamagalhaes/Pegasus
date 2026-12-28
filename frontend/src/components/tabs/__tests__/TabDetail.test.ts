@@ -1,0 +1,52 @@
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, test } from 'vitest'
+import { nextTick } from 'vue'
+import { createTranslations } from '../../../locales/createTranslations'
+import { useSessionDirectoryStore } from '../../../stores/terminal/useSessionDirectoryStore'
+import type { SessionTab } from '../../../types/tabs/tab'
+import SessionBar from '../../terminal/SessionBar.vue'
+import TabDetail from '../TabDetail.vue'
+
+beforeEach(() => setActivePinia(createPinia()))
+
+const tab: SessionTab = {
+  tabId: 'tab-1',
+  sessionId: 's1',
+  hostId: 'h1',
+  label: 'web-1',
+  address: '10.0.0.7',
+  port: 22,
+  user: 'deploy',
+  opener: 'user',
+  endReason: null,
+}
+
+const plugins = () => ({ global: { plugins: [createTranslations()] } })
+
+test('says who is connected until the shell tells where it is', async () => {
+  const wrapper = mount(TabDetail, { props: { tab }, ...plugins() })
+  expect(wrapper.text()).toBe('deploy@10.0.0.7:22')
+
+  useSessionDirectoryStore().note('s1', '/srv/app/current')
+  await nextTick()
+  expect(wrapper.text()).toBe('…/app/current')
+})
+
+test('says why the session ended, not where it was', () => {
+  useSessionDirectoryStore().note('s1', '/srv/app')
+  const wrapper = mount(TabDetail, {
+    props: { tab: { ...tab, endReason: 'exited' } },
+    ...plugins(),
+  })
+  expect(wrapper.text()).toBe('Session ended')
+})
+
+test('the bar of the session has the whole path', async () => {
+  const wrapper = mount(SessionBar, { props: { tab, actions: [] }, shallow: true, ...plugins() })
+  expect(wrapper.find('.directory').exists()).toBe(false)
+
+  useSessionDirectoryStore().note('s1', '/srv/app/current')
+  await nextTick()
+  expect(wrapper.find('.directory').text()).toBe('/srv/app/current')
+})

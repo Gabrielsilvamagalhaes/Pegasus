@@ -1,16 +1,22 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import WindowIcon from '../icons/WindowIcon.vue'
 import { type TabExtension, tabActionEntries } from '../tabs/tabExtensions'
 import FontSizeButtons from './FontSizeButtons.vue'
 
-withDefaults(defineProps<{ tab: SessionTab; actions?: readonly TabExtension[] }>(), {
+const props = withDefaults(defineProps<{ tab: SessionTab; actions?: readonly TabExtension[] }>(), {
   actions: () => tabActionEntries,
 })
 const emit = defineEmits<{ disconnect: []; closeTab: [] }>()
 
 const { t } = useI18n()
+const directories = useSessionDirectoryStore()
+const directory = computed(() =>
+  props.tab.endReason ? '' : directories.directoryOf(props.tab.sessionId),
+)
 </script>
 
 <template>
@@ -18,6 +24,10 @@ const { t } = useI18n()
     <span class="fact" :title="t('terminal.session.connectedAs')">
       <WindowIcon name="server" :size="14" />
       <span class="value">{{ t('terminal.session.target', { ...tab }) }}</span>
+    </span>
+    <span v-if="directory" class="fact directory" :title="t('terminal.session.directory')">
+      <WindowIcon name="folder" :size="14" />
+      <span class="value">{{ directory }}</span>
     </span>
     <span v-if="tab.endReason" class="ended" role="status">
       {{ t(`terminal.ended.${tab.endReason}`) }}
@@ -65,6 +75,11 @@ const { t } = useI18n()
   background: var(--surface-selected);
 }
 
+.directory {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .value {
   overflow: hidden;
   font: 400 12px / 1.4 var(--font-terminal);
@@ -81,6 +96,13 @@ const { t } = useI18n()
 
 .space {
   flex: 1;
+}
+
+/* The tab says it too. The width of narrowWindow in useSidebarStore.ts. */
+@media (max-width: 760px) {
+  .directory {
+    display: none;
+  }
 }
 
 /* A short window gives its rows to the terminal. */
