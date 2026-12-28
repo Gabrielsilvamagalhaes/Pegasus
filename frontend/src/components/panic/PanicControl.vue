@@ -17,12 +17,19 @@ const dialog = useTopModalDialog()
       <PanicBar :service="service" />
     </div>
   </Teleport>
+  <!-- Its room in the header stays, so nothing there moves behind the dialog. -->
+  <div v-if="service && dialog" class="room" />
 </template>
 
 <style scoped>
 /* What is in it takes its places in the header. */
 .panic {
   display: contents;
+}
+
+.room {
+  flex: none;
+  width: 116px;
 }
 
 .over-modal {

@@ -121,8 +121,10 @@ function onAllowConfirm(): void {
 
 .stopped {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
+  /* As wide as the button, so that nothing beside it moves. */
+  padding: 0;
   color: var(--danger);
   font-weight: 600;
 }
@@ -136,7 +138,6 @@ function onAllowConfirm(): void {
   align-items: center;
   order: 1;
   min-width: 0;
-  margin-bottom: 8px;
   padding: 8px 10px 8px 16px;
   border: 1px solid var(--border);
   border-radius: 10px;

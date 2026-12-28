@@ -69,10 +69,10 @@ header {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 0 6px;
+  gap: 8px 6px;
   align-items: center;
   min-height: 48px;
-  padding: 0 8px;
+  padding: 8px;
 }
 
 /* min-* 0 lets the terminal shrink with the window instead of overflowing. */
@@ -155,7 +155,6 @@ main {
   order: 1;
   min-width: 0;
   max-height: 45vh;
-  margin-bottom: 8px;
   padding: 12px 14px;
   overflow-y: auto;
   border: 1px solid var(--border);

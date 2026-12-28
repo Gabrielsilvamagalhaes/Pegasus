@@ -47,6 +47,11 @@ fieldset {
   color: var(--text-muted);
 }
 
+legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
 .choice {
   display: flex;
   gap: 8px;

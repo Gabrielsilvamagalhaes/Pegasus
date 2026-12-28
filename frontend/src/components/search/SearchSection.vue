@@ -22,13 +22,16 @@ useSearchShortcut(() => {
 </template>
 
 <style scoped>
+/* From zero: it gives way before anything in the header, above all the button that
+   stops the agent, goes to a second row. */
 button {
-  flex: 0 1 380px;
+  flex: 1 1 0;
+  max-width: 380px;
   gap: 10px;
   justify-content: flex-start;
   min-width: 0;
   min-height: 32px;
-  margin: 0 auto;
+  margin-right: auto;
   padding: 0 10px 0 13px;
   background: var(--surface);
   color: var(--text-muted);

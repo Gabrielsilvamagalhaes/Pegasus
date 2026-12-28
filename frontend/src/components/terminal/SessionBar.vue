@@ -16,7 +16,7 @@ const { t } = useI18n()
 <template>
   <div class="bar">
     <span class="fact" :title="t('terminal.session.connectedAs')">
-      <WindowIcon name="user" :size="14" />
+      <WindowIcon name="server" :size="14" />
       <span class="value">{{ t('terminal.session.target', { ...tab }) }}</span>
     </span>
     <span v-if="tab.endReason" class="ended" role="status">
@@ -57,7 +57,8 @@ const { t } = useI18n()
   display: flex;
   gap: 7px;
   align-items: center;
-  min-width: 0;
+  flex: none;
+  max-width: 55%;
   height: 28px;
   padding: 0 10px;
   border-radius: 7px;

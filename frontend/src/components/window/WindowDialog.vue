@@ -46,11 +46,6 @@ dialog {
   width: min(560px, 100% - 32px);
 }
 
-dialog[open] {
-  display: grid;
-  gap: 14px;
-}
-
 .heading {
   display: flex;
   gap: 12px;
