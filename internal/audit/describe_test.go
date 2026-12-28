@@ -76,3 +76,18 @@ func TestAnInputIsToldFromACommand(t *testing.T) {
 		t.Errorf("List() = %+v, %v; want the newest to be an input", page.Entries, err)
 	}
 }
+
+// The two marks say nothing about each other: an input can be for a shared tab.
+func TestTheMarksOfAnEntryAreKeptApart(t *testing.T) {
+	journal := reopen(t, filepath.Join(t.TempDir(), "audit.db"))
+	for _, marks := range [][2]bool{{false, false}, {true, false}, {false, true}, {true, true}} {
+		id, err := journal.Begin(t.Context(), audit.Attempt{ClientID: "a", Command: "y", IsInput: marks[0], Shared: marks[1]})
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := journal.List(t.Context(), audit.Query{})
+		if err != nil || page.Entries[0].ID != id || page.Entries[0].IsInput != marks[0] || page.Entries[0].Shared != marks[1] {
+			t.Errorf("List() = %+v, %v; want the input %t and shared %t first", page.Entries, err, marks[0], marks[1])
+		}
+	}
+}
