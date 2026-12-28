@@ -14,6 +14,7 @@ export function auditEntry(changes: Partial<AuditEntry> = {}): AuditEntry {
     cut: false,
     invalidInput: false,
     shared: false,
+    isInput: false,
     decision: 'approved',
     outcome: 'completed',
     exitCode: 0,

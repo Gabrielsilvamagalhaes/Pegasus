@@ -36,6 +36,8 @@ export interface AuditEntry {
   invalidInput: boolean
   /** Whether the user opened the session and shared it with the agent. */
   shared: boolean
+  /** Whether `parts` were typed into a command that ran, and are none (issue #21). */
+  isInput: boolean
   decision: AuditDecision
   outcome: AuditOutcome
   /** Null unless the end of the command was seen. */

@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { ApprovalKind, ApprovalRequest } from '../../types/approval/approval'
 import { attachApproval } from './kinds/attachApproval'
 import { commandApproval } from './kinds/commandApproval'
+import { inputApproval } from './kinds/inputApproval'
 import { sudoApproval } from './kinds/sudoApproval'
 import { transferApproval } from './kinds/transferApproval'
 
@@ -32,6 +33,7 @@ export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKi
   command: commandApproval,
   transfer: transferApproval,
   sudo: sudoApproval,
+  input: inputApproval,
 }
 
 /**
