@@ -3,7 +3,7 @@
     "title": "The agent wants to run this command as root",
     "effect": "It names sudo or a program like it, so it can run with the rights of another user, usually root, and change anything on the host. Pegasus asks about it every time, whatever the policy of the host allows.",
     "password": "If sudo asks for the password, Pegasus types the one you saved for this host, or you type it in the terminal. The agent never gets it.",
-    "ticket": "sudo asks for no password for some minutes after one. So Pegasus runs \"sudo -K\" when the command ends, and before the first one in a tab. That also makes sudo ask again in your other terminals on this host."
+    "ticket": "sudo asks for no password for some minutes after one. So Pegasus runs \"sudo -K\" when the command ends, before the first one in a tab, and when you hand a terminal over. That also makes sudo ask again in your other terminals on this host."
   },
   "prompt": {
     "title": "sudo is waiting for your password.",
@@ -16,7 +16,7 @@
     "unconfirmed": "Something in this terminal asks for it, and Pegasus could not confirm that it is sudo itself. Look at the terminal first. Any key takes control from the agent.",
     "not_approved": "A command that you did not approve as sudo asks for it. Pegasus types nothing here. Any key takes control from the agent, and Ctrl+C stops the command.",
     "ticketTitle": "sudo may stay unlocked for a few minutes.",
-    "ticket_left": "A command with sudo ended, and Pegasus could not make sudo ask for the password again. Until it does, a script of the agent could run as root without a question. To end that now, run \"sudo -K\" on the host.",
+    "ticket_left": "sudo was used in this terminal, or may have been before you handed it over, and Pegasus could not make sudo ask for the password again. Until it does, a script of the agent could run as root without a question. To end that now, run \"sudo -K\" on the host.",
     "dismiss": "Dismiss",
     "save": "Save it for next time",
     "correct": "Correct the saved password"
@@ -24,7 +24,7 @@
   "section": {
     "password": "sudo password, optional",
     "replace": "New sudo password, to replace the saved one",
-    "hint": "Kept in the keyring of your system, and nowhere else. When you approve a command with sudo, Pegasus types it once, and only if the server shows that sudo itself is asking. Otherwise you type it. When the command ends, Pegasus runs \"sudo -K\", which also makes sudo ask again in your other terminals on the host. The password is removed when you change the address, the port or the user of the host.",
+    "hint": "Kept in the keyring of your system, and nowhere else. When you approve a command with sudo, Pegasus types it once, and only if the server shows that sudo itself is asking. Otherwise you type it. When the command ends, and when you hand a terminal over, Pegasus runs \"sudo -K\", which also makes sudo ask again in your other terminals on the host. The password is removed when you change the address, the port or the user of the host.",
     "risk": "Whatever runs in this account can still capture it. A command you approved, or one the agent left running, can read the terminal while sudo asks, and so can a program or function called sudo, just as when you type it yourself. Changed startup files of the account can mislead that check. Think twice before you save it for a host where the agent runs commands without asking.",
     "unseen": "Pegasus cannot see sudo inside a script, an alias or a function. There it types nothing, and where sudo asks for no password (NOPASSWD) the agent can run them as root without a question.",
     "root": "This host logs in as root, so it needs no sudo password.",

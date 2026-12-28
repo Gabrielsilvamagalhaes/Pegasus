@@ -15,7 +15,7 @@ import (
 // FakeSharedSessions records what the user does with their tabs, and fails with Err.
 type FakeSharedSessions struct {
 	Connected []session.AgentClient
-	Choice    session.TabChoice
+	Question  session.TabQuestion
 	Err       error
 	Calls     []string
 }
@@ -34,28 +34,25 @@ func (f *FakeSharedSessions) StopSharing(id session.ID) error {
 	return f.Err
 }
 
-func (f *FakeSharedSessions) OfferedTabs(session.ID) session.TabChoice { return f.Choice }
-
-func (f *FakeSharedSessions) ChooseTab(anchor, chosen session.ID) error {
-	f.Calls = append(f.Calls, fmt.Sprintf("choose %s for %s", chosen, anchor))
-	return f.Err
-}
+func (f *FakeSharedSessions) OfferedTabs(session.ID) session.TabQuestion { return f.Question }
 
 func TestShareServiceCarriesOutWhatTheUserDoes(t *testing.T) {
+	client := session.AgentClient{ID: "one", ConnectedAt: time.UnixMilli(1000), Sessions: 2}
 	sessions := &FakeSharedSessions{
-		Connected: []session.AgentClient{{ID: "one", ConnectedAt: time.UnixMilli(1000), Sessions: 2}},
-		Choice:    session.TabChoice{Tabs: []session.ID{"a", "b"}, Chosen: "a"},
+		Connected: []session.AgentClient{client},
+		Question:  session.TabQuestion{Client: client, Tabs: []session.OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}},
 	}
 	service := NewShareService(sessions)
 	agents, err := service.ListShareAgents(t.Context(), "a")
 	if want := []ShareAgent{{ID: "one", ConnectedAt: 1000, Sessions: 2}}; err != nil || !slices.Equal(agents, want) {
 		t.Errorf("ListShareAgents() = %+v, %v; want %+v", agents, err, want)
 	}
-	if got := service.OfferedTabs("a"); got.Chosen != "a" || len(got.Tabs) != 2 {
-		t.Errorf("OfferedTabs() = %+v, want %+v", got, sessions.Choice)
+	got := service.OfferedTabs("a")
+	if got.Agent != agents[0] || !slices.Equal(got.Tabs, []OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}) {
+		t.Errorf("OfferedTabs() = %+v, want %+v", got, sessions.Question)
 	}
-	failed := errors.Join(service.ShareTab(t.Context(), "a", "one"), service.ChooseOfferedTab("a", "b"), service.StopSharingTab("a"))
-	if want := []string{"share a with one", "choose b for a", "stop a"}; failed != nil || !slices.Equal(sessions.Calls, want) {
+	failed := errors.Join(service.ShareTab(t.Context(), "a", "one"), service.StopSharingTab("a"))
+	if want := []string{"share a with one", "stop a"}; failed != nil || !slices.Equal(sessions.Calls, want) {
 		t.Errorf("calls = %q, %v; want %q", sessions.Calls, failed, want)
 	}
 }
@@ -69,8 +66,6 @@ func TestShareServiceExplainsEveryFailure(t *testing.T) {
 			assertCode(t, failure, want)
 		}
 	}
-	service := NewShareService(&FakeSharedSessions{Err: session.ErrNoTabChosen})
-	assertCode(t, service.ChooseOfferedTab("a", "b"), codeShareNotOffered)
 }
 
 // FakeHostSharing records the hosts whose sharing ended.

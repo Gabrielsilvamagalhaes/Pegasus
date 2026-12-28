@@ -4,7 +4,11 @@ import {
   approvalRequest,
   FakeApprovalService,
 } from '../../../services/approval/__tests__/FakeApprovalService'
-import { FakeShareService } from '../../../services/share/__tests__/FakeShareService'
+import {
+  attachQuestion,
+  FakeShareService,
+  shareAgent,
+} from '../../../services/share/__tests__/FakeShareService'
 import { typeKeys, useControlledTime, wait } from '../../secretentry/__tests__/windowKeyboard'
 import { type MountedSharing, mountSharing, useMyTerminal } from './mountSharing'
 
@@ -30,9 +34,9 @@ function attachRequest() {
 }
 
 /** The window while an agent asks for one of `offered`. */
-async function mountRequest(offered: string[], chosen = '') {
+async function mountRequest(offered: string[]) {
   const mounted = await mountSharing({
-    sharing: new FakeShareService([], { tabs: offered, chosen }),
+    sharing: new FakeShareService([], attachQuestion(offered)),
     approvals: new FakeApprovalService([attachRequest()]),
   })
   await wait(700)
@@ -43,43 +47,64 @@ const isApproveOff = ({ wrapper }: MountedSharing) =>
   wrapper.get<HTMLButtonElement>(approve).element.disabled
 
 test('names the only tab and its host, and is never for good', async () => {
-  const mounted = await mountRequest(['mine'], 'mine')
+  const mounted = await mountRequest(['mine'])
   const prompt = mounted.wrapper.get('.approval')
   expect(prompt.get('h2').text()).toBe('The agent asks you to share one of your tabs')
   expect(prompt.text()).toContain('It would get this tab, on web-1:')
-  expect(prompt.text()).toContain('web-1, tab 3 in the tab bar (this one)')
+  expect(prompt.text()).toContain('web-1 (root@10.0.0.1:22), tab 3 in the tab bar (this one).')
   expect(prompt.text()).toContain('The agent does not get what the terminal shows now.')
   expect(prompt.find('[name=always-allow]').exists()).toBe(false)
   await mounted.click(approve)
-  expect(mounted.approvals.answers).toEqual([{ id: 'request-web-1', choice: 'once' }])
+  expect(mounted.approvals.answers).toEqual([{ id: 'request-web-1', choice: 'once', tab: 'mine' }])
 })
 
-test('with more tabs nothing can be approved before the backend knows the choice', async () => {
+test('tells which agent asks, and in which tab a command runs', async () => {
+  const mounted = await mountRequest(['other', 'mine'])
+  const prompt = mounted.wrapper.get('.approval')
+  expect(prompt.text()).toMatch(/Who asks: Agent ASKINGAG, connected at .*, 0 sessions/)
+  const states = () => mounted.wrapper.findAll('label').map((label) => label.text())
+  expect(states()[0]).toContain('tab 1 in the tab bar. No command runs in it now.')
+  mounted.sharing.question = {
+    agent: shareAgent('ASKINGAGENT', { sessions: 2 }),
+    tabs: [
+      { id: 'other', isBusy: true },
+      { id: 'mine', isBusy: false },
+    ],
+  }
+  await wait(2000)
+  expect(states()[0]).toContain('A command runs in it now.')
+  expect(states()[1]).toContain('No command runs in it now.')
+  expect(prompt.text()).toContain('2 sessions')
+})
+
+test('the approval names the tab on screen, however fast the user changes it', async () => {
   const mounted = await mountRequest(['other', 'mine'])
   expect(isApproveOff(mounted)).toBe(true)
-  expect(mounted.wrapper.findAll(tabs)).toHaveLength(2)
-  let arrive = () => {}
-  mounted.sharing.choosing = new Promise((resolve) => {
-    arrive = resolve
-  })
-  await mounted.wrapper.findAll(tabs)[0]?.setValue(true)
-  expect(isApproveOff(mounted)).toBe(true)
-  arrive()
-  await flushPromises()
-  expect(mounted.sharing.calls).toEqual(['choose other'])
+  const [other, mine] = mounted.wrapper.findAll(tabs)
+  void other?.setValue(true)
+  void mine?.setValue(true)
+  await other?.setValue(true)
   expect(isApproveOff(mounted)).toBe(false)
+  await mounted.click(approve)
+  expect(mounted.approvals.answers).toEqual([{ id: 'request-web-1', choice: 'once', tab: 'other' }])
+  expect(mounted.sharing.calls).toEqual([])
 })
 
-test('a choice that failed approves nothing', async () => {
-  const mounted = await mountRequest(['other', 'mine'])
-  mounted.sharing.error = new Error('gone')
-  await mounted.wrapper.findAll(tabs)[0]?.setValue(true)
-  await flushPromises()
+test('nothing can be approved before the end of it was in view', async () => {
+  const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+  const mounted = await mountRequest(['mine'])
   expect(isApproveOff(mounted)).toBe(true)
+  expect(mounted.wrapper.get('.approval').text()).toContain('scroll to the end')
+  const box = mounted.wrapper.get('.request')
+  box.element.scrollTop = 200
+  await box.trigger('scroll')
+  expect(isApproveOff(mounted)).toBe(false)
+  height.mockRestore()
 })
 
 test('a tab that ended meanwhile cannot be approved anymore', async () => {
-  const mounted = await mountRequest(['other', 'mine'], 'other')
+  const mounted = await mountRequest(['other', 'mine'])
+  await mounted.wrapper.findAll(tabs)[0]?.setValue(true)
   expect(isApproveOff(mounted)).toBe(false)
   mounted.terminal.end('exited', 'other')
   await flushPromises()
@@ -97,7 +122,7 @@ test('an offer that is gone can only be denied', async () => {
 
 test('never takes the focus, and keys typed in the terminal answer nothing', async () => {
   const mounted = await mountSharing({
-    sharing: new FakeShareService([], { tabs: ['mine'], chosen: 'mine' }),
+    sharing: new FakeShareService([], attachQuestion(['mine'])),
   })
   const input = useMyTerminal(mounted)
   await typeKeys('make')

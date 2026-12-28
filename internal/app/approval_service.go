@@ -128,6 +128,14 @@ func (a *ApprovalService) ApproveOnce(id approval.ID) error {
 	return a.answer(id, approval.Decision{Verdict: approval.Approved})
 }
 
+// ApproveTab lets the agent have one of the tabs that its request is about, the one the
+// user sees selected. Nothing else keeps a choice. It fails as ApproveOnce does.
+//
+//	err := service.ApproveTab(asked.ID, chosen)
+func (a *ApprovalService) ApproveTab(id approval.ID, tab session.ID) error {
+	return a.answer(id, approval.Decision{Verdict: approval.Approved, Tab: tab})
+}
+
 // DenyRequest denies the request. The agent reads message, which may be empty
 // and is cut to approval.MaxDenialMessage characters.
 //

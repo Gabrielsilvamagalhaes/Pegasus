@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { useAgentDescription } from '../../composables/share/useAgentDescription'
 import type { ShareAgent, ShareAgentId } from '../../types/share/share'
 
 defineProps<{ agents: readonly ShareAgent[] }>()
 const chosen = defineModel<ShareAgentId>({ required: true })
 
-/** Enough to find the agent in the audit log. */
-const shownIdLength = 8
-
 const { t } = useI18n()
-
-function describe({ id, connectedAt, sessions }: ShareAgent): string {
-  const time = new Date(connectedAt).toLocaleTimeString()
-  return t('share.agents.agent', { id: id.slice(0, shownIdLength), time, count: sessions }, sessions)
-}
+const describe = useAgentDescription()
 </script>
 
 <template>

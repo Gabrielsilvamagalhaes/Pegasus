@@ -77,6 +77,10 @@ func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
 		want   approval.Decision
 	}{
 		"once":   {func(s *ApprovalService, id approval.ID) error { return s.ApproveOnce(id) }, approval.Decision{Verdict: approval.Approved}},
+		"a tab": {
+			func(s *ApprovalService, id approval.ID) error { return s.ApproveTab(id, "mine") },
+			approval.Decision{Verdict: approval.Approved, Tab: "mine"},
+		},
 		"always": {func(s *ApprovalService, id approval.ID) error { return s.AlwaysAllow(t.Context(), id) }, approval.Decision{Verdict: approval.Approved}},
 		"deny": {
 			func(s *ApprovalService, id approval.ID) error { return s.DenyRequest(id, "not\nnow") },
@@ -104,7 +108,7 @@ func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
 			if err := tc.answer(service, asked.ID); err != nil {
 				t.Errorf("the answer failed: %v", err)
 			}
-			if decision := <-decisions; decision.Verdict != tc.want.Verdict || decision.Message != tc.want.Message {
+			if decision := <-decisions; decision.Verdict != tc.want.Verdict || decision.Message != tc.want.Message || decision.Tab != tc.want.Tab {
 				t.Errorf("decision = %+v, want %+v", decision, tc.want)
 			}
 			if settled := <-events.Settled; settled.ID != asked.ID || len(service.ListApprovals()) != 0 {

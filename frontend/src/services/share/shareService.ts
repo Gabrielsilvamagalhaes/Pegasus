@@ -1,5 +1,5 @@
 import type { InjectionKey } from 'vue'
-import type { ShareAgent, ShareAgentId, TabChoice } from '../../types/share/share'
+import type { AttachQuestion, ShareAgent, ShareAgentId } from '../../types/share/share'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /**
@@ -15,10 +15,11 @@ export interface ShareService {
   share(id: TerminalSessionId, agent: ShareAgentId): Promise<void>
   /** Takes the tab from its agent at once, and leaves it open. */
   stop(id: TerminalSessionId): Promise<void>
-  /** What to choose from in the request of an agent that is shown in `anchor`. */
-  offeredTabs(anchor: TerminalSessionId): Promise<TabChoice>
-  /** Has that request be about another tab. It shares nothing. */
-  chooseTab(anchor: TerminalSessionId, chosen: TerminalSessionId): Promise<void>
+  /**
+   * What the request of an agent that is shown in `anchor` is about. The approval then
+   * names the tab: `ApprovalService.approveTab`.
+   */
+  offeredTabs(anchor: TerminalSessionId): Promise<AttachQuestion>
 }
 
 /**

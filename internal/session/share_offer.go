@@ -21,8 +21,8 @@ var (
 	// ErrTabsRefused means that such a request was refused, or not answered, less
 	// than AgentHostCooldown ago.
 	ErrTabsRefused = errors.New("a request for a tab on the host was refused a moment ago")
-	// ErrNoTabChosen means that the user has more than one tab on the host and that
-	// none was chosen, or that a tab was not among those offered.
+	// ErrNoTabChosen means that the user approved no tab, or one that was not among
+	// those offered.
 	ErrNoTabChosen = errors.New("no offered tab was chosen")
 )
 
@@ -39,8 +39,6 @@ type TabOffer struct {
 	// HostName is the name of the host, for the question.
 	HostName string
 	tabs     []ID
-	// chosen is empty until the user chose. The mutex of sessions guards it.
-	chosen ID
 }
 
 // OfferOutcome is how the request for a tab ended.
@@ -91,31 +89,26 @@ func (a *AgentSessions) placeOffer(offer *TabOffer) error {
 	case a.sessionsOfAgents() >= MaxAgentSessions:
 		return ErrTooManyAgentSessions
 	}
-	if len(offer.tabs) == 1 {
-		offer.chosen = offer.tabs[0]
-	}
 	a.sharing.offers[offer.Anchor()] = offer
 	return nil
 }
 
 // Anchor is the tab the question is shown in, the one opened last. It stands for
-// the offer in OfferedTabs and ChooseTab.
+// the offer in OfferedTabs.
 //
 //	request := approval.Request{Kind: approval.AttachKind, SessionID: offer.Anchor()}
 func (o *TabOffer) Anchor() ID { return o.tabs[len(o.tabs)-1] }
 
-// Accept shares the tab the user chose, as AgentSessions.Share does. Call it only
-// once the user approved the request.
+// Accept shares the tab the user chose, as AgentSessions.Share does. chosen comes with
+// their approval, in one step: it is the tab they saw selected. It fails with
+// ErrNoTabChosen for any that was not offered.
 //
-//	id, err := offer.Accept(ctx)
-func (o *TabOffer) Accept(ctx context.Context) (ID, error) {
-	o.sessions.mutex.Lock()
-	chosen := o.chosen
-	o.sessions.mutex.Unlock()
-	if chosen == "" {
-		return "", ErrNoTabChosen
+//	err := offer.Accept(ctx, decision.Tab)
+func (o *TabOffer) Accept(ctx context.Context, chosen ID) error {
+	if !slices.Contains(o.tabs, chosen) {
+		return fmt.Errorf("share session %q: %w", chosen, ErrNoTabChosen)
 	}
-	return chosen, o.sessions.Share(ctx, o.owner, chosen)
+	return o.sessions.Share(ctx, o.owner, chosen)
 }
 
 // Close ends the offer.
@@ -131,48 +124,51 @@ func (o *TabOffer) Close(outcome OfferOutcome) {
 	}
 }
 
-// TabChoice is what the user can choose from, and what is chosen.
+// OfferedTab is a tab that the user can choose.
 //
-//	session.TabChoice{Tabs: []session.ID{first, second}}
-type TabChoice struct {
-	Tabs []ID `json:"tabs"`
-	// Chosen is empty until the user chose one, unless there is only one.
-	Chosen ID `json:"chosen"`
+//	session.OfferedTab{ID: id, IsBusy: true}
+type OfferedTab struct {
+	ID ID
+	// IsBusy is set while a command runs in it.
+	IsBusy bool
 }
 
-// OfferedTabs returns the choice of the request that is shown in a tab. Those that
-// ended since are left out. It is for the interface: no tool may reach it.
+// TabQuestion is who asks for a tab, and for which ones.
 //
-//	choice := agentSessions.OfferedTabs(asked.SessionID)
-func (a *AgentSessions) OfferedTabs(anchor ID) TabChoice {
+//	question := agentSessions.OfferedTabs(asked.SessionID)
+type TabQuestion struct {
+	Client AgentClient
+	Tabs   []OfferedTab
+}
+
+// OfferedTabs returns what the user decides about in the request that is shown in a
+// tab. Tabs that ended since are left out, and there are none once the request is over.
+// It is for the interface: no tool may reach it.
+//
+//	question := agentSessions.OfferedTabs(asked.SessionID)
+func (a *AgentSessions) OfferedTabs(anchor ID) TabQuestion {
+	question := TabQuestion{Tabs: []OfferedTab{}}
 	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	choice := TabChoice{Tabs: []ID{}}
 	offer, isWaiting := a.sharing.offers[anchor]
+	a.mutex.Unlock()
 	if !isWaiting {
-		return choice
+		return question
 	}
+	question.Client = a.clientOf(offer.owner)
 	for _, id := range offer.tabs {
-		if _, isRunning := a.registry.runningEntry(id); isRunning {
-			choice.Tabs = append(choice.Tabs, id)
+		if _, live, err := a.findTab(id); err == nil {
+			question.Tabs = append(question.Tabs, OfferedTab{ID: id, IsBusy: live.isBusy()})
 		}
 	}
-	choice.Chosen = offer.chosen
-	return choice
+	return question
 }
 
-// ChooseTab has the request that is shown in a tab be about another one of those
-// offered. It shares nothing: the user still has to approve. It is for a gesture of
-// the user alone, and fails with ErrNoTabChosen.
-//
-//	err := agentSessions.ChooseTab(asked.SessionID, chosen)
-func (a *AgentSessions) ChooseTab(anchor, chosen ID) error {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	offer, isWaiting := a.sharing.offers[anchor]
-	if !isWaiting || !slices.Contains(offer.tabs, chosen) {
-		return fmt.Errorf("choose session %q: %w", chosen, ErrNoTabChosen)
+// clientOf also knows the ID of one that left a moment ago.
+func (a *AgentSessions) clientOf(owner OwnerID) AgentClient {
+	for _, client := range a.Clients() {
+		if client.ID == owner {
+			return client
+		}
 	}
-	offer.chosen = chosen
-	return nil
+	return AgentClient{ID: owner}
 }

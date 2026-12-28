@@ -10,10 +10,7 @@ import (
 
 // Failures of sharing a tab, translated under errors in locales/en/share.json. The
 // reasons in session.ShareRefusal bring their own codes.
-const (
-	codeShareNotOffered ErrorCode = "share.not_offered"
-	codeShareFailure    ErrorCode = "share.unknown"
-)
+const codeShareFailure ErrorCode = "share.unknown"
 
 // ShareAgent is a connected agent that the user can share a tab with.
 //
@@ -25,14 +22,30 @@ type ShareAgent struct {
 	Sessions    int   `json:"sessions"`
 }
 
+// OfferedTab is a tab of the user that an agent could get.
+//
+//	OfferedTab{ID: id, IsBusy: true}
+type OfferedTab struct {
+	ID session.ID `json:"id"`
+	// IsBusy is set while a command runs in it.
+	IsBusy bool `json:"isBusy"`
+}
+
+// AttachQuestion is who asks for a tab, and which ones the user can choose from.
+//
+//	AttachQuestion{Agent: ShareAgent{ID: "K7Q2..."}, Tabs: []OfferedTab{{ID: id}}}
+type AttachQuestion struct {
+	Agent ShareAgent   `json:"agent"`
+	Tabs  []OfferedTab `json:"tabs"`
+}
+
 // sharedSessions is the part of session.AgentSessions this service uses.
 type sharedSessions interface {
 	Clients() []session.AgentClient
 	CheckShare(ctx context.Context, id session.ID) error
 	Share(ctx context.Context, owner session.OwnerID, id session.ID) error
 	StopSharing(id session.ID) error
-	OfferedTabs(anchor session.ID) session.TabChoice
-	ChooseTab(anchor, chosen session.ID) error
+	OfferedTabs(anchor session.ID) session.TabQuestion
 }
 
 // ShareService is how the user shares their own tabs with an agent. Only the
@@ -57,11 +70,13 @@ func (s *ShareService) ListShareAgents(ctx context.Context, id session.ID) ([]Sh
 	}
 	agents := []ShareAgent{}
 	for _, client := range s.sessions.Clients() {
-		agents = append(agents, ShareAgent{
-			ID: client.ID, ConnectedAt: client.ConnectedAt.UnixMilli(), Sessions: client.Sessions,
-		})
+		agents = append(agents, shareAgent(client))
 	}
 	return agents, nil
+}
+
+func shareAgent(client session.AgentClient) ShareAgent {
+	return ShareAgent{ID: client.ID, ConnectedAt: client.ConnectedAt.UnixMilli(), Sessions: client.Sessions}
 }
 
 // ShareTab shares a tab of the user with one agent. The user stays in control. Only
@@ -86,22 +101,17 @@ func (s *ShareService) StopSharingTab(id session.ID) error {
 	return nil
 }
 
-// OfferedTabs returns what the user can choose from in the request of an agent for a
-// tab, which is shown in anchor.
+// OfferedTabs returns what the user decides about in the request of an agent for a tab,
+// which is shown in anchor. ApprovalService.ApproveTab then names the tab they chose.
 //
-//	choice := service.OfferedTabs(asked.SessionID)
-func (s *ShareService) OfferedTabs(anchor session.ID) session.TabChoice {
-	return s.sessions.OfferedTabs(anchor)
-}
-
-// ChooseOfferedTab has that request be about chosen. It shares nothing yet.
-//
-//	err := service.ChooseOfferedTab(asked.SessionID, chosen)
-func (s *ShareService) ChooseOfferedTab(anchor, chosen session.ID) error {
-	if err := s.sessions.ChooseTab(anchor, chosen); err != nil {
-		return codeError(err, func(error) ErrorCode { return codeShareNotOffered })
+//	question := service.OfferedTabs(asked.SessionID)
+func (s *ShareService) OfferedTabs(anchor session.ID) AttachQuestion {
+	asked := s.sessions.OfferedTabs(anchor)
+	question := AttachQuestion{Agent: shareAgent(asked.Client), Tabs: []OfferedTab{}}
+	for _, tab := range asked.Tabs {
+		question.Tabs = append(question.Tabs, OfferedTab(tab))
 	}
-	return nil
+	return question
 }
 
 func shareFailureCode(error) ErrorCode { return codeShareFailure }

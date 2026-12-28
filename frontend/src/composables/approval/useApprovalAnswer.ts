@@ -2,6 +2,7 @@ import { type ComputedRef, computed, ref, shallowRef } from 'vue'
 import type { ApprovalService } from '../../services/approval/approvalService'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ApprovalId } from '../../types/approval/approval'
+import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /** The one answer the user can give to the request on screen. */
 export interface ApprovalAnswer {
@@ -10,7 +11,8 @@ export interface ApprovalAnswer {
   failure: ComputedRef<CallFailure | null>
   /** The same for a request that has left the screen, until it is dismissed. */
   lateFailure: ComputedRef<CallFailure | null>
-  approveOnce(): Promise<void>
+  /** `tab` is the one the user chose, for a request for one, and empty for others. */
+  approveOnce(tab?: TerminalSessionId): Promise<void>
   alwaysAllow(): Promise<void>
   deny(message: string): Promise<void>
   dismissLateFailure(): void
@@ -54,7 +56,8 @@ export function useApprovalAnswer(
     answering: computed(() => answered.value !== null && answered.value === current()),
     failure: reasonFor(true),
     lateFailure: reasonFor(false),
-    approveOnce: () => send((id) => service.approveOnce(id)),
+    approveOnce: (tab) =>
+      send((id) => (tab ? service.approveTab(id, tab) : service.approveOnce(id))),
     alwaysAllow: () => send((id) => service.alwaysAllow(id)),
     deny: (message) => send((id) => service.deny(id, message)),
     dismissLateFailure: () => {

@@ -128,8 +128,7 @@ func (r tabRequester) answer(
 ) (AttachSessionOutput, error) {
 	switch decision.Verdict {
 	case approval.Approved:
-		shared, err := offer.Accept(ctx)
-		return attached(client, shared, err)
+		return attached(client, decision.Tab, offer.Accept(ctx, decision.Tab))
 	case approval.Withdrawn:
 		// The user shared the tab by themselves, maybe with another client.
 		found, err := r.sessions.Find(ctx, session.OwnerID(client), offer.Anchor())

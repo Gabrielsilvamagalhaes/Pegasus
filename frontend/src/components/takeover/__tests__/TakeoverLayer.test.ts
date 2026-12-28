@@ -98,6 +98,7 @@ test.each([
   takeover.change(userControl())
   await flushPromises()
   expect(bannerText(mounted)).toContain('the agent can read everything the terminal showed')
+  expect(bannerText(mounted)).toContain('sudo asks for your password again')
   expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(false)
 })
 

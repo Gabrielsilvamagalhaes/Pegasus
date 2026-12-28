@@ -5,6 +5,7 @@ import { useSettledOnScreen } from '../../composables/approval/useSettledOnScree
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { ApprovalRequest } from '../../types/approval/approval'
+import type { TerminalSessionId } from '../../types/terminal/terminal'
 import ApprovalActions from './ApprovalActions.vue'
 import ApprovalText from './ApprovalText.vue'
 import { viewOfKind } from './approvalKinds'
@@ -17,12 +18,18 @@ const props = defineProps<{
   answering: boolean
   failure: CallFailure | null
 }>()
-const emit = defineEmits<{ approve: []; always: []; deny: [message: string] }>()
+/** An approval of a request for a tab says which one the user chose, empty for others. */
+const emit = defineEmits<{
+  approve: [tab: TerminalSessionId]
+  always: []
+  deny: [message: string]
+}>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
 const settled = useSettledOnScreen(() => props.shown)
 const isRead = ref(false)
+const chosenTab = ref<TerminalSessionId>('')
 
 // A kind this window does not know can be denied only.
 const view = computed(() => viewOfKind(props.request.kind))
@@ -31,6 +38,11 @@ const canApprove = computed(
 )
 const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
 const titleId = computed(() => `approval-${props.request.id}`)
+
+function onBodyRead(isAllRead: boolean, tab: TerminalSessionId = ''): void {
+  isRead.value = isAllRead
+  chosenTab.value = tab
+}
 </script>
 
 <template>
@@ -45,7 +57,7 @@ const titleId = computed(() => `approval-${props.request.id}`)
       :is="view?.body ?? ApprovalText"
       :request="request"
       :shown="shown"
-      @read="isRead = $event"
+      @read="onBodyRead"
     />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <ApprovalActions
@@ -53,7 +65,7 @@ const titleId = computed(() => `approval-${props.request.id}`)
       :no-always="request.noAlways"
       :can-approve="canApprove"
       :can-deny="!answering"
-      @approve="emit('approve')"
+      @approve="emit('approve', chosenTab)"
       @always="emit('always')"
       @deny="emit('deny', $event)"
     />

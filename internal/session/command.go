@@ -74,7 +74,12 @@ func (a *AgentSessions) RunCommand(
 	// Also for a caller that noted nothing: the user may stop sharing the session,
 	// and share it with another client, before the command is typed.
 	ctx = withFirstHandBacks(ctx, found.HandBacks)
-	// The wait for the prompt may have taken seconds.
+	return a.runAtPrompt(ctx, owner, id, command)
+}
+
+// runAtPrompt looks at the session again: the wait for the prompt may have taken
+// seconds.
+func (a *AgentSessions) runAtPrompt(ctx context.Context, owner OwnerID, id ID, command string) (CommandReport, error) {
 	_, terminal, err := a.findTerminal(ctx, owner, id)
 	if err != nil {
 		return CommandReport{}, err
