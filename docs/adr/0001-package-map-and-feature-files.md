@@ -487,22 +487,33 @@ of the policy, with `approval.InputKind`. No answer is kept.
   of the outer one off for that time. The inner one belongs to root with the mode 0620, so the account
   cannot ask how it is set. Pegasus sees on the second channel that the sudo in front has a child in another
   terminal. Then, after the approval, it types the first letter alone, and the rest only once the screen shows
-  that letter where the cursor was. If it does not within three seconds, Ctrl+U takes the letter back and
-  the input is refused as an answer to a question for a secret (`input_proof.go`). Keys without text, such as
+  that letter where the cursor was. If it does not within three seconds, or something comes in between, the
+  rest is not typed, and Ctrl+U takes the letter back if the agent still has the terminal (`input_proof.go`).
+  A program that takes single keys may have acted on both. So the status is `first_key_typed`, with the key and
+  whether Ctrl+U followed, and the audit has both and an outcome of the same name. Keys without text, such as
   Enter alone, need no such proof.
-- On a host whose login is not `root`, a text is refused if `policy.InvokesOtherUser` or
-  `policy.MayHideCommand` holds for it: a shell might read it, and only `run_command` asks about sudo. After
-  `sudo true; sh` sudo would not even ask for a password. The text is judged behind what the agent typed before
+- On a host whose login is not `root`, a text is refused if `policy.InvokesOtherUser` holds for it: a shell
+  might read it, and only `run_command` asks about sudo. The text is judged behind what the agent typed before
   on that line, and once there is something of that also with the last line of the screen, for what Tab or the
-  history made of it. In a line editor Enter has to come alone after such keys. Answers that no shell
-  reads can be refused too, such as SQL. Those are for the user.
+  history made of it. In a line editor Enter has to come alone after such keys.
+- Only Enter and Ctrl+C end the line that the agent types (`input_line.go`), and Enter not behind a backslash.
+  Ctrl+D hands over a line that is not empty without ending it, so `sud` and `o -n id` are one line. After it,
+  as after Tab, Backspace, an arrow or Escape, the line counts as edited.
+- No look at the text finds a script. So the request says, as prominently as the one about sudo, that the input
+  can run as root, and why, in three cases. The first one holds for every input, whatever its text: the running
+  command was approved as sudo, or the ticket could not be taken away (`InputSudoUnlocked`). After
+  `sudo true; sh` sudo asks for no password for as long as that shell runs. The others are for a login that is
+  not `root`: Enter hands over an edited line (`InputLineEdited`), as in a menu, which nothing tells from a
+  shell, or `policy.MayHideCommand` holds for the text (`InputHiddenCommand`), as for `it's` and `$a$b id`. If
+  sudo gets unlocked after the approval, the user is asked again. The audit says that the approval came with
+  this warning.
 - After an input no saved sudo password is typed for that command anymore: a shell in it could have started
   another sudo.
 - In a tab that the user shares, all of this holds for the client that has it, and only while the agent has
   the terminal. Before the hand-over, after a takeover and once sharing stopped, nothing is asked or typed,
   also not Ctrl+C. The end of sharing withdraws the request that waits.
-- While sudo may be unlocked (`approval.SudoTicketLeft`) nothing changes: every input is asked about anyway,
-  and Ctrl+C runs nothing. The `sudo -K` of a hand-over has a goroutine and a channel of its own, so it never
+- While sudo may be unlocked (`approval.SudoTicketLeft`) every input comes with the warning above, and Ctrl+C
+  is still exempt, as it runs nothing. The `sudo -K` of a hand-over has a goroutine and a channel of its own, so it never
   waits for the answer to a prompt of sudo nor holds an input up. No command of the agent runs until it is
   over, so there is nothing an input could reach either.
 - The audit has one entry for each input, marked by the column `is_input`. `completed` means typed. The text
@@ -515,7 +526,7 @@ What is left:
 
 - A program that asks for a secret with the echo on and none of the words is not recognized. The request
   tells the user to look for that. So is one that hides the answer under sudo and takes every key by itself:
-  it gets the first letter and Ctrl+U. So is one that turns the echo off without printing anything, in the
+  it gets the first letter and Ctrl+U, and the audit keeps that letter. So is one that turns the echo off without printing anything, in the
   moment between the last look and the keys.
 - Nothing tells whether a program reads its input. What it leaves behind when it ends goes to the shell,
   which runs a line that ended with Enter. The request says so first of all. The
