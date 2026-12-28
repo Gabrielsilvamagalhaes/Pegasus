@@ -28,9 +28,13 @@ type sharingDesk struct {
 	transfers *transferDesk
 }
 
-func newSharingDesk(t *testing.T, run sessiontest.FakeCommand) *sharingDesk {
+// newSharingDesk calls prepare before anything connects to the server.
+func newSharingDesk(t *testing.T, run sessiontest.FakeCommand, prepare ...func(*commandDesk)) *sharingDesk {
 	t.Helper()
 	inner := newCommandDesk(t, run)
+	for _, change := range prepare {
+		change(inner)
+	}
 	desk := &sharingDesk{observer: newFakeClientObserver(), approvalDesk: &approvalDesk{
 		commandDesk: inner, allowlists: &FakeAllowlists{Repository: inner.hosts}, journal: openAuditJournal(t),
 		panic: NewPanicGate(t.Context(), &FakeBlockStore{}, inner.approvals),
@@ -57,11 +61,12 @@ func (d *sharingDesk) setup() Setup {
 		Tools: []Tool{
 			NewListHostsTool(d.hosts), NewOpenSessionTool(d.sessions), NewCloseSessionTool(d.sessions), NewRunCommandTool(d.sessions),
 			NewRunCommandOutputTool(d.sessions), NewListSessionsTool(d.sessions), NewReadScreenTool(d.sessions),
-			NewAttachSessionTool(d.sessions, d.approvals), NewUploadFileTool(), NewDownloadFileTool(),
+			NewAttachSessionTool(d.sessions, d.approvals), NewUploadFileTool(), NewDownloadFileTool(), NewSendInputTool(d.sessions),
 		},
 		Gates: []Gate{
 			NewAuditGate(d.journal, d.registry, d.sessions), d.panic, NewControlGate(d.sessions),
-			NewPolicyGate(d.sessions, d.registry, d.hosts), d.transfers.gate, NewApprovalGate(d.sessions, d.approvals),
+			NewPolicyGate(d.sessions, d.registry, d.hosts), NewSudoGate(d.sessions, d.registry, d.approvals), d.transfers.gate,
+			NewInputGate(d.sessions, d.registry, d.approvals), NewApprovalGate(d.sessions, d.approvals),
 		},
 		Observers: []ClientObserver{NewSessionReleaser(d.sessions), d.observer},
 	}
