@@ -13,6 +13,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
@@ -133,6 +134,107 @@ func TestSudoThatEndsBeforeThePasswordLeavesTheAgentNothingToRead(t *testing.T) 
 		check(t, err)
 		if strings.Contains(string(read), string(TestPassword)) || strings.Contains(string(read), reversedPassword()) {
 			t.Errorf("the agent reads the password in %s", read)
+		}
+	})
+}
+
+// quietly opens a session whose commands count as waiting soon.
+func (d *sudoDesk) quietly(t *testing.T) *sudoDesk {
+	t.Helper()
+	d.sessions.WithCommandLimits(session.CommandLimits{Quiet: 700 * time.Millisecond})
+	d.open(t, d.hostID)
+	return d
+}
+
+// asksUnderSudo runs a command that then waits with the last line shown.
+func (d *sudoDesk) asksUnderSudo(t *testing.T, command, lastLine string) {
+	t.Helper()
+	if output := d.output(t, d.approve(t, command)); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, lastLine) {
+		t.Fatalf("run_command = %+v, want it waiting at %q", output, lastLine)
+	}
+}
+
+// answers sends an input that the user approves.
+func (d *sudoDesk) answers(t *testing.T, text, keys string) *mcpsdk.CallToolResult {
+	t.Helper()
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
+			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: keys},
+		})
+		results <- result
+	}()
+	asked := receiveWithin(t, d.asked)
+	if asked.Kind != approval.InputKind {
+		t.Errorf("asked %+v, want an input", asked)
+	}
+	check(t, d.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
+	return receiveWithin(t, results)
+}
+
+func (d *sudoDesk) expectOutput(t *testing.T, result *mcpsdk.CallToolResult, want string) {
+	t.Helper()
+	fields, _ := result.StructuredContent.(map[string]any)
+	if output, _ := fields["output"].(string); statusOf(result) != mcp.StatusCompleted || !strings.Contains(output+"\n", want+"\n") {
+		t.Errorf("send_input = %v %v, want it completed with %q", fields, result.Content, want)
+	}
+}
+
+// Issue #21: sudo runs its command in a terminal of its own, and turns the echo of the
+// outer one off for that. This was refused as a question for a secret.
+func TestSendInputAnswersAProgramUnderSudo(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
+		desk.asksUnderSudo(t, `sudo sh -c 'printf "continue? [Y/n] "; read a; echo "going on: $a"; id -un'`, "continue? [Y/n] ")
+		desk.expectOutput(t, desk.answers(t, "y", "enter"), "continue? [Y/n] y\ngoing on: y\nroot")
+		desk.asksUnderSudo(t, `sudo sh -c 'echo "Press ENTER"; read a; echo done'`, "ENTER")
+		desk.expectOutput(t, desk.answers(t, "", "enter"), "\ndone")
+	})
+}
+
+func TestSendInputAnswersNoQuestionForASecretUnderSudo(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
+		const question = `sudo bash -c 'printf "Favourite colour: "; read -rs a; echo; echo "got <$a>"'`
+		desk.asksUnderSudo(t, question, "colour: ")
+		if refused := desk.answers(t, "hunter2", "enter"); !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "did not show the first letter") {
+			t.Errorf("send_input = %+v, want it refused", refused)
+		}
+		// Nothing of the input is left in the line of the user.
+		desk.press(t, "blue\r")
+		desk.expect(t, "got <blue>")
+	})
+}
+
+// A line editor shows every letter by itself, with the echo of the terminal off.
+func TestSendInputReachesAShellInTheShell(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
+		for _, command := range []string{"bash --norc", "zsh -f", "sudo bash --norc"} {
+			results := desk.startRun(t, command)
+			asked := receiveWithin(t, desk.asked)
+			check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
+			if output := desk.output(t, results); output.Status != mcp.StatusMaybeWaiting {
+				t.Fatalf("%s: run_command = %+v, want it waiting", command, output)
+			}
+			if refused := desk.send(t, "sudo -n id -un", "enter"); !refused.IsError || len(desk.asked) != 0 {
+				t.Errorf("%s: send_input = %+v, want sudo refused", command, refused)
+			}
+			desk.expectOutput(t, desk.answers(t, "echo nested; exit", "enter"), "\nnested")
+		}
+	})
+}
+
+func TestSendInputIsRefusedInAShellThatReadsASecret(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
+		results := desk.startRun(t, "bash --norc")
+		asked := receiveWithin(t, desk.asked)
+		check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
+		receiveWithin(t, results)
+		_ = desk.answers(t, "read -rs a", "enter")
+		if refused := desk.send(t, "hunter2", "enter"); !refused.IsError || len(desk.asked) != 0 {
+			t.Errorf("send_input = %+v, want it refused", refused)
 		}
 	})
 }

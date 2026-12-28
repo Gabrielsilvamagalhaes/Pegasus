@@ -58,7 +58,7 @@ func newInputDeskWith(t *testing.T, aboutTerminal string, journal AuditJournal) 
 		Gates: []Gate{
 			NewAuditGate(journal, desk.registry, desk.sessions), desk.panic, NewControlGate(desk.sessions),
 			NewPolicyGate(desk.sessions, desk.registry, desk.hosts), NewSudoGate(desk.sessions, desk.registry, desk.approvals),
-			NewInputGate(desk.sessions, desk.approvals), NewApprovalGate(desk.sessions, desk.approvals),
+			NewInputGate(desk.sessions, desk.registry, desk.approvals), NewApprovalGate(desk.sessions, desk.approvals),
 		},
 		Observers: []ClientObserver{NewSessionReleaser(desk.sessions)},
 	}).connect(t)
@@ -251,7 +251,7 @@ func TestCtrlCIsForARunningCommandUnderTheAgent(t *testing.T) {
 	if typed != "" {
 		t.Errorf("typed %q at the prompt", typed)
 	}
-	desk.expectInputEntry(t, "text: \"rm -rf ~\"\nkeys: \"enter\"", Undecided, audit.OutcomeNotRun)
+	desk.expectInputEntry(t, "text: "+withheldText+"\nkeys: \"enter\"", Undecided, audit.OutcomeNotRun)
 	desk.waiting(t).press(t, "k")
 	typed = desk.typedAfter(func() {
 		if output := answered[RunCommandOutput](t, receive(t, desk.send(t.Context(), interrupt))); output.Status != StatusUserInControl || output.Notice != inputControlNotice {

@@ -47,7 +47,7 @@ func newInputDesk(t *testing.T, server *Server, user string) *inputDesk {
 		},
 		Gates: []mcp.Gate{
 			mcp.NewAuditGate(desk.journal, desk.registry, desk.agents), mcp.NewControlGate(desk.agents),
-			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts), mcp.NewInputGate(desk.agents, desk.queue),
+			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts), mcp.NewInputGate(desk.agents, desk.registry, desk.queue),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
 	})
@@ -244,5 +244,12 @@ func TestSendInputThatNobodyReadGoesToTheShellAndTheTerminalToTheUser(t *testing
 		receiveWithin(t, results)
 		desk.expect(t, "left-over\r\n")
 		check(t, WaitFor(t.Context(), "the user in control", desk.isWithTheUser))
+		check(t, WaitFor(t.Context(), "the record", func(ctx context.Context) error {
+			page, err := desk.journal.List(ctx, audit.Query{})
+			if last := page.Entries[0]; err != nil || !strings.HasPrefix(last.Command, "text: \"echo left-over\"\n") || !strings.HasSuffix(last.Command, "the shell ran it as a command.") {
+				return fmt.Errorf("entry = %+v, %v", last, err)
+			}
+			return nil
+		}))
 	})
 }

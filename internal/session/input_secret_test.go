@@ -51,10 +51,10 @@ func TestWhatTheEchoAllows(t *testing.T) {
 		"only words that end so": {settingsMark + "\nechoe -echok", ErrEchoUnknown, ErrEchoUnknown},
 	} {
 		echo := echoInAnswer(tc.answer)
-		if got := echo.refuses(text); !errors.Is(got, tc.wantText) {
+		if _, got := echo.judge(text, false); !errors.Is(got, tc.wantText) {
 			t.Errorf("%s: text is refused with %v, want %v", name, got, tc.wantText)
 		}
-		if got := echo.refuses(keys); !errors.Is(got, tc.wantKeys) {
+		if _, got := echo.judge(keys, false); !errors.Is(got, tc.wantKeys) {
 			t.Errorf("%s: keys are refused with %v, want %v", name, got, tc.wantKeys)
 		}
 	}

@@ -104,13 +104,21 @@ func settingWords(settings string) []string {
 // leadingSudo reads the process, its group, the group in front of the terminal,
 // the effective user, the name and the command line.
 func leadingSudo(process []string) (id processID, isAsking bool) {
-	const atName, atCommandLine = 4, 5
-	if len(process) <= atCommandLine {
+	if !isLeadingSudo(process) {
 		return "", false
 	}
+	return processID(process[0]), !asksElsewhere(process[atCommandLine+1:])
+}
+
+// Where ps has the name and the command line of a process, see leadingSudo.
+const atName, atCommandLine = 4, 5
+
+func isLeadingSudo(process []string) bool {
+	if len(process) <= atCommandLine {
+		return false
+	}
 	isLeader := process[0] == process[1] && process[1] == process[2]
-	isSudo := isLeader && process[3] == "0" && isSudoProgram(process[atName]) && isSudoProgram(process[atCommandLine])
-	return processID(process[0]), isSudo && !asksElsewhere(process[atCommandLine+1:])
+	return isLeader && process[3] == "0" && isSudoProgram(process[atName]) && isSudoProgram(process[atCommandLine])
 }
 
 func isSudoProgram(name string) bool { return slices.Contains(sudoPrograms, path.Base(name)) }

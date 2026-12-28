@@ -33,12 +33,17 @@ type inputScreen struct {
 	lines  string
 	total  int
 	column int
+	// isEditing is the one of inputWatch.
+	isEditing bool
+	// line is the one of the run by then.
+	line AgentLine
 }
 
 // isSame tells whether nothing changed that somebody could read. Colours and
 // answers of the terminal emulator are no change.
 func (s inputScreen) isSame(other inputScreen) bool {
-	return s.run == other.run && s.lines == other.lines && s.total == other.total && s.column == other.column
+	return s.run == other.run && s.lines == other.lines && s.total == other.total && s.column == other.column &&
+		s.isEditing == other.isEditing
 }
 
 // readable is what the user is shown: the end counts, so the start is cut.
@@ -54,7 +59,7 @@ func (t *commandTerminal) seeInputScreen(ctx context.Context, owner OwnerID) (in
 	seen, refusal := inputScreen{}, error(nil)
 	t.digest(&t.shown, func() {
 		if refusal = t.inputRefusal(ctx, owner); refusal == nil {
-			seen = inputScreen{run: t.run, revision: t.input.revision}
+			seen = inputScreen{run: t.run, revision: t.input.revision, isEditing: t.input.isEditing, line: t.run.line}
 		}
 	})
 	if refusal != nil {

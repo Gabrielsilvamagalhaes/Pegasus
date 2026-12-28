@@ -25,9 +25,12 @@ type inputWatch struct {
 	// shown is closed with the next output, and nil while nobody waits for that.
 	shown chan struct{}
 	// hasCursorKeys is what the program chose, and recent the end of the output, for
-	// a switch in two chunks.
+	// a switch in two chunks. A switch that is seen twice changes nothing.
 	hasCursorKeys bool
 	recent        []byte
+	// isEditing is set while a line editor reads the terminal, such as that of a shell
+	// in the shell. Editors say so, for the paste of a terminal emulator.
+	isEditing bool
 	// interrupted is when the agent sent Ctrl+C last.
 	interrupted time.Time
 }
@@ -40,6 +43,9 @@ func (w *inputWatch) note(drawn []byte) {
 	seen := append(w.recent, drawn...)
 	if switches := cursorKeysSwitch.FindAllSubmatch(seen, -1); len(switches) > 0 {
 		w.hasCursorKeys = string(switches[len(switches)-1][1]) == "h"
+	}
+	if on, off := bytes.LastIndex(seen, []byte(editorOn)), bytes.LastIndex(seen, []byte(editorOff)); on != off {
+		w.isEditing = on > off
 	}
 	w.recent = bytes.Clone(seen[max(0, len(seen)-keptCursorSwitch):])
 	if w.shown != nil {

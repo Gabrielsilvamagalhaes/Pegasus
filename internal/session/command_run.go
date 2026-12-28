@@ -124,6 +124,8 @@ type commandRun struct {
 	recording
 	// passwordLine filters what goes in the recording.
 	passwordLine sudoFilter
+	// line is what the agent typed into it and did not end yet.
+	line AgentLine
 	// sent is set once the shell was given the command, and withdrawn when the
 	// caller stopped waiting before that. Never both.
 	sent      bool

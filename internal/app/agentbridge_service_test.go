@@ -122,7 +122,7 @@ func TestAgentServerOffersTheRegisteredTools(t *testing.T) {
 func TestAgentGatesStandInTheDocumentedOrder(t *testing.T) {
 	want := []mcp.Gate{
 		mcp.NewAuditGate(nil, nil, nil), (*mcp.PanicGate)(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
-		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil), mcp.NewInputGate(nil, nil),
+		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil), mcp.NewInputGate(nil, nil, nil),
 		mcp.NewApprovalGate(nil, nil),
 	}
 	isSame := func(one, other mcp.Gate) bool { return reflect.TypeOf(one) == reflect.TypeOf(other) }

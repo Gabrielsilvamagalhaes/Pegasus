@@ -23,6 +23,7 @@ const (
 const InputKeyNames = "enter, tab, escape, backspace, up, down, left, right, ctrl+c, ctrl+d"
 
 const (
+	enterName     = "enter"
 	interruptName = "ctrl+c"
 	escapeName    = "escape"
 )
@@ -34,7 +35,7 @@ var ErrInvalidInput = errors.New("invalid input")
 
 // inputKeyBytes are what a terminal sends for the keys that are always the same.
 var inputKeyBytes = map[string]string{
-	"enter": "\r", "tab": "\t", escapeName: "\x1b", "backspace": "\x7f", interruptName: interruptKey, "ctrl+d": "\x04",
+	enterName: "\r", "tab": "\t", escapeName: "\x1b", "backspace": "\x7f", interruptName: interruptKey, "ctrl+d": "\x04",
 }
 
 // arrowLetters end the sequence of an arrow, whose start the program chooses.
@@ -83,8 +84,9 @@ func (i AgentInput) validate() error {
 	}
 }
 
-// validateKeys does not quote a name it does not know either. It wants Escape last: with another key behind it a program reads both as
-// one, such as Alt+Enter, which has no name the user could approve.
+// validateKeys does not quote a name it does not know either. It wants Escape last: with
+// another key behind it a program reads both as one, such as Alt+Enter, which has no name
+// the user could approve.
 func validateKeys(names []string) error {
 	if len(names) > MaxInputKeys {
 		return fmt.Errorf("%w: %d keys: expected at most %d", ErrInvalidInput, len(names), MaxInputKeys)

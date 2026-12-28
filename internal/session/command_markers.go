@@ -136,7 +136,7 @@ func (t *commandTerminal) giveCommand() {
 		return
 	}
 	t.run.isAsked, t.lines = true, userLines{}
-	t.delivery.run = nil
+	t.forgetTypedLines()
 	if t.run.withdrawn {
 		t.typeSoon(abortPayload)
 		return

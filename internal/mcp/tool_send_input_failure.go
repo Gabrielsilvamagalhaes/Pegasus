@@ -28,6 +28,9 @@ const (
 	secretAskedText = notTyped + ": the program asks for a password or another secret, or hides " +
 		"what is typed. Only the user can answer that, in the tab. Never send a secret. Tell the user what it asks and wait. " +
 		"In a full-screen menu you can still send keys without text."
+	hiddenText = "The input was not sent: the program did not show the first letter, as at a question for a password. Pegasus took " +
+		"that letter back and pressed nothing. Only the user can answer this, in the tab. Never send a secret. Tell the user what " +
+		"it asks and wait."
 	echoUnknownText = notTyped + ": Pegasus cannot tell whether the program hides what is typed, " +
 		"as for a password, because the server does not say. Ask the user to answer in the tab."
 	interruptedJustNowText = notTyped + ": you sent ctrl+c a moment ago. See what it did with run_command_output first."
@@ -86,6 +89,8 @@ func inputFailure(err error) error {
 	switch {
 	case errors.Is(err, session.ErrNothingRunning):
 		return &AgentError{Message: nothingRunningText}
+	case errors.Is(err, session.ErrHidden):
+		return &AgentError{Message: hiddenText}
 	case errors.Is(err, session.ErrSecretAsked):
 		return &AgentError{Message: secretAskedText}
 	case errors.Is(err, session.ErrEchoUnknown):

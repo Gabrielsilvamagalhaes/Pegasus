@@ -11,6 +11,9 @@ const (
 	TerminalHidesLines = "pegasus-settings:\nspeed 38400 baud; intr = ^C;\nisig icanon iexten -echo echoe\n"
 	// TerminalRunsMenu is a program that takes every key by itself.
 	TerminalRunsMenu = "pegasus-settings:\nspeed 38400 baud; intr = ^C;\n-isig -icanon iexten -echo echoe\n"
+	// TerminalRunsSudo is a command that sudo runs in a terminal of its own.
+	TerminalRunsSudo = "pegasus-settings:\n-isig -icanon -echo\npegasus-processes:\n7 7 7 0 sudo sudo sh\n" +
+		"pegasus-terminals:\n7 6 pts/0\n8 7 pts/1\n"
 )
 
 // Await is for a command of the shell that reads the terminal: it returns what was

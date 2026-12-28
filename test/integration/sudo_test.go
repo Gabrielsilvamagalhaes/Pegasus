@@ -68,7 +68,7 @@ func newSudoDesk(t *testing.T, server *Server, user string, saved vault.Secret) 
 		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents), mcp.NewReadScreenTool(desk.agents), mcp.NewSendInputTool(desk.agents)},
 		Gates: []mcp.Gate{
 			desk.gate, mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
-			mcp.NewSudoGate(desk.agents, desk.registry, desk.queue), mcp.NewInputGate(desk.agents, desk.queue),
+			mcp.NewSudoGate(desk.agents, desk.registry, desk.queue), mcp.NewInputGate(desk.agents, desk.registry, desk.queue),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
 	})

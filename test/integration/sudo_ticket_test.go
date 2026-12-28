@@ -45,7 +45,7 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 			desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 			results := desk.approve(t, command)
 			if strings.HasPrefix(command, "sudo true;") {
-				desk.typesFor(t, session.SudoNotAlone)
+				desk.typesSudoPassword(t)
 			}
 			desk.expectPrompt(t, session.SudoUnconfirmed)
 			desk.press(t, "mine\r")
@@ -57,10 +57,10 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 	})
 }
 
-// typesFor is the user answering the prompt of sudo.
-func (d *sudoDesk) typesFor(t *testing.T, state session.SudoPromptState) {
+// typesSudoPassword is the user answering the sudo of a line with more in it.
+func (d *sudoDesk) typesSudoPassword(t *testing.T) {
 	t.Helper()
-	d.expectPrompt(t, state)
+	d.expectPrompt(t, session.SudoNotAlone)
 	d.press(t, string(TestPassword)+"\r")
 	d.expectPrompt(t, session.SudoNotAsking)
 }
@@ -93,7 +93,7 @@ func TestNoTicketOutlivesTheApprovalOfSudo(t *testing.T) {
 		for _, command := range []string{"sudo id -un", "sudo true; sudo id -un"} {
 			results := desk.approve(t, command)
 			if command != "sudo id -un" {
-				desk.typesFor(t, session.SudoNotAlone)
+				desk.typesSudoPassword(t)
 			}
 			desk.expectRoot(t, results)
 			if got := desk.run(t, "sh /tmp/hidden.sh 2>/dev/null; echo $?"); got.Output != "1" {
@@ -167,8 +167,8 @@ func TestSudoTwiceInALineIsNoRefusal(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 		results := desk.approve(t, "sudo -k; sudo id -un; sudo -k; sudo id -un")
-		desk.typesFor(t, session.SudoNotAlone)
-		desk.typesFor(t, session.SudoNotAlone)
+		desk.typesSudoPassword(t)
+		desk.typesSudoPassword(t)
 		desk.expectRoot(t, results)
 		desk.expectRoot(t, desk.approve(t, "sudo id -un"))
 		if len(desk.refused)+len(desk.prompts) != 0 {
