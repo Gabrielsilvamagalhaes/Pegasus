@@ -43,7 +43,7 @@ function, and other programs of the same account on the server can capture a `su
 
 Pegasus ships as an `amd64` `.deb` for Ubuntu 26.04 LTS and Debian 13 (stable). Download
 `pegasus_<version>_amd64.deb` from the
-[releases page](https://github.com/Gabrielsilvamagalhaes/Pegasus/releases) and, in the folder
+[latest release](https://github.com/Gabrielsilvamagalhaes/Pegasus/releases/latest) and, in the folder
 that has it, run:
 
 ```sh
@@ -51,7 +51,7 @@ sudo apt install ./pegasus_<version>_amd64.deb
 ```
 
 `apt` also installs GTK 4 and WebKitGTK 6.0 and, unless recommended packages are turned off, a
-keyring for saved passwords. The package installs:
+keyring for saved passwords and `pkexec` for updates. The package installs:
 
 | Path | What it is |
 | --- | --- |
@@ -64,21 +64,27 @@ keyring for saved passwords. The package installs:
 
 ### Update
 
-There is no need to visit the releases page again. With the [GitHub CLI](https://cli.github.com)
-installed and logged in (`gh auth login`) to an account that can read this repository, these
-commands fetch the newest version, release candidates included, and install it over the current one:
+Pegasus updates itself. Shortly after it starts, and then once a day, it asks GitHub for the latest
+release. When there is a newer one, the row at the end of the sidebar reads **Update to** and the
+version. Press it, then **Download and install**: Pegasus downloads the `.deb`, compares it with the
+SHA-256 digest that GitHub gives, and your system asks for the administrator password, which Pegasus
+does not see. Sessions stay open until you press **Restart Pegasus**. The same window has
+**Check now** and the switch that turns the automatic check off.
+
+By hand, which releases `0.1.0-rc.1` and `0.1.0-rc.2` need once because they cannot update themselves:
 
 ```sh
-folder=$(mktemp -d)
-version=$(gh release list --repo Gabrielsilvamagalhaes/Pegasus --limit 1 --json tagName --jq '.[0].tagName')
-gh release download "$version" --repo Gabrielsilvamagalhaes/Pegasus --pattern '*_amd64.deb' --dir "$folder"
-sudo apt install "$folder"/pegasus_*_amd64.deb
+latest=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/Gabrielsilvamagalhaes/Pegasus/releases/latest)
+version=${latest##*/v}
+curl -fLO "https://github.com/Gabrielsilvamagalhaes/Pegasus/releases/download/v$version/pegasus_${version}_amd64.deb"
+sudo apt install "./pegasus_${version}_amd64.deb"
 ```
 
-Close Pegasus before the last command and open it again afterwards. Closing it ends its sessions.
+Then close Pegasus, which ends its sessions, and open it again.
+
 Hosts, settings and the audit log are in `~/.local/share/pegasus` and saved passwords in the system
-keyring: the update leaves both alone. `sudo apt upgrade` does not update Pegasus, because it comes
-from no apt repository.
+keyring: an update leaves both alone. `sudo apt upgrade` does not update Pegasus, because it comes
+from no apt repository. Release candidates are never offered.
 
 ### Register in Claude Code
 
@@ -168,9 +174,17 @@ the frontend type check and all three layers on every pull request and on every 
 
 ## Releasing
 
-Push a tag such as `v1.2.3`, or `v1.2.3-rc.1` for a pre-release, that points at a commit of `main`.
-The release workflow (`.github/workflows/release.yml`) refuses any other commit, runs the CI checks,
-builds the `.deb` with the version of the tag and creates the GitHub release with it attached.
+Push a tag such as `v1.2.3` that points at a commit of `main`. The release workflow
+(`.github/workflows/release.yml`) refuses any other commit, runs the CI checks, builds the `.deb` with
+the version of the tag and creates the GitHub release with it attached. From then on every installed
+Pegasus offers it, so the tag is the moment it reaches the users.
+
+A tag such as `v1.2.3-rc.1` creates a pre-release, to try the package before the real one. Pegasus
+does not offer it to anybody: it is installed by hand. Whoever runs it is offered `1.2.3` later.
+
+`PEGASUS_VERSION` sets the version of the package and of the application inside it. A build without
+it is a development build, and one that does not run from `/usr/bin/pegasus` is treated as one:
+neither looks for updates.
 
 ## Judging the terminal
 
