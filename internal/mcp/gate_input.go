@@ -72,7 +72,8 @@ func (g inputGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (T
 		return inputAnswer(nil, err)
 	}
 	attempt := inputAttempt{gate: g, call: call, input: input, next: next}
-	return inputAnswer(attempt.run(session.WithHandBacks(ctx, found.HandBacks)))
+	output, err := attempt.run(session.WithHandBacks(ctx, found.HandBacks))
+	return inputAnswer(output, attempt.orLoss(ctx, err))
 }
 
 // inputAttempt is one call on its way through the gate.
@@ -81,6 +82,19 @@ type inputAttempt struct {
 	call  ToolCall
 	input SendInputInput
 	next  ToolHandler
+}
+
+// orLoss returns why the session is gone in place of err, when that only says that the
+// user had the terminal: once they stopped sharing it, there is nothing to wait for
+// (issue #22).
+func (a inputAttempt) orLoss(ctx context.Context, err error) error {
+	if !errors.Is(err, session.ErrUserInControl) && !errors.Is(err, session.ErrHandedBack) {
+		return err
+	}
+	if _, lost := a.gate.sessions.Find(ctx, a.owner(), a.input.SessionID); lost != nil {
+		return lost
+	}
+	return err
 }
 
 func (a inputAttempt) run(ctx context.Context) (ToolOutput, error) {
