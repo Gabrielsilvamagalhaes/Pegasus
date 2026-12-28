@@ -138,3 +138,24 @@ func TestSudoForgetsAroundTheApprovedCommands(t *testing.T) {
 		eventually(t, "the end of the ticket", func() bool { return forgotten() == want })
 	}
 }
+
+// Issue #22: the agent ran nothing yet, so nothing else had the interface follow the
+// session.
+func TestTheUserIsToldThatSudoStaysUnlockedInATabTheyHandOver(t *testing.T) {
+	desk := newCommandDesk(t, shortLimits(), echoing)
+	desk.server.SudoStays = true
+	desk.WithSudoPasswords(&FakeSudoPasswords{})
+	prompts := make(chan session.SudoPrompt, 9)
+	desk.OnSudoPrompt(func(changed session.SudoPrompt) { prompts <- changed })
+	desk.Connect(commandOwner)
+	desk.id = desk.openTab(t)
+	desk.share(t, commandOwner)
+	if listed := desk.SudoPrompts(); len(listed) != 0 {
+		t.Errorf("SudoPrompts() = %+v before the hand-over, want none", listed)
+	}
+	desk.handBack(t)
+	if got, want := <-prompts, (session.SudoPrompt{SessionID: desk.id, State: session.SudoTicketLeft}); got != want {
+		t.Errorf("announced %+v, want %+v", got, want)
+	}
+	desk.runs(t, "ls", "got ls", 2)
+}

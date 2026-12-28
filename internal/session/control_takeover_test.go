@@ -32,8 +32,12 @@ func press(t *testing.T, terminal *commandTerminal, keys string) {
 	}
 }
 
+// sudoForgot stands for followTicket, which does not run in an agentTerminal.
+func (t *commandTerminal) sudoForgot() { t.noteTicket(t.ticketMoment(), ticketGone) }
+
 func beginCommand(t *testing.T, terminal *commandTerminal) *commandRun {
 	t.Helper()
+	terminal.sudoForgot()
 	run, err := terminal.begin(t.Context(), "one", "rm x")
 	if err != nil {
 		t.Fatal(err)

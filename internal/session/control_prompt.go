@@ -140,15 +140,21 @@ func (t *commandTerminal) handBackBlock() HandBackBlock {
 	}
 }
 
-// handBack lets the agent type again, and read what the terminal showed since
-// the user took over. A key that is being typed comes first.
+// handBack lets the agent type again, once sudo forgot the user, and read what the
+// terminal showed since they took over. A key that is being typed comes first.
 func (t *commandTerminal) handBack() error {
 	t.typing.Lock()
 	defer t.typing.Unlock()
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if block := t.handBackBlock(); block != NotBlocked && t.control.isUser() && t.control.hasAgent() {
+	isHandOver := t.control.isUser() && t.control.hasAgent()
+	if block := t.handBackBlock(); block != NotBlocked && isHandOver {
 		return &HandBackError{Block: block}
 	}
-	return t.control.giveBack()
+	if err := t.control.giveBack(); err != nil || !isHandOver {
+		return err
+	}
+	t.ticket = ticketOfUser
+	t.enter(t.phase) // wakes followTicket
+	return nil
 }

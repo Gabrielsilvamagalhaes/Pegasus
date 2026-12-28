@@ -4,11 +4,15 @@ import "strings"
 
 const sudoLook = "pegasus-settings:\n-echo\npegasus-processes:\n7 7 7 0 sudo sudo id\npegasus-parents:\n1\n"
 
+// sudoForgot is the answer of a sudo that has no ticket anymore. A server gives it
+// unless SudoStays: every hand-over of a terminal has sudo forget.
+const sudoForgot = "pegasus-ticket:none\n"
+
 // SudoReadsTerminal is FakeIntegratedServer.AboutTerminal while sudo waits for a
-// password. It also is the answer of a sudo that forgot its ticket.
+// password.
 //
 //	server.AboutTerminal = sessiontest.SudoReadsTerminal
-const SudoReadsTerminal = sudoLook + sudoLook + "pegasus-ticket:none\n"
+const SudoReadsTerminal = sudoLook + sudoLook
 
 // RunsSudo makes every command with the word sudo ask once for password, at the
 // prompt that the integration of its shell set, and print "root" after it. Other

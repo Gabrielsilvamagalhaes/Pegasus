@@ -54,6 +54,9 @@ func (l *liveSession) share() error {
 	return l.terminal.share()
 }
 
+// share begins as leaveToUser does. The agent that had the terminal until a moment
+// ago may still have a command on its way: leaveToUser comes after this then, and
+// leaves the new agent alone.
 func (t *commandTerminal) share() error {
 	t.shown.reading.Lock()
 	defer t.shown.reading.Unlock()
@@ -62,6 +65,8 @@ func (t *commandTerminal) share() error {
 	if err := t.checkShare(); err != nil {
 		return err
 	}
+	t.control.take()
+	t.yieldToUser()
 	t.forgetAgent()
 	t.shown.output = outputBuffer{}
 	t.turn = &userTurn{}
@@ -93,9 +98,9 @@ func (t *commandTerminal) forgetAgent() {
 }
 
 // leaveToUser is for an agent that disconnected, or that the user does not share the
-// terminal with anymore. The agent is out at once, also while a key or a command is
-// stuck on its way to a server that hangs. After awaitTyped nothing more is typed for
-// it.
+// terminal with anymore. It never waits for what is being typed: a server that hangs
+// would keep the agent in, here and in every tab after this one. What left Pegasus
+// already may still arrive, and nothing follows it for the agent.
 func (t *commandTerminal) leaveToUser() {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
@@ -103,10 +108,4 @@ func (t *commandTerminal) leaveToUser() {
 		t.yieldToUser()
 	}
 	t.forgetAgent()
-}
-
-// awaitTyped waits for what is being typed right now.
-func (t *commandTerminal) awaitTyped() {
-	t.typing.Lock()
-	defer t.typing.Unlock()
 }

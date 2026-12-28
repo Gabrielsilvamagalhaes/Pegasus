@@ -30,13 +30,26 @@ const (
 	// ticketInUse lasts from the start of an approved command until Pegasus had
 	// sudo forget, or could not.
 	ticketInUse
+	// ticketOfUser lasts from the moment the user hands the terminal over until
+	// Pegasus had sudo forget, or could not: they may have typed the password in it,
+	// and that is good for nothing the agent runs (issue #22).
+	ticketOfUser
 	ticketGone
 	// ticketLeft means that Pegasus could not have sudo forget. The user is told.
 	ticketLeft
 )
 
+// ticketMoment is what an answer about the ticket is for. It says nothing about a
+// later moment.
+type ticketMoment struct {
+	state     ticketState
+	run       *commandRun
+	handBacks int
+}
+
 // followTicket has sudo forget the password after every command that the user
-// approved with sudo, however it ended, until ctx ends. The returned function waits
+// approved with sudo, however it ended, and whenever they hand the terminal over,
+// until ctx ends. The returned function waits
 // for that. It has a goroutine of its own because the call may be over by then, and
 // followSudo may wait for the keyring.
 func (t *commandTerminal) followTicket(ctx context.Context) (wait func()) {
@@ -63,11 +76,11 @@ func (t *commandTerminal) owesTicket() bool {
 	return t.isTicketDue()
 }
 
-// isTicketDue holds from the end of an approved command until Pegasus tried to
-// have sudo forget: no other command of the agent starts meanwhile. It runs under
-// the mutex.
+// isTicketDue holds from the end of an approved command, or from a hand-over, until
+// Pegasus tried to have sudo forget: no other command of the agent starts meanwhile.
+// It runs under the mutex.
 func (t *commandTerminal) isTicketDue() bool {
-	return t.ticket == ticketInUse && t.run.sent && isClosed(t.run.ended)
+	return t.ticket == ticketOfUser || t.ticket == ticketInUse && t.run.sent && isClosed(t.run.ended)
 }
 
 // clearTicket is for the time before a command: one with sudo must not run on a
@@ -86,7 +99,7 @@ func (t *commandTerminal) clearTicket(ctx context.Context, command string) {
 // forgetTicket says nothing when ctx or the session ended: a ticket is for one
 // terminal, and nobody can look anymore.
 func (t *commandTerminal) forgetTicket(ctx context.Context) {
-	before, run := t.ticketAndRun()
+	before := t.ticketMoment()
 	limited, cancel := context.WithTimeout(ctx, ticketLimit)
 	defer cancel()
 	answer, err := t.server.Exec(limited, forgetTicketCommand)
@@ -100,20 +113,26 @@ func (t *commandTerminal) forgetTicket(ctx context.Context) {
 	if state == ticketLeft {
 		slog.Warn("sudo_ticket_left", "session_id", t.session, "is_answered", err == nil)
 	}
-	t.noteTicket(before, run, state)
+	t.noteTicket(before, state)
 }
 
-func (t *commandTerminal) ticketAndRun() (ticketState, *commandRun) {
+func (t *commandTerminal) ticketMoment() ticketMoment {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	return t.ticket, t.run
+	return t.currentTicket()
 }
 
-// noteTicket drops the news when another command began meanwhile.
-func (t *commandTerminal) noteTicket(before ticketState, run *commandRun, state ticketState) {
+// currentTicket runs under the mutex.
+func (t *commandTerminal) currentTicket() ticketMoment {
+	return ticketMoment{state: t.ticket, run: t.run, handBacks: t.control.handBacksSoFar()}
+}
+
+// noteTicket drops the news when another command began meanwhile, or the user had
+// the terminal and handed it over again.
+func (t *commandTerminal) noteTicket(before ticketMoment, state ticketState) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if t.ticket != before || t.run != run {
+	if t.currentTicket() != before {
 		return
 	}
 	t.ticket = state

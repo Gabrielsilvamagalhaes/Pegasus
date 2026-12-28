@@ -46,6 +46,7 @@ type FakeIntegratedShell struct {
 	all   bytes.Buffer
 	more  *sync.Cond
 	ended bool
+	hangs bool
 	key   string
 }
 
@@ -91,12 +92,33 @@ func (f *FakeIntegratedShell) Read(buffer []byte) (int, error) { return f.output
 func (f *FakeIntegratedShell) Write(keys []byte) (int, error) {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
+	for f.hangs && !f.ended {
+		f.more.Wait()
+	}
 	if f.ended {
 		return 0, errors.New("fake shell already ended")
 	}
 	f.all.Write(keys)
 	f.more.Broadcast()
 	return f.typed.Write(keys)
+}
+
+// Hang has every Write wait until Resume, as a server does that takes nothing in.
+//
+//	shell.Hang()
+//	defer shell.Resume()
+func (f *FakeIntegratedShell) Hang() { f.setHangs(true) }
+
+// Resume ends Hang.
+//
+//	shell.Resume()
+func (f *FakeIntegratedShell) Resume() { f.setHangs(false) }
+
+func (f *FakeIntegratedShell) setHangs(hangs bool) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.hangs = hangs
+	f.more.Broadcast()
 }
 
 // Resize implements ssh.Shell.
@@ -252,6 +274,8 @@ type FakeIntegratedServer struct {
 	// AboutTerminal is what the server also says to every question beside the
 	// shell, such as which program reads the terminal.
 	AboutTerminal string
+	// SudoStays has sudo keep the password it was given, whoever asks it to forget.
+	SudoStays bool
 
 	mutex     sync.Mutex
 	shells    []*FakeIntegratedShell
@@ -281,11 +305,15 @@ func (f *FakeIntegratedServer) Dial(context.Context, ssh.Target, ssh.Credential)
 	if loginShell == "" {
 		loginShell = "/bin/bash"
 	}
+	answer := "welcome\npegasus-shell:" + loginShell + "\n" + f.AboutTerminal
+	if !f.SudoStays {
+		answer += sudoForgot
+	}
 	shell := NewFakeIntegratedShell(f.Run)
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	f.shells = append(f.shells, shell)
-	info := &sshtest.FakeConnection{ExecOutput: "welcome\npegasus-shell:" + loginShell + "\n" + f.AboutTerminal}
+	info := &sshtest.FakeConnection{ExecOutput: answer}
 	return integratedConnection{FakeConnection: info, shell: shell, server: f}, nil
 }
 
