@@ -247,6 +247,25 @@ func TestTheResultOfAShortCommandWaitsUntilSudoIsKnownToHaveReadThePassword(t *t
 	}
 }
 
+// The line of the prompt is over, and sudo may be so too.
+func TestTheAgentTypesNothingUntilItIsKnownWhoReadThePassword(t *testing.T) {
+	desk := newSudoDesk(t, goneSudo)
+	desk.runApproved(t)
+	desk.output(desk.sudoPrompt)
+	desk.typesPassword(t)
+	desk.output("\r\n")
+	if err := desk.types(t, ctrlC, inputScreen{}); !errors.Is(err, ErrAnsweringSudo) || !desk.isDelivering() {
+		t.Errorf("error = %v, want ErrAnsweringSudo", err)
+	}
+	desk.server.mutex.Lock()
+	desk.server.answer, desk.server.meanwhile = oneSudo, func() {}
+	desk.server.mutex.Unlock()
+	desk.awaitDelivered(t)
+	if err := desk.types(t, ctrlC, inputScreen{}); err != nil {
+		t.Errorf("error = %v once sudo has it, want Ctrl+C typed", err)
+	}
+}
+
 func TestACallThatEndsDoesNotWaitForTheDelivery(t *testing.T) {
 	ctx, cancel := context.WithCancel(WithApprovedSudo(t.Context(), sudoLine))
 	desk := newSudoDesk(t, goneSudo)
