@@ -265,6 +265,10 @@ the user too, since the user can share them with an agent. A session without it 
    gets no command.
 4. The shell marks the start of the output and the end of the command, with its exit code, with that
    ID (OSC 133 `C` and `D`). Other markers in the output are output.
+5. The shell also marks each prompt (`A`), with that ID, the exit code of the line that ended there and
+   the directory. All of a directory but letters, digits and `/._-` is sent as `%XX`, by the shell
+   alone, without another program. So no name can end the marker or start another one. One of more than
+   1024 bytes is left out. The exit code that the hooks of the user see stays what it was.
 
 Aliases do not apply to a command, so that what runs is what the user approved. Zsh gets its option
 `aliases` turned off, and bash its aliases put aside, because it ignores a change of `expand_aliases`
@@ -329,6 +333,31 @@ The integration sets `SUDO_PROMPT` to `[pegasus sudo <random>] password: `, a ne
 session. Programs started in the shell can read it from their environment, so the text proves
 nothing: see "The sudo password".
 
+### Command blocks
+
+The terminal shows each command with its output as a block. `commandTerminal` tells where one starts and
+ends, and only of a marker that it accepts itself: with the ID, at a point where the shell can send it.
+What a program prints makes no block, and the ID never gets to the interface.
+
+- A `session.Mark` travels beside the output and not in it. It has an offset into the chunk that
+  `SessionMarkedOutput` brings, which counts what the user sees: not the markers, and not what is held
+  back. A mark can come with an empty chunk. An observer that wants none implements `Observer` alone.
+- The relay of `internal/app` holds a chunk and its marks until the interface grants credit, so an
+  interface that attaches late has missed none.
+- A directory is text of the server. What cannot be seen in it, or turns the direction of the text,
+  becomes U+FFFD. `useSessionDirectoryStore` keeps the last one of each session, for display alone.
+- `writeMarked` writes a chunk in pieces that end at the marks, because only then is the cursor of
+  xterm.js where the mark means. `commandBlocks.ts` decides what the blocks are, from values alone, and
+  `drawCommandBlocks` keeps their lines and draws them, once for each frame.
+- The blocks are two layers of our own, one behind the terminal, which is transparent, and one over it.
+  Decorations of xterm.js color one row and go when that leaves the screen.
+- A terminal keeps the last 500 blocks. Each line printed costs time for every line that xterm.js
+  tracks.
+- xterm.js forgets the tracked lines of what a program erases, without a word. `watchErasures` hears of
+  `clear`, Ctrl+L and `reset` before it does, and the last block goes on from there.
+- Only a line that ran makes a block with an exit code. Ctrl+C at a prompt gives the shell 130, and
+  nothing ran.
+
 ### Who controls a terminal
 
 A session has a `terminalControl`. In one that an agent opened it starts with the agent. The first key
@@ -355,7 +384,7 @@ gets an agent is in "Sharing a tab of the user".
   returns `handed_back` with that screen. The gate notes when the call was made, and
   `commandTerminal` compares.
 - The user can hand a terminal back at a clean prompt only (`control_prompt.go`): the last marker is a
-  prompt (`A;1`), it had no input waiting when the shell showed it, and it came after every key of the
+  prompt in state 1 (`A;1`), it had no input waiting when the shell showed it, and it came after every key of the
   user. The shell finds the first two out by itself, in its prompt hook. Pegasus sends it no signal,
   runs nothing to look, and guesses from no silence. Bash asks `read -t 0`, zsh `zselect`.
 - That it came after every key is a proof by counting (`control_lines.go`), because a line and a
