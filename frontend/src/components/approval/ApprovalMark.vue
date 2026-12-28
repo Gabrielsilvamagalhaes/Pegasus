@@ -12,18 +12,13 @@ const waiting = useTabApprovals(injectRequired(approvalServiceKey), () => props.
 </script>
 
 <template>
-  <span v-if="waiting.length" class="approval-mark" :title="t('approval.mark.explanation')">
+  <span v-if="waiting.length" class="badge approval-mark" :title="t('approval.mark.explanation')">
     {{ t('approval.mark.text') }}
   </span>
 </template>
 
 <style scoped>
 .approval-mark {
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--danger);
-  color: var(--surface);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--agent);
 }
 </style>

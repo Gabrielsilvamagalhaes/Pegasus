@@ -1,17 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, inject, onMounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAllowedHosts } from '../../composables/agentaccess/useAllowedHosts'
 import { useFailureText } from '../../composables/useFailureText'
+import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
 import { hostServiceKey } from '../../services/hosts/hostService'
 import { injectRequired } from '../../services/injectRequired'
 import { useHostStore } from '../../stores/hosts/useHostStore'
-import HostFilters from './HostFilters.vue'
+import type { HostId } from '../../types/hosts/host'
+import WindowIcon from '../icons/WindowIcon.vue'
+import HostFilter from './HostFilter.vue'
 import HostListItem from './HostListItem.vue'
 
 const { t } = useI18n()
 const textOf = useFailureText()
 const service = injectRequired(hostServiceKey)
 const store = useHostStore()
+// Optional, as in AgentAccessSection.vue: without it no host is marked.
+const access = inject(agentAccessServiceKey, null)
+const allowed = access ? useAllowedHosts(access) : shallowRef<ReadonlySet<HostId>>(new Set())
 
 const failureText = computed(() => (store.failure ? textOf(store.failure) : ''))
 const emptyText = computed(() => {
@@ -26,11 +33,18 @@ onMounted(() => store.load(service))
   <nav class="hosts" :aria-label="t('hosts.list.title')">
     <div class="heading">
       <h2>{{ t('hosts.list.title') }}</h2>
-      <button type="button" name="add-host" @click="store.openEditor(null)">
-        {{ t('hosts.list.add') }}
+      <button
+        type="button"
+        class="icon"
+        name="add-host"
+        :aria-label="t('hosts.list.add')"
+        :title="t('hosts.list.add')"
+        @click="store.openEditor(null)"
+      >
+        <WindowIcon name="plus" :size="17" />
       </button>
     </div>
-    <HostFilters />
+    <HostFilter v-if="store.hosts.length" />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <p v-if="emptyText" class="empty">{{ emptyText }}</p>
     <ul>
@@ -38,6 +52,8 @@ onMounted(() => store.load(service))
         v-for="host in store.visibleHosts"
         :key="host.id"
         :host="host"
+        :agent-allowed="allowed.has(host.id)"
+        :current="store.editing?.host?.id === host.id"
         @connect="store.requestConnect(host)"
         @edit="store.openEditor(host)"
         @delete="store.remove(service, host.id)"
@@ -47,47 +63,40 @@ onMounted(() => store.load(service))
 </template>
 
 <style scoped>
+/* At least a few hosts show in a short window, where the whole sidebar scrolls. */
 .hosts {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
-  width: 240px;
-  height: 100%;
-  padding: 10px;
-  border-right: 1px solid var(--border);
+  gap: 4px;
+  min-height: 160px;
 }
 
 .heading {
   display: flex;
-  gap: 8px;
   align-items: center;
   justify-content: space-between;
+  padding: 0 4px 0 12px;
 }
 
 h2 {
-  margin: 0;
-  font-size: 14px;
-}
-
-button {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
 ul {
-  flex: 1;
+  display: grid;
+  flex: 1 1 0;
+  gap: 1px;
+  align-content: start;
   min-height: 0;
-  margin: 0;
   padding: 0;
   overflow-y: auto;
   list-style: none;
 }
 
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
+p {
+  padding: 0 12px;
 }
 
 .empty {

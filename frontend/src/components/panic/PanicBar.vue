@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { usePanic } from '../../composables/panic/usePanic'
 import { useFailureText } from '../../composables/useFailureText'
 import type { PanicService } from '../../services/panic/panicService'
+import WindowIcon from '../icons/WindowIcon.vue'
 import PanicQuestion from './PanicQuestion.vue'
 
 const props = defineProps<{ service: PanicService }>()
@@ -33,23 +34,50 @@ function onAllowConfirm(): void {
 </script>
 
 <template>
-  <section class="panic" :class="{ blocked: status.blocked }">
-    <!-- Everything clickable that opens a question is here, at the right end. Keys
-         keep the buttons apart: a focused one never turns into another. -->
-    <div class="actions" data-row="actions">
+  <!-- Always in the same place, also with the agent blocked: nothing else moves there. -->
+  <div class="place">
+    <button
+      v-if="!status.blocked"
+      type="button"
+      name="panic-stop"
+      class="danger stop"
+      @mousedown.prevent
+      @click="onStopClick"
+    >
+      <WindowIcon name="stop" />
+      {{ t('panic.stop') }}
+    </button>
+    <span v-else class="stopped">
+      <WindowIcon name="stop" />
+      {{ t('panic.stopped') }}
+    </span>
+  </div>
+  <section
+    v-if="status.blocked || interruptedText || failureText"
+    class="report"
+    :class="{ blocked: status.blocked }"
+  >
+    <div class="notes">
+      <strong v-if="status.blocked" role="alert">{{ t('panic.blocked') }}</strong>
+      <span v-if="!status.saved && status.blocked" data-status="unsaved">{{ t('panic.unsaved') }}</span>
       <button
-        v-if="!status.blocked"
-        key="stop"
+        v-if="!status.saved && status.blocked"
         type="button"
-        name="panic-stop"
-        class="stop"
+        class="small"
+        name="panic-save"
         @mousedown.prevent
         @click="onStopClick"
       >
-        {{ t('panic.stop') }}
+        {{ t('panic.saveAgain') }}
       </button>
+      <span v-if="interruptedText" role="status">{{ interruptedText }}</span>
+      <span v-if="failureText" class="failure" role="alert">{{ failureText }}</span>
+    </div>
+    <!-- What allows the agent again asks first. Keys keep the buttons apart: a focused
+         one never turns into another. -->
+    <div v-if="status.blocked" class="actions" data-row="actions">
       <PanicQuestion
-        v-else-if="offering"
+        v-if="offering"
         key="offer"
         :question="t('panic.offer')"
         :accept="t('panic.interrupt')"
@@ -70,63 +98,79 @@ function onAllowConfirm(): void {
         {{ t('panic.allow') }}
       </button>
     </div>
-    <div v-if="status.blocked || interruptedText || failureText" class="notes">
-      <strong v-if="status.blocked" role="alert">{{ t('panic.blocked') }}</strong>
-      <span v-if="!status.saved && status.blocked" data-status="unsaved">{{ t('panic.unsaved') }}</span>
-      <button
-        v-if="!status.saved && status.blocked"
-        type="button"
-        name="panic-save"
-        @mousedown.prevent
-        @click="onStopClick"
-      >
-        {{ t('panic.saveAgain') }}
-      </button>
-      <span v-if="interruptedText" role="status">{{ interruptedText }}</span>
-      <span v-if="failureText" class="failure" role="alert">{{ failureText }}</span>
-    </div>
   </section>
 </template>
 
 <style scoped>
-.panic {
-  display: grid;
-  gap: 4px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.actions,
-.notes {
+.place {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
+  flex: none;
   justify-content: flex-end;
+  min-width: 116px;
 }
 
-.blocked {
-  border-bottom: 2px solid var(--danger);
-}
-
-strong,
-.failure,
-[data-status='unsaved'] {
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-
-button {
-  padding: 2px 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface-raised);
-  cursor: pointer;
+.stop,
+.stopped {
+  min-height: 32px;
+  padding: 0 11px;
 }
 
 .stop {
-  border-color: var(--danger);
+  background: var(--surface-raised);
+}
+
+.stopped {
+  display: flex;
+  gap: 8px;
+  align-items: center;
   color: var(--danger);
   font-weight: 600;
+}
+
+/* A row of its own under the header, so it covers no question to the user. */
+.report {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  order: 1;
+  min-width: 0;
+  margin-bottom: 8px;
+  padding: 8px 10px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.blocked {
+  border-color: var(--danger);
+  background: var(--surface-failure);
+}
+
+.notes {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  min-width: 200px;
+}
+
+/* The end of the row, under the button that was pressed. */
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.actions:has(fieldset) {
+  flex: 1 0 100%;
+}
+
+strong,
+[data-status='unsaved'] {
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 </style>

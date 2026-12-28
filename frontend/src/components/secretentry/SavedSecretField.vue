@@ -56,7 +56,7 @@ async function onForgetClick(): Promise<void> {
     <slot />
     <div v-if="saved" class="saved">
       <span role="status">{{ t(`${texts}.saved`) }}</span>
-      <button type="button" :name="`forget-${name}`" @click="onForgetClick">
+      <button type="button" class="small" :name="`forget-${name}`" @click="onForgetClick">
         {{ t(`${texts}.forget`) }}
       </button>
     </div>
@@ -68,7 +68,7 @@ async function onForgetClick(): Promise<void> {
 .section,
 label {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 
 label,
@@ -77,15 +77,7 @@ p {
 }
 
 p {
-  margin: 0;
-}
-
-input {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-raised);
-  color: var(--text);
+  font-size: 12px;
 }
 
 .saved {
@@ -93,17 +85,5 @@ input {
   gap: 10px;
   align-items: center;
   justify-content: space-between;
-}
-
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-
-button {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

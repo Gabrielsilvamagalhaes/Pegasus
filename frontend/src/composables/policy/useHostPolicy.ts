@@ -1,68 +1,102 @@
-import { type Ref, ref, type ShallowRef, shallowRef } from 'vue'
+import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { PolicyService } from '../../services/policy/policyService'
 import type { HostId } from '../../types/hosts/host'
 import type { PolicyLevel, SavedHostPolicy } from '../../types/policy/hostPolicy'
+import type { HostFormSectionContext } from '../hosts/useHostForm'
+import { editedAllowlist } from './allowlistEdit'
 
-/** State of the agent policy in the settings of a host. */
+/** State of the agent policy in the form of a host. It is saved with the form. */
 export interface HostPolicyState {
   /** What is saved, null until it is known. */
   saved: ShallowRef<SavedHostPolicy | null>
+  /** The level as chosen. */
+  level: Ref<PolicyLevel>
   /** The allowlist as typed, one entry per line. */
   typed: Ref<string>
-  /** False until the policy is known, and while a call is in progress. */
-  ready: Ref<boolean>
+  /** False until the policy is known. Saving the form then leaves it as it is. */
+  ready: ComputedRef<boolean>
   /** Why the last call failed. */
   failure: ShallowRef<CallFailure | null>
-  /** Saves the level and leaves what was typed alone. */
-  chooseLevel(level: PolicyLevel): Promise<void>
-  saveAllowlist(): Promise<void>
-  /** Saves the list that ships with the application. */
+  /** Reads what is saved again, and keeps what the user changed. */
+  refresh(): Promise<void>
+  /** Puts the list that ships with the application in the field. */
   restoreAllowlist(): Promise<void>
 }
 
-/**
- * Reads the policy of a saved host and saves every change at once.
- *
- * @example const { saved, chooseLevel } = useHostPolicy(service, host.id)
- */
-export function useHostPolicy(service: PolicyService, id: HostId): HostPolicyState {
-  const saved = shallowRef<SavedHostPolicy | null>(null)
-  const typed = ref('')
-  const ready = ref(false)
-  const failure = shallowRef<CallFailure | null>(null)
-
-  async function settle(call: () => Promise<void>): Promise<void> {
-    ready.value = false
+/** Resolves once the call settled, with its failure in `failure`. */
+function useFailureNote(failure: ShallowRef<CallFailure | null>) {
+  return async (call: () => Promise<void>): Promise<void> => {
     failure.value = null
     try {
       await call()
     } catch (error) {
       failure.value = readCallFailure(error)
     }
-    // A policy that was never read cannot be changed.
-    ready.value = saved.value !== null
   }
-  function show(policy: SavedHostPolicy): void {
-    saved.value = policy
-    typed.value = policy.allowlist.join('\n')
-  }
-  async function saveEntries(allowlist: string[]): Promise<void> {
-    if (saved.value) show(await service.save(id, { level: saved.value.level, allowlist }))
-  }
+}
 
-  void settle(async () => show(await service.read(id)))
+/** The policy as the user edits it, beside the one they were shown. */
+function useEditedPolicy() {
+  const saved = shallowRef<SavedHostPolicy | null>(null)
+  const level = ref<PolicyLevel>('approve_all')
+  const typed = ref('')
+  const shownList = () => (saved.value?.allowlist ?? []).join('\n')
+  const isLevelEdited = () => saved.value !== null && level.value !== saved.value.level
+  const isListEdited = () => saved.value !== null && typed.value !== shownList()
+  function show(policy: SavedHostPolicy): void {
+    const keepsLevel = isLevelEdited()
+    const keepsList = isListEdited()
+    saved.value = policy
+    if (!keepsLevel) level.value = policy.level
+    if (!keepsList) typed.value = shownList()
+  }
+  return { saved, level, typed, show, isLevelEdited, isListEdited }
+}
+
+/**
+ * Reads the policy of a saved host, and saves what the user changed in it with the form.
+ *
+ * @example const { level, typed } = useHostPolicy(service, useHostFormSection(), host.id)
+ */
+export function useHostPolicy(
+  service: PolicyService,
+  form: HostFormSectionContext,
+  id: HostId,
+): HostPolicyState {
+  const failure = shallowRef<CallFailure | null>(null)
+  const settle = useFailureNote(failure)
+  const { saved, level, typed, show, isLevelEdited, isListEdited } = useEditedPolicy()
+
+  form.onSaved(async (host) => {
+    const shown = saved.value
+    if (!shown || (!isLevelEdited() && !isListEdited())) return
+    // Another login may have cost the host lines, or the automatic level (issue #15).
+    const stored = await service.read(host.id)
+    const wanted = {
+      level: isLevelEdited() ? level.value : stored.level,
+      allowlist: isListEdited()
+        ? editedAllowlist(stored.allowlist, shown.allowlist, typed.value.split('\n'))
+        : stored.allowlist,
+    }
+    const written = await service.save(host.id, wanted)
+    level.value = written.level
+    typed.value = written.allowlist.join('\n')
+    saved.value = written
+  })
+
+  const refresh = () => settle(async () => show(await service.read(id)))
+  void refresh()
   return {
     saved,
+    level,
     typed,
-    ready,
+    ready: computed(() => saved.value !== null),
     failure,
-    chooseLevel: (level) =>
+    refresh,
+    restoreAllowlist: () =>
       settle(async () => {
-        const allowlist = saved.value?.allowlist ?? []
-        saved.value = await service.save(id, { level, allowlist })
+        typed.value = (await service.defaultAllowlist()).join('\n')
       }),
-    saveAllowlist: () => settle(() => saveEntries(typed.value.split('\n'))),
-    restoreAllowlist: () => settle(async () => saveEntries(await service.defaultAllowlist())),
   }
 }

@@ -20,15 +20,8 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 p {
   margin: 0 0 8px;
-  overflow-wrap: anywhere;
 }
 
 button {

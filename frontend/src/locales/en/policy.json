@@ -19,7 +19,6 @@
   "allowlist": {
     "label": "Allowlist, one command per line",
     "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that line, character for character, and no pipeline with it. Changing the address, port or user of the host removes those other lines. Pegasus cannot see functions or a PATH on the host that change what a name does.",
-    "save": "Save allowlist",
     "restore": "Restore default"
   },
   "errors": {

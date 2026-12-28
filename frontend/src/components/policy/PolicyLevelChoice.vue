@@ -2,82 +2,70 @@
 import { useI18n } from 'vue-i18n'
 import type { PolicyLevel } from '../../types/policy/hostPolicy'
 
-const props = defineProps<{ level: PolicyLevel; canBeAutomatic: boolean; disabled: boolean }>()
-const emit = defineEmits<{ choose: [level: PolicyLevel] }>()
+const props = defineProps<{ canBeAutomatic: boolean; disabled: boolean }>()
+const level = defineModel<PolicyLevel>({ required: true })
 
 const levels: readonly PolicyLevel[] = ['approve_all', 'allowlist', 'automatic']
 const { t } = useI18n()
 
-function isUnavailable(level: PolicyLevel): boolean {
-  return level === 'automatic' && !props.canBeAutomatic
+function isUnavailable(choice: PolicyLevel): boolean {
+  return choice === 'automatic' && !props.canBeAutomatic
 }
 
-function hintOf(level: PolicyLevel): string {
-  return t(isUnavailable(level) ? 'policy.automaticUnavailable' : `policy.levels.${level}.hint`)
-}
-
-function onLevelChange(event: Event, level: PolicyLevel): void {
-  emit('choose', level)
-  // The element changed by itself. It follows the saved level, which a change
-  // that fails leaves as it was.
-  const group = (event.target as HTMLInputElement).closest('fieldset')
-  for (const input of group?.querySelectorAll('input') ?? []) {
-    input.checked = input.value === props.level
-  }
+function hintOf(choice: PolicyLevel): string {
+  return t(isUnavailable(choice) ? 'policy.automaticUnavailable' : `policy.levels.${choice}.hint`)
 }
 </script>
 
 <template>
   <fieldset :disabled="disabled">
     <legend>{{ t('policy.question') }}</legend>
-    <div v-for="choice in levels" :key="choice">
-      <label>
-        <input
-          type="radio"
-          name="policy-level"
-          :value="choice"
-          :checked="choice === level"
-          :disabled="isUnavailable(choice)"
-          :aria-describedby="`policy-hint-${choice}`"
-          @change="onLevelChange($event, choice)"
-        />
-        {{ t(`policy.levels.${choice}.name`) }}
-      </label>
-      <p :id="`policy-hint-${choice}`">{{ hintOf(choice) }}</p>
-    </div>
+    <label v-for="choice in levels" :key="choice" :class="{ chosen: choice === level }">
+      <input
+        v-model="level"
+        type="radio"
+        name="policy-level"
+        :value="choice"
+        :disabled="isUnavailable(choice)"
+      />
+      <span class="text">
+        <strong>{{ t(`policy.levels.${choice}.name`) }}</strong>
+        <span class="hint">{{ hintOf(choice) }}</span>
+      </span>
+    </label>
   </fieldset>
 </template>
 
 <style scoped>
 fieldset {
   display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  gap: 2px;
 }
 
 legend {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   padding: 0;
-  color: var(--text-muted);
+  font: 600 15px / 1.35 var(--font-ui);
 }
 
 label {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius);
 }
 
-input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--you);
+.chosen {
+  background: var(--surface-selected);
 }
 
-p {
-  margin: 2px 0 0 24px;
+.text {
+  display: grid;
+  gap: 2px;
+}
+
+.hint {
   color: var(--text-muted);
 }
 </style>

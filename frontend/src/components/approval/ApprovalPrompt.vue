@@ -73,33 +73,63 @@ function onBodyRead(isAllRead: boolean, tab: TerminalSessionId = ''): void {
 </template>
 
 <style scoped>
-/* At the end of the terminal, where the command would run. */
+/* At the end of the terminal, where the command would run. What it asks is of the
+   agent, so it has its color. */
 .approval {
+  --text-muted: var(--text-approval);
+
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   max-height: 100%;
-  padding: 12px;
+  padding: 14px 18px;
   overflow-y: auto;
-  border-top: 2px solid var(--you);
-  background: var(--surface-raised);
-}
-
-h2,
-p {
-  margin: 0;
+  border-top: 3px solid var(--agent);
+  background: var(--surface-approval);
 }
 
 h2 {
-  font-size: 14px;
+  flex: none;
+  font-size: 16px;
 }
 
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
+/* How long a command is stands beside the title. */
+.approval > :deep(.size) {
+  position: absolute;
+  top: 17px;
+  right: 18px;
+}
+
+.approval:has(> .size) h2 {
+  padding-right: 170px;
+}
+
+@media (max-width: 760px) {
+  .approval {
+    padding: 12px 14px;
+  }
+
+  .approval > :deep(.size) {
+    top: 15px;
+    right: 14px;
+  }
+}
+
+/* The smallest window: over the bar of the session too, which stays as tall. */
+@media (max-height: 460px) {
+  .approval {
+    bottom: -35px;
+    gap: 8px;
+    max-height: calc(100% + 35px);
+    padding: 8px 14px;
+  }
+
+  .approval > :deep(.size) {
+    top: 11px;
+  }
 }
 </style>

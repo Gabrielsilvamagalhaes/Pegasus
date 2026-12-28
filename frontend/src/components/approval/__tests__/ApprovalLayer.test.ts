@@ -367,11 +367,13 @@ test('the buttons wait for 700 ms on screen, again after the window was hidden',
 })
 
 test('always allow says what it does, on which host', async () => {
-  const { wrapper } = await mountWindow()
+  const { wrapper, click } = await mountWindow()
+  await click('[name=always-details]')
   const text = wrapper.get('.approval').text()
   expect(text).toContain('adds exactly this line to the allowlist of web-1')
   expect(text).toContain('until you remove the line in the settings of the host')
-  expect(text).toContain('The same line can do something else later: a script can change')
+  expect(text).toContain('The same line can do something else later.')
+  expect(text).toContain('A script can change, and so can the directory it runs in.')
 })
 
 test('where always allow is not offered, the reason stands in its place', async () => {

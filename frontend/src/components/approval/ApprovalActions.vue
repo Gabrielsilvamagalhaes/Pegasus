@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import { maxDenialMessage } from '../../types/approval/approval'
+import AlwaysAllowNote from './AlwaysAllowNote.vue'
 
-const props = defineProps<{
+defineProps<{
   hostName: string
   noAlways: CallFailure | null
   canApprove: boolean
@@ -14,13 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{ approve: []; always: []; deny: [message: string] }>()
 
 const { t } = useI18n()
-const textOf = useFailureText()
 const message = ref('')
-const alwaysText = computed(() =>
-  props.noAlways
-    ? t('approval.always.unavailable', { reason: textOf(props.noAlways) })
-    : t('approval.always.effect', { host: props.hostName }),
-)
 </script>
 
 <template>
@@ -36,10 +30,7 @@ const alwaysText = computed(() =>
         :maxlength="maxDenialMessage"
       />
     </label>
-    <p>
-      {{ alwaysText }}
-      <strong v-if="!noAlways">{{ t('approval.always.caution') }}</strong>
-    </p>
+    <AlwaysAllowNote class="note" :host-name="hostName" :no-always="noAlways" />
     <!-- The three places never change: no button turns into another under the pointer. -->
     <div class="actions">
       <button type="button" name="deny-request" :disabled="!canDeny" @click="emit('deny', message)">
@@ -51,6 +42,7 @@ const alwaysText = computed(() =>
       <button
         v-if="!noAlways"
         type="button"
+        class="danger"
         name="always-allow"
         :disabled="!canApprove"
         @click="emit('always')"
@@ -63,61 +55,59 @@ const alwaysText = computed(() =>
 
 <style scoped>
 .answer {
-  display: flex;
+  display: grid;
   flex: none;
-  flex-direction: column;
-  gap: 8px;
+  grid-template-columns: minmax(0, 400px) minmax(0, 330px);
+  gap: 14px 24px;
+  justify-content: space-between;
 }
 
 label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+  display: grid;
+  gap: 6px;
+  align-content: start;
   color: var(--text-muted);
 }
 
 input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-}
-
-p {
-  margin: 0;
-  color: var(--text-muted);
-  overflow-wrap: anywhere;
+  min-height: 32px;
 }
 
 /* A grid that never wraps: the button that lasts stays at the other end. */
 .actions {
   display: grid;
+  grid-column: 1 / -1;
   grid-template-columns: auto auto 1fr;
   gap: 10px;
   align-items: start;
 }
 
-button {
-  padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
+button[name='deny-request'] {
+  background: var(--surface);
 }
 
 button[name='approve-request'] {
-  border-color: var(--you);
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--text-on-color);
 }
 
 button[name='always-allow'] {
   justify-self: end;
   margin-left: 48px;
-  border-color: var(--danger);
 }
 
-button:disabled {
-  opacity: 0.6;
+@media (max-width: 760px) {
+  .answer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+
+@media (max-height: 460px) {
+  label {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
 }
 </style>

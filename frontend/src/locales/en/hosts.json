@@ -2,16 +2,13 @@
   "list": {
     "title": "Hosts",
     "add": "Add host",
-    "edit": "Edit",
-    "delete": "Delete",
+    "edit": "Settings of {name}",
+    "delete": "Delete {name}",
     "empty": "No saved hosts yet.",
-    "noMatch": "No host matches the filters.",
-    "target": "{user}{'@'}{address}:{port}"
-  },
-  "filter": {
-    "name": "Filter by name",
-    "tag": "Filter by tag",
-    "allTags": "All tags"
+    "noMatch": "No host matches the filter.",
+    "target": "{user}{'@'}{address}:{port}",
+    "connect": "Connect to {target}",
+    "filter": "Filter by name or tag"
   },
   "delete": {
     "question": "Delete {name}?",
@@ -20,14 +17,18 @@
   },
   "form": {
     "newTitle": "New host",
-    "editTitle": "Edit host",
+    "editTitle": "Edit {name}",
     "name": "Name",
     "address": "Address",
     "port": "Port",
     "user": "User",
     "tags": "Tags, separated by commas",
-    "save": "Save",
-    "cancel": "Cancel"
+    "save": "Save changes",
+    "cancel": "Cancel",
+    "saveNew": "Save host",
+    "connection": "Connection",
+    "unsaved": "Changes not saved",
+    "atOnce": "The settings below apply at once, without Save changes."
   },
   "connect": {
     "title": "Connect to {name}",

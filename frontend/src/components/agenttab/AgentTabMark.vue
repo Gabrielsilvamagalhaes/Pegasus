@@ -1,29 +1,22 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
 import { useAgentTabClosing } from '../../composables/agenttab/useAgentTabClosing'
 import { agentTabServiceKey } from '../../services/agenttab/agentTabService'
 import { injectRequired } from '../../services/injectRequired'
 import type { SessionTab } from '../../types/tabs/tab'
+import TabControlSymbol from './TabControlSymbol.vue'
 
 const props = defineProps<{ tab: SessionTab }>()
 
-const { t } = useI18n()
 useAgentTabClosing(injectRequired(agentTabServiceKey), () => props.tab)
 </script>
 
 <template>
-  <span v-if="tab.opener === 'agent'" class="agent-mark" :title="t('agenttab.explanation')">
-    {{ t('agenttab.mark') }}
-  </span>
+  <!-- A lost connection has a symbol of its own in this place. Keyed: who controlled
+       the last session of the tab says nothing about this one. -->
+  <TabControlSymbol
+    v-if="tab.endReason !== 'connection_lost'"
+    :key="tab.sessionId"
+    :session-id="tab.sessionId"
+    :opener="tab.opener"
+  />
 </template>
-
-<style scoped>
-.agent-mark {
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--you);
-  color: var(--text-on-color);
-  font-size: 12px;
-  font-weight: 600;
-}
-</style>

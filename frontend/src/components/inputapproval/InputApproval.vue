@@ -60,10 +60,6 @@ watch([isTypedRead, isScreenRead], ([typedRead, screenRead]) =>
 </template>
 
 <style scoped>
-p {
-  margin: 0;
-}
-
 div {
   display: flex;
   flex-direction: column;

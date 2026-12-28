@@ -50,21 +50,8 @@ label {
   align-items: center;
 }
 
-select {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: inherit;
-}
-
 p {
-  margin: 4px 0 0;
   color: var(--text-muted);
-}
-
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
+  margin: 4px 0 0;
 }
 </style>

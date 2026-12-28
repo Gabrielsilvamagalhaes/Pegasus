@@ -38,7 +38,7 @@ test('the search finds a secret wherever Vue can keep one', async () => {
   expect(holdsSecret(created, 's3cret')).toBe(true)
   expect(holdsSecret([new Map([['a', reactive({ b: 's3cret' })]])], 's3cret')).toBe(true)
   const mounted = await mountHosts()
-  await mounted.wrapper.get('[name=name-filter]').setValue('s3cret')
+  await mounted.wrapper.get('[name=host-filter]').setValue('s3cret')
   expect(leaks(mounted)).toEqual(['component state', 'state created anywhere', 'stores'])
 })
 

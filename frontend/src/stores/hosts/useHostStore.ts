@@ -1,42 +1,28 @@
 import { defineStore } from 'pinia'
 import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
+import { isFound } from '../../composables/hosts/hostSearch'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { HostService } from '../../services/hosts/hostService'
-import type { Host, HostDetails, HostId, HostTag } from '../../types/hosts/host'
+import type { Host, HostDetails, HostId } from '../../types/hosts/host'
 
 /** The host being edited, where `host: null` is a new one. */
 export interface HostEditing {
   host: Host | null
+  /** What is already known of a new one, such as the target of a typed connection. */
+  draft?: Partial<HostDetails>
 }
 
-function matches(host: Host, name: string, tag: HostTag): boolean {
-  const hasName = host.name.toLowerCase().includes(name.trim().toLowerCase())
-  const hasTag = !tag || host.tags.some((own) => own.toLowerCase() === tag.toLowerCase())
-  return hasName && hasTag
-}
-
-/** One entry per tag, compared without case as the backend does. */
-function distinctTags(hosts: readonly Host[]): HostTag[] {
-  const byLowerCase = new Map<string, HostTag>()
-  for (const tag of hosts.flatMap((host) => host.tags)) byLowerCase.set(tag.toLowerCase(), tag)
-  return [...byLowerCase.values()].sort((a, b) => a.localeCompare(b))
-}
-
-/** The filters of the list and what passes them. */
+/** The filter of the list and what passes it. */
 export interface HostFilterState {
-  nameFilter: Ref<string>
-  tagFilter: Ref<HostTag>
-  allTags: ComputedRef<HostTag[]>
+  filter: Ref<string>
   visibleHosts: ComputedRef<Host[]>
-  /** Keeps `tagFilter` on a tag the options still show. */
-  syncTagFilter(): void
 }
 
 /** What the user picked in the list: one host to edit, one to connect to. */
 export interface HostSelectionState {
   editing: ShallowRef<HostEditing | null>
   requested: ShallowRef<Host | null>
-  openEditor(host: Host | null): void
+  openEditor(host: Host | null, draft?: Partial<HostDetails>): void
   closeEditor(): void
   /** Closes the editor, which would otherwise cover the password prompt. */
   requestConnect(host: Host): void
@@ -59,19 +45,10 @@ type HostStoreState = HostFilterState &
     failure: ShallowRef<CallFailure | null>
   }
 
-function useHostFilters(hosts: Readonly<Ref<Host[]>>): HostFilterState {
-  const nameFilter = ref('')
-  const tagFilter = ref<HostTag>('')
-  const allTags = computed(() => distinctTags(hosts.value))
-  const visibleHosts = computed(() =>
-    hosts.value.filter((host) => matches(host, nameFilter.value, tagFilter.value)),
-  )
-  /** The spelling shown can change with the hosts, and a tag can disappear. */
-  function syncTagFilter(): void {
-    const wanted = tagFilter.value.toLowerCase()
-    tagFilter.value = allTags.value.find((tag) => tag.toLowerCase() === wanted) ?? ''
-  }
-  return { nameFilter, tagFilter, allTags, visibleHosts, syncTagFilter }
+function useHostFilter(hosts: Readonly<Ref<Host[]>>): HostFilterState {
+  const filter = ref('')
+  const visibleHosts = computed(() => hosts.value.filter((host) => isFound(host, filter.value)))
+  return { filter, visibleHosts }
 }
 
 function refreshSelected(
@@ -89,8 +66,8 @@ function useHostSelection(): HostSelectionState {
   return {
     editing,
     requested,
-    openEditor: (host) => {
-      editing.value = { host }
+    openEditor: (host, draft) => {
+      editing.value = { host, draft }
     },
     closeEditor: () => {
       editing.value = null
@@ -110,7 +87,6 @@ async function loadHosts(state: HostStoreState, service: HostService): Promise<v
   state.failure.value = null
   try {
     state.hosts.value = await service.list()
-    state.syncTagFilter()
   } catch (error) {
     state.failure.value = readCallFailure(error)
   }
@@ -147,7 +123,7 @@ function hostActions(state: HostStoreState): HostStoreActions {
 }
 
 /**
- * The saved hosts, their filters and what the user picked. Actions take the
+ * The saved hosts, their filter and what the user picked. Actions take the
  * service, so nothing here reaches the backend on its own.
  *
  * @example const store = useHostStore(); await store.load(service)
@@ -155,6 +131,6 @@ function hostActions(state: HostStoreState): HostStoreActions {
 export const useHostStore = defineStore('hosts', (): HostStoreState & HostStoreActions => {
   const hosts = shallowRef<Host[]>([])
   const failure = shallowRef<CallFailure | null>(null)
-  const state = { hosts, failure, ...useHostFilters(hosts), ...useHostSelection() }
+  const state = { hosts, failure, ...useHostFilter(hosts), ...useHostSelection() }
   return { ...state, ...hostActions(state) }
 })

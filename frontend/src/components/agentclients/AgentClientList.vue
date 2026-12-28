@@ -22,6 +22,7 @@ const rows = computed(() =>
 
 <template>
   <section class="agent-clients" :aria-label="t('agentclients.title')">
+    <h2>{{ t('agentclients.connected', { count: clients.length }) }}</h2>
     <p v-if="!clients.length">{{ t('agentclients.none') }}</p>
     <ul v-else>
       <li v-for="row in rows" :key="row.key" :data-agent-client="row.key">
@@ -35,18 +36,19 @@ const rows = computed(() =>
 </template>
 
 <style scoped>
-/* It takes room of its own instead of covering a question to the user. */
 .agent-clients {
-  max-height: 30vh;
-  padding: 8px 12px;
-  overflow-y: auto;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-raised);
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
 
 ul {
-  margin: 0 0 8px;
+  display: grid;
+  gap: 6px;
+  max-height: 30vh;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 
@@ -54,10 +56,6 @@ li {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-}
-
-p {
-  margin: 0;
 }
 
 p,

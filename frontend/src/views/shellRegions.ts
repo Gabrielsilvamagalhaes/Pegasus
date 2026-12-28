@@ -1,5 +1,4 @@
 import type { Component } from 'vue'
-import AgentClientsSection from '../components/agentclients/AgentClientsSection.vue'
 import ApprovalSection from '../components/approval/ApprovalSection.vue'
 import AuditSection from '../components/audit/AuditSection.vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
@@ -9,12 +8,14 @@ import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import PanicControl from '../components/panic/PanicControl.vue'
+import SearchSection from '../components/search/SearchSection.vue'
 import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
 import TabBar from '../components/tabs/TabBar.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
+import WindowStart from '../components/window/WindowStart.vue'
 
 /** The parts of the window a feature can put content in. */
-export type ShellRegion = 'header' | 'sidebar' | 'tabs' | 'workspace'
+export type ShellRegion = 'header' | 'sidebar' | 'notices' | 'workspace'
 
 /** One component placed in one region. */
 export interface ShellRegionEntry {
@@ -30,16 +31,17 @@ export interface ShellRegionEntry {
  */
 export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'workspace', content: TerminalWorkspace },
-  { region: 'sidebar', content: HostList },
   { region: 'workspace', content: HostWorkspaceLayer },
-  { region: 'tabs', content: TabBar },
-  { region: 'tabs', content: CloseWindowDialog },
-  { region: 'header', content: PanicControl },
-  { region: 'header', content: ClaudeCodeSection },
-  { region: 'header', content: AgentClientsSection },
-  { region: 'header', content: AuditSection },
-  { region: 'header', content: ApprovalSection },
   { region: 'workspace', content: HostKeyPrompt },
   { region: 'workspace', content: CredentialLayer },
-  { region: 'tabs', content: CredentialNotice },
+  { region: 'header', content: WindowStart },
+  { region: 'header', content: SearchSection },
+  { region: 'header', content: ApprovalSection },
+  { region: 'header', content: AuditSection },
+  { region: 'header', content: PanicControl },
+  { region: 'sidebar', content: TabBar },
+  { region: 'sidebar', content: HostList },
+  { region: 'sidebar', content: ClaudeCodeSection },
+  { region: 'notices', content: CloseWindowDialog },
+  { region: 'notices', content: CredentialNotice },
 ]

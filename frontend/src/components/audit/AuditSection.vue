@@ -1,30 +1,32 @@
 <script setup lang="ts">
-import { inject, ref } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { auditServiceKey } from '../../services/audit/auditService'
+import { usePanelStore } from '../../stores/window/usePanelStore'
 import AuditView from '../../views/audit/AuditView.vue'
+import WindowIcon from '../icons/WindowIcon.vue'
 
 // Optional: a window built without the service shows no button and still works.
 const service = inject(auditServiceKey, null)
 const { t } = useI18n()
-const isOpen = ref(false)
+const panels = usePanelStore()
+const isOpen = computed(() => panels.headerPanel === 'audit')
+const label = computed(() => t(isOpen.value ? 'audit.close' : 'audit.open'))
 </script>
 
 <template>
   <template v-if="service">
-    <button type="button" name="toggle-audit" :aria-expanded="isOpen" @click="isOpen = !isOpen">
-      {{ t(isOpen ? 'audit.close' : 'audit.open') }}
+    <button
+      type="button"
+      class="icon"
+      name="toggle-audit"
+      :aria-expanded="isOpen"
+      :aria-label="label"
+      :title="label"
+      @click="panels.toggleHeaderPanel('audit')"
+    >
+      <WindowIcon name="log" :size="17" />
     </button>
     <AuditView v-if="isOpen" :service="service" />
   </template>
 </template>
-
-<style scoped>
-button {
-  margin: 4px 12px;
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-</style>

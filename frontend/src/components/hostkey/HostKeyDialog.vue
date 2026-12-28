@@ -65,24 +65,6 @@ function onEscape(): void {
 </template>
 
 <style scoped>
-dialog {
-  width: min(560px, 100% - 32px);
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-raised);
-  color: var(--text);
-}
-
-dialog::backdrop {
-  background: rgb(0 0 0 / 60%);
-}
-
-h1 {
-  margin: 0;
-  font-size: 20px;
-}
-
 dl {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -100,25 +82,9 @@ dd {
   user-select: text;
 }
 
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-
 .actions {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
-}
-
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
-button:disabled {
-  opacity: 0.6;
 }
 </style>

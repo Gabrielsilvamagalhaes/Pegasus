@@ -4,12 +4,17 @@
     "target": "{user}{'@'}{address}:{port}",
     "new": "New connection",
     "close": "Close tab {name}",
-    "newSymbol": "+",
-    "closeSymbol": "×"
+    "heading": "Tabs",
+    "empty": "No open sessions."
   },
   "closeWindow": {
     "question": "{count} session is still active. Closing the window ends it. | {count} sessions are still active. Closing the window ends them.",
     "keep": "Keep window open",
     "confirm": "Close window"
+  },
+  "ended": {
+    "closed": "Disconnected",
+    "exited": "Session ended",
+    "connection_lost": "Connection lost"
   }
 }

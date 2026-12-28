@@ -44,9 +44,6 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 fieldset {
   display: grid;
   gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
   color: var(--text-muted);
 }
 
@@ -59,22 +56,5 @@ fieldset {
 .path {
   display: grid;
   gap: 4px;
-}
-
-.path input {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-raised);
-  color: var(--text);
-}
-
-p {
-  margin: 0;
-}
-
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
 }
 </style>

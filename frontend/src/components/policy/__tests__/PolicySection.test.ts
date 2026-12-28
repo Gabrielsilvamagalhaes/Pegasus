@@ -1,54 +1,45 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test } from 'vitest'
+import { type HostSavedHook, hostFormSectionKey } from '../../../composables/hosts/useHostForm'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicyService'
 import { policyServiceKey } from '../../../services/policy/policyService'
 import type { Host } from '../../../types/hosts/host'
-import { hostSettingsSections } from '../../hosts/hostSettingsSections'
+import { hostPolicySections } from '../../hosts/hostFormSections'
 import PolicySection from '../PolicySection.vue'
 
 const host: Host = { id: 'b', name: 'web-1', address: '10.0.0.2', port: 22, user: 'me', tags: [] }
 
-async function mountSection(service: FakePolicyService | null) {
+/** The section in a host form, and `submit`, which saves that form. */
+async function mountSection(service: FakePolicyService | null, shown: Host | null = host) {
+  const hooks: HostSavedHook[] = []
+  const form = { onSaved: (hook: HostSavedHook) => hooks.push(hook), beforeSave: () => {} }
   const wrapper = mount(PolicySection, {
-    props: { host },
+    props: { host: shown },
     global: {
       plugins: [createTranslations()],
-      provide: { [policyServiceKey as symbol]: service },
+      provide: { [policyServiceKey as symbol]: service, [hostFormSectionKey as symbol]: form },
     },
   })
   await flushPromises()
   const level = (value: string) => wrapper.get<HTMLInputElement>(`input[value=${value}]`)
-  return { wrapper, level }
+  const submit = async () => {
+    for (const hook of hooks) await hook(host)
+    await flushPromises()
+  }
+  return { wrapper, level, submit }
 }
 
-test('starts with the allowlist and changes the level at once', async () => {
+test('starts with the allowlist and saves a new level with the host', async () => {
   const service = new FakePolicyService()
-  const { wrapper, level } = await mountSection(service)
+  const { wrapper, level, submit } = await mountSection(service)
   expect(level('allowlist').element.checked).toBe(true)
   await level('automatic').setValue()
-  await flushPromises()
+  expect(wrapper.find('textarea').exists()).toBe(false)
+  expect(service.policies).toEqual({})
+  await submit()
   expect(service.policies.b?.level).toBe('automatic')
   expect(level('automatic').element.checked).toBe(true)
-  expect(wrapper.find('textarea').exists()).toBe(false)
-})
-
-test('a level that was refused is taken back and explained', async () => {
-  const service = new FakePolicyService()
-  const { wrapper, level } = await mountSection(service)
-  const cause = {
-    code: 'policy.automatic_unavailable',
-    detail: 'x',
-    params: { value: 'automatic' },
-  }
-  service.error = new Error('x', { cause })
-  await level('automatic').setValue()
-  await flushPromises()
-  expect(level('automatic').element.checked).toBe(false)
-  expect(level('allowlist').element.checked).toBe(true)
-  expect(wrapper.get('[role=alert]').text()).toContain(
-    'its login user is root, or not a common account name',
-  )
 })
 
 test('automatic cannot be chosen for a user that can be root, and a new user reads the policy again', async () => {
@@ -79,31 +70,27 @@ test.each<Partial<Host>>([{ user: 'x' }, { address: '10.0.0.9' }, { port: 2200 }
 
 test('edits and restores the allowlist', async () => {
   const service = new FakePolicyService()
-  const { wrapper } = await mountSection(service)
+  const { wrapper, submit } = await mountSection(service)
   const typed = wrapper.get<HTMLTextAreaElement>('textarea')
   expect(typed.element.value).toBe('ls\npwd')
   await typed.setValue('ls\ndocker ps')
-  await wrapper.get('form').trigger('submit')
-  await flushPromises()
+  await submit()
   expect(service.policies.b?.allowlist).toEqual(['ls', 'docker ps'])
   await wrapper.get('[name=restore]').trigger('click')
   await flushPromises()
   expect(typed.element.value).toBe('ls\npwd')
 })
 
-test('an entry that was refused stays on screen and is named', async () => {
+test('a policy that cannot be read is explained, and offers nothing to change', async () => {
   const service = new FakePolicyService()
+  service.error = new Error('x', { cause: { code: 'policy.storage', detail: 'disk full' } })
   const { wrapper } = await mountSection(service)
-  const cause = { code: 'policy.invalid_entry', detail: 'x', params: { value: 'ls; {rm}' } }
-  service.error = new Error('x', { cause })
-  await wrapper.get('textarea').setValue('ls; {rm}')
-  await wrapper.get('form').trigger('submit')
-  await flushPromises()
-  expect(wrapper.get('textarea').element.value).toBe('ls; {rm}')
-  expect(wrapper.get('[role=alert]').text()).toContain('Invalid entry "ls; {rm}"')
+  expect(wrapper.get('[role=alert]').text()).toContain('could not be read or saved: disk full')
+  expect(wrapper.find('input').exists()).toBe(false)
 })
 
-test('is part of the settings of a host, and shows nothing without its service', async () => {
-  expect(hostSettingsSections).toContain(PolicySection)
+test('is part of the form of a saved host, and shows nothing without its service', async () => {
+  expect(hostPolicySections).toContain(PolicySection)
   expect((await mountSection(null)).wrapper.text()).toBe('')
+  expect((await mountSection(new FakePolicyService(), null)).wrapper.text()).toBe('')
 })

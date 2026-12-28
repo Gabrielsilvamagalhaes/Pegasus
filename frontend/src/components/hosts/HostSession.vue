@@ -35,10 +35,10 @@ const cancelText = computed(() =>
       <p v-if="statusText" role="status">{{ statusText }}</p>
       <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
       <div class="actions">
-        <button v-if="connected" type="button" name="show-session" @click="showSession">
+        <button v-if="connected" type="button" class="primary" name="show-session" @click="showSession">
           {{ t('hosts.connect.show') }}
         </button>
-        <button v-if="failureText" type="button" name="retry" @click="retry">
+        <button v-if="failureText" type="button" class="primary" name="retry" @click="retry">
           {{ t('hosts.connect.submit') }}
         </button>
         <button type="button" name="cancel" @click="cancel">{{ cancelText }}</button>
@@ -51,34 +51,13 @@ const cancelText = computed(() =>
 .attempt {
   display: grid;
   gap: 14px;
-  width: min(420px, 100% - 32px);
+  width: min(480px, 100% - 32px);
   margin: 0 auto;
   padding-top: 12vh;
-}
-
-h1,
-p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-h1 {
-  font-size: 20px;
-}
-
-.failure {
-  color: var(--danger);
 }
 
 .actions {
   display: flex;
   gap: 10px;
-}
-
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

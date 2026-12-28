@@ -29,28 +29,27 @@ async function mountTabs() {
   const mine = tabs.adopt(terminal, liveSession('mine', { label: 'web-1' }))
   const agents = tabs.adopt(terminal, liveSession('agents', { label: 'web-1', opener: 'agent' }))
   await flushPromises()
-  const texts = () => wrapper.findAll('[data-tab]').map((tab) => tab.text())
+  const marked = () =>
+    wrapper.findAll('[data-tab]').map((tab) => tab.find('.opened-by-agent').exists())
   const closeByAgent = async () => {
     terminal.end('closed', 'agents')
     agentTabs.closeByAgent('agents')
     await flushPromises()
   }
-  return { terminal, screens, wrapper, tabs, mine, agents, texts, closeByAgent }
+  return { terminal, screens, wrapper, tabs, mine, agents, marked, closeByAgent }
 }
 
 test('marks the tab of the agent and not the one of the user', async () => {
-  const { wrapper, texts } = await mountTabs()
-  expect(texts().map((text) => text.includes('Agent'))).toEqual([false, true])
-  expect(wrapper.findAll('.agent-mark')).toHaveLength(1)
+  const { marked } = await mountTabs()
+  expect(marked()).toEqual([false, true])
 })
 
 test('the tab goes away when the agent closes its session', async () => {
-  const { tabs, mine, screens, texts, closeByAgent } = await mountTabs()
+  const { tabs, mine, screens, marked, closeByAgent } = await mountTabs()
   tabs.activate(mine)
   await flushPromises()
   await closeByAgent()
-  expect(texts()).toHaveLength(1)
-  expect(texts()[0]).not.toContain('Agent')
+  expect(marked()).toEqual([false])
   expect(tabs.activeTabId).toBe(mine)
   expect(screens[0]?.focused).toBe(true)
 })
@@ -76,8 +75,8 @@ test('no other terminal gets the keyboard when the agent closes the tab in use',
 })
 
 test('the tab stays, still marked, when its session ends in another way', async () => {
-  const { terminal, texts } = await mountTabs()
-  terminal.end('connection_lost', 'agents')
+  const { terminal, marked } = await mountTabs()
+  terminal.end('exited', 'agents')
   await flushPromises()
-  expect(texts()[1]).toContain('Agent')
+  expect(marked()).toEqual([false, true])
 })

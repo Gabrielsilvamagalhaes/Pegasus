@@ -1,4 +1,10 @@
 {
-  "mark": "Agent",
-  "explanation": "The coding agent opened this terminal"
+  "yours": "Your terminal",
+  "agent": {
+    "agent": "The agent opened this terminal and controls it",
+    "user": "The agent opened this terminal, and you control it"
+  },
+  "user": {
+    "agent": "You share this terminal, and the agent controls it"
+  }
 }

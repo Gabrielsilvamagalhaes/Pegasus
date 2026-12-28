@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { SessionTab } from '../../types/tabs/tab'
+
+const props = defineProps<{ tab: SessionTab }>()
+
+const { t } = useI18n()
+const detail = computed(() => {
+  if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
+  // A tab without a name has the target for its title.
+  return props.tab.label ? t('tabs.bar.target', { ...props.tab }) : ''
+})
+</script>
+
+<template>
+  <span v-if="detail" class="detail">{{ detail }}</span>
+</template>
+
+<style scoped>
+.detail {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: 400 12px / 1.4 var(--font-terminal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

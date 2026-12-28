@@ -30,7 +30,6 @@ const isRoot = computed(() => props.host?.user === 'root')
 
 <style scoped>
 p {
-  margin: 0;
   color: var(--text-muted);
 }
 </style>

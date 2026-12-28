@@ -22,6 +22,10 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 <template>
   <div class="agent-access">
     <label>
+      <span class="text">
+        <strong>{{ t('agentaccess.allow') }}</strong>
+        <span id="allow-agent-hint">{{ t('agentaccess.hint') }}</span>
+      </span>
       <input
         v-model="allowed"
         type="checkbox"
@@ -29,9 +33,7 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
         aria-describedby="allow-agent-hint"
         :disabled="!ready"
       />
-      {{ t('agentaccess.allow') }}
     </label>
-    <p id="allow-agent-hint">{{ t('agentaccess.hint') }}</p>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
   </div>
 </template>
@@ -39,29 +41,33 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 <style scoped>
 .agent-access {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 
 label {
   display: flex;
-  gap: 8px;
+  gap: 16px;
   align-items: center;
+  justify-content: space-between;
+  padding: 11px 16px 11px 14px;
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  background: var(--surface-selected);
 }
 
-input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--you);
-}
-
-p {
-  margin: 0;
+.text {
+  display: grid;
+  gap: 2px;
   color: var(--text-muted);
 }
 
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
+strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+input {
+  width: 20px;
+  height: 20px;
 }
 </style>

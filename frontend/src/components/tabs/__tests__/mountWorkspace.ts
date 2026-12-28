@@ -65,12 +65,10 @@ export async function mountWorkspace(setup: WorkspaceSetup = {}) {
   return { ...fakes, wrapper, click }
 }
 
-/** Fills the connection form in and submits it. */
+/** Types a server that is not saved, with its password, and connects. */
 export async function submitLogin(wrapper: VueWrapper): Promise<void> {
-  await wrapper.get('[name=address]').setValue('203.0.113.7')
-  await wrapper.get('[name=port]').setValue('2222')
-  await wrapper.get('[name=user]').setValue('deploy')
+  await wrapper.get('[name=server]').setValue('deploy@203.0.113.7:2222')
   await wrapper.get('[name=password]').setValue('s3cret')
-  await wrapper.get('form').trigger('submit')
+  await wrapper.get('form.login').trigger('submit')
   await flushPromises()
 }

@@ -83,7 +83,6 @@ label {
 
 p {
   flex: none;
-  margin: 0;
 }
 
 .unread {

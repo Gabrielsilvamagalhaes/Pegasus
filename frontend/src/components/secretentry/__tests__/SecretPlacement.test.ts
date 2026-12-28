@@ -112,11 +112,11 @@ test('a dialog in a tab that is not on screen leaves the keys to the others', as
   const mounted = await mountWithOverlay(Prompt)
   await show(true)
   await pointAt(mounted, '[name=new-tab]')
-  await pointAt(mounted, '[name=address]')
+  await pointAt(mounted, '[name=server]')
   await typeKeys('10.0.0.9')
   await show(false)
   await typeKeys('9')
-  const address = mounted.wrapper.get<HTMLInputElement>('[name=address]').element
+  const address = mounted.wrapper.get<HTMLInputElement>('[name=server]').element
   expect(address.value).toBe('10.0.0.99')
   expect(mounted.wrapper.find('.interrupted').exists()).toBe(false)
 })
@@ -142,7 +142,7 @@ test('a form with a secret in the layer of a tab locks the terminal when it goes
 
 test('a field loses the focus with the first key of an input method', async () => {
   const mounted = await mountOpenTab()
-  const filter = mounted.wrapper.get<HTMLInputElement>('[name=name-filter]').element
+  const filter = mounted.wrapper.get<HTMLInputElement>('[name=host-filter]').element
   filter.focus()
   mounted.credentials.ask({ opener: 'agent' })
   await flushPromises()
@@ -167,8 +167,7 @@ test('Tab goes around inside the dialog, and never into it', async () => {
 test('a held Enter in the quick connection form sends the password once', async () => {
   const mounted = await mountHosts(undefined, undefined, true)
   mounted.terminal.openError = codedError('terminal.unreachable')
-  await mounted.wrapper.get('[name=address]').setValue('203.0.113.7')
-  await mounted.wrapper.get('[name=user]').setValue('deploy')
+  await mounted.wrapper.get('[name=server]').setValue('deploy@203.0.113.7')
   await pointAt(mounted, '.connect [name=password]')
   await typeKeys('pw')
   for (let repeat = 0; repeat < 4; repeat++) await pressDown('Enter')

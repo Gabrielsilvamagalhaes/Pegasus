@@ -12,18 +12,13 @@ const isWaiting = useWaitingCommand(injectRequired(commandStatusServiceKey), pro
 </script>
 
 <template>
-  <span v-if="isWaiting" class="waiting-mark" role="status" :title="t('commandstatus.explanation')">
+  <span v-if="isWaiting" class="badge waiting-mark" role="status" :title="t('commandstatus.explanation')">
     {{ t('commandstatus.mark') }}
   </span>
 </template>
 
 <style scoped>
 .waiting-mark {
-  padding: 0 6px;
-  border: 1px solid var(--you);
-  border-radius: 4px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
+  color: var(--agent);
 }
 </style>

@@ -1,131 +1,98 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useTemplateRef } from 'vue'
+import { computed, inject, ref, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useFailureText } from '../../composables/useFailureText'
+import { useAllowedHosts } from '../../composables/agentaccess/useAllowedHosts'
+import { useServerPicker } from '../../composables/terminal/useServerPicker'
+import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
 import type { CallFailure } from '../../services/callFailure'
-import { initialTerminalSize } from '../../types/terminal/initialSize'
-import type { PasswordLogin, TerminalTarget } from '../../types/terminal/terminal'
+import { useHostStore } from '../../stores/hosts/useHostStore'
+import type { HostId } from '../../types/hosts/host'
+import type { PasswordLogin } from '../../types/terminal/terminal'
+import WindowIcon from '../icons/WindowIcon.vue'
+import OptionPicker from '../picker/OptionPicker.vue'
+import TypedServerLogin from './TypedServerLogin.vue'
 
-const props = defineProps<{ connecting: boolean; failure: CallFailure | null }>()
+defineProps<{ connecting: boolean; failure: CallFailure | null }>()
 const emit = defineEmits<{ connect: [login: PasswordLogin] }>()
 
 const { t } = useI18n()
-const textOf = useFailureText()
-const target = reactive<TerminalTarget>({ address: '', port: 22, user: '' })
-// Read from the element on submit so the password never becomes reactive state.
-const passwordInput = useTemplateRef<HTMLInputElement>('passwordInput')
+const hosts = useHostStore()
+// Optional, as in HostList.vue: without it no host is marked.
+const access = inject(agentAccessServiceKey, null)
+const allowed = access ? useAllowedHosts(access) : shallowRef<ReadonlySet<HostId>>(new Set())
+const typed = ref('')
+const { options, target, emptyText, pick } = useServerPicker(typed, allowed)
+const picker = useTemplateRef<InstanceType<typeof OptionPicker>>('picker')
+const login = useTemplateRef<InstanceType<typeof TypedServerLogin>>('login')
+const hint = computed(() => t(target.value ? 'terminal.form.toPassword' : 'terminal.form.toConnect'))
 
-const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
-const submitText = computed(() =>
-  t(props.connecting ? 'terminal.form.connecting' : 'terminal.form.submit'),
-)
-
-let hasSubmitted = false
-const isPasswordMissing = ref(false)
-function onConnectSubmit(): void {
-  const input = passwordInput.value
-  if (!input) return
-  // A held Enter repeats the submission with the field already emptied (issue #5).
-  const isEmptied = hasSubmitted && !input.value
-  isPasswordMissing.value = isEmptied && !props.connecting
-  if (isEmptied) return
-  hasSubmitted = true
-  emit('connect', { ...target, password: input.value, size: initialTerminalSize })
-  input.value = ''
-}
+/** Only for a gesture of the user: this screen can also appear by itself. */
+defineExpose({ focus: () => picker.value?.focus() })
 </script>
 
 <template>
-  <form class="connect" @submit.prevent="onConnectSubmit">
-    <h1>{{ t('terminal.form.title') }}</h1>
-    <div class="endpoint">
-      <label>
-        {{ t('terminal.form.address') }}
-        <input v-model.trim="target.address" name="address" required spellcheck="false" />
-      </label>
-      <label class="port">
-        {{ t('terminal.form.port') }}
-        <input v-model.number="target.port" name="port" type="number" min="1" max="65535" required />
-      </label>
+  <div class="connect">
+    <div class="heading">
+      <h1>{{ t('terminal.form.title') }}</h1>
+      <button type="button" name="add-first-host" @click="hosts.openEditor(null)">
+        <WindowIcon name="plus" />
+        {{ t('hosts.list.add') }}
+      </button>
     </div>
-    <label>
-      {{ t('terminal.form.user') }}
-      <input v-model.trim="target.user" name="user" required spellcheck="false" />
-    </label>
-    <label>
-      {{ t('terminal.form.password') }}
-      <input
-        ref="passwordInput"
-        name="password"
-        type="password"
-        autocomplete="off"
-        @input="isPasswordMissing = false"
+    <OptionPicker
+      ref="picker"
+      v-model="typed"
+      name="server"
+      :label="t('terminal.form.search')"
+      :options="options"
+      :empty="emptyText"
+      :hint="hint"
+      @pick="pick"
+      @submit="login?.focus()"
+    >
+      <TypedServerLogin
+        v-if="target"
+        ref="login"
+        :target="target"
+        :connecting="connecting"
+        :failure="failure"
+        @connect="emit('connect', $event)"
+        @save="hosts.openEditor(null, target)"
       />
-    </label>
-    <p v-if="isPasswordMissing" class="failure" role="alert">
-      {{ t('terminal.form.passwordMissing') }}
-    </p>
-    <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-    <button type="submit" :disabled="connecting">{{ submitText }}</button>
-  </form>
+    </OptionPicker>
+  </div>
 </template>
 
 <style scoped>
 .connect {
-  display: grid;
-  gap: 14px;
-  width: min(420px, 100% - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: min(640px, 100% - 28px);
+  max-height: 100%;
   margin: 0 auto;
-  padding-top: 12vh;
+  padding: 48px 0 16px;
+}
+
+.heading {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
 }
 
 h1 {
-  margin: 0 0 6px;
-  font-size: 20px;
-  font-weight: 600;
+  font-size: 26px;
 }
 
-.endpoint {
-  display: flex;
-  gap: 12px;
-}
+@media (max-width: 760px), (max-height: 460px) {
+  .connect {
+    gap: 12px;
+    padding-top: 16px;
+  }
 
-label {
-  display: grid;
-  flex: 1;
-  gap: 4px;
-  color: var(--text-muted);
-}
-
-.port {
-  flex: 0 0 96px;
-}
-
-input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-raised);
-  color: var(--text);
-}
-
-.failure {
-  margin: 0;
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-
-button {
-  padding: 9px 14px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--you);
-  color: var(--text-on-color);
-  font-weight: 600;
-}
-
-button:disabled {
-  opacity: 0.6;
+  h1 {
+    font-size: 20px;
+  }
 }
 </style>

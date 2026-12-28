@@ -22,7 +22,7 @@ const failureText = computed(() =>
       {{ t(`forward.form.${name}`) }}
       <input v-model="form.fields[name]" :name="name" autocomplete="off" />
     </label>
-    <p v-if="failureText" role="alert">{{ failureText }}</p>
+    <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <div>
       <button type="submit">{{ t(editing ? 'forward.form.save' : 'forward.form.add') }}</button>
       <button v-if="editing" type="button" name="cancel-forward" @click="form.reset()">
@@ -36,20 +36,13 @@ const failureText = computed(() =>
 form {
   display: grid;
   gap: 10px;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
 label {
   display: grid;
-  gap: 4px;
-}
-
-input {
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  gap: 6px;
+  color: var(--text-muted);
 }
 
 p,
@@ -57,17 +50,5 @@ div {
   display: flex;
   gap: 10px;
   grid-column: 1 / -1;
-  margin: 0;
-}
-
-p {
-  color: var(--danger);
-}
-
-button {
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

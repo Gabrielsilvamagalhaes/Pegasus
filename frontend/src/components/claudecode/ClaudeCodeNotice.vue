@@ -84,26 +84,10 @@ const shown = computed(
 </template>
 
 <style scoped>
-/* Floats over the window, so the terminal keeps its size. */
 .notice {
-  position: absolute;
-  top: 100%;
-  right: 8px;
-  z-index: 10;
   display: grid;
-  gap: 8px;
+  gap: 10px;
   justify-items: start;
-  width: min(480px, calc(100vw - 16px));
-  padding: 12px;
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-}
-
-p {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 
 pre {
@@ -111,12 +95,9 @@ pre {
   max-height: 160px;
   margin: 0;
   overflow: auto;
+  font: 400 12px / 1.5 var(--font-terminal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
-}
-
-.failure {
-  color: var(--danger);
 }
 </style>

@@ -1,6 +1,5 @@
 {
   "mark": {
-    "symbol": "⚠",
     "lost": "Disconnected: connection lost",
     "noReply": "Disconnected: the server stopped answering"
   },

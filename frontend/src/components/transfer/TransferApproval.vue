@@ -51,10 +51,6 @@ watch(readFields, (read) => emit('read', paths.value.every((path) => read[path.f
 </template>
 
 <style scoped>
-p {
-  margin: 0;
-}
-
 div {
   display: flex;
   flex-direction: column;

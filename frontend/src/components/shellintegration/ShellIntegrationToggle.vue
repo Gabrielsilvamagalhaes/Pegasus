@@ -44,14 +44,7 @@ async function onIntegrationChange({ target }: Event): Promise<void> {
 section {
   display: grid;
   gap: 8px;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-h2 {
-  margin: 0;
-  font-size: 16px;
+  justify-items: start;
 }
 
 label {
@@ -60,20 +53,7 @@ label {
   align-items: center;
 }
 
-input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--you);
-}
-
 p {
-  margin: 0;
   color: var(--text-muted);
-}
-
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
 }
 </style>
