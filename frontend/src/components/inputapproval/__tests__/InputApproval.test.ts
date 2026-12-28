@@ -1,0 +1,97 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, test, vi } from 'vitest'
+import { createTranslations } from '../../../locales/createTranslations'
+import { approvalRequest } from '../../../services/approval/__tests__/FakeApprovalService'
+import type { ApprovalPart } from '../../../types/approval/approval'
+import { inputKeys } from '../../../types/inputapproval/inputQuestion'
+import ApprovalPrompt from '../../approval/ApprovalPrompt.vue'
+import ApprovalText from '../../approval/ApprovalText.vue'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+const noAlways = { code: 'approval.asked_every_time', detail: '', params: {} }
+
+async function ask(...lines: (string | ApprovalPart)[]) {
+  const parts = lines.flatMap((line, index) => {
+    const part = typeof line === 'string' ? { text: line, escaped: false } : line
+    return index === 0
+      ? [part]
+      : [{ text: '\\n', escaped: true }, { text: '\n', escaped: false }, part]
+  })
+  const request = approvalRequest('x', { kind: 'input', parts, noAlways })
+  const props = { request, hostName: 'web-1', shown: true, answering: false, failure: null }
+  const wrapper = mount(ApprovalPrompt, { props, global: { plugins: [createTranslations()] } })
+  await flushPromises()
+  return wrapper
+}
+
+test('shows the input, the keys by name, the command and the screen', async () => {
+  const wrapper = await ask('first', 'y', 'enter', '1', 'apt upgrade', '12 upgraded', 'Continue? ')
+  expect(wrapper.get('h2').text()).toBe('The agent wants to type into a running command')
+  expect(wrapper.get('[data-input=typed] pre').element.textContent).toBe('y[Enter]')
+  expect(wrapper.get('[data-input=typed] mark').text()).toBe('[Enter]')
+  expect(wrapper.get('[data-input=command]').element.textContent).toBe('apt upgrade')
+  expect(wrapper.get('[data-input=screen] pre').element.textContent).toBe('12 upgraded\nContinue? ')
+  expect(wrapper.get('[data-field=enters]').text()).toBe('It presses Enter once.')
+  expect(wrapper.get('[data-field=secret]').text()).toContain('cannot recognize every one')
+  expect(wrapper.find('[data-field=repeated]').exists()).toBe(false)
+})
+
+test('is never offered for good', async () => {
+  const wrapper = await ask('first', 'y', 'enter', '1', 'a', 'b')
+  expect(wrapper.find('[name=always-allow]').exists()).toBe(false)
+  expect(wrapper.text()).toContain('Pegasus asks about this kind of request every time.')
+})
+
+test('says that several lines are sent, or none', async () => {
+  const several = await ask('first', 'y', 'enter enter', '1', 'a', 'b')
+  expect(several.get('[data-field=enters]').text()).toContain('2 times, so it sends 2 lines')
+  expect(several.get('[data-field=enters]').classes()).toContain('warning')
+  expect(several.get('[data-input=typed]').text()).toContain('in 2 lines')
+  const none = await ask('first', 'y', '', '1', 'a', 'b')
+  expect(none.get('[data-field=enters]').text()).toBe('It does not press Enter.')
+})
+
+test('marks what would hide in the input', async () => {
+  const wrapper = await ask('first', { text: '\\u202e', escaped: true }, '', '1', 'a', 'b')
+  expect(wrapper.get('[data-input=typed] mark').text()).toBe('\\u202e')
+})
+
+test('says when the screen changed under an earlier request', async () => {
+  const wrapper = await ask('repeated', 'y', 'enter', '1', 'a', 'Delete everything? ')
+  const notice = wrapper.get('[data-field=repeated]')
+  expect(notice.attributes('role')).toBe('alert')
+  expect(notice.text()).toContain('the earlier request is void and nothing was typed')
+})
+
+test('can only be approved once the input and the screen were read', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const wrapper = await ask('first', 'y', 'enter', '1', 'a', 'b')
+  const approve = wrapper.get<HTMLButtonElement>('[name=approve-request]').element
+  const [typed, screen] = wrapper.findAllComponents(ApprovalText)
+  const read = async (box: typeof typed, isRead: boolean) => {
+    box?.vm.$emit('read', isRead)
+    await vi.advanceTimersByTimeAsync(1000)
+  }
+  await read(typed, true)
+  expect(approve.disabled).toBe(true)
+  await read(screen, true)
+  expect(approve.disabled).toBe(false)
+  await read(typed, false)
+  expect(approve.disabled).toBe(true)
+})
+
+test('shows a request it cannot read whole', async () => {
+  const wrapper = await ask('something else')
+  expect(wrapper.findAll('pre')).toHaveLength(1)
+  expect(wrapper.get('pre').text()).toBe('something else')
+})
+
+test('every key has a name', () => {
+  const { te } = createTranslations().global
+  for (const key of inputKeys) expect(te(`inputapproval.keys.${key}`), key).toBe(true)
+})

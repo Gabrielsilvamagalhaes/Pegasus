@@ -1,0 +1,33 @@
+{
+  "title": "The agent wants to type into a running command",
+  "repeated": "The screen changed after the agent asked, so the earlier request is void and nothing was typed. The agent chose this input before it saw the lines below. Read them again.",
+  "typed": "It types exactly this:",
+  "enters": "It does not press Enter. | It presses Enter once. | It presses Enter {count} times, so it sends {count} lines.",
+  "command": "Into this running command:",
+  "screen": "The last lines of the terminal, as the agent reads them:",
+  "secret": "Do they ask for a password or another secret? Then deny it, and answer in the terminal yourself. Pegasus refuses the questions it recognizes, but cannot recognize every one.",
+  "unread": "The policy of the host does not judge this text. A program such as a shell or a database client can run it as a command, and so can the shell of this tab if the command ends without reading it.",
+  "keys": {
+    "enter": "[Enter]",
+    "tab": "[Tab]",
+    "escape": "[Esc]",
+    "backspace": "[Backspace]",
+    "up": "[Up]",
+    "down": "[Down]",
+    "left": "[Left]",
+    "right": "[Right]",
+    "ctrl+c": "[Ctrl+C]",
+    "ctrl+d": "[Ctrl+D]"
+  },
+  "audit": {
+    "into": "Input for a running command, not a command:",
+    "exempt": "Needs no approval",
+    "outcome": {
+      "pending": "No result recorded",
+      "running": "Typed",
+      "completed": "Typed",
+      "not_run": "Not typed",
+      "unknown": "May have been typed"
+    }
+  }
+}
