@@ -68,6 +68,10 @@ function onRowClick(): void {
   padding: 6px 10px;
 }
 
+.update button {
+  color: var(--text-muted);
+}
+
 .news {
   color: var(--you);
 }

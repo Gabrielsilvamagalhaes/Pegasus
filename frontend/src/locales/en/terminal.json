@@ -21,7 +21,8 @@
     "fontLarger": "Larger font",
     "fontSmallerSymbol": "A−",
     "fontLargerSymbol": "A+",
-    "connectedAs": "Connected as. Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V."
+    "connectedAs": "Connected as. Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V.",
+    "directory": "Current directory"
   },
   "ended": {
     "closed": "Session closed.",

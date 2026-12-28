@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { shortDirectory } from '../../composables/tabs/shortDirectory'
+import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
 
 const props = defineProps<{ tab: SessionTab }>()
 
 const { t } = useI18n()
+const directories = useSessionDirectoryStore()
 const detail = computed(() => {
   if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
+  const directory = directories.directoryOf(props.tab.sessionId)
+  if (directory) return shortDirectory(directory)
   // A tab without a name has the target for its title.
   return props.tab.label ? t('tabs.bar.target', { ...props.tab }) : ''
 })
