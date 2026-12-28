@@ -22,8 +22,8 @@ import (
 //     raises the window, but without a bus Wails starts the second one anyway.
 //   - claimInstance needs no bus, and has the last word.
 
-// instanceID names Pegasus on the session bus and matches productIdentifier in
-// build/config.yml. It holds no user name: every user has a bus of their own.
+// instanceID names Pegasus on the session bus and to the desktop, and matches
+// productIdentifier in build/config.yml. It holds no user name: every user has a bus of their own.
 const instanceID = "dev.pegasus.app"
 
 const instanceSocketName = "instance.sock"

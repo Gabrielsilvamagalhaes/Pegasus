@@ -26,4 +26,5 @@ tasks:
     summary: Generates the .desktop entry
     dir: '{{.ROOT_DIR}}/build'
     cmds:
-      - wails3 generate .desktop -name "Pegasus" -exec "{{.APP_NAME}}" -icon "{{.APP_NAME}}" -outputfile "{{.ROOT_DIR}}/build/linux/{{.APP_NAME}}.desktop" -categories "Development;" -keywords "SSH;Terminal;MCP;"
+      # The file has the name of instanceID in internal/app: the dock looks for it.
+      - wails3 generate .desktop -name "Pegasus" -exec "{{.APP_NAME}}" -icon "{{.APP_NAME}}" -outputfile "{{.ROOT_DIR}}/build/linux/dev.pegasus.app.desktop" -categories "Development;" -keywords "SSH;Terminal;MCP;"
