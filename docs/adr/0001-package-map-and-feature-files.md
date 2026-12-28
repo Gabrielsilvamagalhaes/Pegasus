@@ -302,11 +302,19 @@ output of a command, and as much of it is kept. It gives nothing out while the u
 All that an agent reads is masked in one place, `commandTerminal.masked`, which hides the secrets of
 the markers. What comes after the prompt of sudo, up to where the terminal leaves the line, is not even
 recorded (`command_sudo.go`): sudo can show a sign for each letter of a password and wipe them with
-blanks. The same goes for the line where a key of the user is answered with such a sign, whatever
-program asks. A program can hide at most its own line, of 512 columns, by printing the prompt. That comes
-first, on the stream, for the output of a command, the turn of the user and the screen alike. `masked` then
-works on the lines that are left, and also hides a sudo password that Pegasus typed. A terminal shows
-nothing of what is typed with the echo off.
+blanks. A program can hide at most its own line, of 512 columns, by printing the prompt.
+
+Other programs have a prompt of their own, and SSH does not tell when the echo of a terminal is off. So
+`command_sudo_typed.go` follows the keys of the user. From the first one of a line on, what the terminal
+draws is held until it shows that key right at the cursor, which means that the echo is on, or until the
+cursor leaves the line of the screen. A sign (`*`, `•` or `●`) before that key hides everything from there
+until the screen is past the line that the user entered, or shows the next clean prompt of the shell: a
+form that is drawn anew for each key would tell how many there were. The price is that the agent misses
+the rest of what a program showed that draws a `*` and does not show the keys, such as a pager. A program
+that shows other signs, or the letters themselves, is not recognized.
+
+Both come first, on the stream, for the output of a command, the turn of the user and the screen alike.
+`masked` then works on the lines that are left, and also hides a sudo password that Pegasus typed.
 
 An entry of the audit that an earlier run of the application left as running, or without a result,
 becomes unknown on startup, or `not_run` for a file transfer that did not start. The application that
@@ -415,8 +423,11 @@ gets an agent is in "Sharing a tab of the user".
   the rename, and nothing is put in place when it changed. A swap in the last instant cannot be ruled
   out, and the request says so.
 - A copy ends with the panic button, a cancelled call, the "allow agent" switch, a takeover, the end
-  of the session, when the user stops sharing its tab, and after an hour. The partial file is removed, or the agent is told that one may be
-  left, as when the connection is gone.
+  of the session, when the user stops sharing its tab, and after an hour. The partial file is removed, or
+  the agent is told that one may be left, as when the connection is gone. The end of the session and of
+  sharing stop it at once, as events. A small copy is over before anybody looks at the rest, so
+  `Plan.Confirm` looks at the session once more right before the file is put in place. What the user does
+  while the server carries out that last step comes too late.
 - "No file was transferred" is said, and `not_run` recorded, only when nothing of the source was read.
   Otherwise the agent and the audit get the number of bytes that left it, and the outcome `unknown`.
 - The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
@@ -490,8 +501,10 @@ beside the one of sudo. The silence starts again with the password. A command th
 sudo asks for nothing for some minutes after a password. That ticket must not outlive the approval, or a
 script of the next command runs as root unseen. So `sudo_prompt_ticket.go` runs `sudo -K` on the second
 channel when a command approved as sudo ends, also after a takeover, the panic button, a cancelled call
-or a call that returned before the end, and before the first one of a session. The next command of the agent waits for
-that, five seconds at most. The first time comes before the command and not before the password: a sudo
+or a call that returned before the end, and before the first one of a session. It also does whenever the
+user hands a terminal over, in a session of the agent or a tab they share: they may have used sudo in it
+(issue #22). The next command of the agent waits for that, five seconds at most. An answer that comes
+after the user had the terminal once more does not count, and sudo is asked again. The first time comes before the command and not before the password: a sudo
 that already asks writes its ticket to the file that `sudo -K` removes, and a second sudo of the line
 would ask again. `sudo -K` removes the tickets of the account in every terminal of the host, so the other
 terminals of the user ask again too. If it fails, that is logged and the tab says that sudo may stay
@@ -507,8 +520,6 @@ What is left: the account is the boundary.
 - A process that an earlier command left in the terminal can use the ticket while the approved command
   runs. So can any process of the account where `timestamp_type` is `global`. When the connection ends
   first, nothing is left to run `sudo -K` with.
-- Pegasus runs no `sudo -K` for a password that the user typed on their own after they took the terminal,
-  so its ticket is still there when they hand it back.
 - Changed startup files of the shell can forge the answers of the second channel, and keep `sudo -K` from
   working.
 - Scripts, aliases and functions that call sudo are not seen. Where sudo asks for no password
@@ -536,11 +547,15 @@ tool calls it but through `TabOffer.Accept`, after the approval.
 - An agent asks for "a tab on this host", never for a tab: there is no ID to guess, and no answer says
   which tabs there are. The one thing it learns without the user is whether there is any that could be
   shared. The question is shown in the tab opened last, and the user chooses among all of the host.
-  Nothing can be approved before the backend has the choice (`TabOffer`). It is asked whatever the
+  The question tells which client asks, as the choice above does, and for each tab whether a command runs
+  in it, which the interface looks at again every two seconds. The approval carries the ID of the tab the
+  user sees selected (`Decision.Tab`), in the same call, and `TabOffer.Accept` shares that one only if it
+  was offered. Nothing keeps a choice between two calls. It is asked whatever the
   policy says, never kept for good, and waits as any other request. After a refusal or no answer nobody
   can ask for a tab on that host for a minute, in whichever tab the question would be shown.
 - The user starts in control, so nothing is typed for the agent before `HandBack`, under the same rule
-  of the clean prompt.
+  of the clean prompt. Sharing also takes back what an earlier agent of the tab still had on its way. No
+  sudo that the user unlocked is handed over, see "The sudo password".
 - The agent reads what the terminal shows from the share on, and only after the hand-over. When a
   program ran or a line was not finished, it starts at the next clean prompt instead: a new size of the
   window makes shells and programs draw again what was there before. A command that it runs then can
@@ -550,7 +565,8 @@ tool calls it but through `TabOffer.Accept`, after the approval.
   requests that wait are withdrawn, and what was not typed yet never is. A command that runs goes on in
   the tab, and the audit still hears how it ends. `close_session` does the same and leaves the tab open,
   and so do the end of the client, the switch of the host and its deletion. Switching the host on again
-  shares nothing.
+  shares nothing. None of that waits for a server: a tab whose server hangs would keep the agent in the
+  others. A command whose bytes left Pegasus before may still arrive there.
 - A session that the user stopped to share is in the state of one whose agent left. The frontend shows a
   tab of the user as shared while it has an agent in `ControlState`, so there is no second event.
 
