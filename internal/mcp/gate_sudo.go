@@ -63,12 +63,15 @@ func (g sudoGate) isRoot(ctx context.Context, client ClientID, id session.ID) bo
 	return login.User == rootLogin
 }
 
-// sudoApprover asks what the approval gate asks as the kind of its own, which is the
-// reason too.
+// sudoApprover asks what the approval gate asks as the kind of its own, which says
+// more than that a command may be hidden.
 type sudoApprover struct{ approver Approver }
 
 // Ask implements Approver.
 func (s sudoApprover) Ask(ctx context.Context, request approval.Request) (approval.Decision, error) {
-	request.Kind, request.Reason = approval.SudoKind, ""
+	request.Kind = approval.SudoKind
+	if request.Reason == approval.HiddenCommand {
+		request.Reason = ""
+	}
 	return s.approver.Ask(ctx, request)
 }

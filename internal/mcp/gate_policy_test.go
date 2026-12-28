@@ -52,6 +52,10 @@ func (f *FakePolicedSessions) CheckCommand(
 	return f.Find(ctx, owner, id)
 }
 
+func (f *FakePolicedSessions) KeepsSudoTicket(context.Context, session.OwnerID, session.ID) bool {
+	return false
+}
+
 func (f *FakePolicedSessions) SessionEnd(session.ID) <-chan struct{} { return nil }
 
 // Ask denies everything, so what ran was allowed by the policy.

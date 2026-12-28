@@ -23,6 +23,8 @@ const (
 		"files may have changed. Decide again whether to run the command: an approval of this call does not count for another."
 	sessionLostText = notRunPrefix + " and nothing was typed: this session is not yours anymore. The user stopped sharing it, " +
 		"closed it or disabled its host. Do not work around it. Ask the user how to go on."
+	sudoTicketLeftText = notRunPrefix + " and nothing was typed: sudo may still be unlocked in this session. " +
+		"Call run_command again, and the user will be asked about it."
 	closeRefusedText = "The session was not closed: the user is in control of its terminal. " +
 		"They can close the tab or hand the terminal back."
 )
@@ -109,6 +111,8 @@ func controlFailure(err error) error {
 		return errUserInControl
 	case errors.Is(err, session.ErrHandedBack):
 		return errHandedBack
+	case errors.Is(err, session.ErrSudoTicketLeft):
+		return &AgentError{Message: sudoTicketLeftText}
 	default:
 		return ownedSessionFailure(err)
 	}

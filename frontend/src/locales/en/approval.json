@@ -3,7 +3,8 @@
     "title": "The agent wants to run this command"
   },
   "reasons": {
-    "hidden_command": "This host lets the agent run commands without asking, but this line can build a command that Pegasus does not see, such as sudo: from a variable, a pattern, a substitution or a text that the shell runs."
+    "hidden_command": "This host lets the agent run commands without asking, but this line can build a command that Pegasus does not see, such as sudo: from a variable, a pattern, a substitution or a text that the shell runs.",
+    "sudo_ticket_left": "Sudo may still be unlocked in this session: Pegasus could not make it forget the password, so this command could run as root without asking for it. Until that works, Pegasus asks about every command here, whatever the policy of the host."
   },
   "unknownKind": "The agent asks for something this version of Pegasus cannot show. You can only deny it.",
   "approve": "Approve once",

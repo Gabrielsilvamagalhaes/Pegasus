@@ -14,6 +14,24 @@ const sudoForgot = "pegasus-ticket:none\n"
 //	server.AboutTerminal = sessiontest.SudoReadsTerminal
 const SudoReadsTerminal = sudoLook + sudoLook
 
+// KeepSudo changes SudoStays, for the connections that are open too.
+//
+//	server.KeepSudo(false)
+func (f *FakeIntegratedServer) KeepSudo(stays bool) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	f.SudoStays = stays
+}
+
+func (f *FakeIntegratedServer) aboutTicket() string {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	if f.SudoStays {
+		return ""
+	}
+	return sudoForgot
+}
+
 // RunsSudo makes every command with the word sudo ask once for password, at the
 // prompt that the integration of its shell set, and print "root" after it. Other
 // commands print "done". Call it before the first connection.

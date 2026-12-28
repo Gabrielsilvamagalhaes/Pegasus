@@ -156,5 +156,12 @@ func TestTheUserIsToldThatSudoStaysUnlockedInATabTheyHandOver(t *testing.T) {
 	if got, want := <-prompts, (session.SudoPrompt{SessionID: desk.id, State: session.SudoTicketLeft}); got != want {
 		t.Errorf("announced %+v, want %+v", got, want)
 	}
-	desk.runs(t, "ls", "got ls", 2)
+	if !desk.KeepsSudoTicket(t.Context(), commandOwner, desk.id) || desk.KeepsSudoTicket(t.Context(), "another", desk.id) {
+		t.Error("KeepsSudoTicket() is not true for the owner alone")
+	}
+	desk.refuses(t, session.ErrSudoTicketLeft)
+	report, err := desk.RunCommand(session.WithKnownSudoTicket(t.Context()), commandOwner, desk.id, "ls")
+	if err != nil || report.Output.Text != "got ls" {
+		t.Errorf("RunCommand() = %+v, %v; want what the user approved to run", report, err)
+	}
 }

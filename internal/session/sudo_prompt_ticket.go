@@ -35,7 +35,8 @@ const (
 	// and that is good for nothing the agent runs (issue #22).
 	ticketOfUser
 	ticketGone
-	// ticketLeft means that Pegasus could not have sudo forget. The user is told.
+	// ticketLeft means that Pegasus could not have sudo forget. The user is told, and
+	// asked about every command until it can, see KeepsSudoTicket.
 	ticketLeft
 )
 
