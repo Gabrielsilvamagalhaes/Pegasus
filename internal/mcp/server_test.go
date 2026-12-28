@@ -172,8 +172,7 @@ func TestClientsAreCountedAndIdentified(t *testing.T) {
 // abandoning them.
 func startWaiting(t *testing.T, observers ...ClientObserver) (*FakeWaitingTool, runningServer, net.Conn) {
 	t.Helper()
-	const messages = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",` +
-		`"capabilities":{},"clientInfo":{"name":"raw","version":"1"}}}` + "\n" +
+	const messages = helloMessage +
 		`{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n" +
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":{"label":"x"}}}` + "\n"
 	tool := &FakeWaitingTool{Started: make(chan ClientID, 1)}

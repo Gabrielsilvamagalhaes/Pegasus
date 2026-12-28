@@ -11,7 +11,6 @@ import (
 	"net"
 	"runtime/debug"
 	"sync"
-	"sync/atomic"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -29,6 +28,8 @@ type Setup struct {
 	// Gates guard every tool, the first one outermost.
 	Gates     []Gate
 	Observers []ClientObserver
+	// Clock is the system clock when it is nil.
+	Clock ClientClock
 }
 
 // Server answers the agents that connect to it.
@@ -37,7 +38,7 @@ type Setup struct {
 //	err := server.Serve(ctx, listener)
 type Server struct {
 	setup    Setup
-	clients  atomic.Int64
+	clients  clientRegistry
 	seats    slots
 	refusals slots
 }
@@ -46,13 +47,22 @@ type Server struct {
 //
 //	server := mcp.NewServer(mcp.Setup{Tools: tools})
 func NewServer(setup Setup) *Server {
+	if setup.Clock == nil {
+		setup.Clock = systemClientClock{}
+	}
 	return &Server{setup: setup, seats: make(slots, maxClients), refusals: make(slots, maxRefusals)}
 }
 
-// ClientCount returns how many agents are connected now.
+// ClientCount returns how many agents are connected now. A connection counts once
+// its agent completed the handshake.
 //
 //	if server.ClientCount() > 0 { showAgentConnected() }
-func (s *Server) ClientCount() int { return int(s.clients.Load()) }
+func (s *Server) ClientCount() int { return len(s.clients.list()) }
+
+// Clients returns the agents that ClientCount counts, the longest connected first.
+//
+//	for _, client := range server.Clients() { show(client.ID, client.Since) }
+func (s *Server) Clients() []ConnectedClient { return s.clients.list() }
 
 // Serve answers the agents that connect to listener, up to 32 at a time, until
 // ctx ends or the listener is closed. It closes the listener, disconnects the agents and returns
@@ -84,10 +94,10 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 func (s *Server) serveClient(ctx context.Context, connection net.Conn) {
 	defer context.AfterFunc(ctx, func() { _ = connection.Close() })()
 	client := ClientID(rand.Text())
-	s.clientConnected(client)
-	defer s.clientDisconnected(client)
+	arriving := s.awaitArrival(client, func() { _ = connection.Close() })
+	defer arriving.leave()
 	transport := &mcpsdk.IOTransport{Reader: connection, Writer: connection}
-	session, err := s.toolsFor(client).Connect(ctx, transport, nil)
+	session, err := s.toolsFor(client, arriving).Connect(ctx, transport, nil)
 	if err != nil {
 		slog.Error("agent_handshake_failed", "client_id", client, "error", err.Error())
 		_ = connection.Close()
@@ -99,7 +109,7 @@ func (s *Server) serveClient(ctx context.Context, connection net.Conn) {
 
 // toolsFor builds one SDK server per agent, so a tool call knows its client
 // from the connection it came through and not from anything the agent says.
-func (s *Server) toolsFor(client ClientID) *mcpsdk.Server {
+func (s *Server) toolsFor(client ClientID, arriving *arrival) *mcpsdk.Server {
 	sdk := mcpsdk.NewServer(
 		&mcpsdk.Implementation{Name: serverName, Version: serverVersion},
 		// Empty instead of nil, which would announce a logging capability.
@@ -108,12 +118,12 @@ func (s *Server) toolsFor(client ClientID) *mcpsdk.Server {
 	for _, tool := range s.setup.Tools {
 		tool.install(sdk, client, s.dispatch)
 	}
-	sdk.AddReceivingMiddleware(s.passRefusedCalls(client))
+	sdk.AddReceivingMiddleware(arriving.noteHandshake, s.passRefusedCalls(client))
 	return sdk
 }
 
 func (s *Server) clientConnected(client ClientID) {
-	s.clients.Add(1)
+	s.clients.add(ConnectedClient{ID: client, Since: s.setup.Clock.Now()})
 	slog.Info("agent_connected", "client_id", client)
 	for _, observer := range s.setup.Observers {
 		tellObserver(client, observer.ClientConnected)
@@ -121,7 +131,7 @@ func (s *Server) clientConnected(client ClientID) {
 }
 
 func (s *Server) clientDisconnected(client ClientID) {
-	s.clients.Add(-1)
+	s.clients.remove(client)
 	slog.Info("agent_disconnected", "client_id", client)
 	for _, observer := range s.setup.Observers {
 		tellObserver(client, observer.ClientDisconnected)

@@ -9,7 +9,8 @@ type ClientID string
 // ClientObserver hears about agents coming and going. Calls about one client
 // arrive in order: connected, its tool calls, disconnected. Calls about
 // different clients may overlap. Server.ClientCount already includes the
-// change when the observer runs.
+// change when the observer runs. A connection whose agent never completes the
+// handshake is no client, and nobody hears of it.
 //
 //	mcp.NewServer(mcp.Setup{Observers: []mcp.ClientObserver{observer}})
 type ClientObserver interface {

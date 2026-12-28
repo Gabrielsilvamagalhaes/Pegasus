@@ -72,7 +72,8 @@ func newCommandDesk(t *testing.T, run sessiontest.FakeCommand, gates ...Gate) *c
 			NewOpenSessionTool(sessions), NewCloseSessionTool(sessions), NewRunCommandTool(sessions), NewRunCommandOutputTool(sessions),
 			NewListSessionsTool(sessions), NewReadScreenTool(sessions),
 		},
-		Gates: append(gates, NewControlGate(sessions), NewApprovalGate(sessions, desk.approvals)),
+		Gates:     append(gates, NewControlGate(sessions), NewApprovalGate(sessions, desk.approvals)),
+		Observers: []ClientObserver{NewSessionReleaser(sessions)},
 	})
 	desk.agent = desk.connect(t)
 	return desk

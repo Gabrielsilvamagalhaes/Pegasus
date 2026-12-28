@@ -35,6 +35,10 @@ const (
 		"Wait for one of those open_session calls to return."
 	tooManySessionsFormat = "No session was opened: agents have %d sessions open, which is the limit. " +
 		"Close one with close_session, or ask the user to close a tab."
+	ownOpeningsFormat = "No session was opened: you are opening %d sessions already, which is the limit for one agent. " +
+		"Wait for one of those open_session calls to return."
+	ownSessionsFormat = "No session was opened: you have %d sessions open, which is the limit for one agent. " +
+		"Close one with close_session, or ask the user to close a tab."
 	hostCoolingDownFormat = "No session was opened: the last login on this host was refused or not answered. " +
 		"Pegasus accepts no new one on it for %.0f seconds. Ask the user before trying again."
 )
@@ -74,7 +78,7 @@ func NewOpenSessionTool(sessions AgentSessionOpener) Tool {
 		name: OpenSessionName,
 		description: "Opens a terminal session of your own on an enabled host, in a tab the user can watch. " +
 			"Pegasus logs in and never tells you the credentials. The call can take minutes, " +
-			"because Pegasus may have to ask the user for a password or to confirm the host key.",
+			"because Pegasus may have to ask the user for a password or to confirm the host key. " + ownSessionsOnlyText,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input OpenSessionInput) (OpenSessionOutput, error) {
 		opened, err := sessions.Open(ctx, session.OwnerID(client), input.HostID)
@@ -114,6 +118,10 @@ func openingLimitFailure(err error) error {
 		return &AgentError{Message: fmt.Sprintf(tooManyOpeningsFormat, session.MaxAgentOpenings)}
 	case errors.Is(err, session.ErrTooManyAgentSessions):
 		return &AgentError{Message: fmt.Sprintf(tooManySessionsFormat, session.MaxAgentSessions)}
+	case errors.Is(err, session.ErrTooManyClientOpenings):
+		return &AgentError{Message: fmt.Sprintf(ownOpeningsFormat, session.MaxAgentOpeningsPerClient)}
+	case errors.Is(err, session.ErrTooManyClientSessions):
+		return &AgentError{Message: fmt.Sprintf(ownSessionsFormat, session.MaxAgentSessionsPerClient)}
 	case errors.Is(err, session.ErrHostCoolingDown):
 		return &AgentError{Message: fmt.Sprintf(hostCoolingDownFormat, session.AgentHostCooldown.Seconds())}
 	default:
