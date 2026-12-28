@@ -68,6 +68,9 @@ func applicationOptions(assets fs.FS, raiser *mainWindowRaiser) application.Opti
 		Logger:         newWailsLogger(os.Stderr),
 		Assets:         application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		SingleInstance: singleInstanceOptions(raiser),
+		// The desktop takes the name and the icon of the window from the .desktop
+		// file of this name: see build/linux/nfpm/nfpm.yaml.
+		Linux: application.LinuxOptions{ApplicationID: instanceID},
 	}
 }
 

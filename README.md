@@ -60,7 +60,7 @@ keyring for saved passwords and `pkexec` for updates. The package installs:
 | --- | --- |
 | `/usr/bin/pegasus` | The application, also in the application menu as Pegasus |
 | `/usr/bin/pegasus-mcp` | The relay that Claude Code runs to reach the application |
-| `/usr/share/applications/pegasus.desktop` | The menu entry |
+| `/usr/share/applications/dev.pegasus.app.desktop` | The menu entry |
 | `/usr/share/icons/hicolor/<size>/apps/pegasus.png` | The icon |
 
 `sudo apt remove pegasus` removes them.
