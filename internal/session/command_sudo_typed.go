@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 	"unicode"
@@ -46,11 +47,13 @@ type typedLines struct {
 	isEchoed, isAdrift bool
 	below              int
 
-	// cursor follows the line of the screen that is being drawn, and held is what was
-	// drawn in it. isSecret is set by the first sign.
+	// cursor follows the line of the screen that is being drawn, and held is the end of
+	// what was drawn in it, see overflow. isSecret is set by the first sign.
 	cursor   secretLine
 	held     []byte
 	isSecret bool
+	// touched counts the bytes looked at or moved, which is the work done.
+	touched int
 }
 
 // noteKeys is told what the user typed, before the terminal answers.
@@ -117,6 +120,7 @@ func (l *typedLines) draw(char byte) []byte {
 // judge looks at what was just drawn, and returns what an agent may read without
 // waiting for the end of the line. What came before the first sign is the prompt.
 func (l *typedLines) judge() (readable []byte) {
+	l.touched++
 	drawn, size := utf8.DecodeLastRune(l.cursor.drawn)
 	switch {
 	case l.isSecret:
@@ -127,15 +131,29 @@ func (l *typedLines) judge() (readable []byte) {
 	case drawn == l.lines[0].first && l.isFirstDrawn(size):
 		l.isEchoed, readable = true, l.held
 	default:
-		return nil
+		return l.overflow()
 	}
 	l.held = nil
+	return readable
+}
+
+// overflow returns what waits beyond the width of a terminal: a program can draw one
+// line without end (issue #22). A sign that is not all there yet stays.
+func (l *typedLines) overflow() []byte {
+	if len(l.held) <= maxSecretColumns {
+		return nil
+	}
+	l.touched += len(l.held)
+	cut := len(l.held) - utf8.UTFMax
+	readable := l.held[:cut]
+	l.held = bytes.Clone(l.held[cut:])
 	return readable
 }
 
 // isFirstDrawn holds for the first character after the key, right where that was typed.
 // A line that is drawn again can start like the password.
 func (l *typedLines) isFirstDrawn(size int) bool {
+	l.touched += len(l.cursor.drawn)
 	return utf8.Valid(l.cursor.drawn) && size == len(l.cursor.drawn) && !l.cursor.isMoved
 }
 

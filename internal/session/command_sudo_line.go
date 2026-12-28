@@ -33,8 +33,9 @@ type secretLine struct {
 	column     int
 	previous   byte
 
-	// drawn is the text of the line, in the order it was drawn, and isMoved whether the
-	// cursor went elsewhere in the line than behind it.
+	// drawn is the end of the text of the line, in the order it was drawn: more than one
+	// character, however often that is drawn again. isMoved is whether the cursor went
+	// elsewhere in the line than behind it.
 	drawn   []byte
 	isMoved bool
 	// Once the line was left, rows is how many further down the cursor is. isAdrift
@@ -111,7 +112,7 @@ func (l *secretLine) leaveAdrift() bool {
 func (l *secretLine) draws(char byte) bool {
 	isControl := l.previous == 0xc2 && char < 0xa0
 	l.previous = char
-	l.drawn = append(l.drawn, char)
+	l.drawn = append(l.drawn[max(0, len(l.drawn)-utf8.UTFMax):], char)
 	if utf8.RuneStart(char) {
 		l.column++
 	}
