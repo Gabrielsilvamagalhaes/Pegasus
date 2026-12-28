@@ -59,6 +59,7 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 	t.Cleanup(func() { _ = database.Close() })
 	desk := &commandDesk{server: server, hosts: host.NewRepository(database), verdict: approval.Approved}
 	desk.observer = sessiontest.NewFakeObserver()
+	t.Cleanup(func() { desk.logScreenOfFailure(t) })
 	registry := session.NewRegistry(ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.AcceptAnyHostKey{}), desk.observer)
 	desk.sessions = registry.Sessions().WithCommandLimits(session.CommandLimits{Run: runLimit})
 	t.Cleanup(desk.sessions.CloseAll)
@@ -135,6 +136,20 @@ func (d *commandDesk) call(t *testing.T, tool mcp.ToolName, input, output any) (
 	check(t, err)
 	check(t, json.Unmarshal(encoded, output))
 	return ""
+}
+
+// maxLoggedScreen is far more than the commands of one test print.
+const maxLoggedScreen = 16 * 1024
+
+// logScreenOfFailure keeps what the terminal showed. Some failures depend on the
+// timing of the CI runner and do not come back on another machine, as the one of
+// TestTakeoverLeavesWhatTheUserRunsAlone in CI run 52381701604.
+func (d *commandDesk) logScreenOfFailure(t *testing.T) {
+	if !t.Failed() {
+		return
+	}
+	screen := d.observer.Output()
+	t.Logf("the terminal showed %q", screen[max(0, len(screen)-maxLoggedScreen):])
 }
 
 func (d *commandDesk) run(t *testing.T, command string) mcp.RunCommandOutput {
