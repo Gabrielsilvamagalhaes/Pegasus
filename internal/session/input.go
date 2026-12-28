@@ -1,0 +1,285 @@
+package session
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+)
+
+// Reasons an input of an agent was not typed that callers branch on with errors.Is.
+var (
+	// ErrNothingRunning means that no command of the client runs in the session. At a
+	// prompt the input would be a command that nobody judged.
+	ErrNothingRunning = errors.New("no command of the client is running in the session")
+	// ErrSecretAsked means that the program asks for a password or another secret, or
+	// hides what is typed. That is for the user.
+	ErrSecretAsked = errors.New("the program asks for a secret")
+	// ErrEchoUnknown means that the server could not tell whether it does.
+	ErrEchoUnknown = errors.New("the server does not tell whether the terminal shows what is typed")
+	// ErrScreenChanged means that the screen is not the one the user decided about, or
+	// does not stand still.
+	ErrScreenChanged = errors.New("the screen changed")
+	// ErrInterruptedJustNow means that the last Ctrl+C of the agent was a moment ago.
+	ErrInterruptedJustNow = errors.New("the agent sent Ctrl+C a moment ago")
+)
+
+// maxInputLooks is how often output that changes nothing on the screen may come
+// between the last look and the keys.
+const maxInputLooks = 5
+
+// InputView is what an input is about: the running command, and the end of the
+// screen as the agent can read it. An approval holds for this view alone.
+//
+//	view, err := agentSessions.LookAtInput(ctx, owner, id, input)
+type InputView struct {
+	AgentSession
+	Command string
+	Screen  string
+	seen    inputScreen
+}
+
+// LookAtInput tells whether TypeInput would type the input now, and what the user
+// has to see before they decide. It waits up to three seconds for a program that
+// still prints. It fails as Find does, with ErrUserInControl, ErrHandedBack,
+// ErrNothingRunning, ErrScreenChanged, ErrSecretAsked, ErrEchoUnknown or
+// ErrInvalidInput, in this order: an input that came while a secret is asked for may
+// be one, and must not be told apart by its form.
+//
+//	view, err := agentSessions.LookAtInput(ctx, owner, id, session.AgentInput{Text: "y", Keys: "enter"})
+func (a *AgentSessions) LookAtInput(ctx context.Context, owner OwnerID, id ID, input AgentInput) (InputView, error) {
+	found, terminal, err := a.findTerminal(ctx, owner, id)
+	if err != nil {
+		return InputView{}, err
+	}
+	seen, err := terminal.seeStillInputScreen(ctx, owner)
+	if err != nil {
+		return InputView{}, err
+	}
+	if err := cmp.Or(terminal.secretRefusal(ctx, seen, input), input.validate()); err != nil {
+		return InputView{}, err
+	}
+	return InputView{AgentSession: found, Command: seen.run.command, Screen: seen.readable(), seen: seen}, nil
+}
+
+// AwaitOutdated returns true once view is not how things are anymore: the screen
+// changed, the command ended, or the user took the terminal. It returns false when
+// ctx ends first.
+//
+//	if agentSessions.AwaitOutdated(asking, owner, view) { withdrawTheQuestion() }
+func (a *AgentSessions) AwaitOutdated(ctx context.Context, owner OwnerID, view InputView) bool {
+	live, err := a.registry.sessions.find(view.ID)
+	if err != nil || live.terminal == nil {
+		return true
+	}
+	return live.terminal.awaitOtherScreen(ctx, owner, view.seen)
+}
+
+// TypeInput types an input into the running command of owner, if everything still is
+// as in approved, the view the user decided about. It fails as LookAtInput does, and
+// then typed nothing, except for ErrCommandOutcomeUnknown. Ctrl+C alone needs no view
+// and is typed whatever the program asks, but only once in two seconds.
+//
+// The look at the screen and the keys are one step for the user, the panic button and
+// the end of the command. The switch of the host is read right before it.
+//
+//	typed, err := agentSessions.TypeInput(ctx, owner, id, input, view)
+func (a *AgentSessions) TypeInput(
+	ctx context.Context, owner OwnerID, id ID, input AgentInput, approved InputView,
+) (TypedInput, error) {
+	_, terminal, err := a.findTerminal(ctx, owner, id)
+	if err != nil {
+		return TypedInput{}, err
+	}
+	if err := cmp.Or(input.validate(), terminal.confirmInput(ctx, owner, input, approved.seen)); err != nil {
+		return TypedInput{}, err
+	}
+	// The question about the echo took a moment.
+	if _, err := a.Find(ctx, owner, id); err != nil {
+		return TypedInput{}, err
+	}
+	run, err := terminal.typeInput(ctx, owner, input, approved.seen)
+	if err != nil {
+		return TypedInput{}, err
+	}
+	slog.Info("agent_input_typed", "session_id", id, "is_interrupt", input.IsInterrupt())
+	return TypedInput{sessions: a, terminal: terminal, run: run, owner: owner, id: id}, nil
+}
+
+// confirmInput is the slow part of the last look.
+func (t *commandTerminal) confirmInput(
+	ctx context.Context, owner OwnerID, input AgentInput, approved inputScreen,
+) error {
+	if input.IsInterrupt() {
+		return nil
+	}
+	seen, err := t.seeInputScreen(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if !seen.isSame(approved) {
+		return ErrScreenChanged
+	}
+	return t.secretRefusal(ctx, seen, input)
+}
+
+// typeInput looks again whenever something was shown since the last look.
+func (t *commandTerminal) typeInput(
+	ctx context.Context, owner OwnerID, input AgentInput, approved inputScreen,
+) (*commandRun, error) {
+	seen := approved
+	for range maxInputLooks {
+		run, err := t.typeInputAt(ctx, owner, input, seen)
+		if run != nil || err != nil {
+			return run, err
+		}
+		if seen, err = t.seeInputScreen(ctx, owner); err != nil {
+			return nil, err
+		}
+		if !seen.isSame(approved) {
+			break
+		}
+	}
+	return nil, ErrScreenChanged
+}
+
+// typeInputAt holds the typing lock, as the keys of the user do. It returns no run
+// when something was shown since seen.
+func (t *commandTerminal) typeInputAt(
+	ctx context.Context, owner OwnerID, input AgentInput, seen inputScreen,
+) (*commandRun, error) {
+	t.typing.Lock()
+	defer t.typing.Unlock()
+	run, keys, err := t.takeInput(ctx, owner, input, seen)
+	if run == nil || err != nil {
+		return nil, err
+	}
+	if _, err := t.shell.Write([]byte(keys)); err != nil {
+		return nil, fmt.Errorf("%w: type an input: %w", ErrCommandOutcomeUnknown, err)
+	}
+	return run, nil
+}
+
+// takeInput is the last look before the keys leave. From here on no saved sudo
+// password is typed for this command: a program that takes commands could have got
+// another sudo to run, which the user approved nothing of.
+func (t *commandTerminal) takeInput(
+	ctx context.Context, owner OwnerID, input AgentInput, seen inputScreen,
+) (run *commandRun, keys string, err error) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if err := t.inputRefusal(ctx, owner); err != nil {
+		return nil, "", err
+	}
+	if input.IsInterrupt() {
+		err = t.input.takeInterrupt(t.watching.clock.Now())
+	} else {
+		err = t.answerRefusal(seen)
+	}
+	if err != nil || !input.IsInterrupt() && t.input.revision != seen.revision {
+		return nil, "", err
+	}
+	t.sudo.isApproved = false
+	t.restartSilence()
+	return t.run, input.typed(t.input.hasCursorKeys), nil
+}
+
+// answerRefusal is about what is typed for one screen alone. It runs under the mutex.
+func (t *commandTerminal) answerRefusal(seen inputScreen) error {
+	switch {
+	case t.run != seen.run:
+		return ErrScreenChanged
+	case t.isAtSudoPrompt():
+		return ErrSecretAsked
+	default:
+		return nil
+	}
+}
+
+// inputRefusal returns why nothing can be typed for the agent, whatever it is. It
+// runs under the mutex.
+func (t *commandTerminal) inputRefusal(ctx context.Context, owner OwnerID) error {
+	isTheirs := t.run != nil && t.run.owner == owner && !isClosed(t.run.ended)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case isClosed(t.closed):
+		return ErrUnknownSession
+	case t.control == nil || t.control.isUser():
+		return ErrUserInControl
+	case t.control.isOutdated(ctx):
+		return ErrHandedBack
+	case t.phase == phaseUnavailable:
+		return ErrNoShellIntegration
+	case t.phase != phaseRunning || !isTheirs:
+		return ErrNothingRunning
+	default:
+		return nil
+	}
+}
+
+// TypedInput is an input that reached a running command.
+//
+//	report, err := typed.Await(ctx)
+type TypedInput struct {
+	sessions *AgentSessions
+	terminal *commandTerminal
+	run      *commandRun
+	owner    OwnerID
+	id       ID
+}
+
+// Await returns the state of the command once it ended, fell silent, was taken over
+// by the user, or after CommandLimits.Run. It fails as RunCommand does for a command
+// that started.
+//
+//	report, err := typed.Await(ctx)
+func (i TypedInput) Await(ctx context.Context) (CommandReport, error) {
+	if err := i.terminal.awaitReaction(ctx, i.run); err != nil {
+		return CommandReport{}, err
+	}
+	if _, err := i.sessions.Find(ctx, i.owner, i.id); err != nil {
+		return CommandReport{}, fmt.Errorf("%w: the session was taken away: %w", ErrCommandOutcomeUnknown, err)
+	}
+	return i.terminal.reportOf(i.run)
+}
+
+func (t *commandTerminal) awaitReaction(ctx context.Context, run *commandRun) error {
+	limit := time.NewTimer(t.limits.Run)
+	defer limit.Stop()
+	for {
+		silence, isOver := t.untilSilence(run)
+		if isOver {
+			return nil
+		}
+		select {
+		case <-silence:
+		case <-run.ended:
+		case <-run.seized:
+		case <-limit.C:
+			return nil
+		case <-t.closed:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// untilSilence returns when to look again. The first silence of a command closes a
+// channel, and this one may not be the first.
+func (t *commandTerminal) untilSilence(run *commandRun) (silence <-chan time.Time, isOver bool) {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	if isClosed(run.ended) || isClosed(run.seized) {
+		return nil, true
+	}
+	wait := run.lastOutput.Add(t.limits.Quiet).Sub(t.watching.clock.Now())
+	if wait <= 0 {
+		run.fallQuiet()
+		return nil, true
+	}
+	return t.watching.clock.After(wait), false
+}

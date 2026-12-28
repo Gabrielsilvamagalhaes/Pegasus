@@ -43,6 +43,8 @@ func (t *commandTerminal) recordShown(drawn []byte) []byte {
 		return drawn
 	}
 	t.recordReadable(t.passwordLine.readable(drawn))
+	// Also what no agent may read: the modes of the terminal outlive a change of hands.
+	t.input.note(drawn)
 	return drawn
 }
 
