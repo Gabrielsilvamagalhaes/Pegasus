@@ -12,6 +12,10 @@ import (
 // the user decided, or does not stand still.
 const StatusScreenChanged CommandStatus = "screen_changed"
 
+// StatusAnsweringSudo means that nothing was typed, not even Ctrl+C, because sudo asks for
+// the password in the terminal.
+const StatusAnsweringSudo CommandStatus = "answering_sudo"
+
 const notTyped = "Nothing was typed"
 
 // What the agent reads when an input was not typed.
@@ -46,6 +50,9 @@ const (
 		"what you need and wait until they hand it back."
 	inputHandedBackNotice = notTyped + ": the user had control of this terminal since you made this call, and has handed it back. " +
 		"Read what it shows with run_command_output, and decide again."
+	answeringSudoNotice = notTyped + ": sudo asks for the password in this terminal, and Pegasus or the user is answering it. " +
+		"Until that is over nothing of yours is typed, not even ctrl+c. Wait, and follow the command with run_command_output. " +
+		"If nobody answers, ask the user. To give the command up, use close_session."
 	screenChangedNotice = notTyped + ": the screen changed before the user could decide, or keeps changing, so the program may " +
 		"ask something else by now. Read the screen with read_screen, and decide again what to send."
 )
@@ -66,6 +73,8 @@ func inputAnswer(output ToolOutput, err error) (ToolOutput, error) {
 		return RunCommandOutput{Status: StatusUserInControl, Notice: inputControlNotice}, nil
 	case errors.Is(err, session.ErrHandedBack):
 		return RunCommandOutput{Status: StatusHandedBack, Notice: inputHandedBackNotice}, nil
+	case errors.Is(err, session.ErrAnsweringSudo):
+		return RunCommandOutput{Status: StatusAnsweringSudo, Notice: answeringSudoNotice}, nil
 	case errors.Is(err, session.ErrScreenChanged):
 		return RunCommandOutput{Status: StatusScreenChanged, Notice: screenChangedNotice}, nil
 	default:

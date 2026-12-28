@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +30,8 @@ type inputDesk struct {
 	*commandDesk
 	journal *audit.Repository
 	panic   *PanicGate
+	// asksSudo has the commands show the prompt of sudo instead of the question.
+	asksSudo atomic.Bool
 }
 
 func newInputDesk(t *testing.T, aboutTerminal string) *inputDesk {
@@ -67,7 +70,11 @@ func newInputDeskWith(t *testing.T, aboutTerminal string, journal AuditJournal) 
 }
 
 func (d *inputDesk) ask(print func(string)) (exitCode int) {
-	print(inputQuestion)
+	if d.asksSudo.Load() {
+		print(d.ssh.Shell(0).SudoPrompt())
+	} else {
+		print(inputQuestion)
+	}
 	answer, _ := d.ssh.Shell(0).Await("\r", "\x03")
 	if strings.HasSuffix(answer, "\x03") {
 		print("^C\r\n")

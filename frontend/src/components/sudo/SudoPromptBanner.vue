@@ -18,12 +18,14 @@ useSudoKeyboard(place, state, () => props.shown)
 
 function titleOf(asked: SudoPromptState): string {
   if (asked === 'ticket_left') return 'sudo.prompt.ticketTitle'
+  if (asked === 'misdirected') return 'sudo.prompt.misdirectedTitle'
   return isSudoItself(asked) ? 'sudo.prompt.title' : 'sudo.prompt.doubt'
 }
 
 const isTrusted = computed(() => isSudoItself(state.value))
 const title = computed(() => t(titleOf(state.value)))
 // Only news that ask for nothing can be put away.
+const canDismiss = computed(() => ['ticket_left', 'misdirected'].includes(state.value))
 const isDismissed = ref(false)
 watch(state, () => {
   isDismissed.value = false
@@ -52,7 +54,7 @@ const host = computed(() => hosts.hosts.find(({ id }) => id === props.tab.hostId
       {{ t(state === 'missing' ? 'sudo.prompt.save' : 'sudo.prompt.correct') }}
     </button>
     <button
-      v-if="state === 'ticket_left'"
+      v-if="canDismiss"
       type="button"
       name="dismiss-sudo-ticket"
       @click="isDismissed = true"

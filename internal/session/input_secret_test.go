@@ -32,9 +32,6 @@ func TestALineThatAsksForASecret(t *testing.T) {
 			t.Errorf("%q is taken for a question for a secret", line)
 		}
 	}
-	if !(inputScreen{lines: "anything", isSudo: true}).asksForSecret() || !(inputScreen{isSudo: true}).asksForSecret() {
-		t.Error("the prompt of sudo is not taken for one")
-	}
 }
 
 func TestWhatTheEchoAllows(t *testing.T) {

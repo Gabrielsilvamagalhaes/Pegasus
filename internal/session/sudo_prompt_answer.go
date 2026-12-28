@@ -62,6 +62,8 @@ func (t *commandTerminal) answerSudo(ctx context.Context) {
 		t.settleSudo(asked, SudoPasswordRejected)
 	case state != SudoNotAsking || !t.typeSudoPassword(asked, password, reader):
 		t.settleSudo(asked, cmp.Or(state, SudoPasswordWithheld))
+	default:
+		t.followDelivery(ctx)
 	}
 }
 
@@ -86,12 +88,14 @@ func (t *commandTerminal) takeSudoQuestion() (asked sudoQuestion, isOpen bool) {
 // command, if it is. It runs under the mutex.
 func (t *commandTerminal) withheldState() SudoPromptState {
 	switch {
+	case t.run.isCalledOff():
+		return SudoPasswordWithheld
+	case !t.sudo.isSole:
+		return SudoNotAlone
 	case t.sudo.isRefused:
 		return SudoPasswordRejected
 	case t.sudo.typedTo != "":
 		return SudoPasswordSpent
-	case t.run.isCalledOff():
-		return SudoPasswordWithheld
 	default:
 		return SudoNotAsking
 	}
@@ -138,16 +142,18 @@ func (t *commandTerminal) typeSudoPassword(asked sudoQuestion, password vault.Se
 }
 
 // spendSudoApproval is the last look before the password leaves. The user may
-// have taken the terminal, or stopped the agent, which ends the call. From here on
+// have taken the terminal, or stopped the agent, which ends the call. An input of the
+// agent takes the approval back, and could have ended sudo (issue #21). From here on
 // the agent reads the password nowhere in the session.
 func (t *commandTerminal) spendSudoApproval(asked sudoQuestion, password vault.Secret, reader processID) bool {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if !t.isStillAsked(asked) || asked.run.isCalledOff() || isClosed(t.closed) {
+	if !t.isStillAsked(asked) || !t.sudo.isApproved || asked.run.isCalledOff() || isClosed(t.closed) {
 		return false
 	}
 	t.sudo.typedTo, t.sudo.isAnswering = reader, false
 	t.typed.add(password)
+	t.openDelivery(reader)
 	t.restartSilence()
 	return true
 }

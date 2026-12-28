@@ -18,7 +18,7 @@ import (
 type SudoPromptState string
 
 // The states of the prompt. In those from SudoPasswordMissing to
-// SudoPasswordWithheld it is known to be sudo that reads the terminal.
+// SudoNotAlone it is known to be sudo that reads the terminal.
 const (
 	// SudoNotAsking is also for a password that Pegasus types by itself.
 	SudoNotAsking SudoPromptState = ""
@@ -35,6 +35,9 @@ const (
 	// it returned while the command still ran, the agent was stopped, or the host
 	// is not enabled for it anymore.
 	SudoPasswordWithheld SudoPromptState = "withheld"
+	// SudoNotAlone means that the line has more in it than one plain sudo, see
+	// policy.IsSoleSudo. Something else of the line could read the saved one.
+	SudoNotAlone SudoPromptState = "not_alone"
 	// SudoUnconfirmed means that the text of the prompt is there and nothing
 	// shows that sudo itself reads the terminal with the echo off.
 	SudoUnconfirmed SudoPromptState = "unconfirmed"
@@ -44,6 +47,10 @@ const (
 	// could not make sudo forget the password: it may ask for none for some
 	// minutes, whatever runs it. It lasts until that works.
 	SudoTicketLeft SudoPromptState = "ticket_left"
+	// SudoPasswordMisdirected is about no prompt either. sudo ended before it read the
+	// password that Pegasus typed, and the shell took it for a line, which may be in
+	// its history. The user has the terminal, and it lasts until they hand it back.
+	SudoPasswordMisdirected SudoPromptState = "misdirected"
 )
 
 // ErrSudoPasswordRefused is how SudoPasswords withholds a password that sudo

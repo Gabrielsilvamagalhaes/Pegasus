@@ -40,6 +40,10 @@ func (p *typedPasswords) mask(text string) string {
 	return text
 }
 
+func (p *typedPasswords) areIn(text string) bool {
+	return slices.ContainsFunc(p.values, func(value []byte) bool { return strings.Contains(text, string(value)) })
+}
+
 func (p *typedPasswords) wipe() {
 	for _, value := range p.values {
 		clear(value)

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"regexp"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 )
 
 // sudoWatch follows the prompt of sudo through the output of one command of an
@@ -17,8 +19,11 @@ type sudoWatch struct {
 	told SudoPromptState
 
 	// isApproved is whether the user approved the command knowing that it runs
-	// sudo.
+	// sudo, and the agent typed nothing into it since.
 	isApproved bool
+	// isSole is whether the command is that sudo and nothing else, so that nothing but
+	// the shell can read what sudo did not.
+	isSole bool
 	// typedTo is the sudo that got the saved password, which is typed only once
 	// for a command.
 	typedTo processID
@@ -53,7 +58,10 @@ var sudoGaveUp = regexp.MustCompile(`(?m)^sudo: (?:\S+ )?[0-9]+ `)
 
 // beginSudo runs under the mutex, with the command that was just taken.
 func (t *commandTerminal) beginSudo(ctx context.Context) {
-	t.sudo = sudoWatch{source: t.sudo.source, told: t.sudo.told, isApproved: isApprovedSudo(ctx, t.run.command)}
+	t.sudo = sudoWatch{
+		source: t.sudo.source, told: t.sudo.told,
+		isApproved: isApprovedSudo(ctx, t.run.command), isSole: policy.IsSoleSudo(t.run.command),
+	}
 	if t.sudo.isApproved {
 		t.ticket = ticketInUse
 	}
@@ -119,6 +127,8 @@ func (t *commandTerminal) shownSudoState() SudoPromptState {
 	switch {
 	case t.isSudoAsking():
 		return t.sudo.state
+	case t.isWithholding():
+		return SudoPasswordMisdirected
 	case t.ticket == ticketLeft:
 		return SudoTicketLeft
 	default:

@@ -33,8 +33,6 @@ type inputScreen struct {
 	lines  string
 	total  int
 	column int
-	// isSudo is set while the prompt of sudo is the last line, whatever came after it.
-	isSudo bool
 }
 
 // isSame tells whether nothing changed that somebody could read. Colours and
@@ -56,7 +54,7 @@ func (t *commandTerminal) seeInputScreen(ctx context.Context, owner OwnerID) (in
 	seen, refusal := inputScreen{}, error(nil)
 	t.digest(&t.shown, func() {
 		if refusal = t.inputRefusal(ctx, owner); refusal == nil {
-			seen = inputScreen{run: t.run, revision: t.input.revision, isSudo: t.isAtSudoPrompt()}
+			seen = inputScreen{run: t.run, revision: t.input.revision}
 		}
 	})
 	if refusal != nil {

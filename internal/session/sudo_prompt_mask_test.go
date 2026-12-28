@@ -52,6 +52,7 @@ func TestTheScreenHasNothingOfATypedPassword(t *testing.T) {
 	for _, char := range savedSudoPassword[:4] + "***" {
 		desk.output(string(char))
 	}
+	desk.awaitDelivered(t)
 	desk.expectScreen(t, CommandStillRunning, sudoLine+"\n"+desk.sudoPrompt)
 	desk.output("\r\ngot " + savedSudoPassword + "\r\n")
 	want := desk.sudoPrompt + "\ngot " + maskedText

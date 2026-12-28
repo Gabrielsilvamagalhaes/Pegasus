@@ -93,6 +93,10 @@ const (
 	// CommandLost comes with a Screen only: the command was given to the shell,
 	// and nothing can tell how it ended.
 	CommandLost CommandState = "outcome_unknown"
+	// CommandWithheld comes without anything else, for good. The sudo of the command
+	// was gone when Pegasus typed the password for it, and the shell got it: what the
+	// terminal printed from then on may have the password in it (issue #21).
+	CommandWithheld CommandState = "withheld"
 )
 
 // CommandReport is what is known about a command.
@@ -129,8 +133,10 @@ type commandRun struct {
 	exitCode int
 	// completed is set when the shell reported the exit code.
 	completed bool
-	started   chan struct{}
-	ended     chan struct{}
+	// isWithheld is set when the agent may read nothing of it, see CommandWithheld.
+	isWithheld bool
+	started    chan struct{}
+	ended      chan struct{}
 	// seized is closed when the user takes the terminal before the end.
 	seized chan struct{}
 	// quieted is closed when the command falls silent for the first time, and

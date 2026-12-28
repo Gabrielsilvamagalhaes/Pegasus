@@ -150,6 +150,7 @@ func (d *sudoDesk) expectNoPassword(t *testing.T) {
 func (d *sudoDesk) ends(t *testing.T) CommandReport {
 	t.Helper()
 	d.prints("D;0", d.runID())
+	d.prints("A;1", d.key)
 	report, err := d.outcome(t)
 	if err != nil {
 		t.Errorf("runCommand() error = %v", err)
@@ -350,6 +351,7 @@ func TestASecondSudoOfTheSameLineIsForTheUser(t *testing.T) {
 	desk.runApproved(t)
 	desk.output(desk.sudoPrompt)
 	desk.typesPassword(t)
+	desk.awaitDelivered(t)
 	desk.server.says(anotherSudo)
 	desk.output("\r\nroot\r\n" + desk.sudoPrompt)
 	desk.expectState(t, SudoPasswordSpent)
