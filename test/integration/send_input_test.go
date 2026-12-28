@@ -40,13 +40,13 @@ func newInputDesk(t *testing.T, server *Server, user string) *inputDesk {
 	desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 500 * time.Millisecond})
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.queue.FollowControl(desk.agents)
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents),
 			mcp.NewReadScreenTool(desk.agents), mcp.NewSendInputTool(desk.agents),
 		},
 		Gates: []mcp.Gate{
-			mcp.NewAuditGate(desk.journal, desk.registry), mcp.NewControlGate(desk.agents),
+			mcp.NewAuditGate(desk.journal, desk.registry, desk.agents), mcp.NewControlGate(desk.agents),
 			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts), mcp.NewInputGate(desk.agents, desk.queue),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
@@ -195,7 +195,11 @@ func TestSendInputIsRefusedAtThePromptOfSudo(t *testing.T) {
 	server := Start(t.Context(), t)
 	desk := newInputDesk(t, server, SudoUser)
 	desk.waits(t, "sudo -k; sudo id -u", "] password: ")
-	desk.expectRefused(t, string(TestPassword), "enter", "asks for a password or another secret")
+	expectStatus(t, desk.send(t, string(TestPassword), "enter"), mcp.StatusAnsweringSudo)
+	expectStatus(t, desk.send(t, "", "ctrl+c"), mcp.StatusAnsweringSudo)
+	if len(desk.asked) != 0 {
+		t.Error("the user was asked about an input for sudo")
+	}
 }
 
 func TestSendInputIsAskedAgainWhenTheProgramGoesOn(t *testing.T) {

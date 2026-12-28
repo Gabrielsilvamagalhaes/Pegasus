@@ -43,15 +43,16 @@ func (t *commandTerminal) recordShown(drawn []byte) []byte {
 		return drawn
 	}
 	t.recordReadable(t.passwordLine.readable(drawn))
-	// Also what no agent may read: the modes of the terminal outlive a change of hands.
+	// These two are also about what no agent may read: a password that the shell shows
+	// is for the user to know, and the modes of the terminal outlive a change of hands.
+	t.noteAfterRun(drawn)
 	t.input.note(drawn)
 	return drawn
 }
 
 func (t *commandTerminal) recordReadable(readable []byte) {
 	if t.control.hasAgent() && !t.isUnseen {
-		t.recordTurn(readable)
-		t.shown.raw = append(t.shown.raw, readable...)
+		t.recordOfScreen(readable)
 	}
 }
 
@@ -92,6 +93,8 @@ func (t *commandTerminal) stateOf(run *commandRun) (state CommandState, exitCode
 	switch {
 	case isClosed(run.seized) && t.control.isUser():
 		return CommandTakenOver, 0
+	case t.isAnswerOpen(run):
+		return CommandStillRunning, 0
 	case run.completed:
 		return CommandCompleted, run.exitCode
 	case isClosed(run.ended):

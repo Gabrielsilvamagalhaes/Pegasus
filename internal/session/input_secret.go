@@ -30,10 +30,10 @@ func (s inputScreen) asksForSecret() bool {
 	lines := strings.Split(s.lines, "\n")
 	for _, line := range slices.Backward(lines) {
 		if strings.TrimSpace(line) != "" {
-			return s.isSudo || secretQuestion.MatchString(line)
+			return secretQuestion.MatchString(line)
 		}
 	}
-	return s.isSudo
+	return false
 }
 
 // terminalEcho is how the terminal of the server treats what is typed.

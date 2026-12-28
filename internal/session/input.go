@@ -22,6 +22,10 @@ var (
 	// ErrScreenChanged means that the screen is not the one the user decided about, or
 	// does not stand still.
 	ErrScreenChanged = errors.New("the screen changed")
+	// ErrAnsweringSudo means that sudo asks for the password, and that Pegasus or the
+	// user is about to type it, or that nobody knows yet who read it. Any key of the
+	// agent, Ctrl+C first of all, could end sudo and leave the password to the shell.
+	ErrAnsweringSudo = errors.New("a password for sudo is being typed in the terminal")
 	// ErrInterruptedJustNow means that the last Ctrl+C of the agent was a moment ago.
 	ErrInterruptedJustNow = errors.New("the agent sent Ctrl+C a moment ago")
 )
@@ -44,7 +48,7 @@ type InputView struct {
 // LookAtInput tells whether TypeInput would type the input now, and what the user
 // has to see before they decide. It waits up to three seconds for a program that
 // still prints. It fails as Find does, with ErrUserInControl, ErrHandedBack,
-// ErrNothingRunning, ErrScreenChanged, ErrSecretAsked, ErrEchoUnknown or
+// ErrNothingRunning, ErrAnsweringSudo, ErrScreenChanged, ErrSecretAsked, ErrEchoUnknown or
 // ErrInvalidInput, in this order: an input that came while a secret is asked for may
 // be one, and must not be told apart by its form.
 //
@@ -80,7 +84,8 @@ func (a *AgentSessions) AwaitOutdated(ctx context.Context, owner OwnerID, view I
 // TypeInput types an input into the running command of owner, if everything still is
 // as in approved, the view the user decided about. It fails as LookAtInput does, and
 // then typed nothing, except for ErrCommandOutcomeUnknown. Ctrl+C alone needs no view
-// and is typed whatever the program asks, but only once in two seconds.
+// and is typed whatever the program asks, unless that is sudo, but only once in two
+// seconds.
 //
 // The look at the screen and the keys are one step for the user, the panic button and
 // the end of the command. The switch of the host is read right before it.
@@ -188,14 +193,10 @@ func (t *commandTerminal) takeInput(
 
 // answerRefusal is about what is typed for one screen alone. It runs under the mutex.
 func (t *commandTerminal) answerRefusal(seen inputScreen) error {
-	switch {
-	case t.run != seen.run:
+	if t.run != seen.run {
 		return ErrScreenChanged
-	case t.isAtSudoPrompt():
-		return ErrSecretAsked
-	default:
-		return nil
 	}
+	return nil
 }
 
 // inputRefusal returns why nothing can be typed for the agent, whatever it is. It
@@ -215,6 +216,8 @@ func (t *commandTerminal) inputRefusal(ctx context.Context, owner OwnerID) error
 		return ErrNoShellIntegration
 	case t.phase != phaseRunning || !isTheirs:
 		return ErrNothingRunning
+	case t.isAtSudoPrompt() || t.delivery.isOpen:
+		return ErrAnsweringSudo
 	default:
 		return nil
 	}

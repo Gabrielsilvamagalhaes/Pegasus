@@ -52,7 +52,7 @@ func (t *commandTerminal) draw(piece osc133.Piece) []byte {
 // from the integration is output as any other.
 func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
-		t.run.raw = append(t.run.raw, t.run.passwordLine.readable(raw)...)
+		t.recordOfRun(t.run.passwordLine.readable(raw))
 		t.noteCommandOutput()
 	}
 	t.noteOtherPrompt(raw)
@@ -97,6 +97,7 @@ func (t *commandTerminal) obeyShell(marker osc133.Marker) (drawn []byte, isOurs 
 	case osc133.PromptLines:
 		t.promptLines = min(marker.Number, maxPromptLines)
 	case osc133.LineStart:
+		t.noteLeftLine()
 		t.noteLineStart()
 	case osc133.LoadRefused:
 		drawn = t.refuseLoad()
@@ -135,6 +136,7 @@ func (t *commandTerminal) giveCommand() {
 		return
 	}
 	t.run.isAsked, t.lines = true, userLines{}
+	t.delivery.run = nil
 	if t.run.withdrawn {
 		t.typeSoon(abortPayload)
 		return

@@ -65,10 +65,11 @@ func newSudoDesk(t *testing.T, server *Server, user string, saved vault.Secret) 
 	desk.agents.WithSudoPasswords(oneSudoPassword{saved, desk.refused})
 	desk.agents.OnSudoPrompt(func(changed session.SudoPrompt) { desk.prompts <- changed })
 	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
-		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents), mcp.NewReadScreenTool(desk.agents)},
+		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents), mcp.NewReadScreenTool(desk.agents), mcp.NewSendInputTool(desk.agents)},
 		Gates: []mcp.Gate{
 			desk.gate, mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
-			mcp.NewSudoGate(desk.agents, desk.registry, desk.queue), mcp.NewApprovalGate(desk.agents, desk.queue),
+			mcp.NewSudoGate(desk.agents, desk.registry, desk.queue), mcp.NewInputGate(desk.agents, desk.queue),
+			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
 	})
 	desk.hostID = desk.save(t, user)
@@ -158,13 +159,29 @@ func TestSudoTypesTheSavedPasswordAfterTheApproval(t *testing.T) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 		desk.expectRun(t, "id -un", user, 0)
 		for _, command := range []string{
-			"sudo -k; sudo id -un", "sudo -k; sudo id -un | cat", "sudo -k; ls /none 2>/dev/null; /usr/bin/sudo id -un",
-			"sudo -k; sudo sh -c 'sleep 0.2; id -un'", "sudo true; sudo id -un", "sudo -k; sudo -u root -- id -un",
+			"sudo id -un", "sudo -k id -un", "/usr/bin/sudo id -un", "sudo sh -c 'sleep 0.2; id -un'", "sudo sh -c 'sleep 1; id -un'",
+			"sudo -Hu root -- id -un",
 		} {
 			desk.expectRoot(t, desk.approve(t, command))
 		}
 		if len(desk.prompts)+len(desk.asked)+len(desk.refused) != 0 {
 			t.Errorf("%d prompts, %d questions and %d refusals, want none", len(desk.prompts), len(desk.asked), len(desk.refused))
+		}
+	})
+}
+
+// Issue #21: another command of the line could read the password, so the user types it.
+func TestSudoInALineWithMoreInItIsAnsweredByTheUser(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
+		for _, command := range []string{
+			"sudo -k; sudo id -un", "sudo true && sudo id -un", "sudo id -un < /dev/null", "ls /none 2>/dev/null; sudo id -un",
+		} {
+			results := desk.approve(t, command)
+			desk.expectPrompt(t, session.SudoNotAlone)
+			desk.press(t, string(TestPassword)+"\r")
+			desk.expectRoot(t, results)
+			desk.expectPrompt(t, session.SudoNotAsking)
 		}
 	})
 }

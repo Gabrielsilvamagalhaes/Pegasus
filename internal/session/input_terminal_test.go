@@ -140,8 +140,8 @@ func TestAPromptOfSudoThatComesMeanwhileGetsNoInput(t *testing.T) {
 	asking := newAskingTerminal(t)
 	seen := asking.look(t)
 	asking.server.meanwhile = func() { asking.shows(asking.sudoPrompt) }
-	if err := asking.types(t.Context(), yes, seen); !errors.Is(err, ErrSecretAsked) {
-		t.Errorf("error = %v, want ErrSecretAsked", err)
+	if err := asking.types(t.Context(), yes, seen); !errors.Is(err, ErrAnsweringSudo) {
+		t.Errorf("error = %v, want ErrAnsweringSudo", err)
 	}
 	asking.expectTyped(t, "")
 }
@@ -193,27 +193,31 @@ func TestArrowsHaveTheFormTheProgramChose(t *testing.T) {
 	}
 }
 
-// The tail of the prompt is what sudo can draw for the letters of a password.
+// The tail of the prompt is what sudo can draw for the letters of a password. Not even
+// Ctrl+C is typed then: it would leave a password that is on its way to the shell.
 func TestThePromptOfSudoTakesNoInput(t *testing.T) {
 	for _, tail := range []string{"", "***"} {
 		asking := newAskingTerminal(t)
-		asking.shows("\r\n" + asking.sudoPrompt + tail)
 		seen := asking.look(t)
-		if !seen.isSudo || strings.HasSuffix(seen.lines, "*") {
-			t.Errorf("seen = %+v, want the prompt of sudo and nothing after it", seen)
+		asking.shows("\r\n" + asking.sudoPrompt + tail)
+		if _, err := asking.seeInputScreen(t.Context(), "one"); !errors.Is(err, ErrAnsweringSudo) {
+			t.Errorf("seeInputScreen() error = %v, want ErrAnsweringSudo", err)
 		}
-		if err := asking.types(t.Context(), yes, seen); !errors.Is(err, ErrSecretAsked) {
-			t.Errorf("error = %v, want ErrSecretAsked", err)
-		}
-		// The last look has a guard of its own.
-		if _, err := asking.typeInput(t.Context(), "one", yes, seen); !errors.Is(err, ErrSecretAsked) {
-			t.Errorf("typeInput() error = %v, want ErrSecretAsked", err)
+		for _, input := range []AgentInput{yes, {Keys: "ctrl+c"}} {
+			if err := asking.types(t.Context(), input, seen); !errors.Is(err, ErrAnsweringSudo) {
+				t.Errorf("%+v: error = %v, want ErrAnsweringSudo", input, err)
+			}
+			// The last look has a guard of its own.
+			if _, err := asking.typeInput(t.Context(), "one", input, seen); !errors.Is(err, ErrAnsweringSudo) {
+				t.Errorf("%+v: typeInput() error = %v, want ErrAnsweringSudo", input, err)
+			}
 		}
 		if asking.expectTyped(t, ""); asking.server.asked != 0 {
 			t.Error("the server was asked about the echo for nothing")
 		}
+		asking.shows("\r\nSorry.\r\n")
 		if err := asking.types(t.Context(), AgentInput{Keys: "ctrl+c"}, inputScreen{}); err != nil {
-			t.Errorf("Ctrl+C: error = %v, want it typed", err)
+			t.Errorf("Ctrl+C after the prompt: error = %v, want it typed", err)
 		}
 		asking.expectTyped(t, "\x03")
 	}

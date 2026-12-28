@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { approvalRequest } from '../../../services/approval/__tests__/FakeApprovalService'
+import type { ApprovalReason } from '../../../types/approval/approval'
 import ApprovalPrompt from '../../approval/ApprovalPrompt.vue'
 import ApprovalText from '../../approval/ApprovalText.vue'
 
@@ -12,8 +13,8 @@ afterEach(() => {
 
 const refusal = { code: 'approval.asked_every_time', detail: '', params: {} }
 
-async function mountPrompt() {
-  const request = approvalRequest('sudo reboot', { kind: 'sudo', noAlways: refusal })
+async function mountPrompt(reason: ApprovalReason = '') {
+  const request = approvalRequest('sudo reboot', { kind: 'sudo', noAlways: refusal, reason })
   const props = { request, hostName: 'web-1', shown: true, answering: false, failure: null }
   const wrapper = mount(ApprovalPrompt, { props, global: { plugins: [createTranslations()] } })
   await flushPromises()
@@ -29,6 +30,13 @@ test('says that the command runs as root, and never offers to always allow it', 
   expect(wrapper.text()).toContain('sudo -K')
   expect(wrapper.text()).toContain('your other terminals')
   expect(wrapper.find('[name=always-allow]').exists()).toBe(false)
+})
+
+test('says beforehand that the user types the password of a line with more in it', async () => {
+  const wrapper = await mountPrompt('sudo_not_alone')
+  expect(wrapper.text()).toContain('This line has more in it than one plain sudo command')
+  expect(wrapper.text()).toContain('you type it in the terminal, even if one is saved')
+  expect(wrapper.text()).not.toContain('Pegasus types the one you saved')
 })
 
 test('can only be approved once the command was read', async () => {

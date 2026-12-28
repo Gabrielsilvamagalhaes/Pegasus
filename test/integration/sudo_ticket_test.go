@@ -44,6 +44,9 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 		} {
 			desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 			results := desk.approve(t, command)
+			if strings.HasPrefix(command, "sudo true;") {
+				desk.typesFor(t, session.SudoNotAlone)
+			}
 			desk.expectPrompt(t, session.SudoUnconfirmed)
 			desk.press(t, "mine\r")
 			_ = desk.output(t, results)
@@ -52,6 +55,14 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 			_ = desk.output(t, desk.startRun(t, "true"))
 		}
 	})
+}
+
+// typesFor is the user answering the prompt of sudo.
+func (d *sudoDesk) typesFor(t *testing.T, state session.SudoPromptState) {
+	t.Helper()
+	d.expectPrompt(t, state)
+	d.press(t, string(TestPassword)+"\r")
+	d.expectPrompt(t, session.SudoNotAsking)
 }
 
 // The second barrier: whatever printed the password that Pegasus typed.
@@ -80,7 +91,11 @@ func TestNoTicketOutlivesTheApprovalOfSudo(t *testing.T) {
 		server.Exec(t.Context(), t, "sh", "-c", "echo 'sudo -n true' > /tmp/hidden.sh; chmod a+r /tmp/hidden.sh")
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 		for _, command := range []string{"sudo id -un", "sudo true; sudo id -un"} {
-			desk.expectRoot(t, desk.approve(t, command))
+			results := desk.approve(t, command)
+			if command != "sudo id -un" {
+				desk.typesFor(t, session.SudoNotAlone)
+			}
+			desk.expectRoot(t, results)
 			if got := desk.run(t, "sh /tmp/hidden.sh 2>/dev/null; echo $?"); got.Output != "1" {
 				t.Errorf("run_command = %+v, want sudo to ask", got)
 			}
@@ -99,7 +114,7 @@ func TestSudoForgetsAlsoWhenNobodyWaitsForTheCommand(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			desk := newSudoDesk(t, server, SudoUser, vault.Secret(TestPassword))
-			results := desk.approve(t, "sudo echo started; sleep 1")
+			results := desk.approve(t, "sudo sh -c 'echo started; sleep 1'")
 			desk.expect(t, "\nstarted\r\n")
 			if ticketIsGone(t, server)(t.Context()) == nil {
 				t.Error("sudo has no ticket, so this test shows nothing")
@@ -114,7 +129,7 @@ func TestSudoForgetsAlsoWhenNobodyWaitsForTheCommand(t *testing.T) {
 func TestATicketThatStaysIsToldToTheUser(t *testing.T) {
 	server := Start(t.Context(), t)
 	desk := newSudoDesk(t, server, SudoUser, vault.Secret(TestPassword))
-	results := desk.approve(t, "sudo echo started; sleep 1")
+	results := desk.approve(t, "sudo sh -c 'echo started; sleep 1'")
 	desk.expect(t, "\nstarted\r\n")
 	server.Exec(t.Context(), t, "sh", "-c", "mv /usr/bin/sudo /usr/bin/sudo.away; printf '#!/bin/sh\nexit 1\n' > /usr/bin/sudo; chmod a+rx /usr/bin/sudo")
 	receiveWithin(t, results)
@@ -152,10 +167,9 @@ func TestSudoTwiceInALineIsNoRefusal(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 		results := desk.approve(t, "sudo -k; sudo id -un; sudo -k; sudo id -un")
-		desk.expectPrompt(t, session.SudoPasswordSpent)
-		desk.press(t, string(TestPassword)+"\r")
+		desk.typesFor(t, session.SudoNotAlone)
+		desk.typesFor(t, session.SudoNotAlone)
 		desk.expectRoot(t, results)
-		desk.expectPrompt(t, session.SudoNotAsking)
 		desk.expectRoot(t, desk.approve(t, "sudo id -un"))
 		if len(desk.refused)+len(desk.prompts) != 0 {
 			t.Errorf("%d refusals and %d prompts, want none", len(desk.refused), len(desk.prompts))

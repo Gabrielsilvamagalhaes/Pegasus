@@ -49,7 +49,7 @@ function toFailure({ code, detail, params }: BackendRefusal): CallFailure {
   return { code, detail, params: Object.fromEntries(given) }
 }
 
-const reasons: readonly ApprovalReason[] = ['hidden_command', 'sudo_ticket_left']
+const reasons: readonly ApprovalReason[] = ['hidden_command', 'sudo_ticket_left', 'sudo_not_alone']
 
 function toRequest(sent: BackendApproval): ApprovalRequest {
   const noAlways = sent.noAlways && toFailure(sent.noAlways)

@@ -13,6 +13,9 @@ import (
 const (
 	sudoNoticeFormat = "sudo is waiting for you to type the password on %s."
 	sudoNoticeText   = "sudo is waiting for you to type the password."
+
+	misdirectedNoticeFormat = "The sudo password may have gone to the shell on %s. Look at the terminal."
+	misdirectedNoticeText   = "The sudo password may have gone to the shell. Look at the terminal."
 )
 
 // newSudoService builds the sudo passwords over what is in deps, and has the
@@ -44,9 +47,12 @@ func (s *sudoNotices) tell(changed session.SudoPrompt) {
 	if !changed.Notify {
 		return
 	}
-	text := sudoNoticeText
+	text, format := sudoNoticeText, sudoNoticeFormat
+	if changed.State == session.SudoPasswordMisdirected {
+		text, format = misdirectedNoticeText, misdirectedNoticeFormat
+	}
 	if name, isSaved := savedHostName(s.sessions, changed.SessionID); isSaved {
-		text = fmt.Sprintf(sudoNoticeFormat, name)
+		text = fmt.Sprintf(format, name)
 	}
 	s.sending.Go(func() { s.notifier.Notify(approvalNoticeTitle, text) })
 }

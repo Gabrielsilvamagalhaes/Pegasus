@@ -67,6 +67,8 @@ type commandTerminal struct {
 	// passwords that Pegasus typed, to keep them from the agent.
 	ticket ticketState
 	typed  typedPasswords
+	// delivery follows the last of them until it is known who read it.
+	delivery passwordDelivery
 	// work wakes serve up. closed ends with the session.
 	work   chan struct{}
 	closed chan struct{}

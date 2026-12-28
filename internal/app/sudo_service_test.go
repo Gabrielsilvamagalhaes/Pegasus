@@ -144,6 +144,22 @@ func TestWithoutASavedPasswordTheUserIsTold(t *testing.T) {
 	}
 }
 
+// Issue #21: this one asks for no password, and says what may have happened to it.
+func TestAMisdirectedPasswordHasANoticeOfItsOwn(t *testing.T) {
+	desk := newSudoDesk(t)
+	id := desk.open(t)
+	for _, prompt := range []session.SudoPrompt{
+		{SessionID: id, State: session.SudoPasswordMisdirected, Notify: true}, {SessionID: "gone", State: session.SudoPasswordMisdirected, Notify: true},
+	} {
+		desk.notices.tell(prompt)
+		desk.notices.wait()
+	}
+	sent := desk.desktop.Sent
+	if len(sent) != 2 || sent[0].Body != "The sudo password may have gone to the shell on web-1. Look at the terminal." || sent[1].Body != misdirectedNoticeText {
+		t.Errorf("sent %+v, want what happened, with the name of a saved host", sent)
+	}
+}
+
 func TestARefusedPasswordWaitsForACorrection(t *testing.T) {
 	desk := newSudoDesk(t)
 	desk.save(t, "s3cret-old")

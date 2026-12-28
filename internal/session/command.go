@@ -143,7 +143,7 @@ func (t *commandTerminal) awaitPrompt(ctx context.Context) error {
 		if err := t.refusal(ctx, phase); err != nil {
 			return err
 		}
-		if phase == phaseIdle && !t.owesTicket() {
+		if phase == phaseIdle && !t.owesTicket() && !t.isDelivering() {
 			return t.awaitDrawnPrompt(ctx)
 		}
 		select {
@@ -219,6 +219,14 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 	if err := t.awaitStart(ctx, run); err != nil {
 		return CommandReport{}, err
 	}
+	if err := t.awaitResult(ctx, run); err != nil {
+		return CommandReport{}, err
+	}
+	return t.reportOf(run)
+}
+
+// awaitResult returns nil once there is something to report.
+func (t *commandTerminal) awaitResult(ctx context.Context, run *commandRun) error {
 	limit := time.NewTimer(t.limits.Run)
 	defer limit.Stop()
 	select {
@@ -228,9 +236,9 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 	case <-limit.C:
 	case <-t.closed:
 	case <-ctx.Done():
-		return CommandReport{}, ctx.Err()
+		return ctx.Err()
 	}
-	return t.reportOf(run)
+	return t.awaitDelivery(ctx, run, limit.C)
 }
 
 // begin takes the terminal for one command. The shell gets it when it says that
@@ -242,7 +250,7 @@ func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command stri
 	if err := cmp.Or(ctx.Err(), t.refusal(ctx, t.phase), t.ticketRefusal(ctx, command)); err != nil {
 		return nil, err
 	}
-	if t.phase != phaseIdle || t.isTicketDue() {
+	if t.phase != phaseIdle || t.isTicketDue() || t.delivery.isOpen {
 		return nil, ErrTerminalBusy
 	}
 	t.closeTurn()
@@ -324,6 +332,9 @@ func (t *commandTerminal) giveUpCommand() {
 // reportOf keeps saying that the user took over, even if they handed the
 // terminal back since: the call was interrupted.
 func (t *commandTerminal) reportOf(run *commandRun) (CommandReport, error) {
+	if t.isWithheld(run) {
+		return CommandReport{State: CommandWithheld}, nil
+	}
 	if isClosed(run.seized) {
 		report := t.report(run, 0)
 		report.State, report.ExitCode = CommandTakenOver, 0
@@ -333,6 +344,12 @@ func (t *commandTerminal) reportOf(run *commandRun) (CommandReport, error) {
 		return CommandReport{}, ErrCommandOutcomeUnknown
 	}
 	return t.report(run, 0), nil
+}
+
+func (t *commandTerminal) isWithheld(run *commandRun) bool {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	return run.isWithheld
 }
 
 func (t *commandTerminal) hasCompleted(run *commandRun) bool {
@@ -361,6 +378,9 @@ func (t *commandTerminal) reportOfLast(owner OwnerID, before int) (CommandReport
 			return CommandReport{State: CommandTakenOver}, nil
 		}
 		return CommandReport{State: CommandNone}, ErrNoCommandYet
+	}
+	if t.isWithheld(run) {
+		return CommandReport{State: CommandWithheld}, nil
 	}
 	isTheirs := isUser && isClosed(run.seized)
 	if isClosed(run.ended) && !t.hasCompleted(run) && !isTheirs {

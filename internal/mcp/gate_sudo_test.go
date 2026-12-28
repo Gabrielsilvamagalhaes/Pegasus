@@ -108,8 +108,20 @@ func TestAnAutomaticHostAsksAboutACommandItCannotSee(t *testing.T) {
 		}
 	}
 	// The kind says why already.
-	if asked, _ := whatIsAsked(t, "deploy", automatic, "$x; sudo id"); !slices.Equal(asked.Reasons, []approval.Reason{""}) {
-		t.Errorf("the reasons are %q, want none for sudo", asked.Reasons)
+	if asked, _ := whatIsAsked(t, "deploy", automatic, "$x; sudo id"); slices.Contains(asked.Reasons, approval.HiddenCommand) {
+		t.Errorf("the reasons are %q, want none about a hidden command for sudo", asked.Reasons)
+	}
+}
+
+// Issue #21: they read beforehand that the saved password is not for such a line.
+func TestTheUserIsToldWhenTheyWillTypeTheSudoPassword(t *testing.T) {
+	automatic := policy.Policy{Level: policy.Automatic}
+	for command, want := range map[string]approval.Reason{
+		"sudo id": "", "sudo -u www-data ls": "", "sudo -k; sudo id": approval.SudoNotAlone, "sudo id | cat": approval.SudoNotAlone, "su -c id": approval.SudoNotAlone,
+	} {
+		if asked, _ := whatIsAsked(t, "deploy", automatic, command); !slices.Equal(asked.Reasons, []approval.Reason{want}) {
+			t.Errorf("%q: the reasons are %q, want %q", command, asked.Reasons, want)
+		}
 	}
 }
 

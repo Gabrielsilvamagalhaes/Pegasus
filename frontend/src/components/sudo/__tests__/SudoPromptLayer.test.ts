@@ -21,7 +21,7 @@ import TabBar from '../../tabs/TabBar.vue'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
 
 const banner = '.sudo-prompt'
-const trusted = ['missing', 'rejected', 'unreadable', 'spent', 'withheld'] as const
+const trusted = ['missing', 'rejected', 'unreadable', 'spent', 'withheld', 'not_alone'] as const
 const doubtful = ['unconfirmed', 'not_approved'] as const
 
 afterEach(() => vi.restoreAllMocks())
@@ -112,6 +112,17 @@ test('a ticket that sudo may still have is told, asks for nothing and can be put
   expect(wrapper.find('[name=dismiss-sudo-ticket]').exists()).toBe(false)
   await ask('ticket_left')
   expect(wrapper.find(banner).exists()).toBe(true)
+})
+
+test('a password that the shell got is told, and asks for nothing', async () => {
+  const { wrapper, ask } = await mountWindow()
+  await ask('misdirected')
+  expect(wrapper.get(banner).text()).toContain('Your sudo password may have gone to the shell.')
+  expect(wrapper.get(banner).text()).toContain('kept it in its history')
+  expect(wrapper.get(banner).attributes('data-trusted')).toBe('false')
+  expect(document.activeElement).toBe(document.body)
+  await wrapper.get('[name=dismiss-sudo-ticket]').trigger('click')
+  expect(wrapper.find(banner).exists()).toBe(false)
 })
 
 test('nobody who looks elsewhere loses the keyboard', async () => {

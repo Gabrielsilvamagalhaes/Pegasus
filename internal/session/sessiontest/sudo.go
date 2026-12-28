@@ -46,7 +46,7 @@ func (f *FakeIntegratedServer) RunsSudo(password string) {
 			return 0
 		}
 		shell := f.Shell(0)
-		print(shell.sudoPrompt())
+		print(shell.SudoPrompt())
 		typed, _ := shell.readUntil("\r")
 		if typed != password+"\r" {
 			print("\r\nsudo: 1 incorrect password attempt\r\n")
@@ -57,7 +57,10 @@ func (f *FakeIntegratedServer) RunsSudo(password string) {
 	}
 }
 
-func (f *FakeIntegratedShell) sudoPrompt() string {
+// SudoPrompt returns the prompt that the integration of this shell gave sudo.
+//
+//	print(server.Shell(0).SudoPrompt())
+func (f *FakeIntegratedShell) SudoPrompt() string {
 	_, after, _ := strings.Cut(f.Typed(), "export SUDO_PROMPT='")
 	prompt, _, _ := strings.Cut(after, "'")
 	return prompt
