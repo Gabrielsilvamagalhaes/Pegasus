@@ -50,7 +50,7 @@ func TestTakeoverMeetsThePromptAtAnyMoment(t *testing.T) {
 					}
 					desk.press(t, "\x04")
 					desk.handBack(t)
-					desk.expectRun(t, "tr -d '\\n' < "+file, "", 0)
+					desk.expectOnlyEnters(t, file)
 				}
 			})
 		}
@@ -71,7 +71,7 @@ func TestTakeoverAfterAKeyThatShowsAPrompt(t *testing.T) {
 			desk.tryUntilTheProgramRuns(t, server, "\r")
 			desk.press(t, "\x04")
 			desk.handBack(t)
-			desk.expectRun(t, "tr -d '\\n' < "+file, "", 0)
+			desk.expectOnlyEnters(t, file)
 		}
 	})
 }
@@ -190,6 +190,15 @@ func TestTakeoverEndsWithAnEmptyLineAfterAChangeOfTheHooks(t *testing.T) {
 			t.Errorf("the user sees what Pegasus does in %q", screen)
 		}
 	})
+}
+
+// expectOnlyEnters checks that nothing but Enter got to the "cat -v" that wrote
+// file. The user of these tests presses Enter at any moment: one that arrives
+// while the line editor still reads keeps its carriage return, which cat -v
+// writes as ^M. What Pegasus types would show as other characters.
+func (d *commandDesk) expectOnlyEnters(t *testing.T, file string) {
+	t.Helper()
+	d.expectRun(t, `sed 's/\^M//g' `+file+` | tr -d '\n'`, "", 0)
 }
 
 func (d *commandDesk) awaitBlock(t *testing.T, want session.HandBackBlock) {
