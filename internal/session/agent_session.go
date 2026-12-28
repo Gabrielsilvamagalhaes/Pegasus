@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -36,7 +37,7 @@ var (
 // Limits of what agents open, all clients together: a client that reconnects is
 // a new one, so a limit per client would be none. They keep an agent in a loop
 // from flooding the user with questions, and the account on the server from
-// being locked by refused logins.
+// being locked by refused logins. The share of one client in them is in owner.go.
 const (
 	// MaxAgentOpeningsPerHost and MaxAgentOpenings count the calls of Open that
 	// did not return yet, most of them waiting for the user.
@@ -137,6 +138,7 @@ type AgentSessions struct {
 	opening map[host.ID]int
 	// coolUntil holds the hosts that new openings must leave alone.
 	coolUntil map[host.ID]time.Time
+	ownership ownership
 }
 
 // NewAgentSessions returns the AgentSessions that opens through hosts, which
@@ -181,7 +183,7 @@ func (a *AgentSessions) Open(ctx context.Context, owner OwnerID, id host.ID) (ID
 	if err := a.requireEnabled(ctx, id); err != nil {
 		return "", err
 	}
-	if err := a.reserve(id); err != nil {
+	if err := a.reserve(owner, id); err != nil {
 		return "", err
 	}
 	opened, source, err := a.openReserved(ctx, owner, id)
@@ -195,7 +197,7 @@ func (a *AgentSessions) Open(ctx context.Context, owner OwnerID, id host.ID) (ID
 
 // openReserved gives the reservation of the host back.
 func (a *AgentSessions) openReserved(ctx context.Context, owner OwnerID, id host.ID) (ID, HostSource, error) {
-	defer a.unreserve(id)
+	defer a.unreserve(owner, id)
 	saved, err := a.hosts.find(ctx, id)
 	if errors.Is(err, host.ErrNotFound) {
 		return "", nil, hostNotEnabled(id)
@@ -270,6 +272,7 @@ func (a *AgentSessions) show(owner OwnerID, saved host.Host, id ID) {
 		listener(entry)
 	}
 	a.claim(owner, id)
+	a.tellOwned()
 }
 
 // Find returns a live session of owner. It fails with ErrUnknownSession for one
@@ -281,7 +284,7 @@ func (a *AgentSessions) show(owner OwnerID, saved host.Host, id ID) {
 //	found, err := agentSessions.Find(ctx, owner, id)
 func (a *AgentSessions) Find(ctx context.Context, owner OwnerID, id ID) (AgentSession, error) {
 	entry, running := a.registry.runningEntry(id)
-	if !running || !a.owns(owner, id) {
+	if !running || !a.mayUse(owner, id) {
 		return AgentSession{}, unknownToClient(id)
 	}
 	err := a.requireEnabled(ctx, entry.HostID)
@@ -379,7 +382,7 @@ func hostNotEnabled(id host.ID) error {
 }
 
 // reserve counts a new opening, unless it would go past a limit.
-func (a *AgentSessions) reserve(id host.ID) error {
+func (a *AgentSessions) reserve(owner OwnerID, id host.ID) error {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	maps.DeleteFunc(a.coolUntil, func(_ host.ID, until time.Time) bool { return !a.clock.Now().Before(until) })
@@ -387,10 +390,11 @@ func (a *AgentSessions) reserve(id host.ID) error {
 	for _, count := range a.opening {
 		pending += count
 	}
-	if err := a.limitReached(id, pending); err != nil {
+	if err := cmp.Or(a.limitReached(id, pending), a.clientLimitReached(owner)); err != nil {
 		return fmt.Errorf("open a session on host %q: %w", id, err)
 	}
 	a.opening[id]++
+	a.ownership.startOpening(owner)
 	return nil
 }
 
@@ -411,9 +415,10 @@ func (a *AgentSessions) limitReached(id host.ID, pending int) error {
 	}
 }
 
-func (a *AgentSessions) unreserve(id host.ID) {
+func (a *AgentSessions) unreserve(owner OwnerID, id host.ID) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
+	a.ownership.endOpening(owner)
 	a.opening[id]--
 	if a.opening[id] == 0 {
 		delete(a.opening, id)

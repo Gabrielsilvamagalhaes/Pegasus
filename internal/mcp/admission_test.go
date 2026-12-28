@@ -73,7 +73,9 @@ func fillSeats(t *testing.T, server runningServer, observer *FakeClientObserver)
 	t.Helper()
 	seated := []net.Conn{}
 	for range maxClients {
-		seated = append(seated, dial(t, server.socket))
+		connection := dial(t, server.socket)
+		send(t, connection, helloMessage)
+		seated = append(seated, connection)
 		receive(t, observer.Connected)
 	}
 	return seated
@@ -92,12 +94,7 @@ func TestAnAgentTooManyIsToldSo(t *testing.T) {
 	_ = seated[0].Close()
 	receive(t, observer.Disconnected)
 	// The seat is free a moment after the observers heard.
-	deadline := time.Now().Add(10 * time.Second)
-	for tryHandshake(t, server.socket) != nil {
-		if time.Now().After(deadline) {
-			t.Fatal("no agent could connect after a seat was freed")
-		}
-	}
+	awaitHandshake(t, server.socket)
 }
 
 func TestAgentsBeyondTheRefusalsAreHungUpOn(t *testing.T) {

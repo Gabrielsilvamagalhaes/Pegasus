@@ -13,9 +13,15 @@ import (
 const CloseSessionName ToolName = "close_session"
 
 // unknownSessionText does not tell a session of another client from one that
-// never existed.
-const unknownSessionText = "You have no open session with this session_id. " +
+// never existed: it says whose sessions the agent can use, and not whether this
+// one is there.
+const unknownSessionText = "You have no open session with this session_id. " + ownSessionsOnlyText + " " +
 	"It may have ended, or the user closed it or disabled its host. Use list_sessions to see your open sessions."
+
+// ownSessionsOnlyText is for an agent that connected again, or got the session_id
+// from another one.
+const ownSessionsOnlyText = "A session belongs to the connection that opened it: no other agent can use it, " +
+	"and neither can you after you reconnect. Its tab then stays open for the user."
 
 // AgentSessionCloser closes a session of an agent client, together with its
 // tab. *session.AgentSessions implements it.

@@ -376,10 +376,10 @@ func TestABurstOfCallsAsksTheUserOncePerHost(t *testing.T) {
 
 func TestOnlyThreeOpeningsWaitAtTheSameTime(t *testing.T) {
 	desk := newAgentDesk(t)
-	agent, other := desk.connect(t), desk.connect(t)
+	busy, other := []*mcpsdk.ClientSession{desk.connect(t), desk.connect(t)}, desk.connect(t)
 	pending := []<-chan *mcpsdk.CallToolResult{}
 	for number := range 3 {
-		pending = append(pending, startOpening(t, agent, desk.enabledHost(t, fmt.Sprint("web-", number)).ID))
+		pending = append(pending, startOpening(t, busy[number%2], desk.enabledHost(t, fmt.Sprint("web-", number)).ID))
 		receive(t, desk.user.Asked)
 	}
 	last := desk.enabledHost(t, "one-too-many")
@@ -396,13 +396,14 @@ func TestOnlyThreeOpeningsWaitAtTheSameTime(t *testing.T) {
 func TestEightSessionsAreTheLimitEvenAfterReconnecting(t *testing.T) {
 	desk := newAgentDesk(t)
 	enabled := desk.enabledHost(t, "web-1")
-	agent := desk.connect(t)
-	opened := session.ID("")
-	for range 8 {
-		opened = desk.open(t, agent, enabled.ID)
+	agents, opened := []*mcpsdk.ClientSession{desk.connect(t), desk.connect(t)}, session.ID("")
+	for number := range 8 {
+		opened = desk.open(t, agents[number%2], enabled.ID)
 	}
-	_ = agent.Close()
-	receive(t, desk.observer.Disconnected)
+	for _, agent := range agents {
+		_ = agent.Close()
+		receive(t, desk.observer.Disconnected)
+	}
 	again := desk.connect(t)
 	expectLimit(t, receive(t, startOpening(t, again, enabled.ID)), "8 sessions")
 	if desk.ssh.Dialled != 8 || len(desk.user.Asked) != 0 {
@@ -416,9 +417,9 @@ func TestEightSessionsAreTheLimitEvenAfterReconnecting(t *testing.T) {
 
 func TestOpeningsInProgressCountAsSessions(t *testing.T) {
 	desk := newAgentDesk(t)
-	agent := desk.connect(t)
+	agent, other := desk.connect(t), desk.connect(t)
 	for number := range session.MaxAgentSessions - 1 {
-		desk.open(t, agent, desk.enabledHost(t, fmt.Sprint("live-", number)).ID)
+		desk.open(t, []*mcpsdk.ClientSession{agent, other}[number%2], desk.enabledHost(t, fmt.Sprint("live-", number)).ID)
 	}
 	last := startOpening(t, agent, desk.enabledHost(t, "last").ID)
 	receive(t, desk.user.Asked)

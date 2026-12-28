@@ -54,6 +54,7 @@ func NewListSessionsTool(sessions AgentSessionLister) Tool {
 	text := toolText{
 		name: ListSessionsName,
 		description: "Lists your open terminal sessions, with their host and who controls each. " +
+			"Those of other agents are not in it, nor are yours from before you reconnected. " +
 			"A session that is missing has ended or is out of your reach: " +
 			"the user can close its tab or disable its host at any time.",
 		readOnly: true,

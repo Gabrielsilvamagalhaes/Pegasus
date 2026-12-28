@@ -79,14 +79,16 @@ func (g *transferGate) Pass(ctx context.Context, call ToolCall, next ToolHandler
 	if !isTransfer {
 		return next(ctx, call)
 	}
-	if !g.reserve(asked.sessionID) {
-		return nil, &AgentError{Message: transferBusyText}
-	}
-	defer g.free(asked.sessionID)
 	found, err := g.sessions.Find(ctx, session.OwnerID(call.Client), asked.sessionID)
 	if err != nil {
 		return nil, ownedSessionFailure(err)
 	}
+	// After Find: "busy" would tell another client that the session exists, and its
+	// call would hold up those of the owner (issue #23).
+	if !g.reserve(asked.sessionID) {
+		return nil, &AgentError{Message: transferBusyText}
+	}
+	defer g.free(asked.sessionID)
 	if found.Control == session.ControllerUser {
 		return TransferOutput{Status: StatusUserInControl, Notice: transferControlNotice}, nil
 	}
