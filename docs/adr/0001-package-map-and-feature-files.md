@@ -394,11 +394,15 @@ gets an agent is in "Sharing a tab of the user".
   otherwise, so that connections which say nothing cannot hold the 32 seats (`client_registry_arrival.go`).
   After the handshake there is no limit: a conversation can be idle for hours, and an agent does not start
   its relay again. Whoever may open the socket is the user, so 32 real handshakes still fill it.
-- A session belongs to the client that opened it. `AgentSessions.Find` is the only way from a tool to a
-  session, and `mayUse` (`session/owner.go`) its only rule. A gate looks for the session with it before
-  it says anything else about the call. For a session of another client the agent reads the same text as
-  for an ID that nobody has: that its sessions are the ones this connection opened, and not whether this
+- A session belongs to the client that opened it, and a tab of the user to the one they share it with, for
+  as long as they do. `AgentSessions.Find` is the only way from a tool to a session, and `mayUse`
+  (`session/owner.go`) its only rule. A gate looks for the session with it before it says anything else
+  about the call. For a session of another client, one that ended and a tab that is not shared anymore the
+  agent reads the same text as for an ID that nobody has: whose sessions it can use, and not whether this
   one exists.
+- Only a connected client can own a session, which `AgentSessions` decides in one step with `Connect` and
+  `Release`. The panic button cuts an `open_session` short while the session still opens, and the client
+  can be gone before that is done. What it opened then goes to the user.
 - When a client leaves, its calls are cancelled first, which withdraws its requests and drops what was not
   typed yet. Then `Release` leaves its terminals to the user for good. A command that runs goes on, and the
   audit hears how it ends. No client gets such a session, neither another one nor the same agent after it
@@ -407,10 +411,17 @@ gets an agent is in "Sharing a tab of the user".
 - One client has at most six of the eight sessions, and two of the three openings in progress. A session has
   one request that waits, so at most six of those eight. This keeps a greedy agent from leaving nothing to
   the others. It does not stop one that connects many times or reconnects: every connection is a client.
-  Only the limits of all clients together hold for that, and sessions without an owner count for them.
+  Only the limits of all clients together hold for that, and sessions without an owner count for them. A tab
+  that the user shares counts for its client in both limits, and is refused when one is reached.
+- After a login on a host was refused, or a question about it was not answered, agents can open nothing on
+  that host for 60 seconds. This holds for all clients, so one of them can pause a host for the others. That
+  is on purpose: the pause protects the account of the user on the server from being locked, and their
+  screen from the same question over and over. If it were for each client, an agent would only have to
+  connect again to get around it.
 - The panic button and the switch of a host are for all clients at once.
 - The window shows how many agents are connected, and for each the start of the ID in the audit log, the
-  time it connected and how many sessions it has. The name that an agent gives itself is not shown, as it
+  time it connected and how many sessions it has. Of the tabs of the user only those shared with an agent
+  count there, and nothing tells which they are. The name that an agent gives itself is not shown, as it
   proves nothing. `agentclients:changed` has no data: the frontend asks for the list again.
 
 ### What a file transfer guarantees
@@ -536,14 +547,15 @@ approving the request of an agent (`attach_session`). `AgentSessions.Share` is t
 tool calls it but through `TabOffer.Accept`, after the approval.
 
 - A shared session belongs to one client, in `AgentSessions.owners`, as one that the client opened. So
-  `Find` finds it, and every tool and gate treats it alike. It counts for `MaxAgentSessions`. The
+  `Find` finds it, and every tool and gate treats it alike. It counts for `MaxAgentSessions` and for
+  `MaxAgentSessionsPerClient`. The
   audit marks its commands and file transfers (`shared`), and `list_sessions` marks it too. The user
   shares without a call, so the audit gate asks `AgentSessions.IsSharedWith` whose tab it is. From the
   moment sharing stops its ID is recorded as `invalid`, as any that is no session of the client.
 - It can be shared when it is of a saved host with the "allow agent" switch on, has shell integration
   and showed its first prompt. `ShareRefusal` lists the reasons against it.
-- With one agent connected the user shares with that one. With more they choose, by the ID in the audit
-  log, the time it connected and how many sessions it has. An agent has no name that proves anything.
+- With one agent connected the user shares with that one. With more they choose from the list that the
+  window shows of the connected agents (`AgentClientsService`), by the same ID, time and number of sessions.
 - An agent asks for "a tab on this host", never for a tab: there is no ID to guess, and no answer says
   which tabs there are. The one thing it learns without the user is whether there is any that could be
   shared. The question is shown in the tab opened last, and the user chooses among all of the host.
