@@ -1,6 +1,7 @@
 import { Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
+import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
@@ -19,6 +20,8 @@ import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
+import { agentClientsServiceKey } from './agentclients/agentClientsService'
+import { createWailsAgentClientsService } from './agentclients/wailsAgentClientsService'
 import { agentTabServiceKey, createWailsAgentTabService } from './agenttab/agentTabService'
 import { approvalServiceKey } from './approval/approvalService'
 import { createWailsApprovalService } from './approval/wailsApprovalService'
@@ -74,6 +77,7 @@ export function provideServices(app: App): void {
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
+  app.provide(agentClientsServiceKey, createWailsAgentClientsService(agentClientsBindings, Events))
   app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
   app.provide(approvalServiceKey, createWailsApprovalService(approvalBindings, Events))
   app.provide(

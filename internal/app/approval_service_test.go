@@ -22,11 +22,13 @@ type FakeApprovalScreen struct {
 }
 
 func (f FakeApprovalScreen) emit(_ string, data ...any) bool {
-	switch event := data[0].(type) {
-	case ApprovalAsked:
-		f.Asked <- event
-	case ApprovalSettled:
-		f.Settled <- event
+	for _, sent := range data {
+		switch event := sent.(type) {
+		case ApprovalAsked:
+			f.Asked <- event
+		case ApprovalSettled:
+			f.Settled <- event
+		}
 	}
 	return true
 }

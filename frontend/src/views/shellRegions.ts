@@ -1,4 +1,5 @@
 import type { Component } from 'vue'
+import AgentClientsSection from '../components/agentclients/AgentClientsSection.vue'
 import ApprovalSection from '../components/approval/ApprovalSection.vue'
 import AuditSection from '../components/audit/AuditSection.vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
@@ -35,6 +36,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'tabs', content: CloseWindowDialog },
   { region: 'header', content: PanicControl },
   { region: 'header', content: ClaudeCodeSection },
+  { region: 'header', content: AgentClientsSection },
   { region: 'header', content: AuditSection },
   { region: 'header', content: ApprovalSection },
   { region: 'workspace', content: HostKeyPrompt },

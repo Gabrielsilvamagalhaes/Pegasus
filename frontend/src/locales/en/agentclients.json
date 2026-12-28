@@ -1,0 +1,9 @@
+{
+  "title": "Connected agents",
+  "connected": "Connected agents: {count}",
+  "none": "No agent is connected.",
+  "agent": "Agent {id}",
+  "since": "Connected since {time}",
+  "sessions": "No open sessions | 1 open session | {count} open sessions",
+  "ownership": "Each conversation with an agent is one connection, and works only in its own sessions. When it ends, its tabs stay open for you."
+}

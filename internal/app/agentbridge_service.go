@@ -61,6 +61,7 @@ func agentGates(deps dependencies) []mcp.Gate {
 func agentObservers(deps dependencies) []mcp.ClientObserver {
 	return []mcp.ClientObserver{
 		mcp.NewSessionReleaser(deps.agentSessions),
+		deps.clientNews,
 	}
 }
 
