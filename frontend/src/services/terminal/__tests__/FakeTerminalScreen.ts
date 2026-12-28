@@ -1,3 +1,4 @@
+import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import type { TerminalScreen } from '../terminalScreen'
 import type { TerminalShortcut } from '../terminalShortcuts'
@@ -8,6 +9,7 @@ import type { TerminalShortcut } from '../terminalShortcuts'
  */
 export class FakeTerminalScreen implements TerminalScreen {
   drawn = ''
+  readonly marks: CommandMark[] = []
   selected = ''
   fontSize = 0
   focused = false
@@ -16,8 +18,9 @@ export class FakeTerminalScreen implements TerminalScreen {
   private resizeListener: (size: TerminalSize) => void = () => {}
   private shortcutListener: (shortcut: TerminalShortcut) => void = () => {}
 
-  write(chunk: Uint8Array, onParsed: () => void): void {
+  write(chunk: Uint8Array, onParsed: () => void, marks: readonly CommandMark[] = []): void {
     this.drawn += new TextDecoder().decode(chunk)
+    this.marks.push(...marks)
     onParsed()
   }
 

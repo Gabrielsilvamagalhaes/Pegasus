@@ -1,0 +1,16 @@
+import { useI18n } from 'vue-i18n'
+import type { BlockTexts } from '../../services/terminal/blocks/blockLayers'
+
+/**
+ * What the blocks of commands in a terminal say, for the module that draws them.
+ *
+ * @example const { copyOutput } = useBlockTexts()
+ */
+export function useBlockTexts(): BlockTexts {
+  const { t } = useI18n()
+  return {
+    agent: t('blocks.agent'),
+    copyOutput: t('blocks.copyOutput'),
+    exitCode: (code) => t('blocks.exitCode', { code }),
+  }
+}
