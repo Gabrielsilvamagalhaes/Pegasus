@@ -101,6 +101,31 @@ func TestTheRestFollowsTheFirstLetterOnceThatIsShown(t *testing.T) {
 	}
 }
 
+// The letter counts as shown only where the cursor was, and with the cursor right after it:
+// a program can draw the same line and wait somewhere else.
+func TestTheEchoOfALetterIsWhereTheCursorWas(t *testing.T) {
+	run := &commandRun{}
+	asked := inputScreen{run: run, lines: "Menu\nGo on? ", column: 7}
+	below := inputScreen{run: run, lines: "Go on?", column: 0}
+	for name, tc := range map[string]struct {
+		before, now inputScreen
+		want        bool
+	}{
+		"right after it":        {asked, inputScreen{run: run, lines: "Menu\nGo on? y", column: 8}, true},
+		"on an empty line":      {below, inputScreen{run: run, lines: "Go on?\ny", column: 1}, true},
+		"the cursor stays":      {asked, inputScreen{run: run, lines: "Menu\nGo on? y", column: 7}, false},
+		"the cursor goes on":    {asked, inputScreen{run: run, lines: "Menu\nGo on? y", column: 9}, false},
+		"the cursor goes back":  {asked, inputScreen{run: run, lines: "Menu\nGo on? y", column: 0}, false},
+		"stays on an empty one": {below, inputScreen{run: run, lines: "Go on?\ny", column: 0}, false},
+		"behind the text":       {below, inputScreen{run: run, lines: "Go on?y", column: 1}, false},
+		"another command":       {asked, inputScreen{run: &commandRun{}, lines: "Menu\nGo on? y", column: 8}, false},
+	} {
+		if got := tc.now.isEchoOf(tc.before, "y"); got != tc.want {
+			t.Errorf("%s: isEchoOf() = %t, want %t", name, got, tc.want)
+		}
+	}
+}
+
 // Issue #21: a password asked for in a command of sudo. The terminal says nothing of it.
 func TestAProgramUnderSudoThatHidesTheAnswerGetsOneLetterAndNoLine(t *testing.T) {
 	for name, react := range map[string]func(*askingTerminal){
