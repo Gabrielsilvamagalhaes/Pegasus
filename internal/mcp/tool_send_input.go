@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -83,8 +84,15 @@ func NewSendInputTool(sessions AgentInputTyper) Tool {
 
 // inputOutcome is what the audit says about an input: completed means typed.
 func inputOutcome(err error) audit.Outcome {
-	if err == nil {
+	first := (*session.FirstKeyError)(nil)
+	switch {
+	case err == nil:
 		return audit.OutcomeCompleted
+	case errors.As(err, &first):
+		return audit.OutcomeFirstKeyTyped
+	case errors.Is(err, session.ErrCommandOutcomeUnknown):
+		return audit.OutcomeUnknown
+	default:
+		return audit.OutcomeNotRun
 	}
-	return audit.OutcomeUnknown
 }

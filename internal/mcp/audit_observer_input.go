@@ -43,6 +43,8 @@ type inputEntry struct {
 	// when the shell got it.
 	isWarned bool
 	isLeft   bool
+	// firstKey is the line about the only key that was typed, if that is so.
+	firstKey string
 	isClosed bool
 	// outcome is OutcomeNotRun until the keys left.
 	outcome audit.Outcome
@@ -168,6 +170,9 @@ func (e *inputEntry) input() SendInputInput {
 
 // writeText runs under the mutex.
 func (e *inputEntry) writeText(text string) error {
+	if e.firstKey != "" {
+		text += "\n" + e.firstKey
+	}
 	if e.isWarned {
 		text += "\n" + warnedInputText
 	}
@@ -183,11 +188,12 @@ func (e *inputEntry) writeText(text string) error {
 	return nil
 }
 
-// noteInputTyped tells the entry that the keys left, or may have. A text that nobody knew
-// about before was shown by the program then, so it is no secret.
+// noteInputTyped tells the entry that the keys left, or may have, or that only the first one
+// did. A text that nobody knew about before was shown by the program when all of it left, so
+// it is no secret.
 func noteInputTyped(ctx context.Context, err error) {
-	entry := inputEntryOf(ctx)
-	if entry == nil || err != nil && !errors.Is(err, session.ErrCommandOutcomeUnknown) {
+	entry, outcome := inputEntryOf(ctx), inputOutcome(err)
+	if entry == nil || outcome == audit.OutcomeNotRun {
 		return
 	}
 	if err == nil {
@@ -195,7 +201,11 @@ func noteInputTyped(ctx context.Context, err error) {
 	}
 	entry.mutex.Lock()
 	defer entry.mutex.Unlock()
-	entry.outcome = inputOutcome(err)
+	entry.outcome = outcome
+	if first := (*session.FirstKeyError)(nil); errors.As(err, &first) {
+		entry.firstKey = firstKeyText(first)
+		_ = entry.rewriteText() // a failure is in the log
+	}
 	if entry.isClosed {
 		entry.write()
 	}

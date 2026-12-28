@@ -25,6 +25,7 @@ test.each([
   ['allowed_by_policy', 'completed', 'Needs no approval', 'Typed'],
   ['denied', 'not_run', 'Denied', 'Not typed'],
   ['approved', 'unknown', 'Approved', 'May have been typed'],
+  ['approved', 'first_key_typed', 'Approved', 'Only the first key typed'],
 ] as const)('tells an input that was %s from a command', (decision, outcome, who, what) => {
   const wrapper = mount(AuditEntryRow, {
     props: { entry: auditEntry({ isInput: true, decision, outcome, exitCode: null }) },

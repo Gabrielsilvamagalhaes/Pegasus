@@ -27,7 +27,8 @@
     "running": "Still running when last seen",
     "completed": "Completed",
     "not_run": "Did not run",
-    "unknown": "Outcome unknown"
+    "unknown": "Outcome unknown",
+    "first_key_typed": "Only the first key typed"
   },
   "errors": {
     "storage": "The audit log could not be read: {detail}"

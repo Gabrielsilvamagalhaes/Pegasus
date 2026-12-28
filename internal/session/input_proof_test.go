@@ -126,6 +126,25 @@ func TestTheEchoOfALetterIsWhereTheCursorWas(t *testing.T) {
 	}
 }
 
+func expectFirstKey(t *testing.T, err error, want FirstKeyError) {
+	t.Helper()
+	if first := (*FirstKeyError)(nil); !errors.As(err, &first) || *first != want {
+		t.Errorf("error = %v, want %+v", err, want)
+	}
+}
+
+// Issue #21: a program that reads one key acts on it and ends, which is no reason to say
+// that nothing was typed.
+func TestAProgramThatEndsOnTheFirstKeyGotIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		asking := newRelayedTerminal(t)
+		seen := asking.look(t)
+		go asking.answers("q", func() { asking.prints("D;0", asking.run.id) })
+		expectFirstKey(t, asking.types(t.Context(), AgentInput{Text: "quit", Keys: "enter"}, seen), FirstKeyError{Key: "q"})
+		asking.expectTyped(t, "q")
+	})
+}
+
 // Issue #21: a password asked for in a command of sudo. The terminal says nothing of it.
 func TestAProgramUnderSudoThatHidesTheAnswerGetsOneLetterAndNoLine(t *testing.T) {
 	for name, react := range map[string]func(*askingTerminal){
@@ -141,10 +160,11 @@ func TestAProgramUnderSudoThatHidesTheAnswerGetsOneLetterAndNoLine(t *testing.T)
 			seen := asking.look(t)
 			go asking.answers("y", func() { react(asking) })
 			err := asking.types(t.Context(), yes, seen)
-			if !errors.Is(err, ErrHidden) || !errors.Is(err, ErrSecretAsked) || errors.Is(err, ErrScreenChanged) {
-				t.Errorf("%s: error = %v, want ErrHidden", name, err)
-			}
+			expectFirstKey(t, err, FirstKeyError{Key: "y", IsErased: true})
 			asking.expectTyped(t, "y"+eraseLineKey)
+			if line := asking.look(t).line; line != (AgentLine{Text: "y", IsEdited: true}) {
+				t.Errorf("%s: line = %+v, want it kept: a program can ignore Ctrl+U", name, line)
+			}
 		})
 	}
 }
@@ -154,9 +174,7 @@ func TestTheUserComesBetweenTheFirstLetterAndTheRest(t *testing.T) {
 		asking := newRelayedTerminal(t)
 		seen := asking.look(t)
 		go asking.answers("y", func() { press(t, asking.commandTerminal, "k"); asking.shows("yk") })
-		if err := asking.types(t.Context(), yes, seen); !errors.Is(err, ErrUserInControl) {
-			t.Errorf("error = %v, want ErrUserInControl", err)
-		}
+		expectFirstKey(t, asking.types(t.Context(), yes, seen), FirstKeyError{Key: "y"})
 		asking.expectTyped(t, "yk")
 	})
 }
@@ -168,9 +186,7 @@ func TestACallThatEndsAfterTheFirstLetterLeavesNoneBehind(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		seen := asking.look(t)
 		go asking.answers("y", stop)
-		if err := asking.types(ctx, yes, seen); !errors.Is(err, ErrHidden) {
-			t.Errorf("error = %v, want ErrHidden", err)
-		}
+		expectFirstKey(t, asking.types(ctx, yes, seen), FirstKeyError{Key: "y", IsErased: true})
 		asking.expectTyped(t, "y"+eraseLineKey)
 	})
 }

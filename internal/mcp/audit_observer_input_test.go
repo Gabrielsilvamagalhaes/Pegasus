@@ -43,8 +43,11 @@ func TestAnInputUnderSudoIsRecordedOnceItWasShown(t *testing.T) {
 	desk := newInputDesk(t, sessiontest.TerminalRunsSudo).waiting(t)
 	results := desk.send(t.Context(), SendInputInput{Text: "hunter2", Keys: "enter"})
 	desk.answer(t, approval.Approved)
-	expectRefusal(t, receive(t, results), hiddenText)
-	desk.expectInputEntry(t, "text: "+withheldText+"\nkeys: \"enter\"", ApprovedByUser, audit.OutcomeNotRun)
+	output := answered[RunCommandOutput](t, receive(t, results))
+	if output.Status != StatusFirstKeyTyped || !strings.Contains(output.Notice, `"h"`) || !strings.Contains(output.Notice, "Ctrl+U followed") || strings.Contains(output.Notice, notTyped) {
+		t.Errorf("send_input = %+v, want the key that was typed", output)
+	}
+	desk.expectInputEntry(t, "text: "+withheldText+"\nkeys: \"enter\"\n"+`Only the first key was typed: "h". Ctrl+U followed, to take it back.`, ApprovedByUser, audit.OutcomeFirstKeyTyped)
 	expectLimit(t, receive(t, desk.send(t.Context(), SendInputInput{Text: "hunter2\n"})), "For Enter write enter in keys")
 	desk.expectInputEntry(t, "text: "+withheldText, Undecided, audit.OutcomeNotRun)
 
@@ -53,7 +56,27 @@ func TestAnInputUnderSudoIsRecordedOnceItWasShown(t *testing.T) {
 	desk.awaitTyped(t, "\x15y")
 	desk.ssh.Shell(0).Print("y")
 	receive(t, results)
-	desk.expectInputEntry(t, yesRecorded, ApprovedByUser, audit.OutcomeCompleted)
+	// The first key may still be on the line, so Enter comes with the warning.
+	desk.expectInputEntry(t, yesWarned, ApprovedByUser, audit.OutcomeCompleted)
+}
+
+// Issue #21: a program under sudo took one key without showing it, acted on it and ended.
+// The agent read that nothing was typed, and the audit said so too.
+func TestAKeyThatEndsTheProgramIsRecordedAsTyped(t *testing.T) {
+	desk := newInputDesk(t, sessiontest.TerminalRunsSudo)
+	desk.readsKey.Store(true)
+	desk.waiting(t)
+	results := desk.send(t.Context(), SendInputInput{Text: "quit", Keys: "enter"})
+	desk.answer(t, approval.Approved)
+	output := answered[RunCommandOutput](t, receive(t, results))
+	if output.Status != StatusFirstKeyTyped || !strings.Contains(output.Notice, `"q"`) {
+		t.Errorf("send_input = %+v, want the key that was typed", output)
+	}
+	entries := recorded(t, desk.journal)
+	last := entries[len(entries)-1]
+	if expectEntry(t, last, ApprovedByUser, audit.OutcomeFirstKeyTyped, -1); !strings.Contains(last.Command, "\n"+`Only the first key was typed: "q".`) {
+		t.Errorf("entry = %q, want the key", last.Command)
+	}
 }
 
 func (d *inputDesk) awaitTyped(t *testing.T, end string) {
@@ -98,7 +121,7 @@ func TestTheRecordTellsThatTheShellGotTheInput(t *testing.T) {
 func TestOnlyALookAtTheProgramGivesTheTextAway(t *testing.T) {
 	for _, failure := range []error{
 		session.ErrNothingRunning, session.ErrUserInControl, session.ErrHandedBack, session.ErrUnknownSession, session.ErrScreenChanged,
-		session.ErrSecretAsked, session.ErrEchoUnknown, session.ErrAnsweringSudo, session.ErrHidden, errors.New("anything else"),
+		session.ErrSecretAsked, session.ErrEchoUnknown, session.ErrAnsweringSudo, errors.New("anything else"),
 	} {
 		journal := &FakeAuditJournal{}
 		entry := &inputEntry{gate: &auditGate{journal: journal}}

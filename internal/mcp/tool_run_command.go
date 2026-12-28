@@ -91,7 +91,7 @@ func (RunCommandInput) toolInput() {}
 //
 //	mcp.RunCommandOutput{Status: mcp.StatusDenied}
 type RunCommandOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control, handed_back or sudo_password_misdirected; run_command_output also has no_command and outcome_unknown, and send_input screen_changed and answering_sudo"`
+	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control, handed_back or sudo_password_misdirected; run_command_output also has no_command and outcome_unknown, and send_input screen_changed, answering_sudo and first_key_typed"`
 	// ExitCode is nil unless the command completed.
 	ExitCode  *int   `json:"exit_code,omitempty" jsonschema:"only for a completed command"`
 	Output    string `json:"output" jsonschema:"what the command printed, without escape sequences"`
