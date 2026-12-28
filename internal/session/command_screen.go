@@ -42,11 +42,15 @@ func (t *commandTerminal) recordShown(drawn []byte) []byte {
 	if t.control == nil {
 		return drawn
 	}
-	if readable := t.passwordLine.readable(drawn); t.control.hasAgent() && !t.isUnseen {
+	t.recordReadable(t.passwordLine.readable(drawn))
+	return drawn
+}
+
+func (t *commandTerminal) recordReadable(readable []byte) {
+	if t.control.hasAgent() && !t.isUnseen {
 		t.recordTurn(readable)
 		t.shown.raw = append(t.shown.raw, readable...)
 	}
-	return drawn
 }
 
 // readScreen looks at who is in control and takes what was shown so far in one

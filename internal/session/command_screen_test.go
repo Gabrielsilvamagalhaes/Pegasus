@@ -119,6 +119,9 @@ func TestNothingAfterTheSudoPromptIsReadable(t *testing.T) {
 					press(t, terminal, "h")
 				}
 				terminal.receive([]byte(feedback))
+				if isTakenOver {
+					press(t, terminal, "\r")
+				}
 				terminal.receive([]byte("\r\nroot\r\n" + terminal.sudoPrompt + feedback + "\r\nlast\r\n"))
 				terminal.prints("D;0", run.id)
 				terminal.prints("A;1", terminal.key)

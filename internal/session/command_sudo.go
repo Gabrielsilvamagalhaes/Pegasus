@@ -1,22 +1,11 @@
 package session
 
-import (
-	"bytes"
-	"strings"
-	"unicode"
-	"unicode/utf8"
-)
-
-// feedbackSigns are what programs show in place of the letters of a password.
-const feedbackSigns = "*\u2022\u25cf"
+import "bytes"
 
 // sudoFilter leaves out what a terminal shows after the prompt of sudo, up to the
 // end of the line. It stands for the password: sudo can show a sign for each
 // letter and wipe them with blanks, and either tells how long it is (issue #20).
-//
-// It does the same from the first sign that answers a key of the user, whatever
-// asked for the password: "sudo -p" and other programs have a prompt of their own.
-// A terminal with the echo on shows the key itself (issue #22, f87).
+// typed does that for whatever else asks the user, such as "sudo -p".
 //
 // It works on the stream and not on the lines read later, so nothing that moves
 // the cursor over the prompt gets past it, and a recording that starts in the
@@ -29,32 +18,21 @@ type sudoFilter struct {
 	// line follows.
 	isAsking bool
 	line     secretLine
-	// isUnanswered is set by a key of the user until the terminal shows something.
-	isUnanswered bool
+	typed    typedLines
 }
 
-// noteKeys is told what the user typed, before the terminal answers. Enter can
-// come before the answer to the letters in front of it.
-func (s *sudoFilter) noteKeys(keys []byte) {
-	first := bytes.IndexFunc(keys, func(key rune) bool { return key > ' ' && unicode.IsPrint(key) })
-	if first >= 0 {
-		s.isUnanswered = !startsWithSign(keys[first:])
-	}
-}
+// noteKeys is told what the user typed, before the terminal answers.
+func (s *sudoFilter) noteKeys(keys []byte) { s.typed.noteKeys(keys) }
 
-func startsWithSign(shown []byte) bool {
-	sign, _ := utf8.DecodeRune(shown)
-	return strings.ContainsRune(feedbackSigns, sign)
-}
+// readable returns the part of raw that an agent may read, in memory of its own. Some
+// of it can come with a later part, or with pass.
+func (s *sudoFilter) readable(raw []byte) []byte { return s.withoutAnswers(s.typed.readable(raw)) }
 
-// readable returns the part of raw that an agent may read, in memory of its own.
-func (s *sudoFilter) readable(raw []byte) []byte {
-	if s.isUnanswered && len(raw) > 0 {
-		s.isUnanswered = false
-		if !s.isAsking && startsWithSign(raw) {
-			s.hide()
-		}
-	}
+// pass is a prompt of the shell that comes after every key of the user.
+func (s *sudoFilter) pass() []byte { return s.withoutAnswers(s.typed.pass()) }
+
+// withoutAnswers leaves out what follows the prompt of sudo.
+func (s *sudoFilter) withoutAnswers(raw []byte) []byte {
 	kept := []byte(nil)
 	for len(raw) > 0 {
 		if s.isAsking {
