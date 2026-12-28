@@ -12,6 +12,7 @@ import SearchSection from '../components/search/SearchSection.vue'
 import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
 import TabBar from '../components/tabs/TabBar.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
+import UpdateSection from '../components/update/UpdateSection.vue'
 import WindowStart from '../components/window/WindowStart.vue'
 
 /** The parts of the window a feature can put content in. */
@@ -42,6 +43,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'sidebar', content: TabBar },
   { region: 'sidebar', content: HostList },
   { region: 'sidebar', content: ClaudeCodeSection },
+  { region: 'sidebar', content: UpdateSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: CredentialNotice },
 ]

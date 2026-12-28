@@ -1,0 +1,51 @@
+{
+  "row": {
+    "current": "Pegasus {version}",
+    "available": "Update to {version}",
+    "downloading": "Downloading {version}: {percent}%",
+    "installing": "Installing {version}",
+    "installed": "Restart to finish",
+    "development": "Pegasus, development build",
+    "developmentVersion": "Pegasus {version}, development build"
+  },
+  "dialog": {
+    "title": "Update Pegasus",
+    "current": "Running version",
+    "available": "New version",
+    "automatic": "Check for updates automatically",
+    "automaticNote": "Once a day, Pegasus asks GitHub for the latest version. It sends nothing about you or your hosts.",
+    "close": "Close"
+  },
+  "step": {
+    "unknown": "Pegasus has not looked for a new version yet.",
+    "latest": "There is no newer version.",
+    "checking": "Asking GitHub for the latest version.",
+    "check": "Check now",
+    "offer": "Pegasus downloads {size} MB from GitHub, checks it, and your system asks for the administrator password. Your sessions stay open until you restart.",
+    "install": "Download and install",
+    "manual": "This system has no pkexec, so Pegasus cannot ask for the administrator password. Install the new version in a terminal, then close Pegasus and open it again:",
+    "downloading": "{received} of {size} MB downloaded",
+    "progress": "Download",
+    "cancel": "Cancel download",
+    "installing": "Your system asks for the administrator password, which Pegasus does not see, and then installs the new version. This can take a minute.",
+    "installed": "Pegasus {available} is installed. This window still runs {current}.",
+    "restartSessions": "No session is open. | Restarting ends {count} open session. | Restarting ends {count} open sessions.",
+    "restart": "Restart Pegasus"
+  },
+  "errors": {
+    "check": "Pegasus could not learn what the latest version is. {detail}",
+    "download": "The new version was not downloaded. {detail}",
+    "package_mismatch": "The download is not the file that GitHub describes, so it was not installed. Try again.",
+    "invalid_release": "The latest release cannot be checked, so Pegasus does not install it. {detail}",
+    "password_dismissed": "The password question was closed. Nothing was installed.",
+    "not_authorized": "Your system did not allow the installation. {detail}",
+    "apt_failed": "The installation failed. The last lines of apt were:\n{output}",
+    "no_pkexec": "This system has no pkexec, so Pegasus cannot ask for the administrator password.",
+    "not_updatable": "This is a development build. It is not updated from releases.",
+    "nothing_to_install": "There is nothing to install right now. Check for a new version again.",
+    "not_installed": "No new version is installed yet, so there is nothing to restart into.",
+    "more_sessions": "Another session was opened meanwhile. Restarting now ends {count}. Press Restart Pegasus again to agree.",
+    "setting_not_saved": "The choice was not saved: {detail}",
+    "unknown": "The update failed. {detail}"
+  }
+}
