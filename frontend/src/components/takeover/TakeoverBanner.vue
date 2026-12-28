@@ -91,11 +91,13 @@ strong {
   background: var(--surface-raised);
 }
 
+/* The buttons stay where they were. */
 .open {
+  align-items: flex-start;
   height: auto;
   min-height: 56px;
   max-height: 100%;
-  padding-block: 9px;
+  padding-block: 10px;
   overflow-y: auto;
 }
 
@@ -139,13 +141,43 @@ p {
   color: var(--text-muted);
 }
 
+/* The width of narrowWindow in useSidebarStore.ts. Who controls it stays readable. */
+@media (max-width: 760px) {
+  .takeover {
+    gap: 8px;
+    padding-left: 12px;
+  }
+
+  [data-holder='user'] .holder {
+    display: none;
+  }
+
+  .takeover :deep(button:not(.link)) {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .open {
+    flex-wrap: wrap;
+  }
+
+  .open p {
+    flex: 1 0 100%;
+    order: 1;
+  }
+
+  .open .link {
+    margin-left: auto;
+  }
+}
+
 /* The smallest window: one line, and the rest behind its button. */
 @media (max-height: 460px) {
   .takeover:not(.open) {
     height: 34px;
   }
 
-  button {
+  .takeover :deep(button) {
     min-height: 28px;
   }
 

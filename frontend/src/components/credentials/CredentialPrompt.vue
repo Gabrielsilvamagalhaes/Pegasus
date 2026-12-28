@@ -47,7 +47,7 @@ const saveText = computed(() =>
     <p v-if="question.opener === 'agent'">{{ t('credentials.prompt.agent') }}</p>
     <p role="status">{{ t(`credentials.kind.${question.kind}.${question.reason}`) }}</p>
     <template #options>
-      <label>
+      <label class="save">
         <input ref="saveInput" name="save-credential" type="checkbox" />
         {{ saveText }}
       </label>
@@ -59,5 +59,11 @@ const saveText = computed(() =>
 <style scoped>
 .other-host {
   font-weight: 600;
+}
+
+.save {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 </style>

@@ -165,6 +165,11 @@
   color: var(--text);
 }
 
+:where(dialog[open]) {
+  display: grid;
+  gap: 14px;
+}
+
 :where(dialog)::backdrop {
   background: rgb(18 22 31 / 70%);
 }

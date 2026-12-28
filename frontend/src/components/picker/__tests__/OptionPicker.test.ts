@@ -5,7 +5,7 @@ import type { PickerOption } from '../../../types/picker/pickerOption'
 import OptionPicker from '../OptionPicker.vue'
 
 const options: PickerOption[] = [
-  { key: 'a', title: 'db-1', detail: 'root@10.0.0.1:22', notes: ['prod', ''] },
+  { key: 'a', title: 'db-1', detail: 'root@10.0.0.1:22', notes: ['prod'] },
   { key: 'b', title: 'web-1' },
 ]
 

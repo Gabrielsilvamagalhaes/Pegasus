@@ -40,7 +40,10 @@ export function useServerPicker(
     key: `host-${host.id}`,
     title: host.name,
     detail: targetText(host),
-    notes: [host.tags.join(', '), allowed.value.has(host.id) ? t('agentaccess.allowed') : ''],
+    notes: [
+      host.tags.join(', '),
+      allowed.value.has(host.id) ? t('agentaccess.allowed') : '',
+    ].filter(Boolean),
   })
   const target = computed(() => (found.value.length ? null : typedTarget.value))
   return {

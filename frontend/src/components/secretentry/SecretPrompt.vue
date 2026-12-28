@@ -53,7 +53,7 @@ const { onSecretSubmit, onSecretInput, onDismissClick } = useSecretPrompt(
     </label>
     <slot name="options" />
     <div class="actions">
-      <button type="submit" :disabled="answering">{{ submitText }}</button>
+      <button type="submit" class="primary" :disabled="answering">{{ submitText }}</button>
       <button type="button" name="dismiss-credential" :disabled="answering" @click="onDismissClick">
         {{ cancelText }}
       </button>
@@ -72,7 +72,7 @@ form {
 
 .secret {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   color: var(--text-muted);
 }
 

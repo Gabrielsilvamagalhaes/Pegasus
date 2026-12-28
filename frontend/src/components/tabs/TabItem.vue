@@ -67,8 +67,8 @@ const title = computed(() => props.tab.label || t('tabs.bar.target', { ...props.
 .open {
   display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  justify-items: start;
   min-width: 0;
   min-height: 48px;
   padding: 6px 0 6px 6px;

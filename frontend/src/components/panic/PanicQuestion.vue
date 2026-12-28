@@ -44,6 +44,21 @@ span {
   text-align: center;
 }
 
+/* The width of narrowWindow in useSidebarStore.ts. */
+@media (max-width: 760px) {
+  .question {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    justify-items: start;
+  }
+
+  span {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: left;
+  }
+}
+
 .settling button {
   opacity: 0.6;
   cursor: default;

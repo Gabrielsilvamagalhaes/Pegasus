@@ -87,6 +87,7 @@ h2 {
 ul {
   display: grid;
   flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   align-content: start;
   min-height: 0;
