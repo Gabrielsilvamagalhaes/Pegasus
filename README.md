@@ -1,8 +1,43 @@
 # Pegasus
 
-Desktop SSH client with an MCP bridge that lets Claude Code work on a remote host without ever
-seeing credentials. Linux only. Under construction: today it opens one terminal from an address, a
-port, a user and a password.
+Desktop SSH client with an MCP bridge that lets Claude Code work on a remote host without being
+given its credentials. Linux only. This is a release candidate, not a stable version.
+
+## What it does
+
+As an SSH client:
+
+- Connects to a saved host or to an address you type, each session in a tab of its own. Saved hosts
+  have tags to filter by. A lost connection can be opened again in its tab, as a new session.
+- Logs in with a password or a private key file. Passwords and passphrases are saved in the system
+  keyring or asked for on each connection, never written to a file. The key file is not copied.
+- Asks you to confirm the host key of a server it does not know, and blocks the connection when a
+  stored key changes.
+- Forwards local ports, on `127.0.0.1`, while a session to the host is connected.
+
+For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
+
+- Eleven MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
+  `run_command_output`, `read_screen`, `send_input`, `upload_file`, `download_file` and
+  `attach_session`. `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
+- Each host has a policy for commands: you approve every one, those on an allowlist run without a
+  question (the default), or all of them do. The last level is not available for a `root` login and
+  still asks about a line that can hide a command.
+- Whatever the policy, you are asked about every file transfer, every request for one of your tabs
+  and every input typed into a running command, except Ctrl+C alone. Where the login is not `root`,
+  the same goes for every command that names `sudo` or a program like it.
+- When `sudo` asks for a password, Pegasus types the saved one for a plain `sudo` command you
+  approved, or you type it in the terminal. The agent does not get it.
+- The agent works in tabs you can see. Press a key in one to take control, and hand it back when you
+  are done. You can also share a tab of yours, and stop sharing it at any time.
+- **Stop agent** refuses every request of every agent until you allow them again. Commands that
+  already started keep running, and Pegasus offers to send them Ctrl+C.
+- The audit log has an entry for each command, input and file transfer of an agent, with the
+  decision and the outcome, but not the output.
+
+Pegasus judges a command by its text. It does not see `sudo` inside a script, an alias or a
+function, and other programs of the same account on the server can capture a `sudo` password.
+`docs/adr/0001-package-map-and-feature-files.md` lists these limits.
 
 ## Install
 
@@ -83,7 +118,7 @@ cd frontend && bun install && bun run check && bunx vitest run
 | --- | --- | --- |
 | Go unit | `go test ./...` | The system packages above. No Docker, no network beyond loopback |
 | Frontend unit | `cd frontend && bun install && bunx vitest run` | Bun. No bindings, no browser |
-| Integration | `go test -count=1 -tags=integration ./test/integration/...` | The `docker` command and a running daemon |
+| Integration | `go test -count=1 -timeout 30m -tags=integration ./test/integration/...` | The `docker` command and a running daemon |
 
 Go unit tests sit beside the code and replace SSH, the keyring and the other I/O with fakes.
 Frontend tests sit in `__tests__/` beside the code.
@@ -92,7 +127,8 @@ Integration tests run the core against a real `sshd` in a Docker container. They
 `test/integration/sshd/` (the first build downloads Debian packages), start one container per test
 on a random port of `127.0.0.1` and remove it afterwards. A container whose test process was killed
 removes itself ten minutes after it started. `-count=1` stops Go from reusing a cached
-result. The container has these accounts, with secrets that are only valid inside it:
+result, and `-timeout 30m` replaces its default limit of 10 minutes, which the suite can exceed. The
+container has these accounts, with secrets that are only valid inside it:
 
 | User | Logs in with | Note |
 | --- | --- | --- |
@@ -114,9 +150,9 @@ the frontend type check and all three layers on every pull request and on every 
 
 ## Releasing
 
-Push a tag such as `v1.2.3`, or `v1.2.3-rc.1` for a pre-release. The release workflow
-(`.github/workflows/release.yml`) runs the CI checks, builds the `.deb` with the version of the tag
-and creates the GitHub release with it attached.
+Push a tag such as `v1.2.3`, or `v1.2.3-rc.1` for a pre-release, that points at a commit of `main`.
+The release workflow (`.github/workflows/release.yml`) refuses any other commit, runs the CI checks,
+builds the `.deb` with the version of the tag and creates the GitHub release with it attached.
 
 ## Judging the terminal
 
