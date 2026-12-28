@@ -16,7 +16,7 @@
     "unconfirmed": "Something in this terminal asks for it, and Pegasus could not confirm that it is sudo itself. Look at the terminal first. Any key takes control from the agent.",
     "not_approved": "A command that you did not approve as sudo asks for it. Pegasus types nothing here. Any key takes control from the agent, and Ctrl+C stops the command.",
     "ticketTitle": "sudo may stay unlocked for a few minutes.",
-    "ticket_left": "sudo was used in this terminal, or may have been before you handed it over, and Pegasus could not make sudo ask for the password again. Until it does, a script of the agent could run as root without a question. To end that now, run \"sudo -K\" on the host.",
+    "ticket_left": "sudo was used in this terminal, or may have been before you handed it over, and Pegasus could not make sudo ask for the password again. Until it does, a script of the agent could run as root, so you are asked about every command here. To end that now, run \"sudo -K\" on the host.",
     "dismiss": "Dismiss",
     "save": "Save it for next time",
     "correct": "Correct the saved password"
