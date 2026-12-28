@@ -43,6 +43,13 @@ const statusKeys = {
 } as const
 const registrationText = computed(() => (state.value ? t(statusKeys[state.value]) : ''))
 
+/** Connects right away where nothing stands in the way. Everything else is explained. */
+function onRowClick(): void {
+  if (busy.value) return
+  if (state.value === 'not_registered' && canToggle.value) void toggle()
+  else panels.isClaudeCodeOpen = true
+}
+
 // Replacing removes an entry, so the button only asks: the notice confirms.
 function onToggleClick(): void {
   if (state.value === 'other_command') confirming.value = true
@@ -74,7 +81,8 @@ const needsAttention = computed(
     :attention="needsAttention"
     :connected="agentConnected"
     :registered="state === 'registered'"
-    @open="panels.isClaudeCodeOpen = true"
+    :connecting="busy && state === 'not_registered'"
+    @press="onRowClick"
   />
   <!-- What it finds out by itself shows in the row. Only the user opens the dialog. -->
   <WindowDialog v-model:open="panels.isClaudeCodeOpen" :title="t('claudecode.title')">

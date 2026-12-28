@@ -42,7 +42,8 @@
   "title": "Claude Code",
   "row": {
     "connected": "Claude Code connected",
-    "noAgent": "No agent connected",
+    "noAgent": "Claude Code ready",
+    "connecting": "Connecting…",
     "setUp": "Connect Claude Code",
     "attention": "Claude Code needs attention"
   }

@@ -3,11 +3,17 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ClaudeMark from '../icons/ClaudeMark.vue'
 
-const props = defineProps<{ attention: boolean; connected: boolean; registered: boolean }>()
-const emit = defineEmits<{ open: [] }>()
+const props = defineProps<{
+  attention: boolean
+  connected: boolean
+  registered: boolean
+  connecting: boolean
+}>()
+const emit = defineEmits<{ press: [] }>()
 
 const { t } = useI18n()
 const text = computed(() => {
+  if (props.connecting) return t('claudecode.row.connecting')
   if (props.attention) return t('claudecode.row.attention')
   if (props.connected) return t('claudecode.row.connected')
   return t(props.registered ? 'claudecode.row.noAgent' : 'claudecode.row.setUp')
@@ -20,7 +26,7 @@ const text = computed(() => {
     class="quiet"
     name="open-claude-code"
     :class="{ attention }"
-    @click="emit('open')"
+    @click="emit('press')"
   >
     <ClaudeMark :size="18" />
     <span role="status">{{ text }}</span>
