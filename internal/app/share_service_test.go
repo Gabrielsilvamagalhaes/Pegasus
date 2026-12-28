@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
 // FakeSharedSessions records what the user does with their tabs, and fails with Err.
@@ -90,5 +91,28 @@ func TestTheSharingOnAHostEndsWithTheAccessOfTheAgentAndTheHost(t *testing.T) {
 	}
 	if want := []host.ID{"off", "deleted"}; !slices.Equal(sharing.Stopped, want) {
 		t.Errorf("stopped on %q, want %q", sharing.Stopped, want)
+	}
+}
+
+// The hook of the deletion as the application composes it.
+func TestDeletingAHostTakesItsTabsFromTheAgent(t *testing.T) {
+	desk := newSudoDesk(t)
+	sessions := desk.deps.agentSessions
+	sessions.Connect(sudoAgent)
+	id, err := desk.deps.hostSessions.Open(t.Context(), desk.saved.ID, session.OpenerUser, ssh.WindowSize{Columns: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for limit := time.Now().Add(10 * time.Second); sessions.CheckShare(t.Context(), id) != nil && time.Now().Before(limit); {
+		time.Sleep(time.Millisecond)
+	}
+	if err := sessions.Share(t.Context(), sudoAgent, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := desk.hosts.DeleteHost(t.Context(), desk.saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	if live := desk.deps.registry.List(); sessions.IsSharedWith(sudoAgent, id) || len(live) != 1 || live[0].Shared {
+		t.Errorf("registered %+v, want the tab open and not shared", live)
 	}
 }
