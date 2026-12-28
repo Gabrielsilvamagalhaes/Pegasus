@@ -250,7 +250,9 @@ leaves the window with the question open, with the name of the host and nothing 
 
 A session opened with `OpenRequest.ShellIntegration` has a `commandTerminal` between the shell and
 the observer. `HostSessions` and `AgentSessions` set it from the switch of the host, for sessions of
-the user too, since the user can share them with an agent. A session without it cannot be shared.
+the user too, since the user can share them with an agent. A session without it cannot be shared. A
+server typed in the form gets it as well, for the blocks (see "Command blocks"); it has no switch, and
+saving it as a host gives it one.
 
 1. A second channel asks the server for the login shell. For anything but bash and zsh nothing is
    ever typed.

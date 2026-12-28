@@ -9,6 +9,9 @@ As an SSH client:
 
 - Connects to a saved host or to an address you type, each session in a tab of its own. Saved hosts
   have tags to filter by, and Ctrl+Shift+P finds hosts, tabs and actions. A lost connection can be opened again in its tab, as a new session.
+- Draws a line around each command and its output in bash and zsh, 5.1 or later, with the exit code of
+  one that failed and a button that copies the output. For that it adds invisible marks to the prompt,
+  which each saved host can turn off.
 - Logs in with a password or a private key file. Passwords and passphrases are saved in the system
   keyring or asked for on each connection, never written to a file. The key file is not copied.
 - Asks you to confirm the host key of a server it does not know, and blocks the connection when a

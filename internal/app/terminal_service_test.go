@@ -28,9 +28,23 @@ func TestOpenWithPasswordBuildsTheRequest(t *testing.T) {
 		Target:      ssh.Target{Endpoint: ssh.Endpoint{Address: "203.0.113.7", Port: 2222}, User: "deploy"},
 		Credentials: session.TypedPassword{Password: "s3cret"},
 		Size:        ssh.WindowSize{Columns: 80, Rows: 24},
+
+		ShellIntegration: true,
 	}
 	if sessions.Opened[0] != want {
 		t.Errorf("open request = %+v, want %+v", sessions.Opened[0], want)
+	}
+}
+
+func TestOpenWithPasswordLeavesTheShellOfASavedHostAlone(t *testing.T) {
+	sessions := &FakeTerminalSessions{}
+	login := passwordLogin()
+	login.HostID = "h1"
+	if _, err := NewTerminalService(sessions, nil).OpenWithPassword(t.Context(), login); err != nil {
+		t.Fatalf("OpenWithPassword() error = %v", err)
+	}
+	if sessions.Opened[0].ShellIntegration {
+		t.Error("shell integration is on, want off: the switch of the host was not read")
 	}
 }
 
