@@ -59,6 +59,17 @@ func TestEveryCommandIsAskedAboutWhileSudoMayBeUnlocked(t *testing.T) {
 	}
 }
 
+// Issues #21 and #22: neither reason hides the other.
+func TestBothReasonsAreToldAboutALineWithMoreThanSudo(t *testing.T) {
+	desk := newSudoApprovalDesk(t)
+	desk.ssh.KeepSudo(true)
+	desk.press(t, "sudo ls")
+	desk.handBack(t)
+	if asked := desk.denies(t, "sudo id; read x"); asked.Kind != approval.SudoKind || asked.Reason != approval.SudoNotAloneTicketLeft {
+		t.Errorf("asked %+v, want the reason %q", asked, approval.SudoNotAloneTicketLeft)
+	}
+}
+
 func TestEveryCommandIsAskedAboutAfterASudoThatCouldNotBeForgotten(t *testing.T) {
 	desk := newSudoApprovalDesk(t)
 	if desk.run(t, "ls"); len(desk.asked) != 0 {

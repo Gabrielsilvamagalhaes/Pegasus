@@ -65,18 +65,25 @@ func isRootLogin(ctx context.Context, sessions OwnedSessions, logins SessionLogi
 
 // sudoApprover asks what the approval gate asks as the kind of its own, which says
 // more than that a command may be hidden. The user reads beforehand when they will have
-// to type the password, unless sudo may ask for none: that weighs more.
+// to type the password.
 type sudoApprover struct{ approver Approver }
 
 // Ask implements Approver.
 func (s sudoApprover) Ask(ctx context.Context, request approval.Request) (approval.Decision, error) {
 	request.Kind = approval.SudoKind
-	switch {
-	case request.Reason == approval.SudoTicketLeft:
-	case !policy.IsSoleSudo(request.Text):
-		request.Reason = approval.SudoNotAlone
-	default:
-		request.Reason = ""
-	}
+	request.Reason = sudoReason(policy.IsSoleSudo(request.Text), request.Reason == approval.SudoTicketLeft)
 	return s.approver.Ask(ctx, request)
+}
+
+func sudoReason(isSole, isTicketLeft bool) approval.Reason {
+	switch {
+	case isSole && isTicketLeft:
+		return approval.SudoTicketLeft
+	case isTicketLeft:
+		return approval.SudoNotAloneTicketLeft
+	case isSole:
+		return ""
+	default:
+		return approval.SudoNotAlone
+	}
 }
