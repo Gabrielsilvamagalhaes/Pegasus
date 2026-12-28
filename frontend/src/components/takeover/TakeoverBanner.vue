@@ -70,7 +70,7 @@ const detail = computed(() => {
 }
 
 .takeover[data-holder='user'] {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--you);
 }
 
 /* The terminal makes room, so the banner covers none of its lines. */
@@ -92,7 +92,7 @@ strong {
 button {
   flex: none;
   padding: 7px 14px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--you);
   border-radius: 6px;
   background: transparent;
 }

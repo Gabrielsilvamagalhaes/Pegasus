@@ -21,8 +21,8 @@ useAgentTabClosing(injectRequired(agentTabServiceKey), () => props.tab)
 .agent-mark {
   padding: 0 6px;
   border-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--you);
+  color: var(--text-on-color);
   font-size: 12px;
   font-weight: 600;
 }

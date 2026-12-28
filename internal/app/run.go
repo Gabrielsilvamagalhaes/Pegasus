@@ -64,7 +64,8 @@ func mainWindowOptions() application.WebviewWindowOptions {
 		Height:           windowHeight,
 		MinWidth:         windowMinWidth,
 		MinHeight:        windowMinHeight,
-		BackgroundColour: application.NewRGB(16, 20, 24),
+		// The color of the window in base.css, so that starting shows no flash.
+		BackgroundColour: application.NewRGB(38, 46, 63),
 		URL:              "/",
 	}
 }

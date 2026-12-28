@@ -1,15 +1,30 @@
+/*
+ * Two colors carry meaning: --you is the user and what they do, --agent the agent
+ * and what waits for an answer about it. --danger is for stopping and for failure.
+ */
 :root {
   color-scheme: dark;
-  --surface: #101418;
-  --surface-raised: #181e24;
-  --border: #2c353e;
-  --text: #dbe2e8;
-  --text-muted: #93a1ad;
-  --accent: #4fb3a5;
-  --accent-text: #07211d;
-  --danger: #f0857d;
-  --font-ui: system-ui, sans-serif;
+  /* The terminal. The same value is in xtermScreen.ts and in run.go. */
+  --surface: #12161f;
+  /* The window around the terminal, and what lies over it. */
+  --surface-raised: #262e3f;
+  --surface-selected: #38435a;
+  --surface-approval: #33291a;
+  --surface-failure: #331d26;
+  --border: #525f7a;
+  /* 3:1 on both surfaces, so that a field is told from what is around it. */
+  --field-border: #8491ab;
+  --text: #e8ecf4;
+  --text-muted: #adb7c9;
+  --text-approval: #d3c7b2;
+  --you: #8fb6ff;
+  --agent: #f2b552;
+  --danger: #ff9a91;
+  /* On --you, --agent, --danger and --text. */
+  --text-on-color: #12161f;
+  --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --font-terminal: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  --radius: 8px;
 }
 
 *,
@@ -26,18 +41,12 @@ body,
 }
 
 body {
-  background: var(--surface);
+  background: var(--surface-raised);
   color: var(--text);
-  font: 14px / 1.45 var(--font-ui);
-}
-
-button,
-input {
-  font: inherit;
-  color: inherit;
+  font: 13px / 1.45 var(--font-ui);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--you);
   outline-offset: 1px;
 }

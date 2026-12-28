@@ -40,6 +40,6 @@ button {
 }
 
 .connected {
-  color: var(--accent);
+  color: var(--you);
 }
 </style>

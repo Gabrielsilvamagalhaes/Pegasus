@@ -91,7 +91,7 @@ button {
 }
 
 button[name='confirm-share'] {
-  border-color: var(--accent);
+  border-color: var(--you);
 }
 
 button:disabled {

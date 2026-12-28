@@ -85,7 +85,7 @@ function onBodyRead(isAllRead: boolean, tab: TerminalSessionId = ''): void {
   max-height: 100%;
   padding: 12px;
   overflow-y: auto;
-  border-top: 2px solid var(--accent);
+  border-top: 2px solid var(--you);
   background: var(--surface-raised);
 }
 

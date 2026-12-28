@@ -56,7 +56,7 @@ li {
 }
 
 .active {
-  color: var(--accent);
+  color: var(--you);
 }
 
 .failed,

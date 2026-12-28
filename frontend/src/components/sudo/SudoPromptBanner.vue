@@ -76,7 +76,7 @@ const host = computed(() => hosts.hosts.find(({ id }) => id === props.tab.hostId
   height: 72px;
   padding: 6px 10px;
   overflow-y: auto;
-  border-top: 2px solid var(--accent);
+  border-top: 2px solid var(--you);
   background: var(--surface-raised);
 }
 
