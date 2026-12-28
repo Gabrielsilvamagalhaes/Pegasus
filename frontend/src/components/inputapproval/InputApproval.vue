@@ -5,6 +5,7 @@ import { readInputQuestion, typedParts } from '../../composables/inputapproval/i
 import type { ApprovalRequest } from '../../types/approval/approval'
 import ApprovalText from '../approval/ApprovalText.vue'
 import AuditCommand from '../audit/AuditCommand.vue'
+import InputSubmits from './InputSubmits.vue'
 
 const props = defineProps<{ request: ApprovalRequest; shown: boolean }>()
 /** Whether the input and the screen were in view, or all of what cannot be read. */
@@ -18,7 +19,6 @@ const typed = computed(() => {
   return { ...props.request, parts }
 })
 const screen = computed(() => ({ ...props.request, parts: question.value?.screen ?? [] }))
-const enters = computed(() => question.value?.keys.filter((key) => key === 'enter').length ?? 0)
 
 const isTypedRead = ref(false)
 const isScreenRead = ref(false)
@@ -37,8 +37,9 @@ watch([isTypedRead, isScreenRead], ([typedRead, screenRead]) =>
     <div data-input="typed">
       <ApprovalText :request="typed" :shown="shown" @read="isTypedRead = $event" />
     </div>
-    <p data-field="enters" :class="{ warning: enters > 1 }">
-      {{ t('inputapproval.enters', { count: enters }, enters) }}
+    <InputSubmits :keys="question.keys" />
+    <p class="unread" data-field="unread">
+      <strong>{{ t('inputapproval.unread.title') }}</strong> {{ t('inputapproval.unread.detail') }}
     </p>
     <p>{{ t('inputapproval.command') }}</p>
     <AuditCommand data-input="command" :parts="question.command" />
@@ -46,8 +47,11 @@ watch([isTypedRead, isScreenRead], ([typedRead, screenRead]) =>
     <div data-input="screen">
       <ApprovalText :request="screen" :shown="shown" @read="isScreenRead = $event" />
     </div>
+    <div v-if="question.marked.length" data-input="marked">
+      <p>{{ t('inputapproval.marked') }}</p>
+      <AuditCommand v-for="(parts, index) in question.marked" :key="index" :parts="parts" />
+    </div>
     <p class="warning" data-field="secret">{{ t('inputapproval.secret') }}</p>
-    <p data-field="unread">{{ t('inputapproval.unread') }}</p>
   </template>
 </template>
 
@@ -63,6 +67,18 @@ div {
 }
 
 .warning {
+  color: var(--danger);
+}
+
+/* What the user is most likely to miss: the text can run where nobody judges it. */
+.unread {
+  padding: 8px;
+  border: 1px solid var(--danger);
+  border-left-width: 4px;
+  border-radius: 6px;
+}
+
+.unread strong {
   color: var(--danger);
 }
 </style>

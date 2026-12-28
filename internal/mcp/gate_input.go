@@ -134,7 +134,7 @@ func (a inputAttempt) ask(ctx context.Context, view session.InputView, asked int
 func (a inputAttempt) requestFor(view session.InputView, isRepeated bool) approval.Request {
 	summary := approval.InputSummary{
 		IsRepeated: isRepeated, Text: a.input.Text, Keys: strings.Join(a.input.typed().KeyNames(), " "),
-		Command: boundedField(view.Command), Screen: view.Screen,
+		Command: boundedField(view.Command), Marked: view.Marked, Screen: view.Screen,
 	}
 	return approval.Request{Kind: approval.InputKind, SessionID: view.ID, HostID: view.HostID, Text: summary.RequestText()}
 }

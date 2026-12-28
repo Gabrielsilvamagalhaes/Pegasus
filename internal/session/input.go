@@ -42,6 +42,9 @@ type InputView struct {
 	AgentSession
 	Command string
 	Screen  string
+	// Marked are the parts of the screen in reverse video, as the entry that a menu is
+	// at, from the top.
+	Marked []string
 	// IsUnproven is set when only typing can tell whether the program hides what is
 	// typed, as in a command that sudo runs. The text may be a secret then.
 	IsUnproven bool
@@ -79,8 +82,9 @@ func (a *AgentSessions) LookAtInput(ctx context.Context, owner OwnerID, id ID, i
 		return InputView{IsUnproven: verdict == echoToProve}, err
 	}
 	return InputView{
-		AgentSession: found, Command: seen.run.command, Screen: seen.readable(), IsUnproven: verdict == echoToProve,
-		Line: seen.line, IsEditing: seen.isEditing, seen: seen,
+		AgentSession: found, Command: seen.run.command, Screen: seen.readable(), Marked: seen.marked,
+		IsUnproven: verdict == echoToProve,
+		Line:       seen.line, IsEditing: seen.isEditing, seen: seen,
 	}, nil
 }
 

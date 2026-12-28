@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,6 +101,37 @@ func TestTheSwitchOfTheHostIsReadBeforeTheKeys(t *testing.T) {
 	}
 	if desk.server.Shell(0).Typed() != before {
 		t.Error("something was typed on a host that is off")
+	}
+}
+
+// Issue #21: the question about the echo takes a while, and comes before the last look.
+func TestAHostSwitchedOffWhileTheEchoIsAskedAboutGetsNoKeys(t *testing.T) {
+	isTyping := atomic.Bool{}
+	desk := (*commandDesk)(nil)
+	desk = newCommandDesk(t, session.CommandLimits{Quiet: 100 * time.Millisecond}, func(_ string, print func(string)) int {
+		print("Continue? [y/N] ")
+		_, _ = desk.server.Shell(0).Await("\r")
+		return 0
+	})
+	desk.server.AboutTerminal = sessiontest.TerminalEchoes
+	desk.server.Meanwhile = func(question string) {
+		if isTyping.Load() && strings.Contains(question, "stty") {
+			desk.switches.AgentOff.Store(true)
+		}
+	}
+	desk.open(t)
+	desk.asks(t)
+	view, err := desk.LookAtInput(t.Context(), commandOwner, desk.id, approvedYes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := desk.server.Shell(0).Typed()
+	isTyping.Store(true)
+	if _, err := desk.TypeInput(t.Context(), commandOwner, desk.id, approvedYes, view); !errors.Is(err, session.ErrUnknownSession) {
+		t.Errorf("TypeInput() error = %v, want ErrUnknownSession", err)
+	}
+	if typed := desk.server.Shell(0).Typed(); typed != before {
+		t.Errorf("typed %q", strings.TrimPrefix(typed, before))
 	}
 }
 

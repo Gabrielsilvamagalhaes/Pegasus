@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -86,8 +87,7 @@ func TestAnApprovalOfAScreenThatIsGoneCountsForNothing(t *testing.T) {
 	typed := desk.typedAfter(func() {
 		_, err := NewInputGate(desk.sessions, desk.registry, approver).Pass(t.Context(), call, func(ctx context.Context, call ToolCall) (ToolOutput, error) {
 			passed++
-			_, err := desk.sessions.TypeInput(ctx, session.OwnerID(call.Client), desk.id, session.AgentInput{Text: "y"}, inputViewOf(ctx))
-			return RunCommandOutput{}, err
+			return desk.typeAs(session.AgentInput{Text: "y"})(ctx, call)
 		})
 		if err != nil {
 			t.Errorf("Pass() error = %v", err)
@@ -98,6 +98,53 @@ func TestAnApprovalOfAScreenThatIsGoneCountsForNothing(t *testing.T) {
 	}
 	if first, second := approver.Asked[0].Text, approver.Asked[1].Text; !strings.HasPrefix(first, "first\n") || !strings.HasPrefix(second, "repeated\n") || !strings.HasSuffix(second, "Delete everything? ") {
 		t.Errorf("asked %q", approver.Asked)
+	}
+}
+
+// typeAs is the handler behind the gate.
+func (d *inputDesk) typeAs(input session.AgentInput) ToolHandler {
+	return func(ctx context.Context, call ToolCall) (ToolOutput, error) {
+		_, err := d.sessions.TypeInput(ctx, session.OwnerID(call.Client), d.id, input, inputViewOf(ctx))
+		return RunCommandOutput{}, err
+	}
+}
+
+// Issue #21: the last approval was for a screen that was gone, so nobody let the input
+// through.
+func TestAnApprovalThatCountsForNothingIsNoDecision(t *testing.T) {
+	desk := newInputDesk(t, sessiontest.TerminalEchoes).waiting(t)
+	approver := &FakeRacingApprover{Change: func(times int) {
+		text := fmt.Sprintf("another %d? ", times)
+		desk.ssh.Shell(0).Print("\r\n" + text)
+		desk.awaitShown(t, text)
+	}}
+	call := ToolCall{Tool: SendInputName, Client: desk.client(t), Input: SendInputInput{SessionID: desk.id, Text: "y"}, record: &callRecord{}}
+	typed := desk.typedAfter(func() {
+		output, err := NewInputGate(desk.sessions, desk.registry, approver).Pass(t.Context(), call, desk.typeAs(session.AgentInput{Text: "y"}))
+		if answer, _ := output.(RunCommandOutput); err != nil || answer.Status != StatusScreenChanged {
+			t.Errorf("Pass() = %+v, %v; want the screen changed", output, err)
+		}
+	})
+	if typed != "" || len(approver.Asked) != maxInputRequests || call.Decision() != Undecided {
+		t.Errorf("typed %q after %d questions with the decision %q, want nothing and none", typed, len(approver.Asked), call.Decision())
+	}
+}
+
+// What was approved before the user had the terminal is not for the time after it.
+func TestAnInputRemembersWhoHadTheTerminalWhenItWasMade(t *testing.T) {
+	desk := newInputDesk(t, sessiontest.TerminalEchoes).waiting(t)
+	approver := &FakeRacingApprover{Change: func(int) {}}
+	call := ToolCall{Tool: SendInputName, Client: desk.client(t), Input: SendInputInput{SessionID: desk.id, Text: "y"}, record: &callRecord{}}
+	output, err := NewInputGate(desk.sessions, desk.registry, approver).Pass(t.Context(), call, func(ctx context.Context, _ ToolCall) (ToolOutput, error) {
+		desk.press(t, "n\r")
+		desk.awaitShown(t, "done\r\n")
+		desk.handBack(t)
+		desk.waiting(t)
+		_, err := desk.sessions.LookAtInput(ctx, session.OwnerID(call.Client), desk.id, session.AgentInput{Text: "y"})
+		return nil, err
+	})
+	if answer, _ := output.(RunCommandOutput); err != nil || answer.Status != StatusHandedBack {
+		t.Errorf("Pass() = %+v, %v; want it refused as from before the hand-back", output, err)
 	}
 }
 

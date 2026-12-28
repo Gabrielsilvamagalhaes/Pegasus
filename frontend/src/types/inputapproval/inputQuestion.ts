@@ -26,6 +26,8 @@ export interface InputQuestion {
   keys: InputKey[]
   /** The running command that reads the input. */
   command: ApprovalPart[]
+  /** The parts of the screen in reverse video, from the top. */
+  marked: ApprovalPart[][]
   /** The end of the screen, as the agent reads it. */
   screen: ApprovalPart[]
 }

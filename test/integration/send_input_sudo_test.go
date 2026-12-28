@@ -154,13 +154,13 @@ func (d *sudoDesk) asksUnderSudo(t *testing.T, command, lastLine string) {
 	}
 }
 
-// answers sends an input that the user approves.
-func (d *sudoDesk) answers(t *testing.T, text, keys string) *mcpsdk.CallToolResult {
+// answers sends a line that the user approves.
+func (d *sudoDesk) answers(t *testing.T, text string) *mcpsdk.CallToolResult {
 	t.Helper()
 	results := make(chan *mcpsdk.CallToolResult, 1)
 	go func() {
 		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
-			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: keys},
+			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: "enter"},
 		})
 		results <- result
 	}()
@@ -186,9 +186,9 @@ func TestSendInputAnswersAProgramUnderSudo(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
 		desk.asksUnderSudo(t, `sudo sh -c 'printf "continue? [Y/n] "; read a; echo "going on: $a"; id -un'`, "continue? [Y/n] ")
-		desk.expectOutput(t, desk.answers(t, "y", "enter"), "continue? [Y/n] y\ngoing on: y\nroot")
+		desk.expectOutput(t, desk.answers(t, "y"), "continue? [Y/n] y\ngoing on: y\nroot")
 		desk.asksUnderSudo(t, `sudo sh -c 'echo "Press ENTER"; read a; echo done'`, "ENTER")
-		desk.expectOutput(t, desk.answers(t, "", "enter"), "\ndone")
+		desk.expectOutput(t, desk.answers(t, ""), "\ndone")
 	})
 }
 
@@ -197,7 +197,7 @@ func TestSendInputAnswersNoQuestionForASecretUnderSudo(t *testing.T) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
 		const question = `sudo bash -c 'printf "Favourite colour: "; read -rs a; echo; echo "got <$a>"'`
 		desk.asksUnderSudo(t, question, "colour: ")
-		if refused := desk.answers(t, "hunter2", "enter"); !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "did not show the first letter") {
+		if refused := desk.answers(t, "hunter2"); !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "did not show the first letter") {
 			t.Errorf("send_input = %+v, want it refused", refused)
 		}
 		// Nothing of the input is left in the line of the user.
@@ -220,7 +220,7 @@ func TestSendInputReachesAShellInTheShell(t *testing.T) {
 			if refused := desk.send(t, "sudo -n id -un", "enter"); !refused.IsError || len(desk.asked) != 0 {
 				t.Errorf("%s: send_input = %+v, want sudo refused", command, refused)
 			}
-			desk.expectOutput(t, desk.answers(t, "echo nested; exit", "enter"), "\nnested")
+			desk.expectOutput(t, desk.answers(t, "echo nested; exit"), "\nnested")
 		}
 	})
 }
@@ -232,7 +232,7 @@ func TestSendInputIsRefusedInAShellThatReadsASecret(t *testing.T) {
 		asked := receiveWithin(t, desk.asked)
 		check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
 		receiveWithin(t, results)
-		_ = desk.answers(t, "read -rs a", "enter")
+		_ = desk.answers(t, "read -rs a")
 		if refused := desk.send(t, "hunter2", "enter"); !refused.IsError || len(desk.asked) != 0 {
 			t.Errorf("send_input = %+v, want it refused", refused)
 		}

@@ -20,19 +20,34 @@ const (
 	terminalsMark = "pegasus-terminals:"
 )
 
-// secretQuestion matches a line that asks for a secret: one of the words, and a colon
-// at the end. It is a guess, and only refuses. What it misses is for the user, who
-// reads the line before they approve anything.
-var secretQuestion = regexp.MustCompile(`(?i)(?:passw(?:or)?d|passphrase|passcode|passwort|kennwort|senha|contrase|mot de passe|` +
-	`\bpin\b|token|secret|credential|\botp\b|one[- ]time|verification code|security code|2fa|(?:api|access|private)[ _-]?key|\[sudo)` +
-	`.*[:：]\s*$`)
+// secretWords name a secret, in the languages that programs ask for one in. Those of one
+// word that is also common in others are whole words. It is a guess, and only refuses:
+// "Delete the token?" is for the user too. What it misses is for them all the same, who
+// read the line before they approve anything.
+var secretWords = regexp.MustCompile(`(?i)` + strings.Join([]string{
+	`passw`, `pass[ -]?phrase`, `pass[ -]?(?:code|key)`, `\bpass\b`, `\bpwd\b`, `\bpin(?:s|\d*)\b`, `\bpuk\b`, `\bcvv\b`, `token`, `secret`, `credential`,
+	`\bt?otp\b`, `one[- ]?time`, `\b[2m]fa\b`, `authenticator`, `\bcode\b`, `\[sudo`,
+	`(?:api|access|private|encryption|decryption|recovery|security|master|unlock|licen[cs]e|signing)[ _-]?key`,
+	// Portuguese, Spanish, Italian, French, German and Dutch.
+	`senha`, `palavra[- ]passe`, `contrase`, `\bclave\b`, `c[oó]digo`, `codice`, `parola`, `mot de passe`, `mdp`, `passwort`, `kennwort`, `geheim`, `wachtwoord`,
+	// The languages of the north and the east of Europe, and Turkish.
+	`l[oö]senord`, `passord`, `adgangskode`, `salasana`, `has[lł]o`, `heslo`, `jelsz`, `lozinka`, `geslo`, `parol`, `[sş]ifre`, `парол`, `код`, `κωδικ`,
+	// Hebrew, Arabic, Persian, Hindi, Thai, Vietnamese and Indonesian.
+	`סיסמ`, `كلمة (?:ال)?(?:مرور|سر)`, `رمز`, `पासवर्ड`, `รหัส`, `m[aậ]t kh[aẩ]u`, `kata sandi`,
+	// Chinese, Japanese and Korean.
+	`密[码碼]`, `口令`, `验证码`, `驗證碼`, `暗証`, `パス(?:ワード|フレーズ|コード)`, `認証コード`, `비밀번호`, `암호`, `인증`,
+}, "|"))
 
-// asksForSecret judges the last line with text on it. The cursor can be below it.
+// hasLetter tells a line that asks from one with a sign such as "> " alone.
+var hasLetter = regexp.MustCompile(`\pL`)
+
+// asksForSecret judges the last line that says something, and what is below it. The
+// cursor can be below it.
 func (s inputScreen) asksForSecret() bool {
 	lines := strings.Split(s.lines, "\n")
 	for _, line := range slices.Backward(lines) {
-		if strings.TrimSpace(line) != "" {
-			return secretQuestion.MatchString(line)
+		if hasLetter.MatchString(line) {
+			return secretWords.MatchString(line)
 		}
 	}
 	return false
