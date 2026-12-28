@@ -16,7 +16,7 @@ var bundle embed.FS
 // window's asset server.
 //
 //	assets, err := frontend.Assets()
-//	err = app.Run(assets)
+//	err = app.Run(assets, "0.1.0")
 func Assets() (fs.FS, error) {
 	assets, err := fs.Sub(bundle, "dist")
 	if err != nil {

@@ -16,6 +16,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/update"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
 
@@ -46,17 +47,18 @@ type dependencies struct {
 	panicGate       *mcp.PanicGate
 	sudo            *SudoService
 	clientNews      mcp.ClientObserver
+	updates         *UpdateService
 }
 
-// composeDependencies builds the core objects, in dependency order.
-func composeDependencies(wails *application.App) dependencies {
+// composeDependencies builds the core objects, in dependency order. version is
+// the one of this build, empty in a development build.
+func composeDependencies(wails *application.App, version string) dependencies {
 	deps := dependencies{notifier: NewDesktopNotifier(notifications.New())}
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(),
 		forward.Migrations(),
-		ssh.Migrations(), audit.Migrations(),
-		mcp.Migrations(), approval.Migrations(),
+		ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
 	)
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
@@ -69,6 +71,7 @@ func composeDependencies(wails *application.App) dependencies {
 	composeCredentials(&deps, database, wails.Event.Emit)
 	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
+	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
 	return deps
 }
 
@@ -123,7 +126,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewCommandStatusService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),
-		application.NewService(NewPanicService(deps.panicGate, deps.registry)),
+		application.NewService(NewPanicService(deps.panicGate, deps.registry)), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(deps.notifier),
 	}
 }
@@ -161,6 +164,7 @@ func registerEvents() {
 	application.RegisterEvent[session.CommandWaiting]("session:command-waiting")
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
 	application.RegisterEvent[application.Void]("agentclients:changed")
+	application.RegisterEvent[application.Void](updateChanged)
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {

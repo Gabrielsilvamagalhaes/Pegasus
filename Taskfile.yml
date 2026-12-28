@@ -20,13 +20,17 @@ tasks:
       # The relay sits beside the application, where the registration button looks first.
       - go build {{.BUILD_FLAGS}} -o {{.BIN_DIR}}/{{.APP_NAME}}-mcp ./cmd/pegasus-mcp
     vars:
+      # The version that the application shows and compares with the releases. Without
+      # PEGASUS_VERSION it is a development build, which offers no updates. The relay
+      # has no such variable, and the linker then ignores the flag.
+      VERSION_FLAG: '{{if .PEGASUS_VERSION}} -X main.version={{.PEGASUS_VERSION}}{{end}}'
       EXTRA: '{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}}'
-      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{.EXTRA}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{.EXTRA}} -trimpath -buildvcs=false -ldflags="-w -s{{.VERSION_FLAG}}"{{end}}'
     env:
       CGO_ENABLED: '1'
 
   package:
-    summary: Packages a production build as a .deb (PEGASUS_VERSION sets its version)
+    summary: Packages a production build as a .deb (PEGASUS_VERSION sets its version and the one of the application)
     cmds:
       - task: linux:package
 
