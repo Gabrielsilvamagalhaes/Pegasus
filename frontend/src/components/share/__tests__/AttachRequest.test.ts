@@ -13,7 +13,7 @@ import { typeKeys, useControlledTime, wait } from '../../secretentry/__tests__/w
 import { type MountedSharing, mountSharing, useMyTerminal } from './mountSharing'
 
 const approve = '[name=approve-request]'
-const tabs = '[name=attach-tab]'
+const tabs = '[name^=attach-tab]'
 
 beforeEach(useControlledTime)
 // happy-dom has no layout: the box fits.
@@ -88,6 +88,50 @@ test('the approval names the tab on screen, however fast the user changes it', a
   await mounted.click(approve)
   expect(mounted.approvals.answers).toEqual([{ id: 'request-web-1', choice: 'once', tab: 'other' }])
   expect(mounted.sharing.calls).toEqual([])
+})
+
+test('the approval names the last tab the user chose, after each choice was shown', async () => {
+  const mounted = await mountRequest(['other', 'mine'])
+  const [other, mine] = mounted.wrapper.findAll(tabs)
+  for (const tab of [other, mine, other, mine]) {
+    await tab?.setValue(true)
+    expect(isApproveOff(mounted)).toBe(false)
+  }
+  await mounted.click(approve)
+  expect(mounted.approvals.answers).toEqual([{ id: 'request-web-1', choice: 'once', tab: 'mine' }])
+})
+
+// Issue #22: the browser keeps one choice for all radio buttons of a name.
+test('two requests at once each keep a choice of their own', async () => {
+  const mounted = await mountSharing({
+    sharing: new FakeShareService([], attachQuestion(['other', 'mine'])),
+    approvals: new FakeApprovalService([
+      attachRequest(),
+      approvalRequest('web-2', { kind: 'attach', sessionId: 'other', noAlways }),
+    ]),
+  })
+  const show = async (sessionId: string) => {
+    const tab = mounted.tabs.tabs.find((open) => open.sessionId === sessionId)
+    if (tab) mounted.tabs.activate(tab.tabId)
+    await wait(700)
+  }
+  const [inOther, inMine] = mounted.wrapper.findAll('.approval').map((prompt) => ({
+    pick: (index: number) => prompt.findAll(tabs)[index]?.setValue(true),
+    picked: () => prompt.findAll<HTMLInputElement>(tabs).map(({ element }) => element.checked),
+    isOff: () => prompt.get<HTMLButtonElement>(approve).element.disabled,
+    approve: () => prompt.get(approve).trigger('click'),
+  }))
+  await show('other')
+  await inOther?.pick(1)
+  expect(inOther?.isOff()).toBe(false)
+  await show('mine')
+  expect([inMine?.picked(), inMine?.isOff()]).toEqual([[false, false], true])
+  await inMine?.pick(0)
+  expect([inMine?.picked(), inMine?.isOff()]).toEqual([[true, false], false])
+  await show('other')
+  expect([inOther?.picked(), inOther?.isOff()]).toEqual([[false, true], false])
+  await inOther?.approve()
+  expect(mounted.approvals.answers).toEqual([{ id: 'request-web-2', choice: 'once', tab: 'mine' }])
 })
 
 test('nothing can be approved before the end of it was in view', async () => {
