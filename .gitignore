@@ -49,3 +49,6 @@ go.work.sum
 # Generated packaging assets
 /build/linux/icons/
 /build/linux/*.desktop
+
+## Claude Settings folder
+.claude
