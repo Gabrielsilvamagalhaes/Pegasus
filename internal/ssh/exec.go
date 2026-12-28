@@ -21,26 +21,48 @@ type Executor interface {
 	// Exec returns the standard output, cut at 64 KiB, of a command that ended by
 	// itself, with any exit code. It fails with ErrConnectionLost when the server
 	// does not say that it did, because the output may lack its end. It returns
-	// when ctx ends and leaves the connection open.
+	// as soon as ctx ends, which kills the command, and leaves the connection open.
 	Exec(ctx context.Context, command string) (string, error)
+}
+
+// execAnswer is what Exec returns.
+type execAnswer struct {
+	output string
+	err    error
 }
 
 // Exec implements Executor.
 func (c *clientConnection) Exec(ctx context.Context, command string) (string, error) {
+	answers := make(chan execAnswer, 1)
+	isOpen := c.commands.start(func() {
+		output, err := c.runCommand(ctx, command)
+		if err != nil {
+			output = "" // it may lack its end
+		}
+		answers <- execAnswer{output: output, err: err}
+	})
+	if !isOpen {
+		return "", fmt.Errorf("run a command on a closed connection: %w", ErrConnectionLost)
+	}
+	select {
+	case answer := <-answers:
+		if ctx.Err() == nil {
+			return answer.output, answer.err
+		}
+	case <-ctx.Done():
+	}
+	return "", ctx.Err()
+}
+
+// runCommand can go on after ctx ended, see runningCommands.
+func (c *clientConnection) runCommand(ctx context.Context, command string) (string, error) {
 	channel, err := c.client.NewSession()
 	if err != nil {
 		return "", fmt.Errorf("open a channel for a command: %w", err)
 	}
 	defer func() { _ = channel.Close() }()
-	defer context.AfterFunc(ctx, func() { _ = channel.Close() })()
-	output, err := readCommand(channel, command)
-	if ctx.Err() != nil {
-		return "", ctx.Err()
-	}
-	if err != nil {
-		return "", err
-	}
-	return output, nil
+	defer killWith(ctx, channel)()
+	return readCommand(channel, command)
 }
 
 func readCommand(channel *gossh.Session, command string) (string, error) {

@@ -46,6 +46,8 @@ type clientConnection struct {
 	shellTimeout time.Duration
 	// inbound is the socket under client.
 	inbound *inboundConn
+	// commands are those of Exec.
+	commands runningCommands
 }
 
 func (c *clientConnection) OpenShell(ctx context.Context, size WindowSize) (Shell, error) {
@@ -77,5 +79,7 @@ func (c *clientConnection) startShell(size WindowSize) (Shell, error) {
 }
 
 func (c *clientConnection) Close() error {
+	c.commands.close()
+	defer c.commands.running.Wait()
 	return c.client.Close()
 }

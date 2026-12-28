@@ -26,6 +26,9 @@ const (
 	StallAuthentication StallPoint = "authentication"
 	StallChannel        StallPoint = "channel"
 	StallShell          StallPoint = "shell"
+	// StallExit is a command that does not end before EndCommands. Until then the
+	// server confirms no closed channel, as sshd does not (issue #22).
+	StallExit StallPoint = "exit"
 )
 
 // LoopbackServer is an in-process SSH server reached through a Unix socket
@@ -50,12 +53,16 @@ type LoopbackServer struct {
 	Stall StallPoint
 	// Sizes receives the PTY size at start and after every resize.
 	Sizes chan [2]uint32
+	// Held hears of every command that StallExit holds.
+	Held chan struct{}
 
 	password string
 	signer   gossh.Signer
 	mutex    sync.Mutex
 	conns    []net.Conn
 	answers  []string
+	signals  []string
+	ended    chan struct{}
 	closing  chan struct{}
 	serving  sync.WaitGroup
 }
@@ -73,7 +80,8 @@ func NewLoopbackServer(password string) *LoopbackServer {
 		panic(fmt.Sprintf("build host key signer: %v", err))
 	}
 	return &LoopbackServer{
-		Sizes: make(chan [2]uint32, 16), password: password, signer: signer, closing: make(chan struct{}),
+		Sizes: make(chan [2]uint32, 16), Held: make(chan struct{}, 16), password: password, signer: signer,
+		ended: make(chan struct{}), closing: make(chan struct{}),
 	}
 }
 
@@ -105,7 +113,7 @@ func (s *LoopbackServer) DialContext(context.Context, string, string) (net.Conn,
 	s.mutex.Lock()
 	s.conns = append(s.conns, remote)
 	s.mutex.Unlock()
-	s.serving.Go(func() { s.serve(remote) })
+	s.serving.Go(func() { s.serve(&heldConn{Conn: remote, server: s}) })
 	return client, nil
 }
 
@@ -126,7 +134,7 @@ func (s *LoopbackServer) dropConnections() {
 	}
 }
 
-func (s *LoopbackServer) serve(conn net.Conn) {
+func (s *LoopbackServer) serve(conn *heldConn) {
 	defer func() { _ = conn.Close() }()
 	_, channels, requests, err := gossh.NewServerConn(conn, s.config())
 	if err != nil {
@@ -232,13 +240,17 @@ func (s *LoopbackServer) checkPassword(typed string) error {
 // The shell echoes only once it was asked for: it closes the channel at the end of
 // its input, which comes right behind a command, and that could be before the
 // output of the command (issue #22, f82).
-func (s *LoopbackServer) answerRequests(channel gossh.Channel, conn net.Conn, requests <-chan *gossh.Request) {
+func (s *LoopbackServer) answerRequests(channel gossh.Channel, conn *heldConn, requests <-chan *gossh.Request) {
 	for request := range requests {
 		switch request.Type {
 		case "pty-req":
 			s.recordSize(request.Payload[4+binary.BigEndian.Uint32(request.Payload):])
 		case "window-change":
 			s.recordSize(request.Payload)
+		case "exec":
+			s.holdCommand(conn)
+		case "signal":
+			s.noteSignal(string(request.Payload[4:]))
 		}
 		if request.WantReply && s.Stall != StallShell {
 			_ = request.Reply(true, nil)
@@ -251,10 +263,10 @@ func (s *LoopbackServer) answerRequests(channel gossh.Channel, conn net.Conn, re
 
 // start runs what a request asks for, if it asks for something to run.
 func (s *LoopbackServer) start(channel gossh.Channel, conn net.Conn, request *gossh.Request) {
-	switch request.Type {
-	case "shell":
+	switch {
+	case request.Type == "shell":
 		s.serving.Go(func() { echoShell(channel, conn) })
-	case "exec":
+	case request.Type == "exec" && s.Stall != StallExit:
 		answerExec(channel, string(request.Payload[4:]))
 	}
 }

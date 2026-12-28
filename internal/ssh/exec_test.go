@@ -3,6 +3,7 @@ package ssh_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -35,6 +36,48 @@ func TestExecFailsWhenTheCommandDidNotEndByItself(t *testing.T) {
 	output, err := connect(t, newServer(t)).Exec(t.Context(), "cut off")
 	if output != "" || !errors.Is(err, ssh.ErrConnectionLost) {
 		t.Errorf("Exec() = %q, %v; want ErrConnectionLost and no output", output, err)
+	}
+}
+
+// Issue #22: sshd confirms a closed channel only once the command ended, and nothing
+// may wait for that.
+func TestExecReturnsWithItsContextWhileTheCommandStillRuns(t *testing.T) {
+	server := newServer(t)
+	server.Stall = sshtest.StallExit
+	connection := connect(t, server)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { <-server.Held; cancel() }()
+	if err := within(t, func() error { _, err := connection.Exec(ctx, "hang"); return err }); !errors.Is(err, context.Canceled) {
+		t.Errorf("Exec() error = %v, want context.Canceled", err)
+	}
+	server.EndCommands()
+	_ = within(t, func() error { ssh.AwaitCommands(connection); return nil })
+	if got := server.Signals(); !slices.Equal(got, []string{"KILL"}) {
+		t.Errorf("the command got the signals %q, want it killed", got)
+	}
+	if err := connection.Probe(); err != nil {
+		t.Errorf("Probe() error = %v, want an open connection", err)
+	}
+}
+
+// The connection is what ends a read that the server never does.
+func TestTheEndOfTheConnectionEndsWhatExecLeft(t *testing.T) {
+	for _, stall := range []sshtest.StallPoint{sshtest.StallChannel, sshtest.StallShell, sshtest.StallExit} {
+		t.Run(string(stall), func(t *testing.T) {
+			server := newServer(t)
+			server.Stall = stall
+			connection := connect(t, server)
+			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+			defer cancel()
+			if err := within(t, func() error { _, err := connection.Exec(ctx, "hang"); return err }); !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("Exec() error = %v, want context.DeadlineExceeded", err)
+			}
+			_ = within(t, connection.Close)
+			_ = within(t, func() error { ssh.AwaitCommands(connection); return nil })
+			if _, err := connection.Exec(t.Context(), "late"); !errors.Is(err, ssh.ErrConnectionLost) {
+				t.Errorf("Exec() after Close() error = %v, want ErrConnectionLost", err)
+			}
+		})
 	}
 }
 
