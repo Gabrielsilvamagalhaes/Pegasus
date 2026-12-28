@@ -8,7 +8,8 @@
     "sudo_not_alone": "This line has more in it than one plain sudo command, and another part of it could read the password. So Pegasus does not type the saved one here.",
     "sudo_not_alone_ticket_left": "Sudo may still be unlocked in this session: Pegasus could not make it forget the password, so this command could run as root without asking for it. Until that works, Pegasus asks about every command here, whatever the policy of the host. This line has more in it than one plain sudo command, and another part of it could read the password. So Pegasus does not type the saved one here.",
     "input_sudo_unlocked": "Sudo asks for no password while this command runs, or may not. Whatever reads the input can use that, also through a script, and the text below does not tell.",
-    "input_line_edited": "Keys such as Up, Tab or Backspace changed this line, so Pegasus cannot tell what Enter sends. If a shell reads it, that can be a command with sudo."
+    "input_line_edited": "Keys such as Up, Tab or Backspace changed this line, so Pegasus cannot tell what Enter sends. If a shell reads it, that can be a command with sudo.",
+    "input_hidden_command": "If a shell reads it, this text can build a command that Pegasus does not see, such as sudo: from a quote, a variable, a pattern or a substitution. In another program it can be a plain answer."
   },
   "unknownKind": "The agent asks for something this version of Pegasus cannot show. You can only deny it.",
   "approve": "Approve once",

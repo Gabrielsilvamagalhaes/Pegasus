@@ -34,6 +34,8 @@ type inputDesk struct {
 	asksSudo atomic.Bool
 	// readsKey has them take the first q and end, without showing it.
 	readsKey atomic.Bool
+	// readsLines has them take one line after the other.
+	readsLines atomic.Bool
 }
 
 func newInputDesk(t *testing.T, aboutTerminal string) *inputDesk {
@@ -81,7 +83,10 @@ func (d *inputDesk) ask(print func(string)) (exitCode int) {
 		_, _ = d.ssh.Shell(0).Await("q")
 		return 0
 	}
-	answer, _ := d.ssh.Shell(0).Await("\r", "\x03")
+	answer, isTyped := d.ssh.Shell(0).Await("\r", "\x03")
+	for d.readsLines.Load() && isTyped && !strings.HasSuffix(answer, "\x03") {
+		answer, isTyped = d.ssh.Shell(0).Await("\r", "\x03")
+	}
 	if strings.HasSuffix(answer, "\x03") {
 		print("^C\r\n")
 		return 130
