@@ -4,6 +4,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -20,26 +21,40 @@ const (
 )
 
 // Run shows the main window with assets as its interface and blocks until the
-// application quits.
+// application quits. If Pegasus is already open, it raises that window or says
+// why it does not start.
 //
 //	assets, err := frontend.Assets()
 //	err = app.Run(assets)
 func Run(assets fs.FS) error {
 	registerEvents()
-	wails := application.New(application.Options{
-		Name:   "Pegasus",
-		Logger: newWailsLogger(os.Stderr),
-		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
-	})
+	raiser := &mainWindowRaiser{}
+	wails := application.New(applicationOptions(assets, raiser))
+	// After New, which hands a second launch to the first when there is a session
+	// bus, and before the services, which open the database.
+	claim, err := claimInstance(context.Background(), instanceSocketPath())
+	if err != nil {
+		return refuseToStart(wails, err)
+	}
+	defer func() { _ = claim.Close() }()
 	for _, service := range boundServices(composeDependencies(wails)) {
 		wails.RegisterService(service)
 	}
-	wails.Window.NewWithOptions(mainWindowOptions())
+	raiser.watch(wails.Window.NewWithOptions(mainWindowOptions()))
 	slog.Info("app_started")
 	if err := wails.Run(); err != nil {
 		return fmt.Errorf("run the desktop application: %w", err)
 	}
 	return nil
+}
+
+func applicationOptions(assets fs.FS, raiser *mainWindowRaiser) application.Options {
+	return application.Options{
+		Name:           "Pegasus",
+		Logger:         newWailsLogger(os.Stderr),
+		Assets:         application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		SingleInstance: singleInstanceOptions(raiser),
+	}
 }
 
 func mainWindowOptions() application.WebviewWindowOptions {
