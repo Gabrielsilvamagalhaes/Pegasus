@@ -108,7 +108,7 @@ button {
 }
 
 button[name='approve-request'] {
-  border-color: var(--accent);
+  border-color: var(--you);
 }
 
 button[name='always-allow'] {

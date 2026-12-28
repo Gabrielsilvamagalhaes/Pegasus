@@ -97,9 +97,9 @@ button {
 }
 
 button[type='submit'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: var(--you);
+  background: var(--you);
+  color: var(--text-on-color);
   font-weight: 600;
 }
 

@@ -97,7 +97,7 @@ const recoveries = useClaudeCodeRecoveries(failure, lostEntries)
 }
 
 .connected {
-  color: var(--accent);
+  color: var(--you);
 }
 
 button {

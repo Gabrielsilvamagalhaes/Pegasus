@@ -20,7 +20,7 @@ const isWaiting = useWaitingCommand(injectRequired(commandStatusServiceKey), pro
 <style scoped>
 .waiting-mark {
   padding: 0 6px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--you);
   border-radius: 4px;
   color: var(--text);
   font-size: 12px;

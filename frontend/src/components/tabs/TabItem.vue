@@ -44,7 +44,7 @@ const title = computed(() => props.tab.label || t('tabs.bar.target', { ...props.
 }
 
 .active {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--you);
   background: var(--surface-raised);
 }
 

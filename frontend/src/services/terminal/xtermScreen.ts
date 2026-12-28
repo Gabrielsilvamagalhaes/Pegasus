@@ -10,10 +10,18 @@ const scrollbackLines = 10_000
 
 const terminalOptions: ITerminalOptions = {
   scrollback: scrollbackLines,
-  fontFamily: '"JetBrains Mono", "DejaVu Sans Mono", monospace',
+  // The bundled font has no icons for prompts, so those of the system come next.
+  fontFamily:
+    '"JetBrains Mono", "JetBrainsMono Nerd Font Mono", "Symbols Nerd Font Mono", "DejaVu Sans Mono", monospace',
   fontSize: defaultFontSize,
   cursorBlink: true,
-  theme: { background: '#101418', foreground: '#dbe2e8', cursor: '#4fb3a5' },
+  theme: {
+    background: '#12161f',
+    foreground: '#e8ecf4',
+    cursor: '#8fb6ff',
+    cursorAccent: '#12161f',
+    selectionBackground: '#525f7a99',
+  },
 }
 
 /** Falls back to the DOM renderer when WebGL is missing or its context is lost. */

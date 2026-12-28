@@ -58,9 +58,9 @@ watch(canOffer, (isOffered) => {
 <style scoped>
 .shared-mark {
   padding: 0 6px;
-  border: 2px solid var(--accent);
+  border: 2px solid var(--you);
   border-radius: 4px;
-  color: var(--accent);
+  color: var(--you);
   font-size: 12px;
   font-weight: 600;
 }

@@ -120,8 +120,8 @@ button {
   padding: 9px 14px;
   border: 0;
   border-radius: 6px;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--you);
+  color: var(--text-on-color);
   font-weight: 600;
 }
 

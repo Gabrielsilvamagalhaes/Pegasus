@@ -59,6 +59,16 @@ contents:
     file_info:
       mode: 0644
 
+  # The fonts are inside the application, and their license asks to go with them.
+  - src: "./frontend/node_modules/@fontsource-variable/schibsted-grotesk/LICENSE"
+    dst: "/usr/share/doc/pegasus/schibsted-grotesk-license.txt"
+    file_info:
+      mode: 0644
+  - src: "./frontend/node_modules/@fontsource/jetbrains-mono/LICENSE"
+    dst: "/usr/share/doc/pegasus/jetbrains-mono-license.txt"
+    file_info:
+      mode: 0644
+
 # GTK 4 and WebKitGTK 6.0 have the same package names on the current Ubuntu LTS
 # and Debian stable. The release is built on Ubuntu 24.04, whose glibc is 2.39.
 depends:
