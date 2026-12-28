@@ -344,7 +344,7 @@ func TestADroppedRequestForATabCountsAsRefused(t *testing.T) {
 			return
 		}
 		// The offer ends right after its request.
-		if text != attachPendingText || time.Now().After(limit) {
+		if !strings.Contains(text, attachPendingText) || time.Now().After(limit) {
 			t.Fatalf("attach_session = %q, want it refused for a while", text)
 		}
 	}

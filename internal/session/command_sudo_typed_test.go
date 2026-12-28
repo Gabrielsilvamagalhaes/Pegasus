@@ -49,6 +49,7 @@ func TestNoSignForAPasswordReachesTheAgentHoweverItIsDrawn(t *testing.T) {
 		"pasted":                   {"<\x1b[200~pw\x1b[201~", "**", "<\r", "\r\n"},
 		"corrected":                {"<p", "*", "<\x7f", "\b \b", "<q", "*", "<\r", "\r\n"},
 		"a dialog":                 {"<p", "\x1b[12;20H*", "<w", "\x1b[12;21H*\x1b[12;22H", "<\r", "\x1b[14;1H"},
+		"a dialog drawn again":     {"<p", "\x1b[5;1H*", "<\r", "\x1b[4;1HLogin\r\n> *\r\n"},
 		"rows above drawn again":   {"<p", "\x1b[1A\r\x1b[2KLogin\r\n\x1b[2KPassword: *", "<\r", "\x1b[1A\r\x1b[2KLogin\r\n\x1b[2KPassword: *\r\n"},
 		"a form drawn again":       {"<p", "\x1b[1G\x1b[JLogin\r\nPassword: *\r\nOK\x1b[2A", "<w", "\x1b[1G\x1b[JLogin\r\nPassword: **\r\nOK\x1b[2A", "<\r", "\r\n"},
 		"more than one row under":  {"<p", "*\r\n(hint)\x1b[1A\x1b[12G", "<w", "\x1b[1G> **\r\n(hint)\x1b[1A", "<\r", "\r\n"},
