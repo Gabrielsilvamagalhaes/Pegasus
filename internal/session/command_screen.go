@@ -35,6 +35,9 @@ func (a *AgentSessions) ReadScreen(ctx context.Context, owner OwnerID, id ID, be
 	return report, nil
 }
 
+// newShownOutput also follows the styles, which an input depends on.
+func newShownOutput() outputBuffer { return outputBuffer{styles: &lineStyles{}} }
+
 // recordShown keeps what the user is shown for the agent, and returns it. What
 // may be read of it is decided when it is read. Nothing is kept without an agent,
 // but the prompt of sudo is followed: the user may share the session right after it.
