@@ -17,6 +17,7 @@ import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as sudoBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sudoservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
+import * as updateBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/updateservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
@@ -63,6 +64,8 @@ import { terminalScreenKey } from './terminal/terminalScreen'
 import { terminalServiceKey } from './terminal/terminalService'
 import { createWailsTerminalService } from './terminal/wailsTerminalService'
 import { openXtermScreen } from './terminal/xtermScreen'
+import { updateServiceKey } from './update/updateService'
+import { createWailsUpdateService } from './update/wailsUpdateService'
 
 /**
  * Provides every service to the components. This is the only module that
@@ -101,6 +104,7 @@ export function provideServices(app: App): void {
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
   app.provide(sudoServiceKey, createWailsSudoService(sudoBindings, Events))
   app.provide(auditServiceKey, createWailsAuditService(auditBindings))
+  app.provide(updateServiceKey, createWailsUpdateService(updateBindings, Events))
   app.provide(
     credentialServiceKey,
     createWailsCredentialService(vaultBindings, terminalBindings, Events),
