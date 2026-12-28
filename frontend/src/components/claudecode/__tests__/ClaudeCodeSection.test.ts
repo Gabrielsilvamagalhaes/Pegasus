@@ -1,18 +1,20 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
 import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
 import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
+import { usePanelStore } from '../../../stores/window/usePanelStore'
 import ClaudeCodeSection from '../ClaudeCodeSection.vue'
 
 async function mountSection(service: FakeClaudeCodeService) {
   const clipboard = new FakeTerminalClipboard()
+  setActivePinia(createPinia())
   const wrapper = mount(ClaudeCodeSection, {
     global: {
-      plugins: [createPinia(), createTranslations()],
+      plugins: [createTranslations()],
       provide: {
         [claudeCodeServiceKey as symbol]: service,
         [terminalClipboardKey as symbol]: clipboard,
@@ -38,6 +40,31 @@ test('one button connects and then disconnects', async () => {
   expect(toggle().text()).toBe('Connect to Claude Code')
 })
 
+test('the row in the sidebar connects with one click', async () => {
+  const service = new FakeClaudeCodeService()
+  const { wrapper, click } = await mountSection(service)
+  const row = () => wrapper.get('[name=open-claude-code]').text()
+  expect(row()).toBe('Connect Claude Code')
+  await wrapper.get('[name=open-claude-code]').trigger('click')
+  expect(row()).toBe('Connecting…')
+  await flushPromises()
+  expect([row(), service.calls, usePanelStore().isClaudeCodeOpen]).toEqual([
+    'Claude Code ready',
+    ['register'],
+    false,
+  ])
+  await click('open-claude-code')
+  expect([service.calls, usePanelStore().isClaudeCodeOpen]).toEqual([['register'], true])
+})
+
+test('the row explains what it cannot do by itself, without changing anything', async () => {
+  const service = new FakeClaudeCodeService({ cliFound: false })
+  const { wrapper, click } = await mountSection(service)
+  await click('open-claude-code')
+  expect([service.calls, usePanelStore().isClaudeCodeOpen]).toEqual([[], true])
+  expect(wrapper.get('[data-command]').text()).toBe(service.state.manualCommand)
+})
+
 test('shows whether an agent is connected now', async () => {
   const service = new FakeClaudeCodeService()
   const { wrapper } = await mountSection(service)
@@ -55,6 +82,7 @@ test('without claude shows the command and copies it', async () => {
   expect(wrapper.get('[data-command]').text()).toBe(service.state.manualCommand)
   await click('claude-code-copy')
   expect(await clipboard.read()).toBe(service.state.manualCommand)
+  expect(wrapper.get('[name=claude-code-copy]').attributes('aria-label')).toBe('Copied')
 })
 
 test('a failed command shows its output', async () => {
