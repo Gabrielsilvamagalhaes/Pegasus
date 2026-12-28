@@ -167,6 +167,13 @@ func (r *Registry) SessionOutput(ctx context.Context, id ID, chunk []byte) {
 	r.next.SessionOutput(ctx, id, chunk)
 }
 
+// SessionMarkedOutput implements MarkObserver.
+//
+//	registry.SessionMarkedOutput(ctx, id, chunk, marks)
+func (r *Registry) SessionMarkedOutput(ctx context.Context, id ID, chunk []byte, marks []Mark) {
+	showOutput(ctx, r.next, id, chunk, marks)
+}
+
 // SessionEnded implements Observer. The session stays registered while the
 // next observer holds its end back, so that one which exited at once is still
 // shown and its end can be delivered.

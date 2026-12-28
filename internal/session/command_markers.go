@@ -7,10 +7,18 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/osc133"
 )
 
-// receive takes output of the shell in and returns what the user is shown, in
+// markedOutput is what the user is shown, and the marks of the shell in it.
+type markedOutput struct {
+	shown []byte
+	marks []Mark
+}
+
+func (m *markedOutput) isEmpty() bool { return len(m.shown) == 0 && len(m.marks) == 0 }
+
+// receiveMarked takes output of the shell in and returns what the user is shown, in
 // memory of its own.
-func (t *commandTerminal) receive(chunk []byte) []byte {
-	shown, run, turn := t.take(chunk)
+func (t *commandTerminal) receiveMarked(chunk []byte) markedOutput {
+	output, run, turn := t.take(chunk)
 	if run != nil {
 		t.readOutput(run)
 	}
@@ -18,10 +26,10 @@ func (t *commandTerminal) receive(chunk []byte) []byte {
 		t.digest(&turn.recording, func() {})
 	}
 	t.digest(&t.shown, func() {})
-	return shown
+	return output
 }
 
-func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun, turn *userTurn) {
+func (t *commandTerminal) take(chunk []byte) (output markedOutput, run *commandRun, turn *userTurn) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.lastOutput = time.Now()
@@ -29,12 +37,30 @@ func (t *commandTerminal) take(chunk []byte) (shown []byte, run *commandRun, tur
 		t.screen.note(chunk)
 		t.wake()
 	}
-	shown = t.recordShown(t.late)
-	t.late = nil
+	output.shown = t.recordLate()
 	for _, piece := range t.parser.Parse(chunk) {
-		shown = append(shown, t.recordShown(t.draw(piece))...)
+		output.shown = append(output.shown, t.recordShown(t.draw(piece))...)
+		// A marker can end the hiding, and what was hidden came before it.
+		output.shown = append(output.shown, t.recordLate()...)
+		t.placeMark(&output)
 	}
-	return shown, t.run, t.turn
+	return output, t.run, t.turn
+}
+
+// placeMark puts the mark of the last marker behind what is shown so far.
+func (t *commandTerminal) placeMark(output *markedOutput) {
+	if t.noted == nil {
+		return
+	}
+	t.noted.Offset = len(output.shown)
+	output.marks, t.noted = append(output.marks, *t.noted), nil
+}
+
+// recordLate returns the output that turned out not to be for hiding.
+func (t *commandTerminal) recordLate() []byte {
+	late := t.recordShown(t.late)
+	t.late = nil
+	return late
 }
 
 // draw returns what the user sees of a piece of output.
@@ -117,6 +143,7 @@ func (t *commandTerminal) obeyCommand(marker osc133.Marker) (drawn []byte, isOur
 	case marker.Kind == osc133.CommandEnd && t.phase == phaseRunning && marker.HasNumber:
 		t.endRun(t.run, marker.Number, true)
 		t.enter(phaseSettling)
+		t.noted = &Mark{Kind: MarkCommandEnded, ExitCode: marker.Number, HasExitCode: true}
 		return nil, true
 	default:
 		return nil, false
@@ -147,6 +174,7 @@ func (t *commandTerminal) giveCommand() {
 
 func (t *commandTerminal) startOutput() []byte {
 	t.enter(phaseRunning)
+	t.noted = &Mark{Kind: MarkCommandStarted}
 	close(t.run.started)
 	t.run.lastOutput = t.watching.clock.Now()
 	t.wake()
@@ -173,6 +201,8 @@ func (t *commandTerminal) reachPrompt(marker osc133.Marker) []byte {
 		drawn = t.replaceHidden(t.erasePrompt())
 	}
 	t.notePrompt(marker)
+	mark := promptMark(marker)
+	t.noted = &mark
 	t.releaseHeld()
 	return drawn
 }

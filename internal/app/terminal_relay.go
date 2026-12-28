@@ -8,12 +8,14 @@ import (
 )
 
 // TerminalOutput is the payload of the "terminal:output" event. Chunk is raw
-// bytes, base64 in JSON, because a chunk may end inside a UTF-8 sequence.
+// bytes, base64 in JSON, because a chunk may end inside a UTF-8 sequence. Marks are
+// the places in it that the shell integration vouches for, in order.
 //
 //	events.outputProduced(TerminalOutput{SessionID: id, Chunk: chunk})
 type TerminalOutput struct {
-	SessionID session.ID `json:"sessionId"`
-	Chunk     []byte     `json:"chunk"`
+	SessionID session.ID     `json:"sessionId"`
+	Chunk     []byte         `json:"chunk"`
+	Marks     []session.Mark `json:"marks,omitempty"`
 }
 
 // TerminalEnded is the payload of the "terminal:ended" event, the last one of
@@ -62,11 +64,19 @@ func (r *terminalRelay) SessionOpened(id session.ID) {
 //
 //	relay.SessionOutput(ctx, id, chunk)
 func (r *terminalRelay) SessionOutput(ctx context.Context, id session.ID, chunk []byte) {
+	r.SessionMarkedOutput(ctx, id, chunk, nil)
+}
+
+// SessionMarkedOutput implements session.MarkObserver. Marks wait for credit with
+// their chunk, also an empty one, so the frontend gets everything in order.
+//
+//	relay.SessionMarkedOutput(ctx, id, chunk, marks)
+func (r *terminalRelay) SessionMarkedOutput(ctx context.Context, id session.ID, chunk []byte, marks []session.Mark) {
 	if !r.creditOf(id).spend(ctx, len(chunk)) {
 		return
 	}
 	// The event is encoded after this call returns, when chunk is reused.
-	r.events.outputProduced(TerminalOutput{SessionID: id, Chunk: append([]byte(nil), chunk...)})
+	r.events.outputProduced(TerminalOutput{SessionID: id, Chunk: append([]byte(nil), chunk...), Marks: marks})
 }
 
 // SessionEnded implements session.Observer. It waits for the first credit, so

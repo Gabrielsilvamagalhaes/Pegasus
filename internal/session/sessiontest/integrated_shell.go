@@ -17,6 +17,12 @@ import (
 
 const fakePrompt = "\x1b[?2004h$ "
 
+// FakeDirectory is where a FakeIntegratedShell always is, and every line of the
+// user in it ends with 0.
+//
+//	if mark.Directory != sessiontest.FakeDirectory { t.Error("another directory") }
+const FakeDirectory = "/home/fake"
+
 var (
 	loaderID    = regexp.MustCompile(`133\\;R\\;aid=(\w+)`)
 	scriptKey   = regexp.MustCompile(`__pegasus_key=(\w+)`)
@@ -201,7 +207,7 @@ func (f *FakeIntegratedShell) runLine(line string) {
 // nothing of, such as Ctrl+D, waits forever.
 func (f *FakeIntegratedShell) prompt() {
 	if key := f.Key(); key != "" {
-		f.Print(fmt.Sprintf("\x1b]133;A;%d;aid=%s\x07", f.cleanness(), key))
+		f.Print(fmt.Sprintf("\x1b]133;A;%d;exit=0;dir=%s;aid=%s\x07", f.cleanness(), FakeDirectory, key))
 	}
 	f.Print(fakePrompt)
 }

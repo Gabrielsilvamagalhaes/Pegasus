@@ -74,6 +74,7 @@ func (t *commandTerminal) noteLineStart() {
 	if t.phase != phaseIdle && t.phase != phaseBusy && !isSending {
 		return
 	}
+	t.noted = &Mark{Kind: MarkLineStarted}
 	t.lines.take()
 	if t.control.take() {
 		t.yieldToUser()

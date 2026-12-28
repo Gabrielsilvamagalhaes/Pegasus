@@ -6,6 +6,7 @@ package osc133
 
 import (
 	"bytes"
+	"net/url"
 	"strconv"
 	"strings"
 )
@@ -38,8 +39,13 @@ const (
 	// numberedKinds have a number as their first option.
 	numberedKinds = "ADL"
 	idOption      = "aid="
-	// maxBody keeps a sequence that never ends from holding output back.
-	maxBody = 256
+	// exitOption and directoryOption are of a PromptStart.
+	exitOption      = "exit="
+	directoryOption = "dir="
+	// maxBody keeps a sequence that never ends from holding output back. A
+	// PromptStart may be longer, for a directory of 1024 bytes with each one encoded.
+	maxBody       = 256
+	maxPromptBody = 4096
 )
 
 // Marker is one OSC 133 sequence.
@@ -54,6 +60,13 @@ type Marker struct {
 	HasNumber bool
 	// ID is the value of the option "aid", or empty.
 	ID string
+	// ExitCode is how the line before a PromptStart ended. It is only meaningful with
+	// HasExitCode.
+	ExitCode    int
+	HasExitCode bool
+	// Directory is where the shell is at a PromptStart, or empty when it is not known.
+	// It is the bytes of the name, which can be anything: not text to show as it is.
+	Directory string
 }
 
 // Piece is a run of output without markers, or one marker. Raw is always the
@@ -144,13 +157,21 @@ func sequenceLength(candidate []byte) (length int, complete bool) {
 	}
 	body := candidate[len(prefix):]
 	end := bytes.IndexFunc(body, func(char rune) bool { return char < ' ' })
-	if end > maxBody || (end < 0 && len(body) > maxBody) {
+	limit := longestBody(body)
+	if end > limit || (end < 0 && len(body) > limit) {
 		return 0, true
 	}
 	if end < 0 {
 		return 0, false
 	}
 	return terminatedLength(body[end:], len(prefix)+end)
+}
+
+func longestBody(body []byte) int {
+	if len(body) > 0 && Kind(body[0]) == PromptStart {
+		return maxPromptBody
+	}
+	return maxBody
 }
 
 // terminatedLength accepts BEL and ST (ESC \) as the end of a sequence.
@@ -179,14 +200,32 @@ func readMarker(sequence string) *Marker {
 	}
 	marker := &Marker{Kind: Kind(kind[0])}
 	for position, option := range strings.Split(options, ";") {
-		if id, isID := strings.CutPrefix(option, idOption); isID {
-			marker.ID = id
-		}
+		marker.readOption(option)
 		if position == 0 && strings.Contains(numberedKinds, kind) {
 			marker.Number, marker.HasNumber = readNumber(option)
 		}
 	}
 	return marker
+}
+
+// readOption leaves out an option that this package does not know.
+func (m *Marker) readOption(option string) {
+	if id, isID := strings.CutPrefix(option, idOption); isID {
+		m.ID = id
+	}
+	if m.Kind != PromptStart {
+		return
+	}
+	if code, isExit := strings.CutPrefix(option, exitOption); isExit {
+		// zsh has negative ones.
+		if parsed, err := strconv.ParseInt(code, 10, 32); err == nil {
+			m.ExitCode, m.HasExitCode = int(parsed), true
+		}
+	}
+	if encoded, isDirectory := strings.CutPrefix(option, directoryOption); isDirectory {
+		// One that is not encoded as it should be stays unknown.
+		m.Directory, _ = url.PathUnescape(encoded)
+	}
 }
 
 func readNumber(text string) (number int, ok bool) {

@@ -42,6 +42,7 @@ type FakeObserver struct {
 	mutex  sync.Mutex
 	opened []session.ID
 	output []byte
+	marks  []session.Mark
 }
 
 // NewFakeObserver returns an observer that never blocks a session.
@@ -69,6 +70,19 @@ func (f *FakeObserver) SessionOutput(_ context.Context, _ session.ID, chunk []by
 	f.output = append(f.output, chunk...)
 }
 
+// SessionMarkedOutput records the chunk, and the marks with their place in Output.
+//
+//	observer.SessionMarkedOutput(ctx, id, []byte("$ "), []session.Mark{{Kind: session.MarkPrompt}})
+func (f *FakeObserver) SessionMarkedOutput(_ context.Context, _ session.ID, chunk []byte, marks []session.Mark) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	for _, mark := range marks {
+		mark.Offset += len(f.output)
+		f.marks = append(f.marks, mark)
+	}
+	f.output = append(f.output, chunk...)
+}
+
 // SessionEnded publishes the reason on Ended.
 //
 //	observer.SessionEnded(ctx, id, session.EndExited)
@@ -83,6 +97,16 @@ func (f *FakeObserver) Opened() []session.ID {
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
 	return append([]session.ID(nil), f.opened...)
+}
+
+// Marks returns the marks so far. The offset of each counts from the start of
+// Output, which is one text for all sessions.
+//
+//	last := observer.Marks()[len(observer.Marks())-1]
+func (f *FakeObserver) Marks() []session.Mark {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return append([]session.Mark(nil), f.marks...)
 }
 
 // Output returns everything the sessions printed so far.
