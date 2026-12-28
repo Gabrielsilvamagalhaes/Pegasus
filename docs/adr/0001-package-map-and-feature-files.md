@@ -80,8 +80,8 @@ to the issue that owns the file.
 | `frontend/src/components/hosts/__tests__/hostSectionFakes.ts` | `hostSectionFakes(): Record<symbol, object>`, for a section of the host form or settings | `[credentialServiceKey as symbol]: new FakeCredentialService(),` |
 | `frontend/src/components/tabs/__tests__/tabExtensionFakes.ts` | `tabExtensionFakes(): Record<symbol, object>`, for a mark or layer of a tab | `[reconnectServiceKey as symbol]: new FakeReconnectService(),` |
 
-The window has four regions: `type ShellRegion = 'header' | 'sidebar' | 'tabs' | 'workspace'`. A
-region without entries takes no space, and entries render in list order. Dependency manifests
+The window has four regions: `type ShellRegion = 'header' | 'sidebar' | 'notices' | 'workspace'`.
+The tabs are the first entry of the sidebar. A region without entries takes no space, and entries render in list order. Dependency manifests
 (`go.mod`, `go.sum`, `package.json`, `bun.lock`) are shared the same way.
 
 ### Port: `session.CredentialSource`
