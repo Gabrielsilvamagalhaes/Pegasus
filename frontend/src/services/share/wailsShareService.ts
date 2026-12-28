@@ -1,12 +1,13 @@
-import type { AttachQuestion, OfferedTab, ShareAgent } from '../../types/share/share'
+import type { AgentClient } from '../../types/agentclients/agentClient'
+import type { AttachQuestion, OfferedTab } from '../../types/share/share'
 import type { ShareService } from './shareService'
 
 /** The functions Wails generates for ShareService in internal/app. */
 export interface ShareBindings {
-  ListShareAgents(id: string): PromiseLike<ShareAgent[] | null>
+  ListShareAgents(id: string): PromiseLike<AgentClient[] | null>
   ShareTab(id: string, agent: string): PromiseLike<void>
   StopSharingTab(id: string): PromiseLike<void>
-  OfferedTabs(anchor: string): PromiseLike<{ agent: ShareAgent; tabs: OfferedTab[] | null }>
+  OfferedTabs(anchor: string): PromiseLike<{ agent: AgentClient; tabs: OfferedTab[] | null }>
 }
 
 /**

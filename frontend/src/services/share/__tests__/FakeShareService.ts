@@ -1,21 +1,18 @@
-import type {
-  AttachQuestion,
-  OfferedTab,
-  ShareAgent,
-  ShareAgentId,
-} from '../../../types/share/share'
+import type { AgentClient, AgentClientId } from '../../../types/agentclients/agentClient'
+import type { AttachQuestion, OfferedTab } from '../../../types/share/share'
 import type { TerminalSessionId } from '../../../types/terminal/terminal'
+import { agentClient } from '../../agentclients/__tests__/FakeAgentClientsService'
 import type { ShareService } from '../shareService'
 
-/** An agent that connected at noon, overridable field by field. */
-export function shareAgent(id: ShareAgentId, over: Partial<ShareAgent> = {}): ShareAgent {
-  return { id, connectedAt: Date.UTC(2026, 11, 27, 12), sessions: 0, ...over }
+/** A connected agent that a tab can be shared with, overridable field by field. */
+export function shareAgent(id: AgentClientId, over: Partial<AgentClient> = {}): AgentClient {
+  return agentClient({ id, ...over })
 }
 
 /** The request of `agent` for one of `tabs`, in which no command runs. */
 export function attachQuestion(
   tabs: TerminalSessionId[],
-  agent: ShareAgent = shareAgent('ASKINGAGENT'),
+  agent: AgentClient = shareAgent('ASKINGAGENT'),
 ): AttachQuestion {
   return { agent, tabs: tabs.map((id): OfferedTab => ({ id, isBusy: false })) }
 }
@@ -31,16 +28,16 @@ export class FakeShareService implements ShareService {
   readonly calls: string[] = []
 
   constructor(
-    public agents: ShareAgent[] = [shareAgent('agent-a')],
+    public agents: AgentClient[] = [shareAgent('agent-a')],
     public question: AttachQuestion = attachQuestion([]),
   ) {}
 
-  async listAgents(): Promise<ShareAgent[]> {
+  async listAgents(): Promise<AgentClient[]> {
     if (this.error) throw this.error
     return this.agents
   }
 
-  async share(id: TerminalSessionId, agent: ShareAgentId): Promise<void> {
+  async share(id: TerminalSessionId, agent: AgentClientId): Promise<void> {
     this.note(`share ${id} with ${agent}`)
   }
 

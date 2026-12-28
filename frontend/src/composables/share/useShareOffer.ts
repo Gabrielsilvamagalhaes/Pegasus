@@ -1,15 +1,15 @@
 import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ShareService } from '../../services/share/shareService'
-import type { ShareAgent, ShareAgentId } from '../../types/share/share'
+import type { AgentClient, AgentClientId } from '../../types/agentclients/agentClient'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /** What the user decides about before a tab is shared. */
 export interface ShareOffer {
   /** Null until it is known whether the tab can be shared, and with whom. */
-  agents: ShallowRef<ShareAgent[] | null>
+  agents: ShallowRef<AgentClient[] | null>
   /** Empty while there is something to choose. */
-  chosen: Ref<ShareAgentId>
+  chosen: Ref<AgentClientId>
   canShare: ComputedRef<boolean>
   failure: ShallowRef<CallFailure | null>
   load(): Promise<void>
@@ -24,8 +24,8 @@ export interface ShareOffer {
  * @example const { agents, chosen, share } = useShareOffer(service, props.tab.sessionId)
  */
 export function useShareOffer(service: ShareService, id: TerminalSessionId): ShareOffer {
-  const agents = shallowRef<ShareAgent[] | null>(null)
-  const chosen = ref<ShareAgentId>('')
+  const agents = shallowRef<AgentClient[] | null>(null)
+  const chosen = ref<AgentClientId>('')
   const sharing = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
 

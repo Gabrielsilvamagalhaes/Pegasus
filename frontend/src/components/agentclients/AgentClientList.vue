@@ -1,31 +1,33 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { shownAgentClient } from '../../composables/agentclients/shownAgentClient'
 import type { AgentClient } from '../../types/agentclients/agentClient'
 
-defineProps<{ clients: readonly AgentClient[] }>()
-
-/** Enough to find the agent in the audit log, which has the whole ID. */
-const shownIdLength = 8
+const props = defineProps<{ clients: readonly AgentClient[] }>()
 
 const { t } = useI18n()
-
-function sinceText({ connectedAt }: AgentClient): string {
-  return t('agentclients.since', { time: new Date(connectedAt).toLocaleString() })
-}
-
-function sessionsText({ sessions }: AgentClient): string {
-  return t('agentclients.sessions', { count: sessions }, sessions)
-}
+const rows = computed(() =>
+  props.clients.map((client) => {
+    const { id, since, sessions } = shownAgentClient(client)
+    return {
+      key: client.id,
+      name: t('agentclients.agent', { id }),
+      since: t('agentclients.since', { time: since }),
+      sessions: t('agentclients.sessions', { count: sessions }, sessions),
+    }
+  }),
+)
 </script>
 
 <template>
   <section class="agent-clients" :aria-label="t('agentclients.title')">
     <p v-if="!clients.length">{{ t('agentclients.none') }}</p>
     <ul v-else>
-      <li v-for="client in clients" :key="client.id" :data-agent-client="client.id">
-        <strong>{{ t('agentclients.agent', { id: client.id.slice(0, shownIdLength) }) }}</strong>
-        <span data-field="since">{{ sinceText(client) }}</span>
-        <span data-field="sessions">{{ sessionsText(client) }}</span>
+      <li v-for="row in rows" :key="row.key" :data-agent-client="row.key">
+        <strong>{{ row.name }}</strong>
+        <span data-field="since">{{ row.since }}</span>
+        <span data-field="sessions">{{ row.sessions }}</span>
       </li>
     </ul>
     <p>{{ t('agentclients.ownership') }}</p>

@@ -1,5 +1,6 @@
 import type { InjectionKey } from 'vue'
-import type { AttachQuestion, ShareAgent, ShareAgentId } from '../../types/share/share'
+import type { AgentClient, AgentClientId } from '../../types/agentclients/agentClient'
+import type { AttachQuestion } from '../../types/share/share'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /**
@@ -10,9 +11,9 @@ import type { TerminalSessionId } from '../../types/terminal/terminal'
  */
 export interface ShareService {
   /** The connected agents. Rejects with the reason when the tab cannot be shared. */
-  listAgents(id: TerminalSessionId): Promise<ShareAgent[]>
+  listAgents(id: TerminalSessionId): Promise<AgentClient[]>
   /** The user stays in control of the terminal. */
-  share(id: TerminalSessionId, agent: ShareAgentId): Promise<void>
+  share(id: TerminalSessionId, agent: AgentClientId): Promise<void>
   /** Takes the tab from its agent at once, and leaves it open. */
   stop(id: TerminalSessionId): Promise<void>
   /**
