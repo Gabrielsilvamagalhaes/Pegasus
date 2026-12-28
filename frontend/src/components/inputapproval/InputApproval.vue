@@ -28,6 +28,10 @@ watch([isTypedRead, isScreenRead], ([typedRead, screenRead]) =>
 </script>
 
 <template>
+  <!-- Every reason to say more about an input is that it can run as root (issue #21). -->
+  <p v-if="request.reason" class="warning" data-field="as-root" role="alert">
+    {{ t('inputapproval.asRoot') }}
+  </p>
   <ApprovalText v-if="!question" :request="request" :shown="shown" @read="emit('read', $event)" />
   <template v-else>
     <p v-if="question.isRepeated" class="warning" data-field="repeated" role="alert">

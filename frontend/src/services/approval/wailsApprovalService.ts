@@ -54,6 +54,8 @@ const reasons: readonly ApprovalReason[] = [
   'sudo_ticket_left',
   'sudo_not_alone',
   'sudo_not_alone_ticket_left',
+  'input_sudo_unlocked',
+  'input_line_edited',
 ]
 
 function toRequest(sent: BackendApproval): ApprovalRequest {

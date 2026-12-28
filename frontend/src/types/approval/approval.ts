@@ -21,7 +21,13 @@ export interface ApprovalPart {
  * Go. Each has a message under `approval.reasons`.
  */
 export type ApprovalReason =
-  '' | 'hidden_command' | 'sudo_ticket_left' | 'sudo_not_alone' | 'sudo_not_alone_ticket_left'
+  | ''
+  | 'hidden_command'
+  | 'sudo_ticket_left'
+  | 'sudo_not_alone'
+  | 'sudo_not_alone_ticket_left'
+  | 'input_sudo_unlocked'
+  | 'input_line_edited'
 
 /** Something the agent waits to do in a session until the user decides. */
 export interface ApprovalRequest {

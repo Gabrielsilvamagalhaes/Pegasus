@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { approvalRequest } from '../../../services/approval/__tests__/FakeApprovalService'
-import type { ApprovalPart } from '../../../types/approval/approval'
+import type { ApprovalPart, ApprovalRequest } from '../../../types/approval/approval'
 import { inputKeys } from '../../../types/inputapproval/inputQuestion'
 import ApprovalPrompt from '../../approval/ApprovalPrompt.vue'
 import ApprovalText from '../../approval/ApprovalText.vue'
@@ -21,7 +21,11 @@ async function ask(...lines: (string | ApprovalPart)[]) {
       ? [part]
       : [{ text: '\\n', escaped: true }, { text: '\n', escaped: false }, part]
   })
-  const request = approvalRequest('x', { kind: 'input', parts, noAlways })
+  return showRequest({ parts })
+}
+
+async function showRequest(fields: Partial<ApprovalRequest>) {
+  const request = approvalRequest('x', { kind: 'input', noAlways, ...fields })
   const props = { request, hostName: 'web-1', shown: true, answering: false, failure: null }
   const wrapper = mount(ApprovalPrompt, { props, global: { plugins: [createTranslations()] } })
   await flushPromises()
@@ -121,6 +125,24 @@ test('can only be approved once the input and the screen were read', async () =>
   expect(approve.disabled).toBe(false)
   await read(typed, false)
   expect(approve.disabled).toBe(true)
+})
+
+test.each([
+  ['input_sudo_unlocked', 'Sudo asks for no password'],
+  ['input_line_edited', 'Pegasus cannot tell what Enter sends'],
+] as const)('warns that it can run as root: %s', async (reason, why) => {
+  const wrapper = await showRequest({ reason })
+  const warning = wrapper.get('[data-field=as-root]')
+  expect(warning.attributes('role')).toBe('alert')
+  expect(warning.classes()).toContain('warning')
+  expect(warning.text()).toBe('This input can run as root, and then change anything on the host.')
+  expect(wrapper.text()).toContain(why)
+  expect(wrapper.find('[name=always-allow]').exists()).toBe(false)
+})
+
+test('says nothing about root without a reason', async () => {
+  const wrapper = await ask('first', 'y', 'enter', '1', 'a', '0', 'b')
+  expect(wrapper.find('[data-field=as-root]').exists()).toBe(false)
 })
 
 test('shows a request it cannot read whole', async () => {

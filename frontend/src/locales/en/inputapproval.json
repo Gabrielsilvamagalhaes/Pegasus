@@ -1,5 +1,6 @@
 {
   "title": "The agent wants to type into a running command",
+  "asRoot": "This input can run as root, and then change anything on the host.",
   "repeated": "The screen changed after the agent asked, so the earlier request is void and nothing was typed. The agent chose this input before it saw the lines below. Read them again.",
   "typed": "It types exactly this:",
   "submits": {
