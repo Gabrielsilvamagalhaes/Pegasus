@@ -1,14 +1,11 @@
 import type { InjectionKey } from 'vue'
+import { createStoredNumber, type StoredNumber } from '../window/storedNumber'
 
 /** The terminal font size, in pixels, of someone who never changed it. */
 export const defaultFontSize = 14
 
-/** Where the chosen font size is kept between runs. */
-export interface FontSizeStorage {
-  /** Null when nothing was saved or what was saved is not a number. */
-  load(): number | null
-  save(pixels: number): void
-}
+/** Where the chosen font size, in pixels, is kept between runs. */
+export type FontSizeStorage = StoredNumber
 
 const storageKey = 'pegasus.terminal.fontSize'
 
@@ -20,13 +17,7 @@ const storageKey = 'pegasus.terminal.fontSize'
 export function createLocalFontSizeStorage(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
 ): FontSizeStorage {
-  return {
-    load: () => {
-      const saved = Number.parseInt(storage.getItem(storageKey) ?? '', 10)
-      return Number.isNaN(saved) ? null : saved
-    },
-    save: (pixels) => storage.setItem(storageKey, String(pixels)),
-  }
+  return createStoredNumber(storage, storageKey)
 }
 
 /**

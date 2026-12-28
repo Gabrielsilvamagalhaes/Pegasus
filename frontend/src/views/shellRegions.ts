@@ -14,14 +14,17 @@ import TabBar from '../components/tabs/TabBar.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
 import UpdateSection from '../components/update/UpdateSection.vue'
 import WindowStart from '../components/window/WindowStart.vue'
+import type { SidebarView } from '../stores/window/useSidebarStore'
 
-/** The parts of the window a feature can put content in. */
-export type ShellRegion = 'header' | 'sidebar' | 'notices' | 'workspace'
+/** The parts of the window a feature can put content in. `side` is right of the terminal. */
+export type ShellRegion = 'header' | 'sidebar' | 'notices' | 'workspace' | 'side'
 
 /** One component placed in one region. */
 export interface ShellRegionEntry {
   region: ShellRegion
   content: Component
+  /** In the sidebar: the view this belongs to. Without one it shows in all of them. */
+  view?: SidebarView
 }
 
 /**
@@ -40,8 +43,8 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'header', content: ApprovalSection },
   { region: 'header', content: AuditSection },
   { region: 'header', content: PanicControl },
-  { region: 'sidebar', content: TabBar },
-  { region: 'sidebar', content: HostList },
+  { region: 'sidebar', content: TabBar, view: 'sessions' },
+  { region: 'sidebar', content: HostList, view: 'sessions' },
   { region: 'sidebar', content: ClaudeCodeSection },
   { region: 'sidebar', content: UpdateSection },
   { region: 'notices', content: CloseWindowDialog },

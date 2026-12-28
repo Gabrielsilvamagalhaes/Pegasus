@@ -2,5 +2,10 @@
   "name": "Pegasus",
   "sidebar": "Show or hide the sidebar",
   "closeDialog": "Close",
-  "uncover": "Hide the sidebar"
+  "uncover": "Hide the sidebar",
+  "views": {
+    "title": "What the sidebar shows",
+    "sessions": "Sessions",
+    "files": "Files"
+  }
 }

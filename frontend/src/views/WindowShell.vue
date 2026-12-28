@@ -14,7 +14,8 @@ function contentOf(region: ShellRegion): Component[] {
 }
 
 const header = contentOf('header')
-const sidebar = contentOf('sidebar')
+const sidebar = props.entries.filter(({ region }) => region === 'sidebar')
+const side = contentOf('side')
 const notices = contentOf('notices')
 const workspace = contentOf('workspace')
 </script>
@@ -30,7 +31,15 @@ const workspace = contentOf('workspace')
         data-region="sidebar"
         :class="{ hidden: sidebarState.isHidden, over: sidebarState.isOver }"
       >
-        <component :is="content" v-for="(content, index) in sidebar" :key="index" />
+        <!-- Hidden, never removed: a view keeps its place and what was typed in it. -->
+        <div
+          v-for="({ content, view }, index) in sidebar"
+          v-show="!view || view === sidebarState.view"
+          :key="index"
+          class="view"
+        >
+          <component :is="content" />
+        </div>
       </aside>
       <!-- Only over a narrow window: a click beside the sidebar takes it away. -->
       <button
@@ -49,6 +58,7 @@ const workspace = contentOf('workspace')
           <component :is="content" v-for="(content, index) in workspace" :key="index" />
         </main>
       </div>
+      <component :is="content" v-for="(content, index) in side" :key="index" />
     </div>
   </div>
 </template>
@@ -93,14 +103,20 @@ aside {
   overflow: hidden auto;
 }
 
+/* Its content takes its place in the sidebar itself. */
+.view {
+  display: contents;
+}
+
 .hidden,
 .beside {
   display: none;
 }
 
+/* What is beside the terminal gives way before it gets narrower than this. */
 .main {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 360px;
+  min-width: 360px;
   margin: 0 8px 8px;
   overflow: hidden;
   border: 1px solid var(--border);
@@ -141,6 +157,7 @@ main {
   }
 
   .main {
+    min-width: 0;
     margin: 0;
     border-width: 1px 0 0;
     border-radius: 0;
