@@ -79,7 +79,7 @@ func (t *commandTerminal) share() error {
 	t.control.take()
 	t.yieldToUser()
 	t.forgetAgent()
-	t.shown.output = outputBuffer{}
+	t.shown.output = newShownOutput()
 	t.turn = &userTurn{}
 	isEmptyPrompt := t.phase == phaseIdle && t.handBackBlock() == NotBlocked
 	t.isUnseen = !isEmptyPrompt || len(t.late) > 0
@@ -103,6 +103,7 @@ func (t *commandTerminal) checkShare() error {
 // one, and from the same one if it gets the terminal again.
 func (t *commandTerminal) forgetAgent() {
 	t.turn, t.shown.raw = nil, nil
+	t.delivery.ofShown, t.delivery.ofTurn = nil, nil
 	if t.run != nil {
 		t.run.owner = ""
 	}

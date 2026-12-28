@@ -128,7 +128,7 @@ func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits C
 		watching:     commandWatch{clock: systemCommandClock{}},
 		work:         make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
-	terminal.shown.output.styles = &lineStyles{}
+	terminal.shown.output = newShownOutput()
 	return terminal
 }
 
