@@ -31,9 +31,11 @@ type AuditEntry struct {
 	Cut          bool                  `json:"cut"`
 	InvalidInput bool                  `json:"invalidInput"`
 	Shared       bool                  `json:"shared"`
-	Decision     audit.Decision        `json:"decision"`
-	Outcome      audit.Outcome         `json:"outcome"`
-	ExitCode     *int                  `json:"exitCode"`
+	// IsInput means that Parts were typed into a command that ran, and are none.
+	IsInput  bool           `json:"isInput"`
+	Decision audit.Decision `json:"decision"`
+	Outcome  audit.Outcome  `json:"outcome"`
+	ExitCode *int           `json:"exitCode"`
 }
 
 // AuditPage is a stretch of the audit log, newest first.
@@ -116,7 +118,7 @@ func shownEntry(entry audit.Entry) AuditEntry {
 	return AuditEntry{
 		ID: entry.ID, At: entry.At.UnixMilli(), ClientID: entry.ClientID, Session: session.VisibleCommand(string(entry.SessionID)),
 		HostID: entry.HostID, HostName: entry.HostName, Parts: session.VisibleCommand(entry.Command),
-		Cut: entry.Cut, InvalidInput: entry.InvalidInput, Shared: entry.Shared,
+		Cut: entry.Cut, InvalidInput: entry.InvalidInput, Shared: entry.Shared, IsInput: entry.IsInput,
 		Decision: entry.Decision, Outcome: entry.Outcome, ExitCode: entry.ExitCode,
 	}
 }

@@ -62,3 +62,17 @@ func TestTransfersOfAnEarlierRunGetAResult(t *testing.T) {
 		}
 	}
 }
+
+// Issue #21: a command and an input can say the same.
+func TestAnInputIsToldFromACommand(t *testing.T) {
+	journal := reopen(t, filepath.Join(t.TempDir(), "audit.db"))
+	for _, isInput := range []bool{false, true} {
+		if _, err := journal.Begin(t.Context(), audit.Attempt{ClientID: "a", Command: "y", IsInput: isInput}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := journal.List(t.Context(), audit.Query{})
+	if err != nil || len(page.Entries) != 2 || !page.Entries[0].IsInput || page.Entries[1].IsInput {
+		t.Errorf("List() = %+v, %v; want the newest to be an input", page.Entries, err)
+	}
+}

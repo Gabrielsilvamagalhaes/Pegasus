@@ -13,8 +13,8 @@ const (
 		SET outcome = CASE WHEN outcome = 'pending' AND is_transfer = 1 THEN 'not_run' ELSE 'unknown' END
 		WHERE outcome IN ('running', 'pending')`
 	insertEntry = `INSERT INTO audit_entries
-		(recorded_at, client_id, session_id, host_id, host_name, command, cut, invalid_input, is_transfer, shared, decision, outcome)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'pending')`
+		(recorded_at, client_id, session_id, host_id, host_name, command, cut, invalid_input, is_transfer, shared, is_input, decision, outcome)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 'pending')`
 	finishEntry = `UPDATE audit_entries SET decision = ?, outcome = ?, exit_code = ? WHERE seq = ?`
 )
 
@@ -73,7 +73,7 @@ func (r *Repository) Begin(ctx context.Context, attempt Attempt) (EntryID, error
 	command, cut := bounded(attempt.Command, MaxCommandBytes)
 	sessionID, _ := bounded(string(attempt.SessionID), maxSessionBytes)
 	written, err := handle.ExecContext(ctx, insertEntry, r.clock.Now().UnixMilli(), attempt.ClientID, sessionID,
-		attempt.HostID, attempt.HostName, []byte(command), cut, attempt.InvalidInput, attempt.IsTransfer, attempt.Shared)
+		attempt.HostID, attempt.HostName, []byte(command), cut, attempt.InvalidInput, attempt.IsTransfer, attempt.Shared, attempt.IsInput)
 	if err != nil {
 		return 0, fmt.Errorf("write an audit entry of client %q: %w", attempt.ClientID, err)
 	}
