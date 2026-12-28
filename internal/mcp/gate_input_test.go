@@ -84,7 +84,7 @@ func TestAnApprovalOfAScreenThatIsGoneCountsForNothing(t *testing.T) {
 	call := ToolCall{Tool: SendInputName, Client: desk.client(t), Input: SendInputInput{SessionID: desk.id, Text: "y"}, record: &callRecord{}}
 	passed := 0
 	typed := desk.typedAfter(func() {
-		_, err := NewInputGate(desk.sessions, approver).Pass(t.Context(), call, func(ctx context.Context, call ToolCall) (ToolOutput, error) {
+		_, err := NewInputGate(desk.sessions, desk.registry, approver).Pass(t.Context(), call, func(ctx context.Context, call ToolCall) (ToolOutput, error) {
 			passed++
 			_, err := desk.sessions.TypeInput(ctx, session.OwnerID(call.Client), desk.id, session.AgentInput{Text: "y"}, inputViewOf(ctx))
 			return RunCommandOutput{}, err

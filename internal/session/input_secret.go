@@ -1,7 +1,6 @@
 package session
 
 import (
-	"cmp"
 	"context"
 	"log/slog"
 	"regexp"
@@ -15,7 +14,10 @@ const (
 	echoLimit = 5 * time.Second
 	// echoQuestion asks, beside the shell, how the terminal of the session is set. It
 	// is a constant: nothing of the host or of the agent gets into it.
-	echoQuestion = findTerminalQuestion + `echo "` + settingsMark + `"; command -p stty -a < "/dev/$tty"`
+	echoQuestion = findTerminalQuestion + `echo "` + settingsMark + `"; command -p stty -a < "/dev/$tty"; ` +
+		`echo "` + processesMark + `"; command -p ps -ww -t "$tty" -o pid= -o pgid= -o tpgid= -o uid= -o comm= -o args=; ` +
+		`echo "` + terminalsMark + `"; command -p ps -A -o pid= -o ppid= -o tty=`
+	terminalsMark = "pegasus-terminals:"
 )
 
 // secretQuestion matches a line that asks for a secret: one of the words, and a colon
@@ -44,30 +46,51 @@ type terminalEcho struct {
 	// hasLines is set while the terminal gathers whole lines for the program. A
 	// program that takes every key by itself, such as a menu, turns it off.
 	hasLines bool
+	// isRelayed is set while sudo runs its command in a terminal of its own, see
+	// relaysTerminal. The rest is about the outer one then, and tells nothing.
+	isRelayed bool
 }
 
-// refuses tells why an input must not be typed. With the echo off nobody sees what is
-// typed, as for a password. Only a menu gets keys then, which can spell no secret. A
-// server that cannot tell gets nothing.
-func (e terminalEcho) refuses(input AgentInput) error {
-	isMenu := e.isKnown && !e.hasLines && input.Text == ""
+// echoVerdict is whether the text of an input may be typed as it is.
+type echoVerdict int
+
+const (
+	// echoRefused is for a program that hides what is typed.
+	echoRefused echoVerdict = iota
+	echoShown
+	// echoToProve is for a terminal that nobody but root can look at. The first letter
+	// has to appear before the rest is typed, see typeProven.
+	echoToProve
+)
+
+// judge tells about an input for the program on the screen seen. With the echo off
+// nobody sees what is typed, as for a password. A program that takes every key by itself
+// also turns it off, and shows what it likes: a menu gets keys, which can spell no
+// secret, and the line editor of a shell shows every letter. A server that cannot tell
+// gets nothing.
+func (e terminalEcho) judge(input AgentInput, isEditing bool) (echoVerdict, error) {
 	switch {
 	case !e.isKnown:
-		return ErrEchoUnknown
-	case !e.isOn && !isMenu:
-		return ErrSecretAsked
+		return echoRefused, ErrEchoUnknown
+	case e.isOn, !e.hasLines && (input.Text == "" || isEditing):
+		return echoShown, nil
+	case !e.hasLines && e.isRelayed:
+		return echoToProve, nil
 	default:
-		return nil
+		return echoRefused, ErrSecretAsked
 	}
 }
 
-// secretRefusal returns why the input is for the user to type, if it is.
-func (t *commandTerminal) secretRefusal(ctx context.Context, seen inputScreen, input AgentInput) error {
+// judgeSecret returns why the input is for the user to type, if it is.
+func (t *commandTerminal) judgeSecret(ctx context.Context, seen inputScreen, input AgentInput) (echoVerdict, error) {
 	if seen.asksForSecret() {
-		return ErrSecretAsked
+		return echoRefused, ErrSecretAsked
 	}
 	echo := t.askEcho(ctx)
-	return cmp.Or(ctx.Err(), echo.refuses(input))
+	if ctx.Err() != nil {
+		return echoRefused, ctx.Err()
+	}
+	return echo.judge(input, seen.isEditing)
 }
 
 // askEcho goes through a second channel, as SSH tells the client nothing about the
@@ -85,8 +108,45 @@ func (t *commandTerminal) askEcho(ctx context.Context) terminalEcho {
 }
 
 func echoInAnswer(answer string) terminalEcho {
-	_, settings, isAnswered := strings.Cut(answer, settingsMark)
+	_, rest, isAnswered := strings.Cut(answer, settingsMark)
+	settings, processes, _ := strings.Cut(rest, processesMark)
 	words := settingWords(settings)
 	isOn, isOff := slices.Contains(words, "echo"), slices.Contains(words, "-echo")
-	return terminalEcho{isKnown: isAnswered && isOn != isOff, isOn: isOn, hasLines: !slices.Contains(words, "-icanon")}
+	return terminalEcho{
+		isKnown: isAnswered && isOn != isOff, isOn: isOn, hasLines: !slices.Contains(words, "-icanon"),
+		isRelayed: relaysTerminal(processes),
+	}
+}
+
+// relaysTerminal holds while a sudo leads the terminal that did authenticate and has its
+// command in another terminal, as sudo does since version 1.9.14 (use_pty). It turns the
+// echo of the outer one off for as long as that runs, and only root can open the inner
+// one, so nothing here tells how that is set.
+func relaysTerminal(answer string) bool {
+	processes, terminals, isAnswered := strings.Cut(answer, terminalsMark)
+	if !isAnswered {
+		return false
+	}
+	for process := range strings.Lines(processes) {
+		if leader := strings.Fields(process); isLeadingSudo(leader) {
+			return hasChildElsewhere(terminals, leader[0])
+		}
+	}
+	return false
+}
+
+func hasChildElsewhere(terminals, parent string) bool {
+	own, ofChildren := "", []string{}
+	for process := range strings.Lines(terminals) {
+		const atID, atParent, atTerminal = 0, 1, 2
+		fields := strings.Fields(process)
+		switch {
+		case len(fields) <= atTerminal:
+		case fields[atID] == parent:
+			own = fields[atTerminal]
+		case fields[atParent] == parent:
+			ofChildren = append(ofChildren, fields[atTerminal])
+		}
+	}
+	return own != "" && slices.ContainsFunc(ofChildren, func(terminal string) bool { return terminal != own && terminal != "?" })
 }

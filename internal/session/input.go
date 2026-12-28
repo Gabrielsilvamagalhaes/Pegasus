@@ -42,8 +42,20 @@ type InputView struct {
 	AgentSession
 	Command string
 	Screen  string
-	seen    inputScreen
+	// IsUnproven is set when only typing can tell whether the program hides what is
+	// typed, as in a command that sudo runs. The text may be a secret then.
+	IsUnproven bool
+	// Line is what the agent typed before and did not end, which the input goes on with.
+	Line AgentLine
+	// IsEditing is set while a line editor, such as that of a shell, reads the input.
+	IsEditing bool
+	seen      inputScreen
 }
+
+// LastLine returns the last line of the screen, where the cursor is as a rule.
+//
+//	line := view.LastLine() + input.Text
+func (v InputView) LastLine() string { return v.seen.lastLine() }
 
 // LookAtInput tells whether TypeInput would type the input now, and what the user
 // has to see before they decide. It waits up to three seconds for a program that
@@ -62,10 +74,14 @@ func (a *AgentSessions) LookAtInput(ctx context.Context, owner OwnerID, id ID, i
 	if err != nil {
 		return InputView{}, err
 	}
-	if err := cmp.Or(terminal.secretRefusal(ctx, seen, input), input.validate()); err != nil {
-		return InputView{}, err
+	verdict, err := terminal.judgeSecret(ctx, seen, input)
+	if err := cmp.Or(err, input.validate()); err != nil {
+		return InputView{IsUnproven: verdict == echoToProve}, err
 	}
-	return InputView{AgentSession: found, Command: seen.run.command, Screen: seen.readable(), seen: seen}, nil
+	return InputView{
+		AgentSession: found, Command: seen.run.command, Screen: seen.readable(), IsUnproven: verdict == echoToProve,
+		Line: seen.line, IsEditing: seen.isEditing, seen: seen,
+	}, nil
 }
 
 // AwaitOutdated returns true once view is not how things are anymore: the screen
@@ -98,14 +114,15 @@ func (a *AgentSessions) TypeInput(
 	if err != nil {
 		return TypedInput{}, err
 	}
-	if err := cmp.Or(input.validate(), terminal.confirmInput(ctx, owner, input, approved.seen)); err != nil {
+	verdict, err := terminal.confirmInput(ctx, owner, input, approved.seen)
+	if err := cmp.Or(input.validate(), err); err != nil {
 		return TypedInput{}, err
 	}
 	// The question about the echo took a moment.
 	if _, err := a.Find(ctx, owner, id); err != nil {
 		return TypedInput{}, err
 	}
-	run, err := terminal.typeInput(ctx, owner, input, approved.seen)
+	run, err := terminal.typerFor(verdict)(ctx, owner, input, approved.seen)
 	if err != nil {
 		return TypedInput{}, err
 	}
@@ -116,18 +133,18 @@ func (a *AgentSessions) TypeInput(
 // confirmInput is the slow part of the last look.
 func (t *commandTerminal) confirmInput(
 	ctx context.Context, owner OwnerID, input AgentInput, approved inputScreen,
-) error {
+) (echoVerdict, error) {
 	if input.IsInterrupt() {
-		return nil
+		return echoShown, nil
 	}
 	seen, err := t.seeInputScreen(ctx, owner)
 	if err != nil {
-		return err
+		return echoRefused, err
 	}
 	if !seen.isSame(approved) {
-		return ErrScreenChanged
+		return echoRefused, ErrScreenChanged
 	}
-	return t.secretRefusal(ctx, seen, input)
+	return t.judgeSecret(ctx, seen, input)
 }
 
 // typeInput looks again whenever something was shown since the last look.
@@ -188,6 +205,7 @@ func (t *commandTerminal) takeInput(
 	}
 	t.sudo.isApproved = false
 	t.restartSilence()
+	t.noteAgentInput(ctx, input)
 	return t.run, input.typed(t.input.hasCursorKeys), nil
 }
 

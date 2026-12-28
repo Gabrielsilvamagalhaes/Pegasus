@@ -80,6 +80,7 @@ func (t *commandTerminal) reportEndings() {
 	for _, run := range ended {
 		run.observer.CommandEnded(run.ending())
 	}
+	t.reportLeftInputs()
 }
 
 // settle runs after the shell and serve are over.

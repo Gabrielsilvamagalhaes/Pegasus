@@ -58,10 +58,11 @@ func (a *askingTerminal) look(t *testing.T) inputScreen {
 
 // types is what AgentSessions.TypeInput does in one terminal.
 func (a *askingTerminal) types(ctx context.Context, input AgentInput, approved inputScreen) error {
-	if err := a.confirmInput(ctx, "one", input, approved); err != nil {
+	verdict, err := a.confirmInput(ctx, "one", input, approved)
+	if err != nil {
 		return err
 	}
-	_, err := a.typeInput(ctx, "one", input, approved)
+	_, err = a.typerFor(verdict)(ctx, "one", input, approved)
 	return err
 }
 

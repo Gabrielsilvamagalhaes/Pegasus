@@ -43,7 +43,7 @@ func NewSudoGate(sessions SudoSessions, logins SessionLogins, approver Approver)
 // Pass implements Gate.
 func (g sudoGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (ToolOutput, error) {
 	input, isCommand := call.Input.(RunCommandInput)
-	if !isCommand || !policy.InvokesOtherUser(input.Command) || g.isRoot(ctx, call.Client, input.SessionID) {
+	if !isCommand || !policy.InvokesOtherUser(input.Command) || isRootLogin(ctx, g.sessions, g.logins, call.Client, input.SessionID) {
 		return next(ctx, call)
 	}
 	call.Decide(Undecided)
@@ -52,14 +52,14 @@ func (g sudoGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (To
 	})
 }
 
-// isRoot is false for a session that cannot be found, and for one whose login is not
+// isRootLogin is false for a session that cannot be found, and for one whose login is not
 // known, which loginOf returns as empty: the user is asked.
-func (g sudoGate) isRoot(ctx context.Context, client ClientID, id session.ID) bool {
-	found, err := g.sessions.Find(ctx, session.OwnerID(client), id)
+func isRootLogin(ctx context.Context, sessions OwnedSessions, logins SessionLogins, client ClientID, id session.ID) bool {
+	found, err := sessions.Find(ctx, session.OwnerID(client), id)
 	if err != nil {
 		return false
 	}
-	login, _ := loginOf(g.logins, found.ID)
+	login, _ := loginOf(logins, found.ID)
 	return login.User == rootLogin
 }
 

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +21,9 @@ const (
 	// refusedInputText is for arguments that do not fit the tool, which may hold one
 	// too.
 	refusedInputText = "The arguments are " + withheldText + "."
+	// leftInputText is a line of its own after the text. Without quotes, no text of an
+	// agent looks like it.
+	leftInputText = "The command ended without reading it, and the shell ran it as a command."
 )
 
 // inputEntry is the entry of one input in the audit. The call, which the panic button
@@ -30,14 +34,21 @@ type inputEntry struct {
 	id   audit.EntryID
 	call ToolCall
 
-	mutex       sync.Mutex
-	isDescribed bool
-	isClosed    bool
+	mutex sync.Mutex
+	// text is what was asked for, once it is known to be no secret.
+	text string
+	// isLeft is set when the shell got the input.
+	isLeft   bool
+	isClosed bool
 	// outcome is OutcomeNotRun until the keys left.
 	outcome audit.Outcome
 }
 
 type inputEntryKey struct{}
+
+func withInputEntry(ctx context.Context, entry *inputEntry) context.Context {
+	return context.WithValue(ctx, inputEntryKey{}, entry)
+}
 
 func inputEntryOf(ctx context.Context) *inputEntry {
 	entry, _ := ctx.Value(inputEntryKey{}).(*inputEntry)
@@ -60,7 +71,7 @@ func (g *auditGate) recordInput(ctx context.Context, call ToolCall, next ToolHan
 	}
 	entry := &inputEntry{gate: g, id: id, call: call, outcome: audit.OutcomeNotRun}
 	defer entry.close()
-	return next(context.WithValue(ctx, inputEntryKey{}, entry), call)
+	return next(session.WithInputObserver(withInputEntry(ctx, entry), entry), call)
 }
 
 // inputText quotes what the agent chose, so that it can fake no line. What is no name
@@ -84,11 +95,14 @@ func inputText(input SendInputInput, isNoSecret bool) string {
 }
 
 // noteInput adds the text to the entry, once the first look at the session told that
-// it is no answer to a question for a secret. Why the look failed is lookErr. An input
-// is not typed when this fails.
-func noteInput(ctx context.Context, input SendInputInput, lookErr error) error {
+// it is no answer to a question for a secret. Why the look failed is lookErr: only one
+// that is about the form of the input came after that question. Under the control of the
+// user, or after the end of the command, nobody looked. An input is not typed when this
+// fails.
+func noteInput(ctx context.Context, input SendInputInput, view session.InputView, lookErr error) error {
 	entry := inputEntryOf(ctx)
-	if entry == nil || !isKnownNoSecret(lookErr) {
+	isLookedAt := lookErr == nil || errors.Is(lookErr, session.ErrInvalidInput)
+	if entry == nil || !isLookedAt || view.IsUnproven {
 		return nil
 	}
 	if err := entry.describe(inputText(input, true)); err != nil {
@@ -97,25 +111,38 @@ func noteInput(ctx context.Context, input SendInputInput, lookErr error) error {
 	return nil
 }
 
-func isKnownNoSecret(lookErr error) bool {
-	if lookErr == nil {
-		return true
-	}
-	for _, known := range []error{
-		session.ErrNothingRunning, session.ErrInvalidInput, session.ErrUserInControl, session.ErrHandedBack, session.ErrUnknownSession,
-	} {
-		if errors.Is(lookErr, known) {
-			return true
-		}
-	}
-	return false
-}
-
+// describe keeps the first text. A later look at the same input adds nothing.
 func (e *inputEntry) describe(text string) error {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
-	if e.isDescribed {
+	if e.text != "" {
 		return nil
+	}
+	if err := e.writeText(text); err != nil {
+		return err
+	}
+	e.text = text
+	return nil
+}
+
+// InputLeftToShell implements session.InputObserver.
+func (e *inputEntry) InputLeftToShell() {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	e.isLeft = true
+	// A failure is in the log.
+	_ = e.writeText(cmp.Or(e.text, inputText(e.input(), false)))
+}
+
+func (e *inputEntry) input() SendInputInput {
+	input, _ := e.call.Input.(SendInputInput)
+	return input
+}
+
+// writeText runs under the mutex.
+func (e *inputEntry) writeText(text string) error {
+	if e.isLeft {
+		text += "\n" + leftInputText
 	}
 	writing, stop := context.WithTimeout(context.Background(), auditWriteLimit)
 	defer stop()
@@ -123,15 +150,18 @@ func (e *inputEntry) describe(text string) error {
 		slog.Error("audit_write_failed", "client_id", e.call.Client, "stage", "input", "entry_id", e.id, "error", err.Error())
 		return fmt.Errorf("describe an input: %w", err)
 	}
-	e.isDescribed = true
 	return nil
 }
 
-// noteInputTyped tells the entry that the keys left, or may have.
+// noteInputTyped tells the entry that the keys left, or may have. A text that nobody knew
+// about before was shown by the program then, so it is no secret.
 func noteInputTyped(ctx context.Context, err error) {
 	entry := inputEntryOf(ctx)
 	if entry == nil || err != nil && !errors.Is(err, session.ErrCommandOutcomeUnknown) {
 		return
+	}
+	if err == nil {
+		_ = entry.describe(inputText(entry.input(), true)) // a failure is in the log
 	}
 	entry.mutex.Lock()
 	defer entry.mutex.Unlock()

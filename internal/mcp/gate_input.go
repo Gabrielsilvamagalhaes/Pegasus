@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -43,6 +44,7 @@ type InputApprover interface {
 
 type inputGate struct {
 	sessions InputSessions
+	logins   SessionLogins
 	approver InputApprover
 }
 
@@ -50,11 +52,13 @@ type inputGate struct {
 // the policy of the host, except for Ctrl+C alone. The question shows the end of the
 // screen, and an answer holds for that screen only: when it changes, the question is
 // taken back and asked again with the new one, which says so. It belongs after the
-// panic gate and before the approval gate.
+// panic gate and before the approval gate. Unless the session is logged in as root, it
+// refuses a text that would run as another user if a shell read it: the sudo gate asks
+// about those, and only about commands.
 //
-//	gates := []mcp.Gate{mcp.NewInputGate(agentSessions, approvals)}
-func NewInputGate(sessions InputSessions, approver InputApprover) Gate {
-	return inputGate{sessions: sessions, approver: approver}
+//	gates := []mcp.Gate{mcp.NewInputGate(agentSessions, registry, approvals)}
+func NewInputGate(sessions InputSessions, logins SessionLogins, approver InputApprover) Gate {
+	return inputGate{sessions: sessions, logins: logins, approver: approver}
 }
 
 // Pass implements Gate.
@@ -65,7 +69,6 @@ func (g inputGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (T
 	}
 	found, err := g.sessions.Find(ctx, session.OwnerID(call.Client), input.SessionID)
 	if err != nil {
-		_ = noteInput(ctx, input, err)
 		return inputAnswer(nil, err)
 	}
 	attempt := inputAttempt{gate: g, call: call, input: input, next: next}
@@ -104,10 +107,10 @@ func (a inputAttempt) run(ctx context.Context) (ToolOutput, error) {
 // look also has the audit know the input, unless it may be a secret.
 func (a inputAttempt) look(ctx context.Context) (session.InputView, error) {
 	view, err := a.gate.sessions.LookAtInput(ctx, a.owner(), a.input.SessionID, a.input.typed())
-	if unrecorded := noteInput(ctx, a.input, err); unrecorded != nil {
+	if unrecorded := noteInput(ctx, a.input, view, err); unrecorded != nil {
 		return session.InputView{}, unrecorded
 	}
-	return view, err
+	return view, cmp.Or(err, a.commandRefusal(ctx, view))
 }
 
 func (a inputAttempt) owner() session.OwnerID { return session.OwnerID(a.call.Client) }

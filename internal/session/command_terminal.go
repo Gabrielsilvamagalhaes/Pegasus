@@ -112,6 +112,9 @@ type commandTerminal struct {
 	watching     commandWatch
 	// input follows what an input of the agent depends on.
 	input inputWatch
+	// enteredInputs hear of the inputs of the last command that ended a line, oldest
+	// first, and leftInputs of those the shell took. One may be nil.
+	enteredInputs, leftInputs []InputObserver
 	// unreported are the commands that ended and whose observer did not hear yet.
 	unreported []*commandRun
 }
