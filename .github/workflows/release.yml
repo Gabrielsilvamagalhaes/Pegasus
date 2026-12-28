@@ -16,7 +16,9 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The integration tests may take 30 minutes. The other 30 are for the checks
+    # without a warm Go cache, a slow package mirror, the .deb and the release.
+    timeout-minutes: 60
     steps:
       - name: Read the version from the tag
         run: |
@@ -89,7 +91,7 @@ jobs:
           bunx vitest run
 
       - name: Integration tests
-        run: go test -count=1 -tags=integration ./test/integration/...
+        run: go test -count=1 -timeout 30m -tags=integration ./test/integration/...
 
       # PEGASUS_VERSION, set by the first step, becomes the package version.
       - name: Build the .deb
