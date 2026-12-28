@@ -28,9 +28,22 @@ jobs:
           fi
           echo "PEGASUS_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
+      # The whole history, because the next step looks for the tagged commit in
+      # main and the default checkout has that one commit only. Fetching main in a
+      # step of its own would need the token that persist-credentials keeps out.
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      # Before anything is installed or built, so that a tag on a branch that was
+      # not merged publishes nothing.
+      - name: Check that the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "tag $GITHUB_REF_NAME points at $(git rev-parse HEAD), which is not on main: expected a commit reachable from origin/main"
+            exit 1
+          fi
 
       - uses: actions/setup-go@v7
         with:
@@ -60,8 +73,8 @@ jobs:
           go install golang.org/x/tools/cmd/goimports@v0.54.0
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
-      # The checks of ci.yml, repeated here because a tag can point at any commit.
-      # Keep the two in step.
+      # The checks of ci.yml, repeated here because a tag can point at any commit
+      # of main, also one whose CI run failed or was cancelled. Keep the two in step.
       - name: Check Go format
         run: |
           unformatted=$({ gofmt -l $(git ls-files '*.go'); goimports -local github.com/Gabrielsilvamagalhaes/Pegasus -l $(git ls-files '*.go'); } | sort -u)
