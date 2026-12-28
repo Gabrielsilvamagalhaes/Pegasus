@@ -6,6 +6,11 @@ import { createTranslations } from '../../../locales/createTranslations'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { FakeSudoService } from '../../../services/sudo/__tests__/FakeSudoService'
 import { sudoServiceKey } from '../../../services/sudo/sudoService'
+import {
+  FakeTakeoverService,
+  userControl,
+} from '../../../services/takeover/__tests__/FakeTakeoverService'
+import { takeoverServiceKey } from '../../../services/takeover/takeoverService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useSecretEntryStore } from '../../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../../stores/hosts/useHostStore'
@@ -27,12 +32,17 @@ async function mountWindow() {
   const pinia = createPinia()
   setActivePinia(pinia)
   const sudo = new FakeSudoService()
+  const takeover = new FakeTakeoverService()
   const wrapper = mount(
     defineComponent(() => () => [h('input', { name: 'filter' }), h(TabBar), h(TerminalWorkspace)]),
     {
       global: {
         plugins: [pinia, createTranslations()],
-        provide: { ...provide, [sudoServiceKey as symbol]: sudo },
+        provide: {
+          ...provide,
+          [sudoServiceKey as symbol]: sudo,
+          [takeoverServiceKey as symbol]: takeover,
+        },
       },
       attachTo: document.body,
     },
@@ -52,8 +62,22 @@ async function mountWindow() {
     sudo.change({ sessionId, state })
     await flushPromises()
   }
-  return { wrapper, tabs, mine, agents, ask, terminalInput: inputs[1] }
+  return { wrapper, tabs, mine, agents, ask, takeover, terminalInput: inputs[1] }
 }
+
+test('a tab that the user shares tells about sudo too, and only while they do', async () => {
+  const { wrapper, tabs, mine, ask, takeover } = await mountWindow()
+  tabs.activate(mine)
+  await ask('ticket_left', 'mine')
+  expect(wrapper.find(banner).exists()).toBe(false)
+  takeover.change(userControl({ sessionId: 'mine', controller: 'agent' }))
+  await flushPromises()
+  await ask('ticket_left', 'mine')
+  expect(wrapper.get(banner).text()).toContain('may have been before you handed it over')
+  takeover.change(userControl({ sessionId: 'mine', agentGone: true }))
+  await flushPromises()
+  expect(wrapper.find(banner).exists()).toBe(false)
+})
 
 test.each(trusted)('a prompt of sudo itself (%s) gets the keyboard', async (state) => {
   const { wrapper, ask, terminalInput } = await mountWindow()

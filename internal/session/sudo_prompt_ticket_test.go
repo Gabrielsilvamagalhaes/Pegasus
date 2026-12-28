@@ -190,7 +190,7 @@ func TestSudoForgetsWheneverTheUserHandsTheTerminalOver(t *testing.T) {
 		desk.expectTicket(t, ticketGone)
 	}
 	// It was the agent's already, so nothing changed hands.
-	if err := desk.commandTerminal.handBack(); err != nil || desk.owesTicket() {
+	if err := desk.handBack(); err != nil || desk.owesTicket() {
 		t.Errorf("handBack() error = %v, owes a ticket: %t; want nothing to do", err, desk.owesTicket())
 	}
 }

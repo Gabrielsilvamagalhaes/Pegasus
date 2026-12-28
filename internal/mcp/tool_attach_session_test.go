@@ -150,7 +150,7 @@ func TestAttachSessionAsksWhateverThePolicyAndStartsWithTheUser(t *testing.T) {
 		t.Errorf("AnswerAlways() error = %v, want ErrAskedEveryTime", err)
 	}
 	desk.expectNoSession(t)
-	if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}); err != nil {
+	if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Approved, Tab: desk.id}); err != nil {
 		t.Fatal(err)
 	}
 	got := answered[AttachSessionOutput](t, receive(t, results))
@@ -189,6 +189,42 @@ func TestASharedTabRunsCommandsOnceItIsHandedOverAndTheAuditSaysSo(t *testing.T)
 	expectEntry(t, entries[0], AllowedByPolicy, audit.OutcomeCompleted, 7)
 	if !entries[0].Shared || entries[0].HostName != "web-1" || entries[1].Shared {
 		t.Errorf("entries = %+v, want only the first in a shared tab", entries)
+	}
+}
+
+// The question is shown in the tab opened last, and the approval names the one shared.
+func TestTheTabThatTheUserApprovedIsTheOneShared(t *testing.T) {
+	for name, tc := range map[string]struct {
+		choose func(older, newer session.ID) session.ID
+		want   string
+	}{
+		"not the one with the question": {func(older, _ session.ID) session.ID { return older }, ""},
+		"the one with the question":     {func(_, newer session.ID) session.ID { return newer }, ""},
+		"none":                          {func(session.ID, session.ID) session.ID { return "" }, attachEndedText},
+		"one that was not offered":      {func(session.ID, session.ID) session.ID { return "made up" }, attachEndedText},
+	} {
+		t.Run(name, func(t *testing.T) {
+			desk := newSharingDesk(t, repeating)
+			older, newer := desk.id, desk.openTab(t)
+			results := desk.attach(t.Context())
+			asked := receive(t, desk.asked)
+			chosen := tc.choose(older, newer)
+			desk.decide(t, asked.ID, approval.Decision{Verdict: approval.Approved, Tab: chosen})
+			result := receive(t, results)
+			if tc.want != "" {
+				expectRefusal(t, result, tc.want)
+			} else if got := answered[AttachSessionOutput](t, result); got.SessionID != chosen {
+				t.Errorf("attach_session = %+v, want %q", got, chosen)
+			}
+			for _, live := range desk.registry.List() {
+				if live.Shared != (live.SessionID == chosen) {
+					t.Errorf("registered %+v, want only %q shared", live, chosen)
+				}
+			}
+			if asked.SessionID != newer {
+				t.Errorf("asked in %q, want the newest tab", asked.SessionID)
+			}
+		})
 	}
 }
 
@@ -277,7 +313,7 @@ func TestOneRequestForATabWaitsAtATime(t *testing.T) {
 	for _, agent := range []*sharingDesk{desk, &other} {
 		expectRefusal(t, receive(t, agent.attach(t.Context())), attachPendingText)
 	}
-	desk.decide(t, asked.ID, approval.Decision{Verdict: approval.Approved})
+	desk.decide(t, asked.ID, approval.Decision{Verdict: approval.Approved, Tab: desk.id})
 	answered[AttachSessionOutput](t, receive(t, first))
 	other.expectNoSessionOf(t)
 }
@@ -320,7 +356,7 @@ func TestARequestForATabEndsWithTheCallTheTabAndThePanicButton(t *testing.T) {
 				expectRefusal(t, result, tc.want)
 			}
 			receive(t, desk.settled)
-			if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}); !errors.Is(err, approval.ErrNotPending) {
+			if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Approved, Tab: desk.id}); !errors.Is(err, approval.ErrNotPending) {
 				t.Errorf("Answer() error = %v, want ErrNotPending", err)
 			}
 			if slices.ContainsFunc(desk.registry.List(), func(live session.Entry) bool { return live.Shared }) {

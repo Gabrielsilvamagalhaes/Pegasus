@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
-const terms = ['control', 'reads', 'shell', 'stop'] as const
+const terms = ['control', 'reads', 'shell', 'sudo', 'stop'] as const
 
 const { t } = useI18n()
 </script>

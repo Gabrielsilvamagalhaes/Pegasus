@@ -105,6 +105,9 @@ type Decision struct {
 	// Message is what the user tells the agent with a denial, in at most
 	// MaxDenialMessage characters without controls. It belongs in no log.
 	Message string
+	// Tab is the session the user chose, with the approval of an AttachKind request. It
+	// is the one they saw selected when they approved.
+	Tab session.ID
 	// standing is set by AnswerAlways, see Conclude.
 	standing *standingAnswer
 }

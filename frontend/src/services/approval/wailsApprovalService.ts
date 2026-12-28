@@ -23,6 +23,7 @@ type BackendRefusal = Pick<CallFailure, 'code' | 'detail'> & {
 export interface ApprovalBindings {
   ListApprovals(): PromiseLike<BackendApproval[] | null>
   ApproveOnce(id: string): PromiseLike<void>
+  ApproveTab(id: string, tab: string): PromiseLike<void>
   AlwaysAllow(id: string): PromiseLike<void>
   DenyRequest(id: string, message: string): PromiseLike<void>
   ApprovalTimeout(): PromiseLike<ApprovalTimeout>
@@ -70,6 +71,7 @@ export function createWailsApprovalService(
     onAsked: (listener) => events.On('approval:asked', ({ data }) => listener(toRequest(data))),
     onSettled: (listener) => events.On('approval:settled', ({ data }) => listener(data.id)),
     approveOnce: async (id) => bindings.ApproveOnce(id),
+    approveTab: async (id, tab) => bindings.ApproveTab(id, tab),
     alwaysAllow: async (id) => bindings.AlwaysAllow(id),
     deny: async (id, message) => bindings.DenyRequest(id, message),
     readTimeout: async () => bindings.ApprovalTimeout(),

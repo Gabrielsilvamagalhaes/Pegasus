@@ -1,4 +1,9 @@
-import type { ShareAgent, ShareAgentId, TabChoice } from '../../../types/share/share'
+import type {
+  AttachQuestion,
+  OfferedTab,
+  ShareAgent,
+  ShareAgentId,
+} from '../../../types/share/share'
 import type { TerminalSessionId } from '../../../types/terminal/terminal'
 import type { ShareService } from '../shareService'
 
@@ -7,19 +12,27 @@ export function shareAgent(id: ShareAgentId, over: Partial<ShareAgent> = {}): Sh
   return { id, connectedAt: Date.UTC(2026, 11, 27, 12), sessions: 0, ...over }
 }
 
+/** The request of `agent` for one of `tabs`, in which no command runs. */
+export function attachQuestion(
+  tabs: TerminalSessionId[],
+  agent: ShareAgent = shareAgent('ASKINGAGENT'),
+): AttachQuestion {
+  return { agent, tabs: tabs.map((id): OfferedTab => ({ id, isBusy: false })) }
+}
+
 /**
- * Records what the user does as "share <tab> with <agent>", "stop <tab>" and
- * "choose <tab>". Set `error` to make every call reject with it, and `choosing` to
- * hold choices back until it resolves.
+ * Records what the user does as "share <tab> with <agent>" and "stop <tab>". Set
+ * `error` to make every call reject with it, and `looking` to hold back what the next
+ * looks at `question` found until it resolves.
  */
 export class FakeShareService implements ShareService {
   error: Error | null = null
-  choosing: Promise<void> = Promise.resolve()
+  looking: Promise<void> = Promise.resolve()
   readonly calls: string[] = []
 
   constructor(
     public agents: ShareAgent[] = [shareAgent('agent-a')],
-    public choice: TabChoice = { tabs: [], chosen: '' },
+    public question: AttachQuestion = attachQuestion([]),
   ) {}
 
   async listAgents(): Promise<ShareAgent[]> {
@@ -35,14 +48,11 @@ export class FakeShareService implements ShareService {
     this.note(`stop ${id}`)
   }
 
-  async offeredTabs(): Promise<TabChoice> {
+  async offeredTabs(): Promise<AttachQuestion> {
     if (this.error) throw this.error
-    return this.choice
-  }
-
-  async chooseTab(_: TerminalSessionId, chosen: TerminalSessionId): Promise<void> {
-    await this.choosing
-    this.note(`choose ${chosen}`)
+    const { looking, question } = this
+    await looking
+    return question
   }
 
   private note(call: string): void {

@@ -5,7 +5,7 @@
   },
   "user": {
     "title": "You control this terminal.",
-    "detail": "The agent types nothing here and reads nothing from your first key on. Once you hand it back, the agent can read everything the terminal showed since that key, with what you typed. Wait for the new prompt first: if you type a line right behind a key that enters one by itself, such as a macro, Pegasus can miss yours, and the agent would type into what it starts."
+    "detail": "The agent types nothing here and reads nothing from your first key on. Once you hand it back, the agent can read everything the terminal showed since that key, with what you typed, and sudo asks for your password again. Wait for the new prompt first: if you type a line right behind a key that enters one by itself, such as a macro, Pegasus can miss yours, and the agent would type into what it starts."
   },
   "gone": {
     "title": "You control this terminal.",

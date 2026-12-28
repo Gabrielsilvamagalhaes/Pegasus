@@ -86,7 +86,7 @@ func (d *attachDesk) attach(t *testing.T, decision approval.Decision) mcp.Attach
 
 func (d *attachDesk) attached(t *testing.T) {
 	t.Helper()
-	if answer := d.attach(t, approval.Decision{Verdict: approval.Approved}); answer.Status != mcp.StatusAttached || answer.SessionID != d.id {
+	if answer := d.attach(t, approval.Decision{Verdict: approval.Approved, Tab: d.id}); answer.Status != mcp.StatusAttached || answer.SessionID != d.id {
 		t.Fatalf("attach_session = %+v, want the tab of the user", answer)
 	}
 }

@@ -12,9 +12,15 @@ export interface ShareAgent {
   sessions: number
 }
 
-/** The tabs an agent could get by one request, and the one the user chose. */
-export interface TabChoice {
-  tabs: TerminalSessionId[]
-  /** Empty until the user chose. */
-  chosen: TerminalSessionId
+/** A tab of the user that an agent could get. */
+export interface OfferedTab {
+  id: TerminalSessionId
+  /** Whether a command runs in it. */
+  isBusy: boolean
+}
+
+/** Who asks for a tab, and the tabs the user can choose from. */
+export interface AttachQuestion {
+  agent: ShareAgent
+  tabs: OfferedTab[]
 }

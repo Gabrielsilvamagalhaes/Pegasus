@@ -41,6 +41,7 @@ test('a tab of the user on screen can be shared, once they read what that means'
     'it can read everything the terminal shows from now on, with what you type',
   )
   expect(text).toContain('The agent types nothing before you hand the terminal over')
+  expect(text).toContain('sudo then asks for your password again')
   expect(sharing.calls).toEqual([])
   await click(confirm)
   expect(sharing.calls).toEqual(['share mine with agent-a'])
@@ -102,6 +103,7 @@ test('a shared tab is marked, starts with the user in control and can be handed 
   const banner = wrapper.findAll('[data-panel]')[2]?.get('.takeover')
   expect(banner?.text()).toContain('You control this terminal.')
   expect(banner?.text()).toContain('types nothing here before you hand it over')
+  expect(banner?.text()).toContain('sudo asks for your password again')
   expect(wrapper.get(handOver).text()).toBe('Hand over to the agent')
   await mounted.click(handOver)
   expect(takeover.handedBack).toEqual(['mine'])
@@ -178,6 +180,20 @@ test('neither the mark nor its buttons take the focus or a key of the terminal',
   await flushPromises()
   expect(document.activeElement).toBe(input)
   expect(mounted.wrapper.find('dialog').exists()).toBe(false)
+})
+
+test('a click on Share leaves the keyboard to the terminal, and the question to No', async () => {
+  const mounted = await mountSharing()
+  const input = useMyTerminal(mounted)
+  const pressed = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  mounted.wrapper.get(offer).element.dispatchEvent(pressed)
+  expect(pressed.defaultPrevented).toBe(true)
+  await pressMouseOn(mounted, offer)
+  // Whatever they still type for the terminal goes to the button that shares nothing.
+  const cancel = mounted.wrapper.get('[name=cancel-share]')
+  expect([input, cancel.element]).toContain(document.activeElement)
+  expect(cancel.attributes('autofocus')).toBeDefined()
+  expect(mounted.wrapper.get(confirm).attributes('autofocus')).toBeUndefined()
 })
 
 test('keys pressed with nothing focused share nothing and stop nothing', async () => {

@@ -8,7 +8,8 @@ import { transferApproval } from './kinds/transferApproval'
 /**
  * Shows what is asked. It gets the `request` and whether it is `shown`, and emits
  * `read` with whether the user had all of it in view: until then nothing can be
- * approved.
+ * approved. One that lets the user choose a tab emits that too, and the approval names
+ * the tab.
  */
 export type ApprovalBody = Component<{ request: ApprovalRequest; shown: boolean }>
 
