@@ -94,6 +94,9 @@ type Attempt struct {
 	IsTransfer bool
 	// Shared means that the user opened the session and shared it with the agent.
 	Shared bool
+	// IsInput means that Command describes what was to be typed into a command that
+	// ran. Then OutcomeCompleted means that it was typed (issue #21).
+	IsInput bool
 }
 
 // Result is how an attempt ended.

@@ -111,3 +111,11 @@ func TestAnAuditEntryShowsWhatHidesInASessionID(t *testing.T) {
 		t.Errorf("Session = %+v, want the mark escaped", shown.Session)
 	}
 }
+
+func TestAnAuditEntrySaysThatItIsAnInput(t *testing.T) {
+	for _, isInput := range []bool{false, true} {
+		if shown := shownEntry(audit.Entry{Attempt: audit.Attempt{IsInput: isInput}}); shown.IsInput != isInput {
+			t.Errorf("IsInput = %t, want %t", shown.IsInput, isInput)
+		}
+	}
+}
