@@ -56,7 +56,7 @@ func (a *AgentSessions) Clients() []AgentClient {
 	sessions := map[OwnerID]int{}
 	for id, owner := range a.owners {
 		if _, isRunning := a.registry.runningEntry(id); isRunning {
-			sessions[owner]++
+			sessions[owner.id]++
 		}
 	}
 	clients := []AgentClient{}
@@ -204,7 +204,7 @@ func (a *AgentSessions) claimTab(owner OwnerID, id ID) error {
 	if a.sessionsOfAgents() >= MaxAgentSessions {
 		return &ShareError{ShareTooMany}
 	}
-	a.owners[id] = owner
+	a.own(owner, id)
 	return nil
 }
 
@@ -229,23 +229,4 @@ func (a *AgentSessions) sessionsOfAgents() int {
 func (a *AgentSessions) IsSharedWith(owner OwnerID, id ID) bool {
 	entry, isRunning := a.registry.runningEntry(id)
 	return isRunning && entry.Opener == OpenerUser && a.owns(owner, id)
-}
-
-func (a *AgentSessions) isOwned(id ID) bool {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	_, isOwned := a.owners[id]
-	return isOwned
-}
-
-// dropOwner takes a session from the client only, or from any for an empty one.
-func (a *AgentSessions) dropOwner(id ID, only OwnerID) (wasOwned bool) {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	owner, isOwned := a.owners[id]
-	if !isOwned || only != "" && owner != only {
-		return false
-	}
-	delete(a.owners, id)
-	return true
 }

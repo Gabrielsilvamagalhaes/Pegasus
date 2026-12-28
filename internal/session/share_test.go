@@ -333,6 +333,39 @@ func TestDisablingAHostEndsTheSharingForGood(t *testing.T) {
 	desk.isTheUsers(t)
 }
 
+func TestAClientHearsAtOnceThatItLostASession(t *testing.T) {
+	isLost := func(lost <-chan struct{}) bool {
+		select {
+		case <-lost:
+			return true
+		default:
+			return false
+		}
+	}
+	for name, lose := range map[string]func(*commandDesk) error{
+		"sharing stopped": func(d *commandDesk) error { return d.StopSharing(d.id) },
+		"it gave the tab": func(d *commandDesk) error { return d.Close(t.Context(), commandOwner, d.id) },
+		"it left":         func(d *commandDesk) error { d.Release(commandOwner); return nil },
+		"the host is off": func(d *commandDesk) error { d.StopSharingHost(savedHostID); return nil },
+		"the tab is gone": func(d *commandDesk) error { _ = d.registry.Sessions().Close(d.id); _ = d.open(t); return nil },
+		"shared once more": func(d *commandDesk) error {
+			return errors.Join(d.StopSharing(d.id), d.Share(t.Context(), commandOwner, d.id))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			desk := tabDesk(t, echoing)
+			desk.share(t, commandOwner)
+			lost := desk.SessionLoss(commandOwner, desk.id)
+			if isLost(lost) || !isLost(desk.SessionLoss(otherOwner, desk.id)) || !isLost(desk.SessionLoss(commandOwner, "none")) {
+				t.Error("SessionLoss() does not tell the session of a client from any other")
+			}
+			if err := lose(desk); err != nil || !isLost(lost) {
+				t.Errorf("error = %v, lost = %t; want it lost", err, isLost(lost))
+			}
+		})
+	}
+}
+
 // A key of the user that a server does not take holds up its own tab alone.
 func TestATabWhoseServerHangsKeepsNoOtherOneShared(t *testing.T) {
 	for name, stop := range map[string]func(*commandDesk, session.ID){

@@ -64,6 +64,25 @@ func TestAContextThatEndsAfterTheLastByteKeepsTheFileOut(t *testing.T) {
 	}
 }
 
+func TestACopyThatIsNotConfirmedLeavesNothing(t *testing.T) {
+	refused := errors.New("the user stopped sharing the tab")
+	for _, answer := range []error{nil, refused} {
+		directory := temporary(t)
+		from := write(t, filepath.Join(directory, "from"), "abc")
+		plan, err := transfer.Open(t.Context(), transfer.Request{
+			Direction: transfer.Upload, LocalPath: from, RemotePath: filepath.Join(directory, "to"),
+		}, localDisk(), (&FakeSFTPServer{}).connect(t))
+		must(t, err)
+		partsThen := 0
+		plan.Confirm = func(context.Context) error { partsThen = len(names(t, directory)); return answer }
+		read, err := plan.Run(t.Context())
+		must(t, plan.Close())
+		if left := names(t, directory); read != 3 || !errors.Is(err, answer) || partsThen != 2 || (len(left) == 2) != (answer == nil) {
+			t.Errorf("Run() = %d, %v with %q left; want 3 bytes, %v and only the confirmed file", read, err, left, answer)
+		}
+	}
+}
+
 // The server has every byte when it fails the last write (issue #24).
 func TestAnUploadThatFailsAtItsEndCountsWhatItSent(t *testing.T) {
 	directory := temporary(t)

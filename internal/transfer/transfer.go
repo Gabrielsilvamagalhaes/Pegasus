@@ -137,6 +137,9 @@ type Plan struct {
 	Request
 	Source      Source
 	Destination Destination
+	// Confirm, when set, is the last word before the written file is put in place. An
+	// error of it removes the partial file.
+	Confirm func(ctx context.Context) error
 }
 
 // Open opens the source of request and looks at its destination. The local

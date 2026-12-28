@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -146,4 +147,50 @@ func TestStoppingToShareStopsACopy(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A copy of this size is over long before the gate looks at the session again.
+func TestASmallCopyIsNotPutInPlaceOnceTheUserTookTheTabBack(t *testing.T) {
+	stop := func(t *testing.T, desk *sharingDesk) { desk.stopSharing(t) }
+	for name, tc := range map[string]struct {
+		act    func(t *testing.T, desk *sharingDesk)
+		reason string
+	}{
+		"stopped":               {stop, "the user stopped sharing it"},
+		"stopped, shared again": {func(t *testing.T, desk *sharingDesk) { stop(t, desk); desk.shared(t).handBack(t) }, "the user stopped sharing it"},
+		"taken over":            {func(t *testing.T, desk *sharingDesk) { desk.press(t, "x") }, "the user took control"},
+		"switched off":          {func(t *testing.T, desk *sharingDesk) { setAgentAllowed(t, desk.hosts, desk.hostID, false) }, "switched off for agents"},
+	} {
+		for _, tool := range []ToolName{UploadFileName, DownloadFileName} {
+			t.Run(name+" "+string(tool), func(t *testing.T) {
+				desk := newSharingDesk(t, repeating).shared(t)
+				desk.handBack(t)
+				desk.transfers.gate.limits.watch = time.Hour
+				onFirstRead := func(number int) {
+					if number == 1 {
+						tc.act(t, desk)
+					}
+				}
+				desk.transfers.local.OnRead, desk.transfers.remote.OnRead = onFirstRead, onFirstRead
+				_, result := desk.transfers.decide(t, tool, desk.transfers.bothWays()[tool], approval.Approved)
+				if text := received(t, result); !strings.Contains(text, tc.reason) {
+					t.Errorf("the agent reads %q, want %q", text, tc.reason)
+				}
+				desk.transfers.expectNothingCopied(t)
+				if entry := recorded(t, desk.journal)[0]; entry.Outcome == audit.OutcomeCompleted {
+					t.Errorf("entry = %+v, want it not completed", entry)
+				}
+			})
+		}
+	}
+}
+
+// The copy waits until it is stopped, and nobody looks at the session meanwhile.
+func TestStoppingToShareStopsACopyBetweenTwoLooks(t *testing.T) {
+	desk := newSharingDesk(t, repeating).shared(t)
+	desk.handBack(t)
+	desk.transfers.gate.limits.watch = time.Hour
+	desk.transfers.duringCopy(func() { desk.stopSharing(t) })
+	_, result := desk.transfers.decide(t, UploadFileName, desk.transfers.upload("/srv/c"), approval.Approved)
+	desk.transfers.expectCutShort(t, received(t, result), "the user stopped sharing it", "13 of 13")
 }

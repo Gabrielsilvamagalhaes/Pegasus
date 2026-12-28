@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"sync"
 	"time"
 
@@ -130,7 +129,7 @@ type AgentSessions struct {
 	sudo     sudoFollowers
 
 	mutex     sync.Mutex
-	owners    map[ID]OwnerID
+	owners    map[ID]sessionOwner
 	listeners []func(ClosedByAgent)
 	// controlListeners hear of terminals that change hands.
 	controlListeners []*newsLane[ControlState]
@@ -153,7 +152,7 @@ type AgentSessions struct {
 func NewAgentSessions(access AgentAccess, hosts *HostSessions, registry *Registry) *AgentSessions {
 	agentSessions := &AgentSessions{
 		access: access, hosts: hosts, registry: registry, clock: systemWallClock{}, sharing: newShareBook(),
-		owners: map[ID]OwnerID{}, opening: map[host.ID]int{}, coolUntil: map[host.ID]time.Time{},
+		owners: map[ID]sessionOwner{}, opening: map[host.ID]int{}, coolUntil: map[host.ID]time.Time{},
 	}
 	registry.sessions.controlOfUser = func() *terminalControl { return newUnsharedControl(agentSessions.newControl()) }
 	return agentSessions
@@ -364,20 +363,6 @@ func (a *AgentSessions) Release(owner OwnerID) {
 	a.leaveToUser(a.disown(owner))
 }
 
-func (a *AgentSessions) disown(owner OwnerID) []ID {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	delete(a.sharing.clients, owner)
-	owned := []ID{}
-	for id, other := range a.owners {
-		if other == owner {
-			owned = append(owned, id)
-			delete(a.owners, id)
-		}
-	}
-	return owned
-}
-
 func (a *AgentSessions) requireEnabled(ctx context.Context, id host.ID) error {
 	allowed, err := a.access.AgentAllowed(ctx, id)
 	if errors.Is(err, host.ErrNotFound) {
@@ -452,31 +437,4 @@ func (a *AgentSessions) noteFailedLogin(ctx context.Context, id host.ID, reason 
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	a.coolUntil[id] = a.clock.Now().Add(AgentHostCooldown)
-}
-
-// claim also drops the sessions that ended by themselves, so a client that
-// stays connected does not pile them up.
-func (a *AgentSessions) claim(owner OwnerID, id ID) {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	maps.DeleteFunc(a.owners, func(other ID, _ OwnerID) bool {
-		_, running := a.registry.runningEntry(other)
-		return !running
-	})
-	a.owners[id] = owner
-}
-
-func (a *AgentSessions) owns(owner OwnerID, id ID) bool {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	found, owned := a.owners[id]
-	return owned && found == owner
-}
-
-// forgetClosed returns who to tell.
-func (a *AgentSessions) forgetClosed(id ID) []func(ClosedByAgent) {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	delete(a.owners, id)
-	return slices.Clone(a.listeners)
 }
