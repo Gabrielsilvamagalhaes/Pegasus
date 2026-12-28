@@ -157,10 +157,17 @@ func (d *sudoDesk) asksUnderSudo(t *testing.T, command, lastLine string) {
 // answers sends a line that the user approves.
 func (d *sudoDesk) answers(t *testing.T, text string) *mcpsdk.CallToolResult {
 	t.Helper()
+	_, result := d.decides(t, text, "enter", approval.Approved)
+	return result
+}
+
+// decides sends an input that the user is asked about.
+func (d *sudoDesk) decides(t *testing.T, text, keys string, verdict approval.Verdict) (approval.Pending, *mcpsdk.CallToolResult) {
+	t.Helper()
 	results := make(chan *mcpsdk.CallToolResult, 1)
 	go func() {
 		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
-			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: "enter"},
+			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: keys},
 		})
 		results <- result
 	}()
@@ -168,8 +175,8 @@ func (d *sudoDesk) answers(t *testing.T, text string) *mcpsdk.CallToolResult {
 	if asked.Kind != approval.InputKind {
 		t.Errorf("asked %+v, want an input", asked)
 	}
-	check(t, d.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
-	return receiveWithin(t, results)
+	check(t, d.queue.Answer(asked.ID, approval.Decision{Verdict: verdict}))
+	return asked, receiveWithin(t, results)
 }
 
 func (d *sudoDesk) expectOutput(t *testing.T, result *mcpsdk.CallToolResult, want string) {
@@ -197,13 +204,65 @@ func TestSendInputAnswersNoQuestionForASecretUnderSudo(t *testing.T) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
 		const question = `sudo bash -c 'printf "Favourite colour: "; read -rs a; echo; echo "got <$a>"'`
 		desk.asksUnderSudo(t, question, "colour: ")
-		if refused := desk.answers(t, "hunter2"); !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "did not show the first letter") {
-			t.Errorf("send_input = %+v, want it refused", refused)
+		if cut := desk.answers(t, "hunter2"); statusOf(cut) != mcp.StatusFirstKeyTyped {
+			t.Errorf("send_input = %v, want it to end after the first key", cut.StructuredContent)
 		}
 		// Nothing of the input is left in the line of the user.
 		desk.press(t, "blue\r")
 		desk.expect(t, "got <blue>")
 	})
+}
+
+// Issue #21: the program took one key without showing it and acted on it, and the agent read
+// that nothing was typed.
+func TestSendInputTellsOfTheKeyThatAProgramUnderSudoTook(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		desk, applied := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t), "/tmp/applied-"+user
+		desk.asksUnderSudo(t, `sudo bash -c 'printf "q applies: "; read -rsn1 k; [ "$k" = q ] && touch `+applied+`'`, "applies: ")
+		cut := desk.answers(t, "quit")
+		notice, _ := cut.StructuredContent.(map[string]any)["notice"].(string)
+		if statusOf(cut) != mcp.StatusFirstKeyTyped || !strings.Contains(notice, `Only the first key was typed: "q".`) {
+			t.Errorf("send_input = %v, want the key that was typed", cut.StructuredContent)
+		}
+		server.Exec(t.Context(), t, "test", "-e", applied)
+	})
+}
+
+// Issue #21: "sudo true; sh" was approved, and its ticket lives as long as that shell. Two
+// halves of a sudo went through as two common inputs, and so does a script.
+func TestSendInputSaysThatItCanRunAsRootWhileSudoIsUnlocked(t *testing.T) {
+	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
+		script, ran := "/tmp/up-"+user+".sh", "/tmp/ran-"+user
+		server.Exec(t.Context(), t, "sh", "-c", "echo 'sudo -n touch "+ran+"' > "+script+"; chmod a+rx "+script)
+		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
+		// Without a line in between, the prompt of sudo is still what the screen asks.
+		results := desk.approve(t, "sudo true; echo ready; sh")
+		desk.typesSudoPassword(t)
+		if output := desk.output(t, results); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, "$ ") {
+			t.Fatalf("run_command = %+v, want the shell waiting", output)
+		}
+		desk.expectAsRoot(t, "sud", "ctrl+d", approval.Approved)
+		if refused := desk.send(t, "o -n id -un", "enter"); !refused.IsError || len(desk.asked) != 0 {
+			t.Errorf("send_input = %+v, want the whole line refused", refused)
+		}
+		_ = desk.send(t, "", "ctrl+c") // drops the half
+		// What the warning is about.
+		desk.expectAsRoot(t, "sh "+script, "enter", approval.Approved)
+		if owner := server.Exec(t.Context(), t, "stat", "-c", "%U", ran); owner != "root" {
+			t.Errorf("the script ran as %q, want root", owner)
+		}
+		server.Exec(t.Context(), t, "rm", ran)
+		desk.expectAsRoot(t, "sh "+script, "enter", approval.Denied)
+		server.Exec(t.Context(), t, "test", "!", "-e", ran)
+	})
+}
+
+func (d *sudoDesk) expectAsRoot(t *testing.T, text, keys string, verdict approval.Verdict) {
+	t.Helper()
+	asked, _ := d.decides(t, text, keys, verdict)
+	if asked.Reason != approval.InputSudoUnlocked || asked.NoAlways == nil {
+		t.Errorf("asked %+v, want the warning about root", asked.Request)
+	}
 }
 
 // A line editor shows every letter by itself, with the echo of the terminal off.
