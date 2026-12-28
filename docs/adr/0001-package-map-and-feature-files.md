@@ -369,6 +369,35 @@ reaches. An agent that disconnects leaves its terminals to the user for good.
 - A key before the first prompt with markers leaves the session without shell integration, also after
   the hand-back.
 
+### Agent clients and who owns a session
+
+- Each connection of a relay is one client. The server draws its `ClientID` when it accepts the connection,
+  builds an SDK server for it alone and puts that ID in every call. Nothing an agent sends sets it.
+- A connection is a client once the first request came that the SDK lets through: `initialize`, or any
+  request of protocol 2026-07-28, which has no `initialize`. `Server.ClientCount`, the observers and the
+  window know of it from then on. It has 10 seconds for that, whatever else it sends, and is hung up on
+  otherwise, so that connections which say nothing cannot hold the 32 seats (`client_registry_arrival.go`).
+  After the handshake there is no limit: a conversation can be idle for hours, and an agent does not start
+  its relay again. Whoever may open the socket is the user, so 32 real handshakes still fill it.
+- A session belongs to the client that opened it. `AgentSessions.Find` is the only way from a tool to a
+  session, and `mayUse` (`session/owner.go`) its only rule. A gate looks for the session with it before
+  it says anything else about the call. For a session of another client the agent reads the same text as
+  for an ID that nobody has: that its sessions are the ones this connection opened, and not whether this
+  one exists.
+- When a client leaves, its calls are cancelled first, which withdraws its requests and drops what was not
+  typed yet. Then `Release` leaves its terminals to the user for good. A command that runs goes on, and the
+  audit hears how it ends. No client gets such a session, neither another one nor the same agent after it
+  reconnected: it would read and type in a tab that somebody else opened. The user has it until they close
+  it.
+- One client has at most six of the eight sessions, and two of the three openings in progress. A session has
+  one request that waits, so at most six of those eight. This keeps a greedy agent from leaving nothing to
+  the others. It does not stop one that connects many times or reconnects: every connection is a client.
+  Only the limits of all clients together hold for that, and sessions without an owner count for them.
+- The panic button and the switch of a host are for all clients at once.
+- The window shows how many agents are connected, and for each the start of the ID in the audit log, the
+  time it connected and how many sessions it has. The name that an agent gives itself is not shown, as it
+  proves nothing. `agentclients:changed` has no data: the frontend asks for the list again.
+
 ### What a file transfer guarantees
 
 - On this computer: a path is opened in one step that follows no symbolic link (`openat2`), and the
