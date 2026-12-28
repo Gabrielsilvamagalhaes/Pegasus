@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,12 +15,20 @@ const (
 	eraseLineKey = "\x15"
 )
 
-// ErrHidden is an ErrSecretAsked that only showed once the first letter was typed: the
-// program did not show it. Nothing followed it, and Ctrl+U took it back. A program that
-// takes every key by itself has got both.
+// FirstKeyError means that the first letter of an input was typed and the rest was not: the
+// program did not show it, as at a question for a password, or something came in between. A
+// program that takes every key by itself may have acted on it, and also on Ctrl+U. It wraps
+// no other error, as those of TypeInput say that nothing was typed (issue #21).
 //
-//	if errors.Is(err, session.ErrHidden) { explainTheFirstLetter() }
-var ErrHidden = fmt.Errorf("%w: it does not show the first letter", ErrSecretAsked)
+//	if first := (*session.FirstKeyError)(nil); errors.As(err, &first) { tellWhatWasTyped(first.Key) }
+type FirstKeyError struct {
+	Key string
+	// IsErased is set when Ctrl+U followed, to take it back.
+	IsErased bool
+}
+
+// Error implements error. It does not quote the key, which belongs in no log.
+func (*FirstKeyError) Error() string { return "only the first key of the input was typed" }
 
 type inputTyper func(ctx context.Context, owner OwnerID, input AgentInput, approved inputScreen) (*commandRun, error)
 
@@ -53,7 +60,7 @@ func (t *commandTerminal) typeProven(
 	if isShown && (err == nil || errors.Is(err, ErrCommandOutcomeUnknown)) {
 		return run, err
 	}
-	return nil, t.takeFirstBack(ctx, owner, run)
+	return nil, &FirstKeyError{Key: first.Text, IsErased: t.takeFirstBack(ctx, owner, run)}
 }
 
 func (i AgentInput) splitFirst() (first, rest AgentInput) {
@@ -93,20 +100,18 @@ func (s inputScreen) isEchoOf(before inputScreen, letter string) bool {
 
 func (s inputScreen) lastLine() string { return s.lines[strings.LastIndexByte(s.lines, '\n')+1:] }
 
-// takeFirstBack returns why the rest is not typed. The program may still be read by the
-// user, whose line must not start with a letter of the agent.
-func (t *commandTerminal) takeFirstBack(ctx context.Context, owner OwnerID, run *commandRun) error {
+// takeFirstBack returns whether it could try. The program may still be read by the user,
+// whose line must not start with a letter of the agent. The line counts as edited: nothing
+// tells whether the program knows Ctrl+U.
+func (t *commandTerminal) takeFirstBack(ctx context.Context, owner OwnerID, run *commandRun) (isTried bool) {
 	t.typing.Lock()
 	defer t.typing.Unlock()
 	t.mutex.Lock()
-	refusal, isSameRun := t.inputRefusal(context.WithoutCancel(ctx), owner), t.run == run
-	run.line = AgentLine{}
+	isTheirs := t.inputRefusal(context.WithoutCancel(ctx), owner) == nil && t.run == run
+	run.line.IsEdited = true
 	t.mutex.Unlock()
-	if refusal != nil {
-		return refusal
-	}
-	if isSameRun {
+	if isTheirs {
 		_, _ = t.shell.Write([]byte(eraseLineKey)) // the end of the session follows a failure
 	}
-	return ErrHidden
+	return isTheirs
 }

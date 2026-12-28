@@ -16,6 +16,9 @@ const StatusScreenChanged CommandStatus = "screen_changed"
 // the password in the terminal.
 const StatusAnsweringSudo CommandStatus = "answering_sudo"
 
+// StatusFirstKeyTyped means that the first key of the input was typed and the rest was not.
+const StatusFirstKeyTyped CommandStatus = "first_key_typed"
+
 const notTyped = "Nothing was typed"
 
 // What the agent reads when an input was not typed.
@@ -28,9 +31,10 @@ const (
 	secretAskedText = notTyped + ": the program asks for a password or another secret, or hides " +
 		"what is typed. Only the user can answer that, in the tab. Never send a secret. Tell the user what it asks and wait. " +
 		"In a full-screen menu you can still send keys without text."
-	hiddenText = "The input was not sent: the program did not show the first letter, as at a question for a password. Pegasus took " +
-		"that letter back and pressed nothing. Only the user can answer this, in the tab. Never send a secret. Tell the user what " +
-		"it asks and wait."
+	firstKeyNotice = "The rest of the input was not typed. Under sudo Pegasus types the first key alone, to see whether the " +
+		"program shows it. It did not, as at a question for a password, or something came in between. A program that takes " +
+		"single keys may have acted on what it got, so see what happened with read_screen before you send anything. If it asks " +
+		"for a secret, only the user can answer, in the tab. Never send one."
 	echoUnknownText = notTyped + ": Pegasus cannot tell whether the program hides what is typed, " +
 		"as for a password, because the server does not say. Ask the user to answer in the tab."
 	interruptedJustNowText = notTyped + ": you sent ctrl+c a moment ago. See what it did with run_command_output first."
@@ -63,15 +67,27 @@ const (
 // errInputTyped marks a failure after the keys left.
 var errInputTyped = errors.New("the input was typed")
 
+// firstKeyText is for the agent and for the audit: a program may have acted on that key.
+func firstKeyText(first *session.FirstKeyError) string {
+	text := fmt.Sprintf("Only the first key was typed: %q.", first.Key)
+	if first.IsErased {
+		text += " Ctrl+U followed, to take it back."
+	}
+	return text
+}
+
 // inputAnswer turns what the session layer and the queue said into what the agent
 // reads. The ways an input ends without an error have the status they have for a
 // command.
 func inputAnswer(output ToolOutput, err error) (ToolOutput, error) {
+	first := (*session.FirstKeyError)(nil)
 	switch {
 	case err == nil:
 		return output, nil
 	case errors.Is(err, errInputTyped):
 		return nil, &AgentError{Message: inputFollowText}
+	case errors.As(err, &first):
+		return RunCommandOutput{Status: StatusFirstKeyTyped, Notice: firstKeyText(first) + " " + firstKeyNotice}, nil
 	case errors.Is(err, session.ErrUserInControl):
 		return RunCommandOutput{Status: StatusUserInControl, Notice: inputControlNotice}, nil
 	case errors.Is(err, session.ErrHandedBack):
@@ -89,8 +105,6 @@ func inputFailure(err error) error {
 	switch {
 	case errors.Is(err, session.ErrNothingRunning):
 		return &AgentError{Message: nothingRunningText}
-	case errors.Is(err, session.ErrHidden):
-		return &AgentError{Message: hiddenText}
 	case errors.Is(err, session.ErrSecretAsked):
 		return &AgentError{Message: secretAskedText}
 	case errors.Is(err, session.ErrEchoUnknown):

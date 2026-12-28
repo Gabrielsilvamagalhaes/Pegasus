@@ -72,6 +72,9 @@ const (
 	OutcomeNotRun    Outcome = "not_run"
 	// OutcomeUnknown means that the command may have taken effect.
 	OutcomeUnknown Outcome = "unknown"
+	// OutcomeFirstKeyTyped is for an input that ended after its first key, which the
+	// program may have acted on (issue #21).
+	OutcomeFirstKeyTyped Outcome = "first_key_typed"
 )
 
 // Attempt is a command an agent asked for, as known before anything happens.

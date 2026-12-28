@@ -36,7 +36,8 @@
       "running": "Typed",
       "completed": "Typed",
       "not_run": "Not typed",
-      "unknown": "May have been typed"
+      "unknown": "May have been typed",
+      "first_key_typed": "Only the first key typed"
     }
   }
 }

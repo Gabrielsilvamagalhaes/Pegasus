@@ -106,7 +106,7 @@ func (a *AgentSessions) AwaitOutdated(ctx context.Context, owner OwnerID, view I
 
 // TypeInput types an input into the running command of owner, if everything still is
 // as in approved, the view the user decided about. It fails as LookAtInput does, and
-// then typed nothing, except for ErrCommandOutcomeUnknown. Ctrl+C alone needs no view
+// then typed nothing, except for ErrCommandOutcomeUnknown and a FirstKeyError. Ctrl+C alone needs no view
 // and is typed whatever the program asks, unless that is sudo, but only once in two
 // seconds.
 //

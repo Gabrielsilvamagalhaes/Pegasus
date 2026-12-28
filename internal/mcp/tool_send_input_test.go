@@ -32,6 +32,8 @@ type inputDesk struct {
 	panic   *PanicGate
 	// asksSudo has the commands show the prompt of sudo instead of the question.
 	asksSudo atomic.Bool
+	// readsKey has them take the first q and end, without showing it.
+	readsKey atomic.Bool
 }
 
 func newInputDesk(t *testing.T, aboutTerminal string) *inputDesk {
@@ -74,6 +76,10 @@ func (d *inputDesk) ask(print func(string)) (exitCode int) {
 		print(d.ssh.Shell(0).SudoPrompt())
 	} else {
 		print(inputQuestion)
+	}
+	if d.readsKey.Load() {
+		_, _ = d.ssh.Shell(0).Await("q")
+		return 0
 	}
 	answer, _ := d.ssh.Shell(0).Await("\r", "\x03")
 	if strings.HasSuffix(answer, "\x03") {
@@ -355,7 +361,7 @@ func TestTheEntryOfAnInputEndsAsTheInputDidInAnyOrder(t *testing.T) {
 	for _, tc := range []struct {
 		err  error
 		want audit.Outcome
-	}{{nil, audit.OutcomeCompleted}, {session.ErrCommandOutcomeUnknown, audit.OutcomeUnknown}, {session.ErrUserInControl, audit.OutcomeNotRun}} {
+	}{{nil, audit.OutcomeCompleted}, {session.ErrCommandOutcomeUnknown, audit.OutcomeUnknown}, {session.ErrUserInControl, audit.OutcomeNotRun}, {&session.FirstKeyError{Key: "y"}, audit.OutcomeFirstKeyTyped}} {
 		for _, isLate := range []bool{false, true} {
 			id, err := journal.Begin(t.Context(), audit.Attempt{Command: "x", IsInput: true})
 			if err != nil {

@@ -1,7 +1,14 @@
 import type { ApprovalPart } from '../approval/approval'
 
 /** Every way a command can end, as internal/audit names them. */
-export const auditOutcomes = ['pending', 'running', 'completed', 'not_run', 'unknown'] as const
+export const auditOutcomes = [
+  'pending',
+  'running',
+  'completed',
+  'not_run',
+  'unknown',
+  'first_key_typed',
+] as const
 
 export type AuditOutcome = (typeof auditOutcomes)[number]
 
