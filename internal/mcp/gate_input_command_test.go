@@ -76,6 +76,27 @@ func TestAnInputIsJudgedWithTheLineItGoesOnWith(t *testing.T) {
 	}
 }
 
+// Issue #21: Ctrl+D hands over a line that is not empty without ending it, and what comes
+// next goes on with it.
+func TestALineIsJudgedWholeUntilSomethingEndsIt(t *testing.T) {
+	for name, tc := range map[string]struct{ before, then SendInputInput }{
+		"Ctrl+D":            {SendInputInput{Text: "sud", Keys: "ctrl+d"}, SendInputInput{Text: "o -n id -un", Keys: "enter"}},
+		"erased before":     {SendInputInput{Text: "x", Keys: "backspace"}, SendInputInput{Text: "sudo -n id", Keys: "enter"}},
+		"Escape in between": {SendInputInput{Text: "sud", Keys: "escape"}, SendInputInput{Text: "o -n id", Keys: "enter"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			desk := newInputDesk(t, sessiontest.TerminalEchoes).waiting(t)
+			desk.sends(t, tc.before)
+			typed := desk.typedAfter(func() {
+				expectRefusal(t, receive(t, desk.send(t.Context(), tc.then)), inputCommandText)
+			})
+			if desk.expectNoQuestion(t); typed != "" {
+				t.Errorf("typed %q", typed)
+			}
+		})
+	}
+}
+
 func TestEnterDoesNotFollowKeysThatBringAnUnseenLine(t *testing.T) {
 	desk := newInputDesk(t, sessiontest.TerminalRunsMenu).waiting(t)
 	desk.ssh.Shell(0).Print("\r\n\x1b[?2004hnested$ ")
