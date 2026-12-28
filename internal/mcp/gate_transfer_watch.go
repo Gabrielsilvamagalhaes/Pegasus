@@ -33,7 +33,8 @@ func (a *transferAttempt) stopAfter(limit time.Duration) *time.Timer {
 }
 
 // copy has the tool copy the file, for as long as the user lets the agent use
-// the session.
+// the session. A small file is there before anybody looks again, so the session is
+// also looked at right before the file is put in place (issue #22).
 func (a *transferAttempt) copy(ctx context.Context, plan *transfer.Plan) (ToolOutput, error) {
 	defer a.stopAfter(a.gate.limits.copy).Stop()
 	watching, done := context.WithCancel(ctx)
@@ -41,6 +42,10 @@ func (a *transferAttempt) copy(ctx context.Context, plan *transfer.Plan) (ToolOu
 	defer watcher.Wait()
 	defer done()
 	watcher.Go(func() { a.watch(watching) })
+	plan.Confirm = func(ctx context.Context) error {
+		a.stopIfChanged(ctx)
+		return context.Cause(ctx)
+	}
 	planned := plannedTransfer{input: a.call.Input, session: a.found.ID, plan: plan}
 	return a.next(context.WithValue(ctx, plannedKey{}, planned), a.call)
 }
@@ -58,6 +63,9 @@ func (a *transferAttempt) watch(ctx context.Context) {
 		case <-end:
 			a.stop(errTransferCutOff)
 			return
+		case <-a.lost:
+			a.stop(errTransferCutOff)
+			return
 		case <-ticker.C:
 			a.stopIfChanged(ctx)
 		}
@@ -69,9 +77,19 @@ func (a *transferAttempt) stopIfChanged(ctx context.Context) {
 	switch {
 	case ctx.Err() != nil:
 		return
-	case err != nil:
+	case err != nil, a.isLost():
 		a.stop(errTransferCutOff)
 	case refusal != nil:
 		a.stop(errTransferTaken)
+	}
+}
+
+// isLost also holds once the user shared the session with the same client again.
+func (a *transferAttempt) isLost() bool {
+	select {
+	case <-a.lost:
+		return true
+	default:
+		return false
 	}
 }

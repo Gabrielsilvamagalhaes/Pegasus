@@ -13,8 +13,8 @@ const copyBuffer = 256 << 10
 
 // Run copies the file and returns how many bytes left the source, also when it
 // fails: only when that is 0 was nothing transferred. The destination stays as it
-// was on any failure, including the end of ctx, except with ErrCommit, which
-// means that nobody knows. With ErrPartLeft there is a partial file beside it.
+// was on any failure, including the end of ctx and an error of Confirm, except with
+// ErrCommit, which means that nobody knows. With ErrPartLeft there is a partial file beside it.
 //
 //	read, err := plan.Run(ctx)
 //	if errors.Is(err, transfer.ErrCommit) { askToCheck(plan.Destination.Path()) }
@@ -26,7 +26,20 @@ func (p *Plan) Run(ctx context.Context) (int64, error) {
 	if err := p.copy(ctx, reader); err != nil {
 		return reader.count, p.discard(err)
 	}
+	if err := p.confirm(ctx); err != nil {
+		return reader.count, p.discard(err)
+	}
 	return reader.count, p.commit()
+}
+
+func (p *Plan) confirm(ctx context.Context) error {
+	if p.Confirm == nil {
+		return nil
+	}
+	if err := p.Confirm(ctx); err != nil {
+		return fmt.Errorf("confirm the copy: %w", err)
+	}
+	return nil
 }
 
 func (p *Plan) discard(reason error) error {

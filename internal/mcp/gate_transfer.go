@@ -18,6 +18,8 @@ import (
 type TransferSessions interface {
 	OwnedSessions
 	CommandChecker
+	// SessionLoss is closed when the session stops belonging to owner.
+	SessionLoss(owner session.OwnerID, id session.ID) <-chan struct{}
 }
 
 // TransferRemotes reaches the files of the server of a session.
@@ -80,9 +82,9 @@ func (g *transferGate) Pass(ctx context.Context, call ToolCall, next ToolHandler
 	if !isTransfer {
 		return next(ctx, call)
 	}
-	found, err := g.sessions.Find(ctx, session.OwnerID(call.Client), asked.sessionID)
-	if err != nil {
-		return nil, ownedSessionFailure(err)
+	attempt := &transferAttempt{gate: g, call: call, next: next, request: asked.request}
+	if refusal, err := attempt.find(ctx, asked.sessionID); refusal != nil || err != nil {
+		return refusal, err
 	}
 	// After Find: "busy" would tell another client that the session exists, and its
 	// call would hold up those of the owner (issue #23).
@@ -90,12 +92,9 @@ func (g *transferGate) Pass(ctx context.Context, call ToolCall, next ToolHandler
 		return nil, &AgentError{Message: transferBusyText}
 	}
 	defer g.free(asked.sessionID)
-	if found.Control == session.ControllerUser {
-		return TransferOutput{Status: StatusUserInControl, Notice: transferControlNotice}, nil
-	}
 	running, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	attempt := &transferAttempt{gate: g, call: call, next: next, request: asked.request, found: found, stop: stop}
+	attempt.stop = stop
 	return attempt.run(running)
 }
 
@@ -108,6 +107,23 @@ type transferAttempt struct {
 	request transfer.Request
 	found   session.AgentSession
 	stop    context.CancelCauseFunc
+	// lost is closed when the session is not the one of the client anymore.
+	lost <-chan struct{}
+}
+
+// find notes the session as it is now. The event comes first, so that no loss falls in
+// between.
+func (a *transferAttempt) find(ctx context.Context, id session.ID) (refusal ToolOutput, err error) {
+	owner := session.OwnerID(a.call.Client)
+	a.lost = a.gate.sessions.SessionLoss(owner, id)
+	a.found, err = a.gate.sessions.Find(ctx, owner, id)
+	if err != nil {
+		return nil, ownedSessionFailure(err)
+	}
+	if a.found.Control == session.ControllerUser {
+		return TransferOutput{Status: StatusUserInControl, Notice: transferControlNotice}, nil
+	}
+	return nil, nil
 }
 
 // run keeps both ends open from before the question until the tool returned.

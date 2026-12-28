@@ -75,7 +75,7 @@ func (a *AgentSessions) countOwned() map[OwnerID]int {
 	counts := map[OwnerID]int{}
 	for id, owner := range a.owners {
 		if _, isRunning := a.registry.runningEntry(id); isRunning {
-			counts[owner]++
+			counts[owner.id]++
 		}
 	}
 	return counts
