@@ -11,6 +11,7 @@ func TestOneCallOfSudoIsASoleSudo(t *testing.T) {
 	for _, line := range []string{
 		"sudo id", "sudo apt upgrade", "/usr/bin/sudo id -un", " sudo  id ", "sudo -k id", "sudo -u www-data ls -la /srv", "sudo -uroot id",
 		"sudo -Hu root -- id", "sudo -i id", "sudo -E make install", "sudo ls '/srv/my app'", `sudo grep "two words" /etc/fstab`,
+		"sudo /usr/local/bin/my_tool-2.0 x", "sudo ./run.sh", "sudo ../bin/x", "sudo 'ls' -la", "sudo 7z x a", "sudo kill %1", "sudo echo @x",
 		"sudo sh -c 'printf \"continue? \"; read a'", "sudo journalctl --since=today", "sudo systemctl restart nginx@1", "sudo -- ls -S",
 	} {
 		if !policy.IsSoleSudo(line) {
@@ -35,6 +36,10 @@ func TestALineWithMoreThanOneSudoIsNoSoleSudo(t *testing.T) {
 		"another life":   {"sudo -T 1 id", "sudo -s id", "sudo -h other id", "sudo -D / id", "sudo -R / id"},
 		"no program":     {"", "sudo", "sudo -k", "sudo -K", "sudo -i", "sudo -s", "sudo -v", "sudo -l", "sudo -u root", "sudo -u", "sudo --", "sudo ''"},
 		"a variable":     {"sudo A=1 id", "sudo 'A=1' id", "sudo A=1"},
+		"no plain name": {
+			"sudo %1", "sudo %%", "sudo @x", "sudo -u root %1", "sudo -- %1", "sudo '%1'", "sudo +x", "sudo a:b", "sudo a,b", "sudo ls@x",
+			"sudo /srv/%1", "sudo '/srv/my app' x", "sudo ' ls'", `sudo "it's"`,
+		},
 		"another sudo": {
 			"sudoedit f", "su -c id", "doas id", "/tmp/sudo id", "./sudo id", "../sudo id", "'sudo' id", `"sudo" id`, `\sudo id`, "s'u'do id",
 			"SUDO id", "sudo-rs id", "ls", "echo sudo id",

@@ -1,8 +1,8 @@
 package policy
 
 import (
+	"regexp"
 	"slices"
-	"strings"
 )
 
 // soleSudoNames are the ways to write sudo in a line that IsSoleSudo takes.
@@ -13,9 +13,13 @@ var soleSudoNames = []string{"sudo", "/usr/bin/sudo"}
 // account sets.
 var soleSudoOptions = starter{flags: "EHPik", valued: "gu"}
 
+// plainProgram matches a name or a path that says by itself which file it is. Others mean
+// something to a shell or to sudo, such as the job "%1" and the variable "A=1".
+var plainProgram = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+
 // IsSoleSudo reports whether the line is one plain call of sudo and nothing else: sudo,
-// options that do not change where it reads the password, a program, and arguments that
-// say what they are. Only then does nothing but that sudo, or the shell once it is gone,
+// options that do not change where it reads the password, a program that plainProgram
+// matches, and arguments that say what they are. Only then does nothing but that sudo, or the shell once it is gone,
 // read what is typed at its prompt. In "sudo id; read x" the second command could
 // (issue #21).
 //
@@ -34,6 +38,5 @@ func IsSoleSudo(command string) bool {
 		return false
 	}
 	run, isKnown := soleSudoOptions.skipOptions(arguments)
-	// A word with an "=" in front of the program is a variable to sudo.
-	return isKnown && len(run) > 0 && run[0].text != "" && !strings.Contains(run[0].text, "=")
+	return isKnown && len(run) > 0 && plainProgram.MatchString(run[0].text)
 }
