@@ -62,6 +62,24 @@ keyring for saved passwords. The package installs:
 
 `sudo apt remove pegasus` removes them.
 
+### Update
+
+There is no need to visit the releases page again. With the [GitHub CLI](https://cli.github.com)
+installed and logged in (`gh auth login`) to an account that can read this repository, these
+commands fetch the newest version, release candidates included, and install it over the current one:
+
+```sh
+folder=$(mktemp -d)
+version=$(gh release list --repo Gabrielsilvamagalhaes/Pegasus --limit 1 --json tagName --jq '.[0].tagName')
+gh release download "$version" --repo Gabrielsilvamagalhaes/Pegasus --pattern '*_amd64.deb' --dir "$folder"
+sudo apt install "$folder"/pegasus_*_amd64.deb
+```
+
+Close Pegasus before the last command and open it again afterwards. Closing it ends its sessions.
+Hosts, settings and the audit log are in `~/.local/share/pegasus` and saved passwords in the system
+keyring: the update leaves both alone. `sudo apt upgrade` does not update Pegasus, because it comes
+from no apt repository.
+
 ### Register in Claude Code
 
 With the `claude` command installed, open Pegasus and press **Connect to Claude Code**.

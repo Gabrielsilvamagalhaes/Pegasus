@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Pegasus</title>
+  <rect width="1024" height="1024" rx="230" fill="#12161F"/>
+  <g transform="translate(174 174) scale(10.5625)">
+    <g fill="#E8ECF4">
+      <path d="M2 5C21 6 38 14 51 28.5L25 52H11.5L35 30C25.5 19.5 14 12 2 5Z"/>
+      <path d="M5.5 18.5C15.5 21 24 25 31 31.5L25.5 36.5C20 29.5 13.5 23.5 5.5 18.5Z"/>
+      <path d="M9.5 31C14.5 32.5 18.5 34.5 22 38L16.5 43C15 38.5 12.5 34.5 9.5 31Z"/>
+    </g>
+    <path d="M36 50H61V58H36Z" fill="#F2B552"/>
+  </g>
+</svg>

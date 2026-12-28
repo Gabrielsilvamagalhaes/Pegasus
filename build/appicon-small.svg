@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Pegasus</title>
+  <!-- For 32 px and below: two feathers and no cursor, which blur at that size in appicon.svg. -->
+  <rect width="1024" height="1024" rx="230" fill="#12161F"/>
+  <g transform="translate(143 143) scale(11.53125)" fill="#E8ECF4">
+    <path d="M4 6C25 7 45 16 60 32L31 58H15L41 33.5C31 22 18 14 4 6Z"/>
+    <path d="M8 25C19 27.5 27 32 34 38L25 46C21.5 38 16 31 8 25Z"/>
+  </g>
+</svg>
