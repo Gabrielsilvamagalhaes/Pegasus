@@ -62,6 +62,8 @@ func (g *auditGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (
 		return g.record(ctx, call, next)
 	case UploadFileName, DownloadFileName:
 		return g.recordTransfer(ctx, call, next)
+	case SendInputName:
+		return g.recordInput(ctx, call, next)
 	case OpenSessionName:
 		return g.noteOpened(ctx, call, next)
 	default:
@@ -108,6 +110,10 @@ func (g *auditGate) attemptOf(call ToolCall) audit.Attempt {
 		asked, _ := transferCallOf(input)
 		attempt.SessionID = g.knownSession(call.Client, asked.sessionID)
 		attempt.Command, attempt.IsTransfer = askedTransfer(call.Tool, asked.request), true
+		g.nameHost(&attempt)
+	case SendInputInput:
+		attempt.SessionID, attempt.Command = g.knownSession(call.Client, input.SessionID), inputText(input, false)
+		attempt.IsInput = true
 		g.nameHost(&attempt)
 	case RefusedInput:
 		attempt.Command, attempt.InvalidInput = string(input.Arguments), true

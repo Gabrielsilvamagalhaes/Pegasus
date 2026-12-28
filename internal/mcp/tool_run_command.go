@@ -36,10 +36,11 @@ const (
 const (
 	runningNotice = "The command is still running in the terminal, where the user sees it. This session takes no other " +
 		"command until it ends. Use run_command_output to follow it and to learn its exit code. If it never ends, " +
-		"ask the user to act in the tab, or stop it by closing the session with close_session."
+		"stop it with ctrl+c through send_input, ask the user to act in the tab, or close the session with close_session."
 	maybeWaitingNotice = "The command has not ended and has printed nothing for a while: it may still be working, or it waits " +
-		"for input. The last lines it printed tell which. You cannot type into it. The user was notified, and " +
-		"can answer in the tab, which gives them control of the terminal. Tell them what it asks. If it only takes long, use " +
+		"for input. The last lines it printed tell which. Answer it with send_input, which the user approves, unless it " +
+		"asks for a password or another secret: only the user types those. They were notified, and can answer in the tab, " +
+		"which gives them control of the terminal. If it only takes long, use " +
 		"run_command_output to follow it and to learn its exit code. This session takes no other command until it ends. " +
 		"close_session stops it."
 	deniedNotice = "The user denied this command and it did not run. Do not try it again or work around it. " +
@@ -90,7 +91,7 @@ func (RunCommandInput) toolInput() {}
 //
 //	mcp.RunCommandOutput{Status: mcp.StatusDenied}
 type RunCommandOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control or handed_back; run_command_output also has no_command and outcome_unknown"`
+	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control or handed_back; run_command_output also has no_command and outcome_unknown, and send_input screen_changed"`
 	// ExitCode is nil unless the command completed.
 	ExitCode  *int   `json:"exit_code,omitempty" jsonschema:"only for a completed command"`
 	Output    string `json:"output" jsonschema:"what the command printed, without escape sequences"`
@@ -116,7 +117,7 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 			"approve the command first, so the call can take minutes. Output is limited to the last lines. A command that " +
 			"takes longer than a minute returns the status running, and one that falls silent before it ends returns " +
 			"running_or_waiting_for_input. Both keep running in the terminal: follow them with run_command_output, which tells " +
-			"the exit code. Avoid commands that wait for input, such as editors: you cannot answer them. " +
+			"the exit code. Avoid commands that wait for input, such as editors: every answer through send_input needs the user. " +
 			"The user can take control of the terminal at any time: the status is then user_in_control until they hand it back.",
 		needsDecision: true,
 	}
