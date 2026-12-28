@@ -34,6 +34,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/transfer` | Upload and download | SFTP client |
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
 | `internal/claudecode` | Runs `claude mcp add` and `claude mcp remove` | |
+| `internal/update` | Finds, checks and installs a newer release | |
 
 A package that other packages fake ships its fakes in `<package>test`, as `sshtest` and
 `sessiontest` do.
@@ -67,7 +68,7 @@ to the issue that owns the file.
 | File | List | Line |
 | --- | --- | --- |
 | `internal/app/wiring.go` | `type dependencies struct` | a field for a shared core object |
-| `internal/app/wiring.go` | `composeDependencies(wails *application.App) dependencies` | how to build it |
+| `internal/app/wiring.go` | `composeDependencies(wails *application.App, version string) dependencies` | how to build it |
 | `internal/app/wiring.go` | `boundServices(deps dependencies) []application.Service` | `application.NewService(NewHostService(deps.hosts)),` |
 | `internal/app/wiring.go` | `registerEvents()` | `application.RegisterEvent[HostChanged]("host:changed")` |
 | `internal/app/wiring.go` | `composeAgentBridge`, for a kind of request the user can approve for good | `deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))` |
@@ -698,6 +699,27 @@ tool calls it but through `TabOffer.Accept`, after the approval.
   and is then dropped for the next agent. That the shell got the password is still noticed, for the user.
 - A session that the user stopped to share is in the state of one whose agent left. The frontend shows a
   tab of the user as shared while it has an agent in `ControlState`, so there is no second event.
+
+### What an update of Pegasus guarantees
+
+`internal/update` replaces an installed release by the latest final one. Nothing of an agent reaches
+it, and it opens no window: the row in the sidebar changes its text.
+
+- Only a build with a version (`-X main.version`, from `PEGASUS_VERSION`) that runs from
+  `/usr/bin/pegasus` looks for updates: ten seconds after the start and once a day, unless the user
+  turned that off. A choice that cannot be read counts as off. An automatic check that fails is logged
+  and repeated an hour later. The request holds no data of the user.
+- A release is used only when its tag is exactly `vX.Y.Z` and it has the file
+  `pegasus_X.Y.Z_amd64.deb`, at the one address that such a file has, with a size and a SHA-256
+  digest. Redirects stay on `https` and on the hosts of GitHub.
+- The package goes to `~/.cache/pegasus/updates`, which only the user can read, and is read and checked
+  again right before `pkexec` runs `apt-get`. The digest and the package come from the same GitHub
+  account, so this finds a damaged or replaced file and not a compromised account. A program that
+  already runs as the user could swap the file while the password question is open.
+- The system asks for the administrator password, never Pegasus. `apt-get` prints to a file and has a
+  session of its own, so it finishes even if Pegasus quits: `Updater.Close` waits two seconds at most.
+- The running process stays the old version until the restart, which ends no more sessions than the user
+  was told. `app.Run` gives up the claim to be the only Pegasus, and only then replaces the process.
 
 ### Errors and events that cross to the frontend
 
