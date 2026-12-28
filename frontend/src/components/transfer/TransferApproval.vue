@@ -36,25 +36,57 @@ watch(readFields, (read) => emit('read', paths.value.every((path) => read[path.f
     <p data-field="direction">
       {{ t(`transfer.direction.${question.direction}`, { host: question.hostName }) }}
     </p>
-    <template v-for="path in paths" :key="path.field">
+    <section v-for="path in paths" :key="path.field" class="path">
       <p>{{ t(path.label) }}</p>
       <div :data-path="path.field">
         <ApprovalText :request="path.request" :shown="shown" @read="onPathRead(path.field, $event)" />
       </div>
-    </template>
-    <p data-field="size">{{ t('transfer.size', { bytes: question.size.toLocaleString() }) }}</p>
-    <p data-field="destination" :class="{ overwrites: question.overwrites }">
-      {{ t(question.overwrites ? 'transfer.overwrites' : 'transfer.newFile') }}
-    </p>
-    <p data-field="host-limit">{{ t('transfer.hostLimit') }}</p>
+    </section>
+    <div class="outcome">
+      <p data-field="destination" :class="{ overwrites: question.overwrites }">
+        {{ t(question.overwrites ? 'transfer.overwrites' : 'transfer.newFile') }}
+      </p>
+      <p data-field="size">{{ t('transfer.size', { bytes: question.size.toLocaleString() }) }}</p>
+    </div>
+    <p data-field="host-limit" class="limit">{{ t('transfer.hostLimit') }}</p>
   </template>
 </template>
 
 <style scoped>
-div {
-  display: flex;
-  flex-direction: column;
+/* Low enough for the answers to fit below it in a small window: how long a path
+   is stands beside its label. */
+.path {
+  position: relative;
+  display: grid;
+  flex: none;
   gap: 4px;
+}
+
+[data-path] {
+  display: grid;
+  gap: 4px;
+}
+
+[data-path] :deep(pre) {
+  padding-block: 7px;
+  font-size: 14px;
+}
+
+[data-path] :deep(.size) {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.limit {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .overwrites {
