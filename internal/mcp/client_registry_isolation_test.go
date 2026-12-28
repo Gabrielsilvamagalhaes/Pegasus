@@ -204,6 +204,21 @@ func TestTheShareOfAClientIsExplained(t *testing.T) {
 	desk.open(t, desk.connect(t), last.ID)
 }
 
+func TestOpeningsInProgressCountInTheShareOfAClient(t *testing.T) {
+	desk := newAgentDesk(t)
+	agent := desk.connect(t)
+	for number := range session.MaxAgentSessionsPerClient - 1 {
+		desk.open(t, agent, desk.enabledHost(t, fmt.Sprint("live-", number)).ID)
+	}
+	last := startOpening(t, agent, desk.enabledHost(t, "last").ID)
+	receive(t, desk.user.Asked)
+	free := desk.enabledHost(t, "one-too-many")
+	expectLimit(t, receive(t, startOpening(t, agent, free.ID)), "you have 6 sessions open")
+	desk.user.Outcomes <- session.ErrCredentialNotGiven
+	expectRefusal(t, receive(t, last), credentialNotGivenText)
+	desk.open(t, agent, free.ID) // the one that failed does not count anymore
+}
+
 func TestTheBlockOfTheUserHoldsForEveryClient(t *testing.T) {
 	desk := newApprovalDesk(t)
 	block(t, desk.panic)

@@ -375,18 +375,24 @@ func TestAShellThatIsSlowGetsTheKeysOfTheUserInOrder(t *testing.T) {
 		shell, observer, typeKeys := openSilent(t, shortLimits())
 		shell.Print("\x1b[?2004h% ")
 		marker := typedLoader(t, shell)
-		typeKeys("early ")
-		time.Sleep(2*time.Second - time.Nanosecond)
+		loader := shell.Typed()
+		// In more than one piece, and the wait counts from the first.
+		typeKeys("ea")
+		time.Sleep(time.Second)
+		typeKeys("rl")
+		typeKeys("y ")
+		time.Sleep(time.Second - time.Nanosecond)
 		synctest.Wait()
-		if strings.Contains(shell.Typed(), "early") {
-			t.Error("the keys of the user were mixed with the loader")
+		if typed := shell.Typed(); typed != loader {
+			t.Errorf("typed %q, want the keys of the user kept away from the loader", typed)
 		}
 		time.Sleep(time.Nanosecond)
 		synctest.Wait()
 		if typed := shell.Typed(); !strings.HasSuffix(typed, "\rearly ") {
 			t.Errorf("typed %q after 2s, want the keys held back", typed)
 		}
-		typeKeys("ls\r")
+		typeKeys("ls")
+		typeKeys("\r")
 		// Only now the shell gets to it: the loader reads what was typed after it.
 		shell.Print("% printf __pegasus_script=\r\n\x1b[?2004l" + marker)
 		synctest.Wait()

@@ -165,6 +165,35 @@ func TestAHandshakeAtTheLastMomentIsDecidedOnce(t *testing.T) {
 	}
 }
 
+// At the same time the handshake nearly always wins, so each order is also forced.
+func TestAHandshakeAfterTheLimitMakesNoClient(t *testing.T) {
+	clock, observer, hungUp := newFakeClientClock(), newFakeClientObserver(), make(chan struct{}, 2)
+	server := NewServer(Setup{Clock: clock, Observers: []ClientObserver{observer}})
+	arriving := server.awaitArrival("late", func() { hungUp <- struct{}{} })
+	clock.Advance(handshakeLimit)
+	receive(t, hungUp)
+	if arriving.arrive() || server.ClientCount() != 0 {
+		t.Errorf("%d clients after the limit, want the handshake refused", server.ClientCount())
+	}
+	arriving.leave()
+	if announced := len(observer.Connected) + len(observer.Disconnected); announced != 0 || len(hungUp) != 0 {
+		t.Errorf("announced %d times and hung up %d times more, want neither", announced, len(hungUp))
+	}
+}
+
+func TestTheLimitAfterAHandshakeHangsUpOnNobody(t *testing.T) {
+	clock, server, hungUp := newFakeClientClock(), NewServer(Setup{}), make(chan struct{}, 1)
+	server.setup.Clock = clock
+	arriving := server.awaitArrival("early", func() { hungUp <- struct{}{} })
+	if !arriving.arrive() {
+		t.Error("arrive() = false before the limit")
+	}
+	clock.Advance(handshakeLimit)
+	if arriving.leave(); len(hungUp) != 0 || server.ClientCount() != 0 {
+		t.Errorf("hung up %d times with %d clients left, want neither", len(hungUp), server.ClientCount())
+	}
+}
+
 func TestClientsAreListedInTheOrderTheyCame(t *testing.T) {
 	clock, observer := newFakeClientClock(), newFakeClientObserver()
 	server := serve(t, Setup{Clock: clock, Observers: []ClientObserver{observer}})
