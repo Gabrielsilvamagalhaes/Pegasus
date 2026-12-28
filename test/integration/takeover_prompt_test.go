@@ -199,6 +199,7 @@ func TestTakeoverEndsWithCtrlCAfterKeysThatWereNoLine(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		desk := login(t, server, user)
 		desk.expectRun(t, "echo ready", "ready", 0)
+		desk.awaitLineEditor(t)
 		desk.press(t, "sleep 0.3\rk\x15")
 		desk.awaitBlock(t, session.BlockLineWaiting)
 		time.Sleep(300 * time.Millisecond)
@@ -226,6 +227,21 @@ func (d *commandDesk) awaitBlock(t *testing.T, want session.HandBackBlock) {
 		var refused *session.HandBackError
 		if err := d.agents.HandBack(d.id); !errors.As(err, &refused) || refused.Block != want {
 			return fmt.Errorf("HandBack() error = %w, want %q", err, want)
+		}
+		return nil
+	}))
+}
+
+// awaitLineEditor waits until the shell reads its prompt line itself. Until then the
+// terminal edits what is typed: a key and the Ctrl+U after it would be gone before
+// the shell can find them waiting. Both shells ask for bracketed paste once they read.
+func (d *commandDesk) awaitLineEditor(t *testing.T) {
+	t.Helper()
+	const starts, stops = "\x1b[?2004h", "\x1b[?2004l"
+	check(t, WaitFor(t.Context(), "the line editor", func(context.Context) error {
+		screen := d.observer.Output()
+		if strings.LastIndex(screen, starts) <= strings.LastIndex(screen, stops) {
+			return fmt.Errorf("the terminal shows %q, want %q last", screen, starts)
 		}
 		return nil
 	}))
