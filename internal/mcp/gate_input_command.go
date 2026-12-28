@@ -35,10 +35,14 @@ func (a inputAttempt) commandRefusal(ctx context.Context, view session.InputView
 
 // canEscalate also puts the text behind what the agent typed before. Once there is
 // something of that on the line, it reads the line on the screen too, with the prompt in
-// front: that has what Tab or the history made of it.
+// front: that has what Tab or the history made of it. Keys can also have emptied the line,
+// so that only the text is left.
 func canEscalate(view session.InputView, text string) bool {
 	line := view.Line.Text + text
 	if policy.InvokesOtherUser(line) || policy.MayHideCommand(line) {
+		return true
+	}
+	if view.Line.IsEdited && policy.InvokesOtherUser(text) {
 		return true
 	}
 	return view.Line != session.AgentLine{} && policy.InvokesOtherUser(view.LastLine()+text)

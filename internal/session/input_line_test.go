@@ -15,10 +15,13 @@ func TestTheLineThatInputsMakeTogether(t *testing.T) {
 		"two halves":           {[]AgentInput{{Text: "su"}, {Text: "do id"}}, AgentLine{Text: "sudo id"}},
 		"a line that ended":    {[]AgentInput{{Text: "ls"}, {Text: "x", Keys: "enter"}, {Text: "y"}}, AgentLine{Text: "y"}},
 		"one that was dropped": {[]AgentInput{{Text: "ls", Keys: "up ctrl+c"}}, AgentLine{}},
-		"the end of the input": {[]AgentInput{{Text: "ls", Keys: "ctrl+d"}}, AgentLine{}},
+		"the end of the input": {[]AgentInput{{Text: "sud", Keys: "ctrl+d"}}, AgentLine{Text: "sud", IsEdited: true}},
+		"a line that goes on":  {[]AgentInput{{Text: `sud\\`, Keys: "enter"}, {Text: "o id"}}, AgentLine{Text: "sudo id"}},
+		"one that may go on":   {[]AgentInput{{Text: `\sud`, Keys: "left enter"}}, AgentLine{Text: `\sud`, IsEdited: true}},
+		"one dropped then":     {[]AgentInput{{Text: `sud\`, Keys: "enter ctrl+c"}}, AgentLine{}},
 		"keys that change it":  {[]AgentInput{{Text: "su", Keys: "tab"}}, AgentLine{Text: "su", IsEdited: true}},
 		"keys after the end":   {[]AgentInput{{Text: "su", Keys: "enter up"}}, AgentLine{IsEdited: true}},
-		"Escape":               {[]AgentInput{{Text: "su", Keys: "escape"}}, AgentLine{Text: "su"}},
+		"Escape":               {[]AgentInput{{Text: "su", Keys: "escape"}}, AgentLine{Text: "su", IsEdited: true}},
 	} {
 		line := AgentLine{}
 		for _, input := range tc.inputs {
@@ -41,9 +44,28 @@ func TestEnterAfterKeysThatChangeTheLine(t *testing.T) {
 		{AgentInput{Text: "x", Keys: "enter"}, edited, true}, {AgentInput{Keys: "left enter"}, edited, true},
 		{AgentInput{Keys: "enter"}, edited, false}, {AgentInput{Keys: "enter up"}, edited, false}, {AgentInput{Keys: "up"}, edited, false},
 		{AgentInput{Text: "ls", Keys: "enter"}, AgentLine{Text: "x"}, false}, {AgentInput{Text: "ls"}, edited, false},
+		{AgentInput{Keys: "enter up enter"}, AgentLine{}, true}, {AgentInput{Keys: "enter enter"}, edited, false}, {AgentInput{Text: "x", Keys: "ctrl+c enter"}, edited, false},
 	} {
 		if got := tc.input.EntersEdited(tc.line); got != tc.want {
 			t.Errorf("%+v.EntersEdited(%+v) = %t, want %t", tc.input, tc.line, got, tc.want)
+		}
+	}
+}
+
+// Enter alone counts too: only the screen tells what it hands over.
+func TestEnterThatHandsOverAnEditedLine(t *testing.T) {
+	edited := AgentLine{IsEdited: true}
+	for _, tc := range []struct {
+		input AgentInput
+		line  AgentLine
+		want  bool
+	}{
+		{AgentInput{Keys: "enter"}, edited, true}, {AgentInput{Text: "x", Keys: "enter"}, edited, true}, {AgentInput{Keys: "down enter"}, AgentLine{}, true},
+		{AgentInput{Keys: "enter ctrl+d enter"}, AgentLine{}, true}, {AgentInput{Text: "x", Keys: "enter"}, AgentLine{Text: "y"}, false},
+		{AgentInput{Text: "x", Keys: "tab"}, edited, false}, {AgentInput{Keys: "ctrl+c enter"}, edited, false},
+	} {
+		if got := tc.input.HandsOverEdited(tc.line); got != tc.want {
+			t.Errorf("%+v.HandsOverEdited(%+v) = %t, want %t", tc.input, tc.line, got, tc.want)
 		}
 	}
 }

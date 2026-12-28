@@ -3,17 +3,16 @@ package session
 import (
 	"context"
 	"slices"
+	"strings"
 )
 
 // The keys that change a line that is being typed, or put another in its place, in ways
-// that its text does not tell.
-var editingKeys = []string{"tab", "backspace", "up", "down", "left", "right"}
+// that its text does not tell. Ctrl+D is one of them: it hands over a line that is not
+// empty without ending it, and the program goes on with it (issue #21).
+var editingKeys = []string{"tab", "backspace", "up", "down", "left", "right", escapeName, "ctrl+d"}
 
-// The keys that hand a line over, or drop it.
-var lineEndKeys = []string{enterName, interruptName, "ctrl+d"}
-
-// AgentLine is what an agent typed into a command and did not end with Enter yet. The
-// next input goes on with it.
+// AgentLine is what an agent typed into a command and did not end yet, with Enter or
+// Ctrl+C. The next input goes on with it.
 //
 //	line := view.Line.Text + input.Text
 type AgentLine struct {
@@ -27,12 +26,45 @@ func (l *AgentLine) note(input AgentInput) {
 	l.Text += input.Text
 	for _, name := range input.KeyNames() {
 		switch {
-		case slices.Contains(lineEndKeys, name):
+		case name == enterName:
+			l.enter()
+		case name == interruptName:
 			*l = AgentLine{}
 		case slices.Contains(editingKeys, name):
 			l.IsEdited = true
 		}
 	}
+}
+
+// enter ends the line, unless a shell would read on: a backslash at its end joins it with
+// the next one. In an edited line it can have got there from anywhere.
+func (l *AgentLine) enter() {
+	if joined := strings.TrimRight(l.Text, `\`); joined != l.Text {
+		l.Text = joined
+		return
+	}
+	if !l.IsEdited || !strings.Contains(l.Text, `\`) {
+		*l = AgentLine{}
+	}
+}
+
+// HandsOverEdited tells whether Enter would end a line that keys changed, so that its text
+// does not tell what the program gets.
+//
+//	session.AgentInput{Keys: "enter"}.HandsOverEdited(view.Line)
+func (i AgentInput) HandsOverEdited(line AgentLine) bool {
+	isEdited := line.IsEdited
+	for _, name := range i.KeyNames() {
+		switch {
+		case name == enterName && isEdited:
+			return true
+		case name == interruptName:
+			isEdited = false
+		case slices.Contains(editingKeys, name):
+			isEdited = true
+		}
+	}
+	return false
 }
 
 // EntersEdited tells whether Enter would end a line that nobody saw as it is by then:
@@ -41,11 +73,10 @@ func (l *AgentLine) note(input AgentInput) {
 //	session.AgentInput{Keys: "up enter"}.EntersEdited(session.AgentLine{}) // true
 func (i AgentInput) EntersEdited(line AgentLine) bool {
 	names := i.KeyNames()
-	enter := slices.Index(names, enterName)
-	if enter < 0 || i.Text == "" && enter == 0 {
-		return false
+	if i.Text != "" || len(names) == 0 || names[0] != enterName {
+		return i.HandsOverEdited(line)
 	}
-	return line.IsEdited || slices.ContainsFunc(names[:enter], func(name string) bool { return slices.Contains(editingKeys, name) })
+	return AgentInput{Keys: strings.Join(names[1:], " ")}.HandsOverEdited(AgentLine{})
 }
 
 // InputObserver hears what became of an input after it was typed.
