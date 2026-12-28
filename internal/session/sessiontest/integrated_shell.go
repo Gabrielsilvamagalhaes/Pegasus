@@ -274,7 +274,8 @@ type FakeIntegratedServer struct {
 	// AboutTerminal is what the server also says to every question beside the
 	// shell, such as which program reads the terminal.
 	AboutTerminal string
-	// SudoStays has sudo keep the password it was given, whoever asks it to forget.
+	// SudoStays has sudo keep the password it was given, whoever asks it to forget. Use
+	// KeepSudo once there is a connection.
 	SudoStays bool
 
 	mutex     sync.Mutex
@@ -306,9 +307,6 @@ func (f *FakeIntegratedServer) Dial(context.Context, ssh.Target, ssh.Credential)
 		loginShell = "/bin/bash"
 	}
 	answer := "welcome\npegasus-shell:" + loginShell + "\n" + f.AboutTerminal
-	if !f.SudoStays {
-		answer += sudoForgot
-	}
 	shell := NewFakeIntegratedShell(f.Run)
 	f.mutex.Lock()
 	defer f.mutex.Unlock()
@@ -335,7 +333,8 @@ type integratedConnection struct {
 // Exec implements ssh.Connection.
 func (i integratedConnection) Exec(ctx context.Context, command string) (string, error) {
 	i.server.noteQuestion(command)
-	return i.FakeConnection.Exec(ctx, command)
+	answer, err := i.FakeConnection.Exec(ctx, command)
+	return answer + i.server.aboutTicket(), err
 }
 
 // OpenShell implements ssh.Connection.

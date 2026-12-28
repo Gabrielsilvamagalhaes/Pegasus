@@ -81,9 +81,10 @@ test('lists and answers requests', async () => {
 test('passes on the reasons this window can explain', async () => {
   const bindings = new FakeApprovalBindings()
   const service = createWailsApprovalService(bindings, new FakeApprovalEvents())
-  bindings.waiting = ['hidden_command', 'new_reason', ''].map((reason) => ({ ...sent, reason }))
+  const reasons = ['hidden_command', 'sudo_ticket_left', 'new_reason', '']
+  bindings.waiting = reasons.map((reason) => ({ ...sent, reason }))
   const listed = await service.listRequests()
-  expect(listed.map(({ reason }) => reason)).toEqual(['hidden_command', '', ''])
+  expect(listed.map(({ reason }) => reason)).toEqual(['hidden_command', 'sudo_ticket_left', '', ''])
 })
 
 test('says why a request cannot be always allowed, with or without params', async () => {

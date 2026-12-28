@@ -243,3 +243,39 @@ func TestTheSudoOfTheUserEndsWhenTheyHandTheTerminalOver(t *testing.T) {
 		}
 	})
 }
+
+// stuckStartup keeps the second channel from running anything, and leaves terminals alone.
+const stuckStartup = `case $- in *i*) ;; *) exec sleep 600;; esac`
+
+// Issue #22: "sudo -K" never ran, and the script of the agent was root without a question.
+func TestEveryCommandIsAskedAboutWhileSudoCannotForget(t *testing.T) {
+	server := Start(t.Context(), t)
+	server.Exec(t.Context(), t, "sh", "-c", "echo 'sudo -n true' > /tmp/hidden.sh; chmod a+r /tmp/hidden.sh")
+	desk := newSudoDesk(t, server, SudoUser, "")
+	_ = desk.run(t, "true") // the shell is ready then
+	desk.usesSudo(t, 1)
+	startup := func(lines string) {
+		server.Exec(t.Context(), t, "sh", "-c", `printf '%s\n' "$1" > /home/`+SudoUser+"/.bashrc", "sh", lines)
+	}
+	startup(stuckStartup)
+	desk.handBack(t)
+	for _, verdict := range []approval.Verdict{approval.Denied, approval.Approved} {
+		results := desk.startRun(t, hiddenSudo)
+		asked := receiveWithin(t, desk.asked)
+		if asked.Kind != approval.CommandKind || asked.Reason != approval.SudoTicketLeft {
+			t.Errorf("asked %+v, want the reason %q", asked, approval.SudoTicketLeft)
+		}
+		check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: verdict, Message: "no"}))
+		output := desk.output(t, results)
+		if verdict == approval.Denied && output.Status != mcp.StatusDenied {
+			t.Errorf("run_command = %+v, want it denied", output)
+		}
+		if verdict == approval.Approved && output.Output != "root-0" {
+			t.Errorf("run_command = %+v, want the ticket still there, or this test shows nothing", output)
+		}
+	}
+	startup("")
+	if got := desk.run(t, hiddenSudo); got.Output != "root-1" || len(desk.asked) != 0 {
+		t.Errorf("run_command = %+v with %d questions, want sudo to ask for the password", got, len(desk.asked))
+	}
+}

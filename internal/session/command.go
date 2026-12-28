@@ -57,7 +57,7 @@ func (a *AgentSessions) SessionEnd(id ID) <-chan struct{} {
 // fails with ErrUserInControl. When they take it from a command that already
 // runs, it returns at once with CommandTakenOver and the output so far. It also
 // fails, with ErrHandedBack, when they took the terminal and returned it since the
-// call was made, see WithHandBacks. What they did before the call comes in Screen
+// call was made, see WithHandBacks, and with ErrSudoTicketLeft. What they did before the call comes in Screen
 // if the agent did not get it yet. The end
 // of ctx only ends the wait. Ownership and the
 // switch of the host are read again before the command is typed and before its
@@ -239,7 +239,7 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 func (t *commandTerminal) begin(ctx context.Context, owner OwnerID, command string) (*commandRun, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	if err := cmp.Or(ctx.Err(), t.refusal(ctx, t.phase)); err != nil {
+	if err := cmp.Or(ctx.Err(), t.refusal(ctx, t.phase), t.ticketRefusal(ctx, command)); err != nil {
 		return nil, err
 	}
 	if t.phase != phaseIdle || t.isTicketDue() {

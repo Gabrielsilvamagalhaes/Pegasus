@@ -519,8 +519,10 @@ after the user had the terminal once more does not count, and sudo is asked agai
 that already asks writes its ticket to the file that `sudo -K` removes, and a second sudo of the line
 would ask again. `sudo -K` removes the tickets of the account in every terminal of the host, so the other
 terminals of the user ask again too. If it fails, that is logged and the tab says that sudo may stay
-unlocked for a few minutes, and Pegasus tries again before the next command. A server without sudo has
-nothing to remove.
+unlocked for a few minutes. Until a later try works, the user is asked about every command of the
+session, at every level of the policy and with `approval.SudoTicketLeft` as the reason, and Pegasus tries
+again for each (`sudo_ticket_left.go`). `RunCommand` looks once more at the moment it types, and refuses a
+command that was approved without that reason. A server without sudo has nothing to remove.
 
 What is left: the account is the boundary.
 

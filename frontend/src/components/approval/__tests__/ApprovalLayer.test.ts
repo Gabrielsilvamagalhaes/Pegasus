@@ -117,6 +117,13 @@ test('says why it asks on a host where it asks about nothing else', async () => 
   expect(wrapper.get('.approval').text()).not.toContain('does not see')
 })
 
+test.each(['command', 'sudo'])('says of a %s that sudo may still be unlocked', async (kind) => {
+  const { wrapper } = await mountWindow([
+    approvalRequest('sh script', { kind, reason: 'sudo_ticket_left' }),
+  ])
+  expect(wrapper.get('.approval').text()).toContain('Sudo may still be unlocked in this session')
+})
+
 test.each([
   [approve, { choice: 'once' }],
   [always, { choice: 'always' }],

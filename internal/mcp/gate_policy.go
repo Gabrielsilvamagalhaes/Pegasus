@@ -21,6 +21,16 @@ type OwnedSessions interface {
 	Find(ctx context.Context, owner session.OwnerID, id session.ID) (session.AgentSession, error)
 }
 
+// PolicedSessions is what the policy gate knows of the sessions.
+// *session.AgentSessions implements it.
+//
+//	var sessions mcp.PolicedSessions = session.NewAgentSessions(hosts, hostSessions, registry)
+type PolicedSessions interface {
+	OwnedSessions
+	// KeepsSudoTicket tells whether sudo may ask for no password in the session.
+	KeepsSudoTicket(ctx context.Context, owner session.OwnerID, id session.ID) bool
+}
+
 // SessionLogins tells what each live session is logged in to.
 // *session.Registry implements it.
 //
@@ -38,7 +48,7 @@ type SessionPolicies interface {
 }
 
 type policyGate struct {
-	sessions OwnedSessions
+	sessions PolicedSessions
 	logins   SessionLogins
 	policies SessionPolicies
 }
@@ -46,10 +56,11 @@ type policyGate struct {
 // NewPolicyGate returns the gate that allows the commands the user lets the
 // agent run alone on the host. It reads the policy for every call. It refuses
 // nothing: a command it does not allow, or cannot judge, is left to the
-// approval gate, which belongs after it.
+// approval gate, which belongs after it. It allows none while sudo may be unlocked in
+// the session, whatever the policy says.
 //
 //	gates := []mcp.Gate{mcp.NewPolicyGate(agentSessions, registry, hosts), approvalGate}
-func NewPolicyGate(sessions OwnedSessions, logins SessionLogins, policies SessionPolicies) Gate {
+func NewPolicyGate(sessions PolicedSessions, logins SessionLogins, policies SessionPolicies) Gate {
 	return policyGate{sessions: sessions, logins: logins, policies: policies}
 }
 
@@ -58,6 +69,9 @@ func (g policyGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (
 	input, isCommand := call.Input.(RunCommandInput)
 	if !isCommand {
 		return next(ctx, call)
+	}
+	if g.sessions.KeepsSudoTicket(ctx, session.OwnerID(call.Client), input.SessionID) {
+		return next(session.WithKnownSudoTicket(withAskReason(ctx, approval.SudoTicketLeft)), call)
 	}
 	chosen, user, isKnown := g.policyFor(ctx, call.Client, input.SessionID)
 	switch {
