@@ -14,11 +14,13 @@ tasks:
       - wails3 tool package -name "{{.APP_NAME}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
 
   generate:icons:
-    summary: Generates the hicolor PNG icons from build/appicon.png
+    summary: Generates the hicolor PNG icons from build/appicon.png and build/appicon-small.png
     dir: '{{.ROOT_DIR}}/build'
     cmds:
       # An empty name skips the Windows and macOS icons: Linux is the only release target.
       - wails3 generate icons -input appicon.png -macfilename "" -windowsfilename "" -linuxoutputdir linux/icons
+      # The 16 and 32 px icons have a drawing of their own: the full mark blurs at that size.
+      - wails3 generate icons -input appicon-small.png -macfilename "" -windowsfilename "" -linuxoutputdir linux/icons-small
 
   generate:dotdesktop:
     summary: Generates the .desktop entry
