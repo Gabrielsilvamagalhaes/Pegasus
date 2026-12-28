@@ -114,8 +114,11 @@ func TestAnAuditEntryShowsWhatHidesInASessionID(t *testing.T) {
 
 func TestAnAuditEntrySaysThatItIsAnInput(t *testing.T) {
 	for _, isInput := range []bool{false, true} {
-		if shown := shownEntry(audit.Entry{Attempt: audit.Attempt{IsInput: isInput}}); shown.IsInput != isInput {
-			t.Errorf("IsInput = %t, want %t", shown.IsInput, isInput)
+		for _, isShared := range []bool{false, true} {
+			shown := shownEntry(audit.Entry{Attempt: audit.Attempt{IsInput: isInput, Shared: isShared}})
+			if shown.IsInput != isInput || shown.Shared != isShared {
+				t.Errorf("IsInput = %t and Shared = %t, want %t and %t", shown.IsInput, shown.Shared, isInput, isShared)
+			}
 		}
 	}
 }

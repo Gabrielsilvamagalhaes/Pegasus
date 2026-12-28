@@ -11,3 +11,12 @@ test.each([true, false])('says whether the tab was one the user shared (%s)', (s
   })
   expect(row.text().includes('In a tab of yours that you shared')).toBe(shared)
 })
+
+test('says of an input in a shared tab that it is both', () => {
+  const row = mount(AuditEntryRow, {
+    props: { entry: auditEntry({ shared: true, isInput: true }) },
+    global: { plugins: [createTranslations()] },
+  })
+  expect(row.find('[data-field=input]').exists()).toBe(true)
+  expect(row.find('[data-field=shared]').exists()).toBe(true)
+})
