@@ -463,31 +463,59 @@ of the policy, with `approval.InputKind`. No answer is kept.
   list: `enter`, `tab`, `escape`, `backspace`, the arrows, `ctrl+c` and `ctrl+d`. Escape has to be the last
   one, so that no text or key makes a sequence with it. The arrows have the form that the program chose.
 - The request shows the input, the running command and the last 12 lines as `read_screen` would give
-  them. The approval is for that screen. `AwaitOutdated` takes the request back as soon as something one can
-  read changed, the cursor included. Once the screen stands still, the user is asked again, and the new
-  request says that the earlier one is void. After three requests the agent gets `screen_changed`, and the
+  them, with what is in reverse video named apart. The approval is for that screen. `AwaitOutdated` takes the
+  request back as soon as something one can see changed: the text, the cursor, a colour or an effect
+  (`output_buffer_styles.go`), as a menu can mark another entry with the same text. What moves the cursor to
+  another line, or changes the screen in a way that is not followed, counts as a change too. Once the screen
+  stands still, the user is asked again, and the new request says that the earlier one is void. After three requests the agent gets `screen_changed`, and the
   session is paused as after a dropped request. A program that prints without a break is not asked about.
-- Ctrl+C alone is typed at once, also at a question for a password. It goes through the panic gate, the
-  control of the terminal and the audit as anything else, and once in two seconds at most.
-- A question for a secret is refused without a request: the prompt of sudo, a last line with a word such
-  as `password`, `passphrase`, `PIN`, `token` or `secret` and a colon at its end, or a terminal with the
-  echo off. A second channel asks the server about the echo, before the request and after the approval. If
-  it cannot tell, as without `ps`, nothing is typed. A program that takes every key by itself, such as a menu,
-  has the echo off too. It can get keys, which spell no secret, but no text.
+- Ctrl+C alone is typed at once, also at a question for a password of any program but sudo. It goes through
+  the panic gate, the control of the terminal and the audit as anything else, and once in two seconds at most.
+- Nothing is typed, not even Ctrl+C, while the prompt of sudo is the last thing on the screen, whoever
+  answers it, nor until it is known who read a password that Pegasus typed. The status is `answering_sudo`.
+  An agent that wants out of such a command closes the session. See "The sudo password" for why.
+- A question for a secret is refused without a request: a word such as `password`, `PIN`, `code`, `token` or
+  `secret`, in many languages, anywhere in the last line that has a letter in it, or a terminal with the echo
+  off. It refuses too much on purpose, such as "Delete the token?". A second channel asks the server about the
+  echo, before the request and after the approval. If it cannot tell, as without `ps`, nothing is typed. A
+  program that takes every key by itself, such as a menu, has the echo off too. It can get keys, which spell
+  no secret, but no text.
+- The line editor of a shell in the shell also turns the echo off, and shows every letter by itself. It says
+  that it reads by switching the paste of the terminal emulator (`ESC [?2004h`), so it gets text for as long
+  as that is on.
+- sudo runs its command in a terminal of its own (`use_pty`, on by default since 1.9.14) and turns the echo
+  of the outer one off for that time. The inner one belongs to root with the mode 0620, so the account
+  cannot ask how it is set. Pegasus sees on the second channel that the sudo in front has a child in another
+  terminal. Then, after the approval, it types the first letter alone, and the rest only once the screen shows
+  that letter where the cursor was. If it does not within three seconds, Ctrl+U takes the letter back and
+  the input is refused as an answer to a question for a secret (`input_proof.go`). Keys without text, such as
+  Enter alone, need no such proof.
+- On a host whose login is not `root`, a text is refused if `policy.InvokesOtherUser` or
+  `policy.MayHideCommand` holds for it: a shell might read it, and only `run_command` asks about sudo. After
+  `sudo true; sh` sudo would not even ask for a password. The text is judged behind what the agent typed before
+  on that line, and once there is something of that also with the last line of the screen, for what Tab or the
+  history made of it. In a line editor Enter has to come alone after such keys. Answers that no shell
+  reads can be refused too, such as SQL. Those are for the user.
 - After an input no saved sudo password is typed for that command anymore: a shell in it could have started
   another sudo.
 - The audit has one entry for each input, marked by the column `is_input`. `completed` means typed. The text
-  is only added once the first look found no question for a secret. Until then, and for arguments that
-  do not fit the tool, the entry says that it was not recorded.
+  is only added once a look at the program found no question for a secret, or under sudo once the program
+  showed the input. In any other case, such as while the user has the terminal, after the end of the command
+  and for arguments that do not fit the tool, the entry says that it was not recorded. If the shell takes the
+  input after the end of the command, the entry says that too (`session.InputObserver`).
 
 What is left:
 
 - A program that asks for a secret with the echo on and none of the words is not recognized. The request
-  tells the user to look for that. So is one that turns the echo off without printing anything, in the
+  tells the user to look for that. So is one that hides the answer under sudo and takes every key by itself:
+  it gets the first letter and Ctrl+U. So is one that turns the echo off without printing anything, in the
   moment between the last look and the keys.
 - Nothing tells whether a program reads its input. What it leaves behind when it ends goes to the shell,
-  which runs a line that ended with Enter. The request says so. The marker `S` of that line then gives the
-  terminal to the user, as for any line that is not of `run_command`.
+  which runs a line that ended with Enter. The request says so first of all. The
+  marker `S` of that line then gives the terminal to the user, as for any line that is not of `run_command`,
+  and the audit records it.
+- A shell under a program that Pegasus does not see through, such as `ssh` or `tmux`, only gets text while
+  its line editor says that it reads.
 - Changed startup files of the account can forge the answer about the echo.
 
 ### The sudo password
@@ -530,9 +558,28 @@ the password if all of this holds:
    inside `sh -c` or behind another program of a pipe, are left to the user. A server without `ps`, such
    as one with BusyBox, cannot show it. SSH itself tells the client nothing about the echo. The question
    is a constant: nothing of the host or of the agent gets into it.
-5. The password was not typed for this approval yet, and sudo did not refuse it since it was saved. It
+5. The line is one plain call of sudo and nothing else (`policy.IsSoleSudo`): `sudo` or `/usr/bin/sudo`, out
+   of the options only `-E`, `-H`, `-P`, `-i`, `-k`, `-g` and `-u`, a program, and literal arguments. There is no
+   `;`, `&`, `|`, group, substitution, variable, pattern, redirection or line end. In `sudo id; read x` the
+   second command could read the password. The user types it for any other line, and the request says so
+   beforehand (`approval.SudoNotAlone`).
+6. The agent typed nothing into the command, also not Ctrl+C. The last look checks the approval once more,
+   under the lock that the keys of the agent take, and any of those takes it back. From the prompt on none is
+   typed at all.
+7. The password was not typed for this approval yet, and sudo did not refuse it since it was saved. It
    refused it when the same process asks again, or gives up. Another sudo of the line is a question of
    its own, for the user.
+
+Between that last look and the password lies the network, and a process of the account can end sudo in that
+time. The shell then takes the password for a line. So what the terminal prints after the password is kept
+from the agent, and the result of the command waits, until it is known who read it
+(`sudo_prompt_delivery.go`). A sudo that is still there in two looks after the password arrived has read it.
+Otherwise the shell tells: it is at its prompt, one more round trip is over, and it takes no line within 0.3
+seconds nor shows the password. If it does, now or at any time before the next command:
+
+- the user gets the terminal, a notification and a message that says what may have happened,
+- the agent gets the status `sudo_password_misdirected` and nothing else of that command, for good,
+- nothing of the screen is recorded for the agent until the user hands the terminal back.
 
 It goes from the keyring to one write to the terminal, is in no event, and the bytes of that write are
 cleared. The copies in Go strings, of the keyring library too, are left to the garbage collector. The
@@ -573,8 +620,10 @@ What is left: the account is the boundary.
 
 - Whatever runs in it can open the terminal and read it at the same time as sudo, in the same line, from
   an earlier command or from another session. A program or function called sudo can call the real one and
-  do that. The same happens to a user who types the password. A program can end sudo in the milliseconds
-  between the look and the write.
+  do that. The same happens to a user who types the password. A program can end sudo between the look and
+  the write. Pegasus notices, but the password was a line of the shell by then: it can be on the screen and
+  in the history, where the user has to remove it, and a handler for unknown commands that the agent defined
+  before could have kept it in a file. The same goes for a password that the user types at that moment.
 - A process that an earlier command left in the terminal can use the ticket while the approved command
   runs. So can any process of the account where `timestamp_type` is `global`. When the connection ends
   first, nothing is left to run `sudo -K` with.
