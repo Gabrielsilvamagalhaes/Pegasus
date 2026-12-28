@@ -130,6 +130,7 @@ test('can only be approved once the input and the screen were read', async () =>
 test.each([
   ['input_sudo_unlocked', 'Sudo asks for no password'],
   ['input_line_edited', 'Pegasus cannot tell what Enter sends'],
+  ['input_hidden_command', 'this text can build a command that Pegasus does not see'],
 ] as const)('warns that it can run as root: %s', async (reason, why) => {
   const wrapper = await showRequest({ reason })
   const warning = wrapper.get('[data-field=as-root]')

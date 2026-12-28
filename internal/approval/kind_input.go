@@ -20,6 +20,9 @@ const (
 	// InputLineEdited means that keys changed the line that Enter hands over: it can be
 	// another than the text shows.
 	InputLineEdited Reason = "input_line_edited"
+	// InputHiddenCommand means that a shell could build a command of the text that Pegasus
+	// does not see, such as sudo. So could it of "it's", which is a common answer.
+	InputHiddenCommand Reason = "input_hidden_command"
 )
 
 // InputSummary is what the user is shown of an input. Text and Keys hold no line

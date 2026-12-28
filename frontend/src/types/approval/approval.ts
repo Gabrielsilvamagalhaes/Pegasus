@@ -28,6 +28,7 @@ export type ApprovalReason =
   | 'sudo_not_alone_ticket_left'
   | 'input_sudo_unlocked'
   | 'input_line_edited'
+  | 'input_hidden_command'
 
 /** Something the agent waits to do in a session until the user decides. */
 export interface ApprovalRequest {

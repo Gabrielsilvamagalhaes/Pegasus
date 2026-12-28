@@ -88,6 +88,7 @@ test('passes on the reasons this window can explain', async () => {
     'sudo_not_alone_ticket_left',
     'input_sudo_unlocked',
     'input_line_edited',
+    'input_hidden_command',
   ]
   const reasons = [...known, 'new_reason', '']
   bindings.waiting = reasons.map((reason) => ({ ...sent, reason }))

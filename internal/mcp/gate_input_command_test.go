@@ -15,14 +15,14 @@ import (
 func TestAnInputThatCouldEscalateIsRefused(t *testing.T) {
 	desk := newInputDesk(t, sessiontest.TerminalEchoes).waiting(t)
 	typed := desk.typedAfter(func() {
-		for _, text := range []string{"sudo -n id -un", "ls; sudo id", "/usr/bin/s?do id", "$x id", "eval $x", "su", "`x`", "bash"} {
+		for _, text := range []string{"sudo -n id -un", "ls; sudo id", "/usr/bin/s?do id", "s''udo id", "eval 'sudo id'", "su"} {
 			expectRefusal(t, receive(t, desk.send(t.Context(), SendInputInput{Text: text, Keys: "enter"})), inputCommandText)
 		}
 	})
 	if desk.expectNoQuestion(t); typed != "" {
 		t.Errorf("typed %q", typed)
 	}
-	desk.expectInputEntry(t, "text: \"bash\"\nkeys: \"enter\"", Undecided, audit.OutcomeNotRun)
+	desk.expectInputEntry(t, "text: \"su\"\nkeys: \"enter\"", Undecided, audit.OutcomeNotRun)
 	for _, text := range []string{"y", "", "yes please", "3", "/dev/sda1", "me@example.com", "12:30"} {
 		results := desk.send(t.Context(), SendInputInput{Text: text, Keys: "backspace"})
 		if asked := desk.answer(t, approval.Denied); asked.Kind != approval.InputKind {
@@ -165,7 +165,39 @@ func (d *inputDesk) refuses(t *testing.T, input SendInputInput) approval.Pending
 		t.Fatal(err)
 	}
 	receive(t, results)
+	receive(t, d.settled) // which holds nine
 	return asked
+}
+
+// Issue #21: common answers were refused, because a shell could make a command of them.
+// Nothing tells the two apart, so the user reads what it can be.
+func TestATextThatCouldHideACommandIsAskedAboutWithTheWarning(t *testing.T) {
+	desk := newInputDesk(t, sessiontest.TerminalEchoes).waiting(t)
+	for _, text := range []string{"it's", "~/x", "$HOME/x", "SELECT * FROM t;", "$a$b id", "bash", `sud\`} {
+		asked := desk.refuses(t, SendInputInput{Text: text, Keys: "enter"})
+		if asked.Kind != approval.InputKind || asked.Reason != approval.InputHiddenCommand {
+			t.Errorf("%q: asked %+v, want the reason %q", text, asked.Request, approval.InputHiddenCommand)
+		}
+	}
+	for _, text := range []string{"y", "3", "/dev/sda1", "me@example.com"} {
+		if asked := desk.refuses(t, SendInputInput{Text: text, Keys: "enter"}); asked.Reason != "" {
+			t.Errorf("%q: asked %+v, want no reason", text, asked.Request)
+		}
+	}
+	// Enter alone hands over what an earlier input typed.
+	desk.sends(t, SendInputInput{Text: "$a$b id"})
+	if asked := desk.refuses(t, SendInputInput{Keys: "enter"}); asked.Reason != approval.InputHiddenCommand {
+		t.Errorf("asked %+v, want the reason %q", asked.Request, approval.InputHiddenCommand)
+	}
+}
+
+// A shell joins the lines, and the second one alone says nothing.
+func TestALineThatGoesOnBehindABackslashIsJudgedWhole(t *testing.T) {
+	desk := newInputDesk(t, sessiontest.TerminalEchoes)
+	desk.readsLines.Store(true)
+	desk.waiting(t).sends(t, SendInputInput{Text: `sud\`, Keys: "enter"})
+	expectRefusal(t, receive(t, desk.send(t.Context(), SendInputInput{Text: "o -n id", Keys: "enter"})), inputCommandText)
+	desk.expectNoQuestion(t)
 }
 
 const yesWarned = yesRecorded + "\n" + warnedInputText
