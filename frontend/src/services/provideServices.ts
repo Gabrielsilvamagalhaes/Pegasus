@@ -66,6 +66,7 @@ import { createWailsTerminalService } from './terminal/wailsTerminalService'
 import { openXtermScreen } from './terminal/xtermScreen'
 import { updateServiceKey } from './update/updateService'
 import { createWailsUpdateService } from './update/wailsUpdateService'
+import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
 
 /**
  * Provides every service to the components. This is the only module that
@@ -81,6 +82,7 @@ export function provideServices(app: App): void {
   app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
+  app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(agentClientsServiceKey, createWailsAgentClientsService(agentClientsBindings, Events))
