@@ -1,14 +1,15 @@
 import { expect, test } from 'vitest'
-import type { OfferedTab, ShareAgent } from '../../../types/share/share'
+import type { AgentClient } from '../../../types/agentclients/agentClient'
+import type { OfferedTab } from '../../../types/share/share'
 import { createWailsShareService, type ShareBindings } from '../wailsShareService'
 import { shareAgent } from './FakeShareService'
 
 class FakeShareBindings implements ShareBindings {
-  agents: ShareAgent[] | null = null
+  agents: AgentClient[] | null = null
   tabs: OfferedTab[] | null = null
   readonly calls: string[][] = []
 
-  async ListShareAgents(id: string): Promise<ShareAgent[] | null> {
+  async ListShareAgents(id: string): Promise<AgentClient[] | null> {
     this.calls.push(['list', id])
     return this.agents
   }
@@ -21,7 +22,7 @@ class FakeShareBindings implements ShareBindings {
     this.calls.push(['stop', id])
   }
 
-  async OfferedTabs(): Promise<{ agent: ShareAgent; tabs: OfferedTab[] | null }> {
+  async OfferedTabs(): Promise<{ agent: AgentClient; tabs: OfferedTab[] | null }> {
     return { agent: shareAgent('a'), tabs: this.tabs }
   }
 }

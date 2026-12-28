@@ -5,5 +5,5 @@
   "agent": "Agent {id}",
   "since": "Connected since {time}",
   "sessions": "No open sessions | 1 open session | {count} open sessions",
-  "ownership": "Each conversation with an agent is one connection, and works only in its own sessions. When it ends, its tabs stay open for you."
+  "ownership": "Each conversation with an agent is one connection, and works only in its own sessions and in the tabs you share with it. When it ends, its tabs stay open for you."
 }

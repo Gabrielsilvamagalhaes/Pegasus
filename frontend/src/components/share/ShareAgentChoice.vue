@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { useAgentDescription } from '../../composables/share/useAgentDescription'
-import type { ShareAgent, ShareAgentId } from '../../types/share/share'
+import type { AgentClient, AgentClientId } from '../../types/agentclients/agentClient'
 
-defineProps<{ agents: readonly ShareAgent[] }>()
-const chosen = defineModel<ShareAgentId>({ required: true })
+defineProps<{ agents: readonly AgentClient[] }>()
+const chosen = defineModel<AgentClientId>({ required: true })
 
 const { t } = useI18n()
 const describe = useAgentDescription()

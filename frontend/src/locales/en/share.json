@@ -47,6 +47,7 @@
     "already_shared": "This tab is already shared.",
     "agent_gone": "That agent has disconnected.",
     "too_many": "Agents already have as many sessions as they may. Close one of theirs or stop sharing another tab.",
+    "agent_full": "That agent already has as many sessions as one agent may. Close one of its sessions, stop sharing another tab with it, or share this one with another agent.",
     "unknown": "The tab could not be shared: {detail}"
   }
 }
