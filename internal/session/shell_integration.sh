@@ -4,7 +4,9 @@
 #
 # The shell prints OSC 133 markers with an id:
 #   A  a new prompt; 1 is a clean one, 0 has    id: the key of the session
-#      input waiting, 2 cannot tell
+#      input waiting, 2 cannot tell. exit= is
+#      the exit code of the line before it, and
+#      dir= the current directory, encoded
 #   S  a line of the user starts, and never     id: the key of the session
 #      the one that takes a command
 #   R  the shell waits for a command            id: the key of the session
@@ -102,19 +104,37 @@ if [ -n "$__pegasus_id" ]; then __pegasus_mark "D;$code" "$__pegasus_id"; __pega
 __pegasus_hook
 return "$code"
 }
+
+# Puts the current directory in __pegasus_dir. Others choose its bytes, so each one
+# that is not plain goes as %XX: nothing in a name can end the marker or be taken
+# for another option of it. No process is started, and a name of more than 1024
+# bytes is left out. __pegasus_locate has the shell take bytes for characters.
+__pegasus_encode() {
+local __pegasus_path="${PWD-}" __pegasus_at=0 __pegasus_char=
+if [ "${#__pegasus_path}" -gt 1024 ]; then return; fi
+while [ "$__pegasus_at" -lt "${#__pegasus_path}" ]; do
+__pegasus_char="${__pegasus_path:$__pegasus_at:1}"
+case "$__pegasus_char" in
+[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._-]) __pegasus_byte ;;
+esac
+__pegasus_dir="$__pegasus_dir$__pegasus_char"
+__pegasus_at=$((__pegasus_at + 1))
+done
+}
 # Also says whether the user can hand the terminal back here. A line that waits is
 # run next. Without the hook that marks the start of a line, one that is still on
 # its way would go unseen, so the prompt after a change of the hooks is not clean.
 # Neither is one of a bash whose standard error, where PS0 goes, is no terminal.
 __pegasus_prompt() {
-local code=$? state=1
+local code=$? state=1 __pegasus_dir=
 if [ -n "${ZSH_VERSION-}" ]; then builtin unsetopt localoptions; fi
 __pegasus_end "$code"
 unset __pegasus_ours
 if __pegasus_has_input; then state=0; fi
 if [ -n "${BASH_VERSION-}" ] && ! [ -t 2 ]; then __pegasus_unsure=1; fi
 if [ -n "${__pegasus_unsure-}" ]; then state=2; unset __pegasus_unsure; fi
-__pegasus_mark "A;$state" "$__pegasus_key"
+{ __pegasus_locate; } 2>/dev/null
+__pegasus_mark "A;$state;exit=$code;dir=$__pegasus_dir" "$__pegasus_key"
 return "$code"
 }
 
@@ -139,6 +159,8 @@ __pegasus_expands() { [[ -o aliases ]]; }
 __pegasus_alias_save() { :; }
 __pegasus_alias_off() { builtin unsetopt aliases; }
 __pegasus_alias_on() { builtin setopt aliases; }
+__pegasus_locate() { builtin emulate -L zsh; builtin unsetopt multibyte; __pegasus_encode; }
+__pegasus_byte() { __pegasus_char=$(( [##16] #__pegasus_char )); __pegasus_char="%${(l:2::0:)__pegasus_char}"; }
 typeset -ga precmd_functions preexec_functions zshaddhistory_functions
 # zselect looks for input without taking it. A zsh that lacks it cannot tell.
 builtin zmodload zsh/zselect 2>/dev/null
@@ -176,6 +198,13 @@ for at in "${!__pegasus_alias_names[@]}"; do
 builtin alias -- "${__pegasus_alias_names[$at]}=${__pegasus_alias_values[$at]}"
 done
 }
+# bash gives the locale back when the function returns. A user can make LC_ALL
+# read-only, and then the directory stays unknown.
+__pegasus_locate() {
+local LC_ALL=C
+if [ "$LC_ALL" = C ]; then __pegasus_encode; fi
+}
+__pegasus_byte() { builtin printf -v __pegasus_char '%%%02X' "'$__pegasus_char"; }
 # A user who exports PROMPT_COMMAND hands it to shells without these functions.
 # There __pegasus_run is unset, and the hook only keeps the last exit code.
 __pegasus_run=__pegasus_prompt

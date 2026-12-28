@@ -38,9 +38,7 @@ func (t *commandTerminal) integrate(ctx context.Context) {
 func (t *commandTerminal) takeLate() []byte {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	late := t.recordShown(t.late)
-	t.late = nil
-	return late
+	return t.recordLate()
 }
 
 // typeOutbox ignores a failure: the end of the session follows it.

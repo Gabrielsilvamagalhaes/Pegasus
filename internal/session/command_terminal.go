@@ -87,6 +87,9 @@ type commandTerminal struct {
 	hidden []byte
 	// late is output that turned out not to be for hiding.
 	late []byte
+	// noted is the mark for the marker that is being obeyed, or nil: one that the shell
+	// prints while Pegasus hides what it does marks nothing.
+	noted *Mark
 	// outbox is what serve types next, held what the user typed meanwhile.
 	outbox []outgoingKeys
 	held   []byte

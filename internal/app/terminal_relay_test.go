@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"math"
+	"slices"
 	"testing"
 	"testing/synctest"
 
@@ -116,4 +117,21 @@ func TestEndedEventNarrowsAnUnansweredServerToALostConnection(t *testing.T) {
 			t.Errorf("endedEvent(%q) = %+v, want %+v", reason, got, want)
 		}
 	}
+}
+
+func TestRelayKeepsMarksWithTheirChunk(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		relay, events := newRelayFixture()
+		marks := []session.Mark{{Offset: 2, Kind: session.MarkLineStarted}}
+		// A mark can come without any output, and still waits for its turn.
+		go relay.SessionMarkedOutput(t.Context(), relayedID, nil, marks)
+		synctest.Wait()
+		if len(events.Outputs) != 0 {
+			t.Fatal("marks were emitted without credit")
+		}
+		relay.grantCredit(relayedID, 1)
+		if got := <-events.Outputs; len(got.Chunk) != 0 || !slices.Equal(got.Marks, marks) {
+			t.Errorf("output = %+v, want the marks alone", got)
+		}
+	})
 }

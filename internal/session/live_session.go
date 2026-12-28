@@ -71,12 +71,18 @@ func (l *liveSession) relayChunk(observer Observer, chunk []byte) {
 	defer l.control.announce()
 	l.relaying.Lock()
 	defer l.relaying.Unlock()
+	output := markedOutput{shown: chunk}
 	if l.terminal != nil {
-		chunk = l.terminal.receive(chunk)
+		output = l.terminal.receiveMarked(chunk)
 	}
-	if len(chunk) > 0 {
-		l.control.noteShown(chunk)
-		observer.SessionOutput(l.ctx, l.id, chunk)
+	l.show(observer, output)
+}
+
+// show runs under relaying.
+func (l *liveSession) show(observer Observer, output markedOutput) {
+	if !output.isEmpty() {
+		l.control.noteShown(output.shown)
+		showOutput(l.ctx, observer, l.id, output.shown, output.marks)
 	}
 }
 
@@ -92,9 +98,8 @@ func (l *liveSession) endRelay() {
 func (l *liveSession) relayLate(observer Observer) {
 	l.relaying.Lock()
 	defer l.relaying.Unlock()
-	if late := l.terminal.takeLate(); len(late) > 0 && !l.isOver {
-		l.control.noteShown(late)
-		observer.SessionOutput(l.ctx, l.id, late)
+	if late := l.terminal.takeLate(); !l.isOver {
+		l.show(observer, markedOutput{shown: late})
 	}
 }
 
