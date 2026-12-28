@@ -22,6 +22,8 @@ const anchor = props.request.sessionId
 const service = injectRequired(shareServiceKey)
 const { question, picked } = useAttachQuestion(service, anchor, () => props.shown)
 
+/** Of this request alone: each tab can show one, and a browser has one choice for a name. */
+const groupName = computed(() => `attach-tab-${props.request.id}`)
 const host = computed(() => props.request.parts.map((part) => part.text).join(''))
 /** The offered tabs that are still open, in the order of the tab bar. */
 const offered = computed(() =>
@@ -50,7 +52,7 @@ watch([isRead, picked], () => emit('read', isRead.value, picked.value))
     <p v-if="question">{{ t('share.attach.from', { agent: describe(question.agent) }) }}</p>
     <p>{{ title }}</p>
     <label v-for="tab in offered" :key="tab.id">
-      <input v-model="picked" type="radio" name="attach-tab" :value="tab.id" />
+      <input v-model="picked" type="radio" :name="groupName" :value="tab.id" />
       <span>{{ tab.name }} <strong>{{ tab.state }}</strong></span>
     </label>
     <ShareTerms />
