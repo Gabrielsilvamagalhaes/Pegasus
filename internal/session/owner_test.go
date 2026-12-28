@@ -63,7 +63,7 @@ func TestOnOwnedComesOnceTheSessionIsCounted(t *testing.T) {
 // A session without an owner is nobody's, whoever asks and however they are called.
 func TestASessionOfAClientThatLeftIsInheritedByNobody(t *testing.T) {
 	desk := newCommandDesk(t, shortLimits(), echoing).open(t)
-	desk.runs(t, "ls", "got ls", 2)
+	desk.atPrompt(t)
 	desk.Release(commandOwner)
 	for _, owner := range []session.OwnerID{"two", "", commandOwner} {
 		_, found := desk.Find(t.Context(), owner, desk.id)
