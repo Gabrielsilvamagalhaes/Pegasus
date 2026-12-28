@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { PasswordLogin, TerminalSize } from '../../../types/terminal/terminal'
 import {
   type BackendSession,
@@ -95,6 +96,34 @@ test('delivers decoded output of the subscribed session only, until unsubscribed
   unsubscribe()
   events.emit('terminal:output', { sessionId: 'one', chunk: 'bGF0ZQ==' })
   expect(received).toEqual([new TextEncoder().encode('hi')])
+})
+
+test('delivers the marks of a chunk, without the ones it does not know', () => {
+  const { events, service } = createFixture()
+  const received: (readonly CommandMark[])[] = []
+  service.onOutput('one', (_, marks) => received.push(marks))
+  const plain = { offset: 2, exitCode: 0, hasExitCode: false, directory: '' }
+  events.emit('terminal:output', {
+    sessionId: 'one',
+    chunk: 'aGk=',
+    marks: [
+      { ...plain, kind: 'prompt', exitCode: 3, hasExitCode: true, directory: '/srv' },
+      { ...plain, kind: 'prompt' },
+      { ...plain, kind: 'line_started' },
+      { ...plain, kind: 'command_started' },
+      { ...plain, kind: 'command_ended', exitCode: 1, hasExitCode: true },
+      { ...plain, kind: 'brand_new' },
+    ],
+  })
+  events.emit('terminal:output', { sessionId: 'one', chunk: 'aGk=', marks: null })
+  const marks: CommandMark[] = [
+    { offset: 2, kind: 'prompt', exitCode: 3, directory: '/srv' },
+    { offset: 2, kind: 'prompt', exitCode: null, directory: '' },
+    { offset: 2, kind: 'line_started' },
+    { offset: 2, kind: 'command_started' },
+    { offset: 2, kind: 'command_ended', exitCode: 1 },
+  ]
+  expect(received).toEqual([marks, []])
 })
 
 test('delivers the end of the subscribed session only', () => {

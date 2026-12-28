@@ -1,4 +1,5 @@
 import type { InjectionKey } from 'vue'
+import type { CommandMark } from '../../types/terminal/commandMark'
 import type {
   LiveSession,
   PasswordLogin,
@@ -9,6 +10,9 @@ import type {
 
 /** Stops the subscription it was returned by. */
 export type Unsubscribe = () => void
+
+/** Told of output, and of the marks in it, in order. A chunk with marks can be empty. */
+export type OutputListener = (chunk: Uint8Array, marks: readonly CommandMark[]) => void
 
 /**
  * Interactive sessions on the backend. Calls run concurrently, so a caller
@@ -26,7 +30,7 @@ export interface TerminalService {
   /** No output arrives until the first grant, nor beyond the bytes granted. */
   grantOutputCredit(id: TerminalSessionId, bytes: number): Promise<void>
   close(id: TerminalSessionId): Promise<void>
-  onOutput(id: TerminalSessionId, listener: (chunk: Uint8Array) => void): Unsubscribe
+  onOutput(id: TerminalSessionId, listener: OutputListener): Unsubscribe
   onEnded(id: TerminalSessionId, listener: (reason: TerminalEndReason) => void): Unsubscribe
 }
 

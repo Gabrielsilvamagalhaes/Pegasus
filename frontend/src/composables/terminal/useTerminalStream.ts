@@ -1,3 +1,4 @@
+import type { BlockTexts } from '../../services/terminal/blocks/blockLayers'
 import { createCoalescedSender } from '../../services/terminal/coalescedSender'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { OpenTerminalScreen, TerminalScreen } from '../../services/terminal/terminalScreen'
@@ -30,7 +31,10 @@ export interface TerminalStream {
 /** What the terminal needs besides the session. */
 export interface TerminalComforts {
   clipboard: TerminalClipboard
+  blockTexts: BlockTexts
   onFontShortcut(shortcut: FontShortcut): void
+  /** Told where the shell of a session is, at each prompt. Empty when that is not known. */
+  onDirectory(id: TerminalSessionId, directory: string): void
 }
 
 function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
@@ -66,14 +70,13 @@ function sendUserActions(
   )
 }
 
-function copySelection(screen: TerminalScreen, clipboard: TerminalClipboard): void {
-  const selected = screen.selection()
-  if (selected) clipboard.write(selected).catch(logCallFailure)
+function copyText(text: string, clipboard: TerminalClipboard): void {
+  if (text) clipboard.write(text).catch(logCallFailure)
 }
 
 function handleShortcuts(screen: TerminalScreen, comforts: TerminalComforts): void {
   screen.onShortcut((shortcut) => {
-    if (shortcut === 'copy') copySelection(screen, comforts.clipboard)
+    if (shortcut === 'copy') copyText(screen.selection(), comforts.clipboard)
     else if (shortcut === 'paste') {
       comforts.clipboard
         .read()
@@ -88,14 +91,18 @@ function receiveOutput(
   screen: TerminalScreen,
   service: TerminalService,
   id: TerminalSessionId,
+  comforts: TerminalComforts,
 ): () => void {
   const grantCredit = createCoalescedSender<number>({
     merge: (pending, next) => pending + next,
     send: (bytes) => service.grantOutputCredit(id, bytes),
     onFailure: logCallFailure,
   })
-  const stopOutput = service.onOutput(id, (chunk) => {
-    screen.write(chunk, () => grantCredit(chunk.length))
+  const stopOutput = service.onOutput(id, (chunk, marks) => {
+    // A chunk that only carries marks is empty and used no credit.
+    const onParsed = () => chunk.length > 0 && grantCredit(chunk.length)
+    screen.write(chunk, onParsed, marks)
+    for (const mark of marks) if (mark.kind === 'prompt') comforts.onDirectory(id, mark.directory)
   })
   grantCredit(outputWindowBytes)
   return stopOutput
@@ -123,10 +130,14 @@ export function useTerminalStream(
   comforts: TerminalComforts,
 ): TerminalStream {
   function attach(container: HTMLElement, id: TerminalSessionId): AttachedTerminal {
-    const screen = openScreen(container)
+    const { clipboard, blockTexts } = comforts
+    const screen = openScreen(container, {
+      texts: blockTexts,
+      onCopyOutput: (output) => copyText(output, clipboard),
+    })
     sendUserActions(screen, service, id)
     handleShortcuts(screen, comforts)
-    return attachedTerminal(screen, receiveOutput(screen, service, id))
+    return attachedTerminal(screen, receiveOutput(screen, service, id, comforts))
   }
 
   return { attach }

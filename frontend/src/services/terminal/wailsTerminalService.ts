@@ -1,3 +1,4 @@
+import type { CommandMark } from '../../types/terminal/commandMark'
 import type {
   LiveSession,
   PasswordLogin,
@@ -9,6 +10,15 @@ import type { TerminalService } from './terminalService'
 
 /** A registered session as the backend sends it: session.Entry in Go. */
 export type BackendSession = Omit<LiveSession, 'opener'> & { opener: string }
+
+/** A mark as the backend sends it: session.Mark in Go. */
+export interface BackendMark {
+  offset: number
+  kind: string
+  exitCode: number
+  hasExitCode: boolean
+  directory: string
+}
 
 /** The functions Wails generates for TerminalService in internal/app. */
 export interface TerminalBindings {
@@ -22,7 +32,11 @@ export interface TerminalBindings {
 
 /** Payloads of the events internal/app emits, by event name. */
 export interface TerminalEventPayloads {
-  'terminal:output': { sessionId: string; chunk: string | null }
+  'terminal:output': {
+    sessionId: string
+    chunk: string | null
+    marks?: readonly BackendMark[] | null
+  }
   'terminal:ended': { sessionId: string; reason: string }
   'session:opened': BackendSession
 }
@@ -39,6 +53,28 @@ function toLiveSession(sent: BackendSession): LiveSession {
   return { ...sent, opener: sent.opener === 'agent' ? 'agent' : 'user' }
 }
 
+/** Leaves out a mark it does not know: the output it came with must get through. */
+function toCommandMark(sent: BackendMark): CommandMark | null {
+  const { offset, kind, directory } = sent
+  const exitCode = sent.hasExitCode ? sent.exitCode : null
+  switch (kind) {
+    case 'prompt':
+      return { offset, kind, exitCode, directory }
+    case 'command_ended':
+      return { offset, kind, exitCode }
+    case 'line_started':
+    case 'command_started':
+      return { offset, kind }
+    default:
+      console.info(JSON.stringify({ event: 'terminal_mark_unknown', kind }))
+      return null
+  }
+}
+
+function toCommandMarks(sent: readonly BackendMark[]): CommandMark[] {
+  return sent.map(toCommandMark).filter((mark) => mark !== null)
+}
+
 type Subscriptions = Pick<TerminalService, 'onOpened' | 'onOutput' | 'onEnded'>
 
 function subscriptionsOf(events: TerminalEventSource): Subscriptions {
@@ -47,7 +83,8 @@ function subscriptionsOf(events: TerminalEventSource): Subscriptions {
       events.On('session:opened', ({ data }) => listener(toLiveSession(data))),
     onOutput: (id, listener) =>
       events.On('terminal:output', ({ data }) => {
-        if (data.sessionId === id) listener(decodeBase64(data.chunk ?? ''))
+        if (data.sessionId !== id) return
+        listener(decodeBase64(data.chunk ?? ''), toCommandMarks(data.marks ?? []))
       }),
     onEnded: (id, listener) =>
       events.On('terminal:ended', ({ data }) => {

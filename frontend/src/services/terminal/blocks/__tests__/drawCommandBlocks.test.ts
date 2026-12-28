@@ -1,0 +1,116 @@
+import { afterEach, expect, test } from 'vitest'
+import type { CommandMark } from '../../../../types/terminal/commandMark'
+import { openXtermScreen } from '../../xtermScreen'
+import { FakeBlockSurroundings } from './FakeBlockSurroundings'
+
+afterEach(() => document.body.replaceChildren())
+
+/** Text to print, or a mark at that point. */
+type Part = string | [CommandMark['kind'], number?]
+
+function openFixture() {
+  const container = document.createElement('div')
+  document.body.append(container)
+  const surroundings = new FakeBlockSurroundings()
+  const screen = openXtermScreen(container, surroundings)
+  const play = async (...parts: Part[]) => {
+    let text = ''
+    const marks: CommandMark[] = []
+    for (const part of parts) {
+      if (typeof part === 'string') text += part
+      else {
+        const [kind, exitCode = null] = part
+        marks.push({ offset: text.length, kind, exitCode, directory: '' })
+      }
+    }
+    await new Promise<void>((resolve) =>
+      screen.write(new TextEncoder().encode(text), resolve, marks),
+    )
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+  const grounds = () =>
+    [...container.querySelectorAll('.block-ground')].map(({ className }) => className)
+  const labels = () =>
+    [...container.querySelectorAll('.block-labels')].map(({ textContent }) => textContent)
+  return { container, surroundings, screen, play, grounds, labels }
+}
+
+test('draws failed blocks and those of the agent', async () => {
+  const { play, grounds, labels } = openFixture()
+  await play(['prompt', 0], '$ ls /x\r\n', ['line_started'], 'no such file\r\n', ['prompt', 2])
+  await play('$ id\r\n', ['command_started'], '0\r\n', ['command_ended', 4], ['prompt', 0], '$ ')
+  expect(grounds()).toEqual(['block-ground failed', 'block-ground failed agent', 'block-ground'])
+  expect(labels()).toEqual(['Copy outputExit code 2', 'Copy outputAgentExit code 4', ''])
+})
+
+test('draws nothing without marks', async () => {
+  const { play, grounds } = openFixture()
+  await play('$ ls\r\nfile\r\n$ ')
+  expect(grounds()).toEqual([])
+})
+
+test('hides the blocks on the alternate screen', async () => {
+  const { play, grounds } = openFixture()
+  await play(['prompt', 0], '$ less x\r\n', ['line_started'], '\x1b[?1049h')
+  expect(grounds()).toEqual([])
+  await play('\x1b[?1049l', ['prompt', 0], '$ ')
+  expect(grounds()).toHaveLength(2)
+})
+
+test.each([
+  ['clear', '\x1b[H\x1b[2J\x1b[3J'],
+  ['reset', '\x1bc'],
+])('starts again after %s', async (_, sequence) => {
+  const { play, labels } = openFixture()
+  await play(['prompt', 0], '$ false\r\n', ['line_started'], ['prompt', 1], '$ clear\r\n')
+  await play(['line_started'], sequence, ['prompt', 0], '$ ')
+  expect(labels()).toEqual([''])
+  await play('false\r\n', ['line_started'], ['prompt', 1], '$ ')
+  expect(labels()).toEqual(['Exit code 1', ''])
+})
+
+test('copies the output and leaves the keyboard to the terminal', async () => {
+  const { container, screen, surroundings, play } = openFixture()
+  const typed: Uint8Array[] = []
+  screen.onInput((bytes) => typed.push(bytes))
+  await play(['prompt', 0], '$ ls\r\n', ['line_started'], 'a\r\nb\r\n', ['prompt', 0], '$ ')
+  const button = container.querySelector<HTMLButtonElement>('[name=copy-output]')
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  button?.dispatchEvent(press)
+  button?.click()
+  expect(surroundings.copied).toEqual(['a\nb'])
+  expect([press.defaultPrevented, typed.length]).toEqual([true, 0])
+})
+
+test('offers the button of the block under the pointer', async () => {
+  const { container, play, grounds } = openFixture()
+  const element = container.querySelector('.xterm-screen') as HTMLElement
+  // 24 rows of 10 pixels: happy-dom has no layout.
+  element.getBoundingClientRect = () => new DOMRect(0, 0, 800, 240)
+  await play(['prompt', 0], '$ a\r\n', ['line_started'], 'a\r\n', ['prompt', 0], '$ ')
+  const pointAt = async (type: string, init: MouseEventInit) => {
+    container.dispatchEvent(new MouseEvent(type, init))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    return grounds()
+  }
+  expect(await pointAt('mousemove', { clientY: 15 })).toEqual(['block-ground hot', 'block-ground'])
+  // A button is down while text is selected.
+  expect(await pointAt('mousemove', { clientY: 15, buttons: 1 })).not.toContain('block-ground hot')
+  expect(await pointAt('mousemove', { clientY: 25 })).toEqual(['block-ground', 'block-ground hot'])
+  expect(await pointAt('mouseleave', {})).toEqual(['block-ground', 'block-ground'])
+})
+
+test('removes the layers with the terminal', async () => {
+  const { container, screen, play } = openFixture()
+  await play(['prompt', 0], '$ ')
+  screen.dispose()
+  expect(container.querySelector('.block-layer')).toBeNull()
+})
+
+// Marks of xterm.js work on the alternate screen too, where they mean other lines.
+test('a prompt on the alternate screen makes no block', async () => {
+  const { play, grounds } = openFixture()
+  await play(['prompt', 0], '$ less x\r\n', ['line_started'], '\x1b[?1049h', ['prompt', 0], '$ ')
+  await play(['line_started'], 'x\r\n', '\x1b[?1049l')
+  expect(grounds()).toEqual([])
+})

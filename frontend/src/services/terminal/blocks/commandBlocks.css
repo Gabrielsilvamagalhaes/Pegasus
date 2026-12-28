@@ -1,0 +1,110 @@
+/*
+ * The blocks of commands around the text of a terminal. That is drawn on a transparent
+ * ground, so what is behind it shows: see xtermScreen.ts.
+ */
+.terminal-with-blocks {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--surface);
+}
+
+/* Room for the bar of the agent. The terminal takes it off its own width. */
+.terminal-with-blocks .xterm {
+  padding-left: 8px;
+}
+
+/* Black in xterm.css, whichever of the two comes last. */
+.terminal-with-blocks .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
+.block-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.block-layer.under {
+  z-index: -1;
+}
+
+/* Over all of the terminal but its scroll bar. */
+.block-layer.over {
+  right: 14px;
+  z-index: 8;
+}
+
+.block-ground {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--border);
+}
+
+.block-ground.cut {
+  border-top-color: transparent;
+}
+
+.block-ground.failed {
+  background: var(--surface-failure) padding-box;
+}
+
+.block-ground.agent::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--agent);
+  content: "";
+}
+
+.block-labels {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  font: 600 12px / 16px var(--font-ui);
+  white-space: nowrap;
+
+  --block-ground: var(--surface);
+}
+
+.block-labels.failed {
+  --block-ground: var(--surface-failure);
+}
+
+.block-agent,
+.block-exit-code {
+  padding: 0 6px;
+  background: var(--block-ground);
+}
+
+.block-agent {
+  color: var(--agent);
+}
+
+.block-exit-code {
+  color: var(--danger);
+}
+
+button.block-copy {
+  visibility: hidden;
+  gap: 5px;
+  min-height: 0;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  font: 600 12px / 16px var(--font-ui);
+  cursor: pointer;
+}
+
+button.block-copy:hover {
+  background: var(--surface-selected);
+}
+
+.block-labels.hot button.block-copy {
+  visibility: visible;
+  pointer-events: auto;
+}

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useBlockTexts } from '../../composables/terminal/useBlockTexts'
 import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
 import { type AttachedTerminal, useTerminalStream } from '../../composables/terminal/useTerminalStream'
 import { isFieldInUse } from '../../services/credentials/fieldInUse'
@@ -8,6 +9,7 @@ import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { terminalScreenKey } from '../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
+import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /** `focused` says the keyboard belongs to this terminal. */
@@ -15,10 +17,16 @@ const props = defineProps<{ sessionId: TerminalSessionId; focused: boolean }>()
 
 const container = useTemplateRef<HTMLElement>('container')
 const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
+const directories = useSessionDirectoryStore()
 const stream = useTerminalStream(
   injectRequired(terminalServiceKey),
   injectRequired(terminalScreenKey),
-  { clipboard: injectRequired(terminalClipboardKey), onFontShortcut: fontSize.apply },
+  {
+    clipboard: injectRequired(terminalClipboardKey),
+    blockTexts: useBlockTexts(),
+    onFontShortcut: fontSize.apply,
+    onDirectory: directories.note,
+  },
 )
 let attached: AttachedTerminal | null = null
 
@@ -38,7 +46,10 @@ onMounted(() => {
 watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
 // After the DOM update: a hidden or inert terminal cannot take the focus.
 watch(() => props.focused, focusIfMine, { flush: 'post' })
-onBeforeUnmount(() => attached?.detach())
+onBeforeUnmount(() => {
+  attached?.detach()
+  directories.forget(props.sessionId)
+})
 </script>
 
 <template>
@@ -51,7 +62,8 @@ onBeforeUnmount(() => attached?.detach())
 /* The padding sits outside the element the terminal measures itself against. */
 .pane {
   height: 100%;
-  padding: 6px 0 6px 8px;
+  padding: 6px 0;
+  background: var(--surface);
 }
 
 .screen {

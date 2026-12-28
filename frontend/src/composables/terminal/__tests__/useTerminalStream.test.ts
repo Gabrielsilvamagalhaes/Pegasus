@@ -3,6 +3,9 @@ import { expect, test } from 'vitest'
 import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
 import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
+import { fakeBlockTexts } from '../../../services/terminal/blocks/__tests__/FakeBlockSurroundings'
+import type { BlockSurroundings } from '../../../services/terminal/blocks/drawCommandBlocks'
+import type { CommandMark } from '../../../types/terminal/commandMark'
 import { type FontShortcut, outputWindowBytes, useTerminalStream } from '../useTerminalStream'
 
 function attachFixture() {
@@ -11,9 +14,20 @@ function attachFixture() {
   const clipboard = new FakeTerminalClipboard()
   const fontShortcuts: FontShortcut[] = []
   const onFontShortcut = (shortcut: FontShortcut) => fontShortcuts.push(shortcut)
-  const stream = useTerminalStream(service, () => screen, { clipboard, onFontShortcut })
+  const directories: string[] = []
+  const surroundings: BlockSurroundings[] = []
+  const openScreen = (_: HTMLElement, blocks: BlockSurroundings) => {
+    surroundings.push(blocks)
+    return screen
+  }
+  const stream = useTerminalStream(service, openScreen, {
+    clipboard,
+    blockTexts: fakeBlockTexts,
+    onFontShortcut,
+    onDirectory: (id, directory) => directories.push(`${id} ${directory}`),
+  })
   const attached = stream.attach(document.createElement('div'), service.sessionId)
-  return { service, screen, clipboard, fontShortcuts, attached }
+  return { service, screen, clipboard, fontShortcuts, directories, surroundings, attached }
 }
 
 test('grants a window up front and then what the screen consumed', async () => {
@@ -22,6 +36,28 @@ test('grants a window up front and then what the screen consumed', async () => {
   service.print('hello')
   expect(screen.drawn).toBe('hello')
   expect(service.credits).toEqual([outputWindowBytes, 5])
+})
+
+test('hands marks to the screen and tells the directory of each prompt', async () => {
+  const { service, screen, directories } = attachFixture()
+  await flushPromises()
+  const started: CommandMark = { offset: 0, kind: 'line_started' }
+  const prompt: CommandMark = { offset: 0, kind: 'prompt', exitCode: 0, directory: '/srv' }
+  service.print('', service.sessionId, [started, prompt])
+  await flushPromises()
+  expect(screen.marks).toEqual([started, prompt])
+  expect(directories).toEqual([`${service.sessionId} /srv`])
+  // An empty chunk used no credit.
+  expect(service.credits).toEqual([outputWindowBytes])
+})
+
+test('copies the output of a block, and never an empty one', async () => {
+  const { clipboard, surroundings } = attachFixture()
+  surroundings[0]?.onCopyOutput('active')
+  await flushPromises()
+  surroundings[0]?.onCopyOutput('')
+  await flushPromises()
+  expect(clipboard.text).toBe('active')
 })
 
 test('sends typed text and new sizes to the session', () => {

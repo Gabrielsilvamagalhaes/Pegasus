@@ -1,3 +1,4 @@
+import type { CommandMark } from '../../../types/terminal/commandMark'
 import type {
   LiveSession,
   PasswordLogin,
@@ -5,7 +6,7 @@ import type {
   TerminalSessionId,
   TerminalSize,
 } from '../../../types/terminal/terminal'
-import type { TerminalService, Unsubscribe } from '../terminalService'
+import type { OutputListener, TerminalService, Unsubscribe } from '../terminalService'
 
 /**
  * Records calls and lets a test play the backend with `print`, `end` and
@@ -24,7 +25,7 @@ export class FakeTerminalService implements TerminalService {
   openError: Error | null = null
   private opened = 0
   private openedListeners = new Set<(session: LiveSession) => void>()
-  private outputListeners = new Map<TerminalSessionId, Set<(chunk: Uint8Array) => void>>()
+  private outputListeners = new Map<TerminalSessionId, Set<OutputListener>>()
   private endListeners = new Map<TerminalSessionId, Set<(reason: TerminalEndReason) => void>>()
 
   async openWithPassword(login: PasswordLogin): Promise<TerminalSessionId> {
@@ -68,7 +69,7 @@ export class FakeTerminalService implements TerminalService {
     this.end('closed', id)
   }
 
-  onOutput(id: TerminalSessionId, listener: (chunk: Uint8Array) => void): Unsubscribe {
+  onOutput(id: TerminalSessionId, listener: OutputListener): Unsubscribe {
     const listeners = this.outputListeners.get(id) ?? new Set()
     this.outputListeners.set(id, listeners.add(listener))
     return () => listeners.delete(listener)
@@ -80,9 +81,13 @@ export class FakeTerminalService implements TerminalService {
     return () => listeners.delete(listener)
   }
 
-  print(text: string, id: TerminalSessionId = this.sessionId): void {
+  print(
+    text: string,
+    id: TerminalSessionId = this.sessionId,
+    marks: readonly CommandMark[] = [],
+  ): void {
     const chunk = new TextEncoder().encode(text)
-    for (const listener of this.outputListeners.get(id) ?? []) listener(chunk)
+    for (const listener of this.outputListeners.get(id) ?? []) listener(chunk, marks)
   }
 
   end(reason: TerminalEndReason, id: TerminalSessionId = this.sessionId): void {

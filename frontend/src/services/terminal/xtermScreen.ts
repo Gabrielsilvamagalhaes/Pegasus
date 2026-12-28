@@ -1,6 +1,12 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { type ITerminalOptions, Terminal } from '@xterm/xterm'
+import {
+  type BlockSurroundings,
+  type DrawnCommandBlocks,
+  drawCommandBlocks,
+} from './blocks/drawCommandBlocks'
+import { writeMarked } from './blocks/writeMarked'
 import { defaultFontSize } from './fontSizeStorage'
 import type { TerminalScreen } from './terminalScreen'
 import { type TerminalShortcut, terminalShortcutOf } from './terminalShortcuts'
@@ -15,8 +21,10 @@ const terminalOptions: ITerminalOptions = {
     '"JetBrains Mono", "JetBrainsMono Nerd Font Mono", "Symbols Nerd Font Mono", "DejaVu Sans Mono", monospace',
   fontSize: defaultFontSize,
   cursorBlink: true,
+  // What is drawn behind the text shows through: see blocks/commandBlocks.css.
+  allowTransparency: true,
   theme: {
-    background: '#12161f',
+    background: '#12161f00',
     foreground: '#e8ecf4',
     cursor: '#8fb6ff',
     cursorAccent: '#12161f',
@@ -80,7 +88,11 @@ function listenToTerminal(terminal: Terminal): Pick<TerminalScreen, 'onInput' | 
 
 type Appearance = Pick<TerminalScreen, 'setFontSize' | 'focus' | 'dispose'>
 
-function controlsOf(terminal: Terminal, fitting: ReturnType<typeof fitToContainer>): Appearance {
+function controlsOf(
+  terminal: Terminal,
+  fitting: ReturnType<typeof fitToContainer>,
+  blocks: DrawnCommandBlocks,
+): Appearance {
   return {
     setFontSize: (pixels) => {
       terminal.options.fontSize = pixels
@@ -89,25 +101,31 @@ function controlsOf(terminal: Terminal, fitting: ReturnType<typeof fitToContaine
     focus: () => terminal.focus(),
     dispose: () => {
       fitting.stop()
+      blocks.dispose()
       terminal.dispose()
     },
   }
 }
 
 /**
- * Draws an xterm.js terminal inside `container`.
+ * Draws an xterm.js terminal inside `container`, and the blocks of commands around it.
  *
- * @example const screen = openXtermScreen(containerElement)
+ * @example const screen = openXtermScreen(containerElement, { texts, onCopyOutput })
  */
-export function openXtermScreen(container: HTMLElement): TerminalScreen {
+export function openXtermScreen(
+  container: HTMLElement,
+  surroundings: BlockSurroundings,
+): TerminalScreen {
   const terminal = new Terminal(terminalOptions)
   terminal.open(container)
   useWebglRenderer(terminal)
+  const blocks = drawCommandBlocks(terminal, container, surroundings)
   const fitting = fitToContainer(terminal, container)
   return {
     ...listenToTerminal(terminal),
-    ...controlsOf(terminal, fitting),
-    write: (chunk, onParsed) => terminal.write(chunk, onParsed),
+    ...controlsOf(terminal, fitting, blocks),
+    write: (chunk, onParsed, marks = []) =>
+      writeMarked(terminal, chunk, marks, { onMark: blocks.note, onParsed }),
     onShortcut: (listener) => takeShortcuts(terminal, listener),
     selection: () => terminal.getSelection(),
     paste: (text) => terminal.paste(text),
