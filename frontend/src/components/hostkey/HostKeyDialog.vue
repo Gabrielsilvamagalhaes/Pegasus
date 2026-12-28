@@ -37,6 +37,7 @@ function onEscape(): void {
   <dialog
     ref="dialog"
     role="alertdialog"
+    data-part-of-connecting
     aria-labelledby="host-key-title"
     aria-describedby="host-key-explanation"
     @cancel.prevent="onEscape"

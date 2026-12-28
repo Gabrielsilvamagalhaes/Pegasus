@@ -19,3 +19,16 @@ test('stays untouched without gestures and stops watching once asked', () => {
   target.dispatchEvent(new Event('keydown'))
   expect(untouched()).toBe(true)
 })
+
+test('the answer to a question of the connection is no gesture, and the next one is', () => {
+  document.body.innerHTML = '<div data-part-of-connecting><button></button></div><input />'
+  const untouched = watchUserGestures(window)
+  document.querySelector('button')?.dispatchEvent(new Event('click', { bubbles: true }))
+  expect(untouched()).toBe(true)
+
+  const stillUntouched = watchUserGestures(window)
+  document.querySelector('button')?.dispatchEvent(new Event('click', { bubbles: true }))
+  document.querySelector('input')?.dispatchEvent(new Event('keydown', { bubbles: true }))
+  expect(stillUntouched()).toBe(false)
+  document.body.innerHTML = ''
+})
