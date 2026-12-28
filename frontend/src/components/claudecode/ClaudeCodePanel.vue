@@ -126,6 +126,6 @@ const needsAttention = computed(
 }
 
 .toggle {
-  justify-self: start;
+  align-self: flex-start;
 }
 </style>

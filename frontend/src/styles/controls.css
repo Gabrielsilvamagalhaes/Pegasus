@@ -165,8 +165,10 @@
   color: var(--text);
 }
 
+/* WebKitGTK stretches an open dialog that is a grid to the height of the window. */
 :where(dialog[open]) {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 14px;
 }
 

@@ -51,11 +51,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-dialog[open] {
-  display: grid;
-  gap: 14px;
-}
-
 .actions {
   display: flex;
   gap: 10px;
