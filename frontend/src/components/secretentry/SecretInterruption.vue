@@ -29,25 +29,4 @@ const ready = useStrayInputGuard()
   margin: 0 auto;
   padding-top: 12vh;
 }
-
-h1,
-p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-h1 {
-  font-size: 20px;
-}
-
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
-button:disabled {
-  opacity: 0.6;
-}
 </style>

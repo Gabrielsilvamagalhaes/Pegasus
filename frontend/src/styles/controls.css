@@ -1,3 +1,44 @@
+/* No margins of the browser: each layout sets its own gaps. */
+:where(h1, h2, p, dl, dd, ul, fieldset) {
+  margin: 0;
+}
+
+:where(fieldset) {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+:where(h1) {
+  font: 600 20px / 1.3 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+:where(h2) {
+  font: 600 15px / 1.35 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+/* What the user did not write can have one word longer than its box. */
+:where(p) {
+  overflow-wrap: anywhere;
+}
+
+:where(.failure) {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+/* A short state beside a name, such as "Approve?" in a tab. */
+:where(.badge) {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid currentcolor;
+  border-radius: 6px;
+  font: 600 12px / 1.4 var(--font-ui);
+  white-space: nowrap;
+}
+
 /*
  * Buttons, fields and dialogs look the same everywhere. :where() keeps these rules
  * weaker than any rule of a component.
@@ -6,6 +47,7 @@
  * class="quiet"    no border until it is pointed at
  * class="danger"   stops something, or allows it for good
  * class="small"    beside a line of text
+ * class="link"     goes on with the sentence it stands in
  * class="icon"     an icon alone, which needs an aria-label
  */
 :where(button) {
@@ -62,6 +104,21 @@
   padding: 0;
   border-color: transparent;
   color: var(--text-muted);
+}
+
+:where(button.link) {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+:where(button.link:hover:not(:disabled)) {
+  background: transparent;
 }
 
 :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {

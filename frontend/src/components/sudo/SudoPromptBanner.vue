@@ -91,20 +91,12 @@ const host = computed(() => hosts.hosts.find(({ id }) => id === props.tab.hostId
 
 p {
   flex: 1;
-  margin: auto 0;
   color: var(--text-muted);
   font-size: 13px;
+  margin: auto 0;
 }
 
 strong {
   color: var(--text);
-}
-
-button {
-  flex: none;
-  padding: 7px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

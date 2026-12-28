@@ -23,8 +23,9 @@ watchEffect(() => {
   <HostSession :inert="store.editing !== null || credentials.current !== null || entries.covers" />
   <HostEditor
     v-if="store.editing"
-    :key="store.editing.host?.id ?? 'new'"
+    :key="store.editing.host?.id ?? JSON.stringify(store.editing.draft ?? 'new')"
     :host="store.editing.host"
+    :draft="store.editing.draft"
     @close="store.closeEditor"
   />
 </template>

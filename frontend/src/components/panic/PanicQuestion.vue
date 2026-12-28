@@ -36,23 +36,12 @@ function onRefuseClick(): void {
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 16px;
-  align-items: start;
+  align-items: center;
   width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
 span {
   text-align: center;
-}
-
-button {
-  padding: 2px 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface-raised);
-  cursor: pointer;
 }
 
 .settling button {

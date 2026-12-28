@@ -28,22 +28,3 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
     {{ t('share.stop') }}
   </button>
 </template>
-
-<style scoped>
-.failure {
-  color: var(--danger);
-  overflow-wrap: anywhere;
-}
-
-button {
-  flex: none;
-  padding: 7px 14px;
-  border: 1px solid var(--danger);
-  border-radius: 6px;
-  background: transparent;
-}
-
-button:disabled {
-  opacity: 0.6;
-}
-</style>

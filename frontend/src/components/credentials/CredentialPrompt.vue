@@ -57,21 +57,7 @@ const saveText = computed(() =>
 </template>
 
 <style scoped>
-h1,
-p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-h1 {
-  font-size: 20px;
-}
-
 .other-host {
   font-weight: 600;
-}
-
-.failure {
-  color: var(--danger);
 }
 </style>

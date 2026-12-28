@@ -11,7 +11,7 @@ test('creates a host with port 22 and tags', async () => {
   await submit('form')
   expect(hosts.hosts.at(-1)).toMatchObject({ name: 'cache', port: 22, tags: ['prod', 'cache'] })
   expect(wrapper.find('form').exists()).toBe(false)
-  expect(wrapper.text()).toContain('ops@10.0.0.3:22')
+  expect(wrapper.html()).toContain('ops@10.0.0.3:22')
 })
 
 test('edits a host and explains a refused value', async () => {
@@ -39,12 +39,15 @@ test('deletes only after a confirmation', async () => {
   expect(wrapper.find('[data-host=a]').exists()).toBe(false)
 })
 
-test('filters by name and by tag', async () => {
+test('one field filters by name, address and tag', async () => {
   const { wrapper } = await mountHosts()
   const listed = () => wrapper.findAll('li strong').map((item) => item.text())
-  await wrapper.get('[name=tag-filter]').setValue('db')
+  const filter = wrapper.get('[name=host-filter]')
+  await filter.setValue('db')
   expect(listed()).toEqual(['db-1'])
-  await wrapper.get('[name=name-filter]').setValue('web')
+  await filter.setValue('10.0.0.2')
+  expect(listed()).toEqual(['web-1'])
+  await filter.setValue('nothing')
   expect(listed()).toEqual([])
-  expect(wrapper.text()).toContain('No host matches the filters.')
+  expect(wrapper.text()).toContain('No host matches the filter.')
 })

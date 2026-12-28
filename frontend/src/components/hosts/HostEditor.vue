@@ -1,19 +1,23 @@
 <script setup lang="ts">
-import { type Component, computed, provide } from 'vue'
+import { type Component, computed, provide, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { hostFormSectionKey, useHostForm } from '../../composables/hosts/useHostForm'
+import { useLeftUntouched } from '../../composables/hosts/useLeftUntouched'
 import { useFailureText } from '../../composables/useFailureText'
 import { hostServiceKey } from '../../services/hosts/hostService'
 import { injectRequired } from '../../services/injectRequired'
 import { useHostStore } from '../../stores/hosts/useHostStore'
-import type { Host } from '../../types/hosts/host'
+import type { Host, HostDetails } from '../../types/hosts/host'
+import HostEditorHeader from './HostEditorHeader.vue'
 import HostFieldInputs from './HostFieldInputs.vue'
-import { hostFormSections } from './hostFormSections'
+import { hostAccessSections, hostFormSections, hostPolicySections } from './hostFormSections'
 import { hostSettingsSections } from './hostSettingsSections'
 
 const props = withDefaults(
   defineProps<{
     host: Host | null
+    /** What is already known of a new host. */
+    draft?: Partial<HostDetails>
     formSections?: readonly Component[]
     settingsSections?: readonly Component[]
   }>(),
@@ -28,11 +32,17 @@ const store = useHostStore()
 const { fields, saved, saving, failure, section, submit } = useHostForm(
   props.host,
   (id, details) => store.save(service, id, details),
+  props.draft,
 )
 provide(hostFormSectionKey, section)
 
-const titleText = computed(() => t(props.host ? 'hosts.form.editTitle' : 'hosts.form.newTitle'))
+const formId = 'host-form'
+const isTouched = ref(false)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
+useLeftUntouched(
+  () => isTouched.value,
+  () => emit('close'),
+)
 
 async function onHostSubmit(): Promise<void> {
   if (await submit()) emit('close')
@@ -40,64 +50,88 @@ async function onHostSubmit(): Promise<void> {
 </script>
 
 <template>
-  <div class="host-layer editor">
-    <!-- novalidate: the backend names the received value, the browser would not. -->
-    <form novalidate @submit.prevent="onHostSubmit">
-      <h1>{{ titleText }}</h1>
-      <HostFieldInputs :fields="fields" />
-      <component :is="extra" v-for="(extra, index) in formSections" :key="index" :host="saved" />
-      <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-      <div class="actions">
-        <button type="submit" :disabled="saving">{{ t('hosts.form.save') }}</button>
-        <button type="button" name="close" :disabled="saving" @click="emit('close')">
-          {{ t('hosts.form.cancel') }}
-        </button>
+  <div class="host-layer editor" @input="isTouched = true">
+    <HostEditorHeader
+      :host="host"
+      :form-id="formId"
+      :saving="saving"
+      :touched="isTouched"
+      :failure="failureText"
+      @close="emit('close')"
+    />
+    <div class="content">
+      <component :is="extra" v-for="(extra, index) in hostAccessSections" :key="index" :host="saved" />
+      <div class="columns" :class="{ alone: !saved }">
+        <div class="column">
+          <!-- novalidate: the backend names the received value, the browser would not. -->
+          <form :id="formId" novalidate @submit.prevent="onHostSubmit">
+            <h2>{{ t('hosts.form.connection') }}</h2>
+            <HostFieldInputs :fields="fields" />
+            <component :is="extra" v-for="(extra, index) in formSections" :key="index" :host="saved" />
+          </form>
+          <!-- What is typed here is not of this form. -->
+          <div v-if="saved" class="at-once" @input.stop>
+            <p>{{ t('hosts.form.atOnce') }}</p>
+            <component :is="extra" v-for="(extra, index) in settingsSections" :key="index" :host="saved" />
+          </div>
+        </div>
+        <component :is="extra" v-for="(extra, index) in hostPolicySections" :key="index" :host="saved" />
       </div>
-    </form>
-    <template v-if="saved">
-      <component :is="extra" v-for="(extra, index) in settingsSections" :key="index" :host="saved" />
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .editor {
   z-index: 30;
-  padding: 24px max(16px, 50% - 210px);
+}
+
+.content,
+.column,
+form,
+.at-once {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+}
+
+.content {
+  max-width: 1100px;
+  padding: 16px 18px 28px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.alone {
+  grid-template-columns: minmax(0, 460px);
 }
 
 form {
-  display: grid;
-  gap: 14px;
+  gap: 12px;
 }
 
-h1 {
-  margin: 0;
-  font-size: 20px;
+.at-once {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
 }
 
-.failure {
-  margin: 0;
-  color: var(--danger);
-  overflow-wrap: anywhere;
+.at-once > p {
+  color: var(--text-muted);
 }
 
-.actions {
-  display: flex;
-  gap: 10px;
-}
+@media (max-width: 760px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
 
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
-button[type='submit'] {
-  border-color: var(--you);
-  background: var(--you);
-  color: var(--text-on-color);
-  font-weight: 600;
+  .content {
+    padding: 14px 14px 24px;
+  }
 }
 </style>

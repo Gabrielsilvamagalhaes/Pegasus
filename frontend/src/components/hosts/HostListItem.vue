@@ -1,13 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { targetText } from '../../composables/hosts/hostSearch'
 import type { Host } from '../../types/hosts/host'
+import AllowedHostMark from '../agentaccess/AllowedHostMark.vue'
+import WindowIcon from '../icons/WindowIcon.vue'
 
-defineProps<{ host: Host }>()
+const props = defineProps<{ host: Host; agentAllowed: boolean; current: boolean }>()
 const emit = defineEmits<{ connect: []; edit: []; delete: [] }>()
 
 const { t } = useI18n()
 const confirming = ref(false)
+const actions = computed(() => [
+  { name: 'edit', icon: 'settings' as const, label: t('hosts.list.edit', { ...props.host }) },
+  { name: 'delete', icon: 'trash' as const, label: t('hosts.list.delete', { ...props.host }) },
+])
+
+function onActionClick(name: string): void {
+  if (name === 'edit') emit('edit')
+  else confirming.value = true
+}
 
 function onConfirmDeleteClick(): void {
   confirming.value = false
@@ -16,25 +28,40 @@ function onConfirmDeleteClick(): void {
 </script>
 
 <template>
-  <li :data-host="host.id">
-    <button type="button" class="connect" name="connect" @click="emit('connect')">
+  <li :data-host="host.id" :class="{ current }">
+    <button
+      type="button"
+      class="connect quiet"
+      name="connect"
+      :title="t('hosts.list.connect', { target: targetText(host) })"
+      @click="emit('connect')"
+    >
       <strong>{{ host.name }}</strong>
-      <span>{{ t('hosts.list.target', { ...host }) }}</span>
-      <span v-if="host.tags.length">{{ host.tags.join(', ') }}</span>
+      <span class="tags">{{ host.tags.join(', ') }}</span>
+      <AllowedHostMark v-if="agentAllowed" />
+      <span v-else class="no-mark" />
     </button>
-    <div v-if="confirming" class="actions" role="alertdialog">
-      <span>{{ t('hosts.delete.question', { name: host.name }) }}</span>
-      <button type="button" name="confirm-delete" class="danger" @click="onConfirmDeleteClick">
-        {{ t('hosts.delete.confirm') }}
-      </button>
-      <button type="button" name="cancel-delete" @click="confirming = false">
-        {{ t('hosts.delete.cancel') }}
+    <div class="actions">
+      <button
+        v-for="action in actions"
+        :key="action.name"
+        type="button"
+        class="icon"
+        :name="action.name"
+        :aria-label="action.label"
+        :title="action.label"
+        @click="onActionClick(action.name)"
+      >
+        <WindowIcon :name="action.icon" :size="15" />
       </button>
     </div>
-    <div v-else class="actions">
-      <button type="button" name="edit" @click="emit('edit')">{{ t('hosts.list.edit') }}</button>
-      <button type="button" name="delete" @click="confirming = true">
-        {{ t('hosts.list.delete') }}
+    <div v-if="confirming" class="question" role="alertdialog">
+      <span>{{ t('hosts.delete.question', { name: host.name }) }}</span>
+      <button type="button" name="confirm-delete" class="danger small" @click="onConfirmDeleteClick">
+        {{ t('hosts.delete.confirm') }}
+      </button>
+      <button type="button" name="cancel-delete" class="small" @click="confirming = false">
+        {{ t('hosts.delete.cancel') }}
       </button>
     </div>
   </li>
@@ -42,37 +69,82 @@ function onConfirmDeleteClick(): void {
 
 <style scoped>
 li {
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
+  position: relative;
+  border-radius: var(--radius);
 }
 
-button {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
+li:hover {
+  background: color-mix(in srgb, var(--surface-selected) 50%, transparent);
+}
+
+.current {
+  background: var(--surface-selected);
 }
 
 .connect {
-  display: grid;
+  display: flex;
+  gap: 10px;
   width: 100%;
-  border: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  font-weight: 500;
   text-align: left;
-  overflow-wrap: anywhere;
 }
 
-.connect span {
+strong {
+  flex: 1;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tags {
+  max-width: 45%;
+  overflow: hidden;
   color: var(--text-muted);
+  font-weight: 400;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
+.no-mark {
+  width: 15px;
+}
+
+/* Over the tags and only when wanted, so that names keep the room. */
 .actions {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  border-radius: 6px;
+  background: var(--surface-selected);
+  opacity: 0;
+}
+
+.actions button {
+  width: 28px;
+  min-height: 28px;
+  color: var(--text);
+}
+
+li:hover .actions,
+li:focus-within .actions {
+  opacity: 1;
+}
+
+.question {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 4px 8px 0;
+  align-items: center;
+  padding: 6px 12px 10px;
 }
 
-.danger {
-  color: var(--danger);
+.question span {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
 }
 </style>

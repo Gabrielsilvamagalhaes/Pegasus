@@ -39,7 +39,6 @@ label {
 }
 
 p {
-  margin: 0;
   color: var(--text-muted);
 }
 </style>

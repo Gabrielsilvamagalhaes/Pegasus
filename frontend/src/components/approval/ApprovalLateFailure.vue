@@ -15,7 +15,7 @@ const textOf = useFailureText()
     <p role="alert">
       <strong>{{ t('approval.late.title') }}</strong> {{ textOf(failure) }}
     </p>
-    <button type="button" name="dismiss-late-failure" @click="emit('dismiss')">
+    <button type="button" class="small" name="dismiss-late-failure" @click="emit('dismiss')">
       {{ t('approval.late.dismiss') }}
     </button>
   </section>
@@ -25,7 +25,7 @@ const textOf = useFailureText()
 /* Under the banner that says who controls the terminal, far from the prompt. */
 .late-failure {
   position: absolute;
-  top: 64px;
+  top: 56px;
   right: 0;
   left: 0;
   display: flex;
@@ -38,15 +38,5 @@ const textOf = useFailureText()
 
 p {
   flex: 1;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-button {
-  flex: none;
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

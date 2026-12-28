@@ -58,13 +58,13 @@ export function useHostFormSection(): HostFormSectionContext {
   return context
 }
 
-function fieldsOf(host: Host | null): HostFields {
+function fieldsOf(host: Partial<HostDetails> | null): HostFields {
   return {
     name: host?.name ?? '',
     address: host?.address ?? '',
     port: String(host?.port ?? defaultPort),
     user: host?.user ?? '',
-    tags: host?.tags.join(', ') ?? '',
+    tags: host?.tags?.join(', ') ?? '',
   }
 }
 
@@ -134,12 +134,17 @@ async function submitForm(
 
 /**
  * State of the host form. `save` creates when the ID is null. Once saved, a
- * retry updates that host instead of creating a second one.
+ * retry updates that host instead of creating a second one. `draft` is what is
+ * already known of a new host.
  *
  * @example const form = useHostForm(host, (id, details) => store.save(service, id, details))
  */
-export function useHostForm(initial: Host | null, save: SaveHost): HostForm {
-  const fields = reactive(fieldsOf(initial))
+export function useHostForm(
+  initial: Host | null,
+  save: SaveHost,
+  draft: Partial<HostDetails> | null = null,
+): HostForm {
+  const fields = reactive(fieldsOf(initial ?? draft))
   const saved = shallowRef(initial)
   const saving = ref(false)
   const failure = shallowRef<CallFailure | null>(null)

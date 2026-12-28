@@ -48,25 +48,18 @@ onMounted(() => Promise.all([store.follow(service), list.load()]))
 
 <style scoped>
 section {
-  margin-top: 28px;
-}
-
-h2 {
-  margin: 0;
-  font-size: 16px;
+  display: grid;
+  gap: 10px;
 }
 
 ul {
-  margin: 0 0 14px;
+  display: grid;
+  gap: 8px;
   padding: 0;
   list-style: none;
 }
 
 .hint {
   color: var(--text-muted);
-}
-
-.failure {
-  color: var(--danger);
 }
 </style>

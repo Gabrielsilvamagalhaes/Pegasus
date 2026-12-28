@@ -1,13 +1,17 @@
 {
   "form": {
     "title": "Connect to a server",
-    "address": "Address",
-    "port": "Port",
-    "user": "User",
+    "search": "Host name, tag or user{'@'}address",
+    "unsaved": "Not a saved host: {user}{'@'}{address}, port {port}. To use another port, add it, as in :2222.",
     "password": "Password",
     "passwordMissing": "Type the password again: it was cleared after your last attempt.",
     "submit": "Connect",
-    "connecting": "Connecting…"
+    "connecting": "Connecting…",
+    "saveAsHost": "Save as host",
+    "noMatch": "No saved host matches. To connect to another server, type user{'@'}address.",
+    "noHosts": "No saved hosts yet. Type user{'@'}address to connect, or add a host.",
+    "toConnect": "to connect",
+    "toPassword": "to type the password"
   },
   "session": {
     "target": "{user}{'@'}{address}:{port}",
@@ -15,9 +19,9 @@
     "closeTab": "Close tab",
     "fontSmaller": "Smaller font",
     "fontLarger": "Larger font",
-    "clipboardHint": "Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V.",
     "fontSmallerSymbol": "A−",
-    "fontLargerSymbol": "A+"
+    "fontLargerSymbol": "A+",
+    "connectedAs": "Connected as. Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V."
   },
   "ended": {
     "closed": "Session closed.",

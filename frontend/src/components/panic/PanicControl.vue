@@ -13,17 +13,27 @@ const dialog = useTopModalDialog()
   <!-- A modal dialog makes all outside it inert, so the panic button moves in. It
        keeps its place on screen, and no dialog has to know of it (issue #17). -->
   <Teleport v-if="service" :to="dialog ?? 'body'" :disabled="!dialog">
-    <div :class="{ 'over-modal': dialog }">
+    <div class="panic" :class="{ 'over-modal': dialog }">
       <PanicBar :service="service" />
     </div>
   </Teleport>
 </template>
 
 <style scoped>
+/* What is in it takes its places in the header. */
+.panic {
+  display: contents;
+}
+
 .over-modal {
   position: fixed;
-  inset: 0 0 auto;
-  background: var(--surface);
+  inset: 8px 8px auto auto;
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  max-width: calc(100% - 16px);
   color: var(--text);
 }
 </style>

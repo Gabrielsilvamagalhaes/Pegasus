@@ -55,14 +55,9 @@ watch(stored, () => {
 
 <style scoped>
 section {
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-h2 {
-  margin: 0;
-  font-size: 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
 }
 
 .key {
@@ -74,21 +69,5 @@ h2 {
 .actions {
   display: flex;
   gap: 10px;
-}
-
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
-.danger,
-.failure {
-  color: var(--danger);
-}
-
-.failure {
-  overflow-wrap: anywhere;
 }
 </style>

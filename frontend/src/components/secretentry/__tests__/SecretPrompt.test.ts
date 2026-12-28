@@ -64,12 +64,12 @@ test('the window has the layer that mounts the guard', () => {
  * line here.
  */
 const passwordFields = {
-  '../../terminal/ConnectForm.vue': 1,
+  '../../terminal/TypedServerLogin.vue': 1,
   '../SavedSecretField.vue': 1,
   '../SecretPrompt.vue': 1,
 }
 /** The quick connection form closes only for a tab the user waits for untouched. */
-const unguarded = ['../../terminal/ConnectForm.vue']
+const unguarded = ['../../terminal/TypedServerLogin.vue']
 
 test('every password field of the frontend is known, and has a guard of its own', () => {
   const sources = import.meta.glob<string>(

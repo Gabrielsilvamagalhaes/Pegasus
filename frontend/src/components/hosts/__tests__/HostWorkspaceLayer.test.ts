@@ -40,7 +40,7 @@ test('a host with a saved password opens a tab with one click', async () => {
   expect(terminal.logins).toEqual([])
   expect(wrapper.find(prompt).exists()).toBe(false)
   expect(wrapper.find(panel).exists()).toBe(false)
-  expect(wrapper.get('[role=tab]').text()).toBe('web-1')
+  expect(wrapper.get('[role=tab]').text()).toContain('web-1')
   terminal.print('$ ')
   expect(screens[0]?.drawn).toBe('$ ')
 })
@@ -91,7 +91,7 @@ test.each(['[data-host=b] [name=connect]', '[data-host=b] [name=edit]'])(
     expect(workspace()).toBeDefined()
     expect(mounted.screens[0]?.disposed).toBe(false)
     await mounted.click('[data-tab] [name=activate-tab]')
-    expect(mounted.wrapper.find('.host-layer').exists()).toBe(opener.includes('edit'))
+    expect(mounted.wrapper.find('.host-layer').exists()).toBe(false)
   },
 )
 
@@ -123,9 +123,9 @@ test('a host picked while another connects connects on its own', async () => {
 test('a connection arriving behind a password prompt takes neither focus nor keys', async () => {
   const terminal = new DeferredTerminalService()
   const { credentials, wrapper, screens, click, submit } = await mountWindow(terminal)
-  await wrapper.get('[name=address]').setValue('203.0.113.7')
-  await wrapper.get('[name=user]').setValue('deploy')
-  await submit('.workspace form')
+  await wrapper.get('[name=server]').setValue('deploy@203.0.113.7')
+  await wrapper.get('form.login [name=password]').setValue('other')
+  await submit('form.login')
   await click('[data-host=a] [name=connect]')
   credentials.ask()
   await flushPromises()
@@ -182,4 +182,25 @@ test.each([
   credentials.ask({ questionId: 'q2' })
   await flushPromises()
   expect(wrapper.find(prompt).exists()).toBe(true)
+})
+
+test('an editor with something typed stays when the user picks a tab', async () => {
+  const mounted = await mountWindow()
+  await connectTo(mounted, 'a')
+  await mounted.click('[data-host=b] [name=edit]')
+  await mounted.wrapper.get('[name=host-name]').setValue('web-2')
+  await mounted.click('[data-tab] [name=activate-tab]')
+  expect(mounted.wrapper.get('.editor').text()).toContain('Changes not saved')
+  await mounted.click('.editor [name=close]')
+  expect(mounted.wrapper.find('.editor').exists()).toBe(false)
+})
+
+test('a server typed in New connection becomes the draft of a host', async () => {
+  const { hosts, wrapper, click, submit } = await mountWindow()
+  await wrapper.get('[name=server]').setValue('ops@10.0.0.3:2200')
+  await click('[name=save-as-host]')
+  expect(wrapper.get<HTMLInputElement>('[name=host-user]').element.value).toBe('ops')
+  await wrapper.get('[name=host-name]').setValue('cache')
+  await submit('#host-form')
+  expect(hosts.hosts.at(-1)).toMatchObject({ name: 'cache', address: '10.0.0.3', port: 2200 })
 })

@@ -20,10 +20,8 @@ watch(seen, (isRead) => emit('read', isRead))
 <template>
   <!-- biome-ignore format: a line end between the parts would be part of the command -->
   <pre ref="box"><template v-for="(part, index) in request.parts" :key="index"><mark v-if="part.escaped">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></pre>
-  <p>
-    {{ t('approval.size', { characters, lines }, lines) }}
-    <strong v-if="!seen">{{ t('approval.unread') }}</strong>
-  </p>
+  <p class="size">{{ t('approval.size', { characters, lines }, lines) }}</p>
+  <p v-if="!seen" class="unread">{{ t('approval.unread') }}</p>
   <p v-if="isEscaped">{{ t('approval.escaped') }}</p>
 </template>
 
@@ -37,13 +35,13 @@ pre {
   min-height: 3em;
   max-height: 40vh;
   margin: 0;
-  padding: 8px;
+  padding: 11px 14px;
   overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: 1px solid var(--agent);
+  border-radius: 10px;
   background: var(--surface);
   direction: ltr;
-  font-family: var(--font-terminal);
+  font: 600 16px / 1.5 var(--font-terminal);
   overflow-wrap: anywhere;
   unicode-bidi: bidi-override;
   user-select: text;
@@ -58,7 +56,12 @@ mark {
 
 p {
   flex: none;
-  margin: 0;
   color: var(--text-muted);
+  font-size: 12px;
+}
+
+.unread {
+  color: var(--text);
+  font-weight: 600;
 }
 </style>

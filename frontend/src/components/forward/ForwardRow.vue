@@ -22,16 +22,16 @@ const failureText = computed(() => {
     <strong>{{ forward.label }}</strong>
     <span class="route">{{ t('forward.list.route', { ...forward }) }}</span>
     <span class="state" :class="state" role="status">{{ t(`forward.state.${state}`) }}</span>
-    <button v-if="running" type="button" name="stop-forward" @click="emit('stop')">
+    <button v-if="running" type="button" class="small" name="stop-forward" @click="emit('stop')">
       {{ t('forward.list.stop') }}
     </button>
-    <button v-else type="button" name="start-forward" @click="emit('start')">
+    <button v-else type="button" class="small" name="start-forward" @click="emit('start')">
       {{ t('forward.list.start') }}
     </button>
-    <button type="button" name="edit-forward" @click="emit('edit')">
+    <button type="button" class="quiet small" name="edit-forward" @click="emit('edit')">
       {{ t('forward.list.edit') }}
     </button>
-    <button type="button" name="remove-forward" @click="emit('remove')">
+    <button type="button" class="quiet small" name="remove-forward" @click="emit('remove')">
       {{ t('forward.list.remove') }}
     </button>
     <p v-if="failureText" role="alert">{{ failureText }}</p>
@@ -42,17 +42,26 @@ const failureText = computed(() => {
 li {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px 6px;
   align-items: center;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+strong,
+.route {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
 }
 
 .route {
-  flex: 1;
-  overflow-wrap: anywhere;
   color: var(--text-muted);
-  font-family: var(--font-terminal);
+  font: 400 12px / 1.4 var(--font-terminal);
+}
+
+.state {
+  flex: 1;
 }
 
 .active {
@@ -66,13 +75,5 @@ p {
 
 p {
   flex-basis: 100%;
-  margin: 0;
-}
-
-button {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

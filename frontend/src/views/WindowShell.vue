@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useSidebarStore } from '../stores/window/useSidebarStore'
 import type { ShellRegion, ShellRegionEntry } from './shellRegions'
 
 const props = defineProps<{ entries: readonly ShellRegionEntry[] }>()
+
+const { t } = useI18n()
+const sidebarState = useSidebarStore()
 
 function contentOf(region: ShellRegion): Component[] {
   return props.entries.filter((entry) => entry.region === region).map((entry) => entry.content)
@@ -10,7 +15,7 @@ function contentOf(region: ShellRegion): Component[] {
 
 const header = contentOf('header')
 const sidebar = contentOf('sidebar')
-const tabs = contentOf('tabs')
+const notices = contentOf('notices')
 const workspace = contentOf('workspace')
 </script>
 
@@ -20,12 +25,25 @@ const workspace = contentOf('workspace')
       <component :is="content" v-for="(content, index) in header" :key="index" />
     </header>
     <div class="body">
-      <aside v-if="sidebar.length" data-region="sidebar">
+      <aside
+        v-if="sidebar.length"
+        data-region="sidebar"
+        :class="{ hidden: sidebarState.isHidden, over: sidebarState.isOver }"
+      >
         <component :is="content" v-for="(content, index) in sidebar" :key="index" />
       </aside>
+      <!-- Only over a narrow window: a click beside the sidebar takes it away. -->
+      <button
+        v-if="sidebarState.isOver"
+        type="button"
+        class="beside"
+        name="uncover-terminal"
+        :aria-label="t('window.uncover')"
+        @click="sidebarState.uncover()"
+      />
       <div class="main">
-        <div v-if="tabs.length" data-region="tabs">
-          <component :is="content" v-for="(content, index) in tabs" :key="index" />
+        <div v-if="notices.length" data-region="notices">
+          <component :is="content" v-for="(content, index) in notices" :key="index" />
         </div>
         <main data-region="workspace">
           <component :is="content" v-for="(content, index) in workspace" :key="index" />
@@ -46,20 +64,101 @@ const workspace = contentOf('workspace')
   height: 100%;
 }
 
+/* What opens from a button of the header takes a row of its own under it. */
+header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 8px;
+}
+
 /* min-* 0 lets the terminal shrink with the window instead of overflowing. */
 .body {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
 }
 
+aside {
+  display: flex;
+  flex: 0 0 264px;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 0 0 8px 8px;
+  overflow: hidden auto;
+}
+
+.hidden,
+.beside {
+  display: none;
+}
+
 .main {
   flex: 1;
   min-width: 0;
+  margin: 0 8px 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
 }
 
 main {
   flex: 1;
   min-height: 0;
+}
+
+/* The width of narrowWindow in useSidebarStore.ts. */
+@media (max-width: 760px) {
+  aside {
+    display: none;
+  }
+
+  .over {
+    position: absolute;
+    z-index: 50;
+    inset: 0 auto 0 0;
+    display: flex;
+    width: 280px;
+    padding-right: 8px;
+    border-right: 1px solid var(--border);
+    background: var(--surface-raised);
+  }
+
+  .beside {
+    position: absolute;
+    z-index: 49;
+    inset: 0;
+    display: block;
+    border: 0;
+    border-radius: 0;
+    background: rgb(18 22 31 / 60%);
+  }
+
+  .main {
+    margin: 0;
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+}
+</style>
+
+<!-- Not scoped: the panels belong to the features whose buttons are in the header. -->
+<style>
+.header-panel {
+  flex: 1 0 100%;
+  order: 1;
+  min-width: 0;
+  max-height: 45vh;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
 }
 </style>

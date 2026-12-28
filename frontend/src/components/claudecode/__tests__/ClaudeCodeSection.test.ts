@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
@@ -11,7 +12,7 @@ async function mountSection(service: FakeClaudeCodeService) {
   const clipboard = new FakeTerminalClipboard()
   const wrapper = mount(ClaudeCodeSection, {
     global: {
-      plugins: [createTranslations()],
+      plugins: [createPinia(), createTranslations()],
       provide: {
         [claudeCodeServiceKey as symbol]: service,
         [terminalClipboardKey as symbol]: clipboard,

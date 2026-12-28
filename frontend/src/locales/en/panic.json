@@ -15,5 +15,6 @@
     "block_not_saved": "The agent is blocked, but the block could not be saved: {detail}",
     "unblock_not_saved": "The agent stays blocked, because the change could not be saved: {detail}",
     "interrupt": "Ctrl+C did not reach every tab: {detail}"
-  }
+  },
+  "stopped": "Agent stopped"
 }

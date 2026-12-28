@@ -16,17 +16,17 @@ const store = useTabStore()
 <template>
   <!-- Hidden, never removed: the terminal keeps its scrollback and its size. -->
   <div class="panel" :class="{ hidden: !active }" :inert="!active" :data-panel="tab.tabId">
-    <SessionBar
-      :tab="tab"
-      @disconnect="service.close(tab.sessionId)"
-      @close-tab="store.close(service, tab.tabId)"
-    />
     <div class="terminal">
       <TerminalPane :session-id="tab.sessionId" :focused="active && !store.covered" />
       <div class="overlays">
         <component :is="layer" v-for="(layer, index) in overlays" :key="index" :tab="tab" />
       </div>
     </div>
+    <SessionBar
+      :tab="tab"
+      @disconnect="service.close(tab.sessionId)"
+      @close-tab="store.close(service, tab.tabId)"
+    />
   </div>
 </template>
 

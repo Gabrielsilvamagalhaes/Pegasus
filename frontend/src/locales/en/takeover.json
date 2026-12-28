@@ -24,5 +24,7 @@
     "no_agent": "The agent that opened this terminal has disconnected.",
     "not_clean": "The terminal was not handed back: something you typed was still on its way to the shell.",
     "unknown": "The terminal could not be handed back: {detail}"
-  }
+  },
+  "showMore": "Show all",
+  "showLess": "Show less"
 }

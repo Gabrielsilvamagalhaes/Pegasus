@@ -38,5 +38,12 @@
     "restore_unverified": "Replacing failed after the previous pegasus server was removed. A registration command took too long, so what is registered now is unknown.",
     "state_unknown": "Replacing failed and the state of the registration is unknown.",
     "unknown": "Claude Code could not be reached: {detail}"
+  },
+  "title": "Claude Code",
+  "row": {
+    "connected": "Claude Code connected",
+    "noAgent": "No agent connected",
+    "setUp": "Connect Claude Code",
+    "attention": "Claude Code needs attention"
   }
 }

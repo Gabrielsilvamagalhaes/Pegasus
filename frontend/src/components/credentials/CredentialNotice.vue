@@ -35,12 +35,4 @@ const noticeText = computed(() => {
   color: var(--danger);
   overflow-wrap: anywhere;
 }
-
-button {
-  padding: 2px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-}
 </style>

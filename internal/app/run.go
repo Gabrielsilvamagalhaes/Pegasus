@@ -59,11 +59,11 @@ func applicationOptions(assets fs.FS, raiser *mainWindowRaiser) application.Opti
 
 func mainWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Title:            "Pegasus",
-		Width:            windowWidth,
-		Height:           windowHeight,
-		MinWidth:         windowMinWidth,
-		MinHeight:        windowMinHeight,
+		Title:     "Pegasus",
+		Width:     windowWidth,
+		Height:    windowHeight,
+		MinWidth:  windowMinWidth,
+		MinHeight: windowMinHeight,
 		// The color of the window in base.css, so that starting shows no flash.
 		BackgroundColour: application.NewRGB(38, 46, 63),
 		URL:              "/",

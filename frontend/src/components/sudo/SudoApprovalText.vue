@@ -20,7 +20,6 @@ const isNotAlone = computed(() => props.request.reason.startsWith('sudo_not_alon
 
 <style scoped>
 p {
-  margin: 0;
   color: var(--text-muted);
 }
 

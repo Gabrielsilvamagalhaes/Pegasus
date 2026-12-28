@@ -29,10 +29,6 @@ const isWarning = (key: InputKey, count: number) => key === 'ctrl+d' || count > 
 </template>
 
 <style scoped>
-p {
-  margin: 0;
-}
-
 .warning {
   color: var(--danger);
 }

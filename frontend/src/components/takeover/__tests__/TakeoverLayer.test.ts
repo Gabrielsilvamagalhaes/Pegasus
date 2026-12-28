@@ -175,8 +175,8 @@ test('a hand-back that failed is explained and leaves the terminal with the user
 
 // happy-dom does not lay anything out, so this reads the rules.
 test('the terminal makes as much room as the banner takes', () => {
-  expect(/\.takeover \{[^}]*\bheight: (\w+);/.exec(bannerSource)?.[1]).toBe('64px')
+  expect(/\.takeover \{[^}]*\bheight: (\w+);/.exec(bannerSource)?.[1]).toBe('56px')
   expect(
     /:has\(> \.overlays > \.takeover\)\) \{\s*padding-top: (\w+);/.exec(bannerSource)?.[1],
-  ).toBe('64px')
+  ).toBe('56px')
 })

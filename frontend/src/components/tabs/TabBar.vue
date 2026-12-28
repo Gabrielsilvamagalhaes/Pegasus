@@ -3,6 +3,7 @@ import { useI18n } from 'vue-i18n'
 import { injectRequired } from '../../services/injectRequired'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
+import WindowIcon from '../icons/WindowIcon.vue'
 import TabItem from './TabItem.vue'
 import { type TabExtension, tabDecorationEntries } from './tabExtensions'
 
@@ -16,37 +17,64 @@ const store = useTabStore()
 </script>
 
 <template>
-  <div v-if="store.tabs.length" class="tabs" role="tablist" :aria-label="t('tabs.bar.title')">
-    <TabItem
-      v-for="tab in store.tabs"
-      :key="tab.tabId"
-      :tab="tab"
-      :active="tab.tabId === store.activeTabId"
-      :decorations="decorations"
-      @activate="store.activate(tab.tabId)"
-      @close="store.close(service, tab.tabId)"
-    />
-    <button
-      type="button"
-      name="new-tab"
-      :aria-label="t('tabs.bar.new')"
-      @click="store.showNewConnection()"
-    >
-      {{ t('tabs.bar.newSymbol') }}
-    </button>
-  </div>
+  <section class="tabs">
+    <div class="heading">
+      <h2>{{ t('tabs.bar.heading') }}</h2>
+      <button
+        type="button"
+        class="icon"
+        name="new-tab"
+        :aria-label="t('tabs.bar.new')"
+        :title="t('tabs.bar.new')"
+        @click="store.showNewConnection()"
+      >
+        <WindowIcon name="plus" :size="17" />
+      </button>
+    </div>
+    <p v-if="!store.tabs.length">{{ t('tabs.bar.empty') }}</p>
+    <div v-else class="list" role="tablist" aria-orientation="vertical" :aria-label="t('tabs.bar.title')">
+      <TabItem
+        v-for="tab in store.tabs"
+        :key="tab.tabId"
+        :tab="tab"
+        :active="tab.tabId === store.activeTabId"
+        :decorations="decorations"
+        @activate="store.activate(tab.tabId)"
+        @close="store.close(service, tab.tabId)"
+      />
+    </div>
+  </section>
 </template>
 
 <style scoped>
 .tabs {
-  display: flex;
-  border-bottom: 1px solid var(--border);
-  overflow-x: auto;
+  display: grid;
+  flex: none;
+  gap: 4px;
 }
 
-button {
-  padding: 5px 12px;
-  border: 0;
-  background: transparent;
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 12px;
+}
+
+h2 {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+p {
+  padding: 0 12px 6px;
+  color: var(--text-muted);
+}
+
+/* The hosts under it stay in reach, however many tabs there are. */
+.list {
+  display: grid;
+  gap: 2px;
+  max-height: 45vh;
+  overflow-y: auto;
 }
 </style>

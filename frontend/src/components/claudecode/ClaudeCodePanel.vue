@@ -6,13 +6,18 @@ import { useClaudeCodeRegistration } from '../../composables/claudecode/useClaud
 import { useFailureText } from '../../composables/useFailureText'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
+import { usePanelStore } from '../../stores/window/usePanelStore'
+import AgentClientsSection from '../agentclients/AgentClientsSection.vue'
+import WindowDialog from '../window/WindowDialog.vue'
 import ClaudeCodeNotice from './ClaudeCodeNotice.vue'
 import ClaudeCodeReplace from './ClaudeCodeReplace.vue'
+import ClaudeCodeRow from './ClaudeCodeRow.vue'
 
 const props = defineProps<{ service: ClaudeCodeService; clipboard: TerminalClipboard }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
+const panels = usePanelStore()
 const claudeCode = useClaudeCodeRegistration(props.service)
 const { registration, agentConnected, busy, failure, lostEntries } = claudeCode
 const { toggle, replace, refresh, dismiss } = claudeCode
@@ -54,15 +59,29 @@ const agentText = computed(() =>
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 const output = computed(() => failure.value?.params.output ?? '')
 const recoveries = useClaudeCodeRecoveries(failure, lostEntries)
+const needsAttention = computed(
+  () =>
+    failure.value !== null ||
+    recoveries.value.length > 0 ||
+    registration.value?.relayPath === '' ||
+    state.value === 'other_command' ||
+    state.value === 'other_scope',
+)
 </script>
 
 <template>
-  <section class="claude-code">
-    <span data-status="registration">{{ registrationText }}</span>
-    <span data-status="agent" :class="{ connected: agentConnected }">{{ agentText }}</span>
-    <button type="button" name="claude-code-toggle" :disabled="busy || !canToggle" @click="onToggleClick">
-      {{ buttonText }}
-    </button>
+  <ClaudeCodeRow
+    :attention="needsAttention"
+    :connected="agentConnected"
+    :registered="state === 'registered'"
+    @open="panels.isClaudeCodeOpen = true"
+  />
+  <!-- What it finds out by itself shows in the row. Only the user opens the dialog. -->
+  <WindowDialog v-model:open="panels.isClaudeCodeOpen" :title="t('claudecode.title')">
+    <div class="status">
+      <span data-status="registration">{{ registrationText }}</span>
+      <span data-status="agent" :class="{ connected: agentConnected }">{{ agentText }}</span>
+    </div>
     <ClaudeCodeNotice
       :registration="registration"
       :failure-text="failureText"
@@ -81,35 +100,32 @@ const recoveries = useClaudeCodeRecoveries(failure, lostEntries)
         @cancel="confirming = false"
       />
     </ClaudeCodeNotice>
-  </section>
+    <button
+      type="button"
+      class="toggle"
+      name="claude-code-toggle"
+      :disabled="busy || !canToggle"
+      @click="onToggleClick"
+    >
+      {{ buttonText }}
+    </button>
+    <AgentClientsSection />
+  </WindowDialog>
 </template>
 
 <style scoped>
-.claude-code {
-  position: relative;
+.status {
   display: flex;
-  gap: 12px;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  gap: 4px 16px;
   color: var(--text-muted);
 }
 
 .connected {
-  color: var(--you);
+  color: var(--agent);
 }
 
-button {
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 2px 10px;
-  cursor: pointer;
-}
-
-button:disabled {
-  cursor: default;
-  opacity: 0.6;
+.toggle {
+  justify-self: start;
 }
 </style>

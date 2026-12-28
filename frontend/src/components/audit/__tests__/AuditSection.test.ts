@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { auditEntry, FakeAuditService } from '../../../services/audit/__tests__/FakeAuditService'
@@ -9,7 +10,7 @@ test('opens and closes the log without moving the focus into it', async () => {
   const wrapper = mount(AuditSection, {
     attachTo: document.body,
     global: {
-      plugins: [createTranslations()],
+      plugins: [createPinia(), createTranslations()],
       provide: { [auditServiceKey as symbol]: new FakeAuditService([auditEntry()]) },
     },
   })
@@ -26,6 +27,8 @@ test('opens and closes the log without moving the focus into it', async () => {
 })
 
 test('shows nothing without the service', () => {
-  const wrapper = mount(AuditSection, { global: { plugins: [createTranslations()] } })
+  const wrapper = mount(AuditSection, {
+    global: { plugins: [createPinia(), createTranslations()] },
+  })
   expect(wrapper.find('button').exists()).toBe(false)
 })

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useHostFormSection } from '../../composables/hosts/useHostForm'
 import { useHostPolicy } from '../../composables/policy/useHostPolicy'
 import { useFailureText } from '../../composables/useFailureText'
 import type { PolicyService } from '../../services/policy/policyService'
@@ -12,26 +13,30 @@ const props = defineProps<{ host: Host; service: PolicyService }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { saved, typed, ready, failure, chooseLevel, saveAllowlist, restoreAllowlist } =
-  useHostPolicy(props.service, props.host.id)
+const { saved, level, typed, ready, failure, refresh, restoreAllowlist } = useHostPolicy(
+  props.service,
+  useHostFormSection(),
+  props.host.id,
+)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
+
+// A host whose new user can be root lost automatic, and with any other login it lost
+// the lines of the user (issue #15).
+watch(() => JSON.stringify([props.host.user, props.host.address, props.host.port]), refresh)
 </script>
 
 <template>
-  <section>
-    <h2>{{ t('policy.title') }}</h2>
+  <section :aria-label="t('policy.title')">
     <template v-if="saved">
       <PolicyLevelChoice
-        :level="saved.level"
+        v-model="level"
         :can-be-automatic="saved.canBeAutomatic"
         :disabled="!ready"
-        @choose="chooseLevel"
       />
       <PolicyAllowlistEditor
-        v-if="saved.level === 'allowlist'"
+        v-if="level === 'allowlist'"
         v-model="typed"
         :disabled="!ready"
-        @save="saveAllowlist"
         @restore="restoreAllowlist"
       />
     </template>
@@ -42,20 +47,6 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 <style scoped>
 section {
   display: grid;
-  gap: 12px;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.failure {
-  margin: 0;
-  color: var(--danger);
-  overflow-wrap: anywhere;
+  gap: 18px;
 }
 </style>

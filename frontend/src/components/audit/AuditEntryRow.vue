@@ -62,7 +62,6 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 0;
 }
 
 time,

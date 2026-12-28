@@ -18,17 +18,19 @@ onMounted(() => firstInput.value?.focus())
     {{ t('hosts.form.name') }}
     <input ref="firstInput" v-model="inputs.name" name="host-name" spellcheck="false" />
   </label>
+  <div class="endpoint">
   <label>
     {{ t('hosts.form.address') }}
-    <input v-model="inputs.address" name="host-address" spellcheck="false" />
+    <input v-model="inputs.address" name="host-address" class="code" spellcheck="false" />
   </label>
   <label>
     {{ t('hosts.form.port') }}
-    <input v-model="inputs.port" name="host-port" inputmode="numeric" />
+    <input v-model="inputs.port" name="host-port" class="code" inputmode="numeric" />
   </label>
+  </div>
   <label>
     {{ t('hosts.form.user') }}
-    <input v-model="inputs.user" name="host-user" spellcheck="false" />
+    <input v-model="inputs.user" name="host-user" class="code" spellcheck="false" />
   </label>
   <label>
     {{ t('hosts.form.tags') }}
@@ -39,16 +41,17 @@ onMounted(() => firstInput.value?.focus())
 <style scoped>
 label {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   color: var(--text-muted);
 }
 
-input {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-raised);
-  color: var(--text);
+.endpoint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px;
+  gap: 12px;
+}
+
+.code {
+  font-family: var(--font-terminal);
 }
 </style>

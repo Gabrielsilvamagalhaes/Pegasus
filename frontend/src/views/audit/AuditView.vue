@@ -22,7 +22,7 @@ function onHostChange(event: Event): void {
 </script>
 
 <template>
-  <section class="audit" :aria-label="t('audit.title')">
+  <section class="audit header-panel" :aria-label="t('audit.title')">
     <div class="bar">
       <label>
         {{ t('audit.host') }}
@@ -31,30 +31,28 @@ function onHostChange(event: Event): void {
           <option v-for="host in hosts" :key="host.id" :value="host.id">{{ host.name }}</option>
         </select>
       </label>
-      <button type="button" name="reload-audit" @click="reload">{{ t('audit.reload') }}</button>
+      <button type="button" class="small" name="reload-audit" @click="reload">{{ t('audit.reload') }}</button>
     </div>
-    <p v-if="failureText" role="alert">{{ failureText }}</p>
+    <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <p v-if="isEmpty">{{ t('audit.empty') }}</p>
     <ul>
       <AuditEntryRow v-for="entry in entries" :key="entry.id" :entry="entry" />
     </ul>
-    <button v-if="hasOlder" type="button" name="older-audit" :disabled="loading" @click="loadOlder">
+    <button v-if="hasOlder" type="button" class="small" name="older-audit" :disabled="loading" @click="loadOlder">
       {{ t('audit.older') }}
     </button>
   </section>
 </template>
 
 <style scoped>
-/* It takes room of its own instead of covering a question to the user. */
 .audit {
-  max-height: 45vh;
-  padding: 8px 12px;
-  overflow-y: auto;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-raised);
+  display: grid;
+  gap: 10px;
+  justify-items: start;
 }
 
-.bar {
+.bar,
+label {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -62,17 +60,10 @@ function onHostChange(event: Event): void {
 }
 
 ul {
-  margin: 0;
+  display: grid;
+  gap: 10px;
+  width: 100%;
   padding: 0;
   list-style: none;
-}
-
-select,
-button {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: inherit;
 }
 </style>

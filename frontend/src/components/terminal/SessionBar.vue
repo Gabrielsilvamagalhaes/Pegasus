@@ -1,45 +1,41 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
-import { injectRequired } from '../../services/injectRequired'
-import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
 import type { SessionTab } from '../../types/tabs/tab'
+import WindowIcon from '../icons/WindowIcon.vue'
+import { type TabExtension, tabActionEntries } from '../tabs/tabExtensions'
+import FontSizeButtons from './FontSizeButtons.vue'
 
-defineProps<{ tab: SessionTab }>()
+withDefaults(defineProps<{ tab: SessionTab; actions?: readonly TabExtension[] }>(), {
+  actions: () => tabActionEntries,
+})
 const emit = defineEmits<{ disconnect: []; closeTab: [] }>()
 
 const { t } = useI18n()
-const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
 </script>
 
 <template>
   <div class="bar">
-    <span class="target" :title="t('terminal.session.clipboardHint')">
-      {{ t('terminal.session.target', { ...tab }) }}
+    <span class="fact" :title="t('terminal.session.connectedAs')">
+      <WindowIcon name="user" :size="14" />
+      <span class="value">{{ t('terminal.session.target', { ...tab }) }}</span>
     </span>
+    <span v-if="tab.endReason" class="ended" role="status">
+      {{ t(`terminal.ended.${tab.endReason}`) }}
+    </span>
+    <span class="space" />
+    <component :is="action" v-for="(action, index) in actions" :key="index" :tab="tab" />
+    <FontSizeButtons />
     <button
+      v-if="tab.endReason"
       type="button"
-      name="font-smaller"
-      :aria-label="t('terminal.session.fontSmaller')"
-      @click="fontSize.apply('fontSmaller')"
+      class="quiet small"
+      name="close-session-tab"
+      @click="emit('closeTab')"
     >
-      {{ t('terminal.session.fontSmallerSymbol') }}
+      {{ t('terminal.session.closeTab') }}
     </button>
-    <button
-      type="button"
-      name="font-larger"
-      :aria-label="t('terminal.session.fontLarger')"
-      @click="fontSize.apply('fontLarger')"
-    >
-      {{ t('terminal.session.fontLargerSymbol') }}
-    </button>
-    <template v-if="tab.endReason">
-      <span role="status">{{ t(`terminal.ended.${tab.endReason}`) }}</span>
-      <button type="button" name="close-session-tab" @click="emit('closeTab')">
-        {{ t('terminal.session.closeTab') }}
-      </button>
-    </template>
-    <button v-else type="button" name="disconnect" @click="emit('disconnect')">
+    <button v-else type="button" class="quiet small" name="disconnect" @click="emit('disconnect')">
+      <WindowIcon name="leave" :size="15" />
       {{ t('terminal.session.disconnect') }}
     </button>
   </div>
@@ -48,25 +44,49 @@ const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
 <style scoped>
 .bar {
   display: flex;
-  gap: 12px;
+  flex: none;
+  gap: 4px 6px;
   align-items: center;
+  min-height: 44px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   background: var(--surface-raised);
 }
 
-.target {
-  flex: 1;
+.fact {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-width: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--surface-selected);
+}
+
+.value {
   overflow: hidden;
-  font-family: var(--font-terminal);
+  font: 400 12px / 1.4 var(--font-terminal);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-button {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
+.ended {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space {
+  flex: 1;
+}
+
+/* A short window gives its rows to the terminal. */
+@media (max-height: 460px) {
+  .bar {
+    min-height: 34px;
+    padding: 2px 6px;
+  }
 }
 </style>

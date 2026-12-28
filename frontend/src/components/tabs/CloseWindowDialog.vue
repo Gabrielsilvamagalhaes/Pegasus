@@ -32,24 +32,9 @@ onBeforeUnmount(stopListening)
 </template>
 
 <style scoped>
-dialog {
-  max-width: min(420px, 100% - 32px);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-raised);
-  color: var(--text);
-}
-
 .actions {
   display: flex;
   gap: 10px;
   justify-content: flex-end;
-}
-
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
 }
 </style>

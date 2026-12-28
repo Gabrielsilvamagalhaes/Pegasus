@@ -17,9 +17,12 @@
   "message": "Message to the agent, if you deny it",
   "always": {
     "allow": "Always allow on this host",
-    "effect": "\"Always allow\" runs it now and, once it ran, adds exactly this line to the allowlist of {host}. The agent can then run it there again without asking, until you remove the line in the settings of the host.",
-    "caution": "The same line can do something else later: a script can change, and so can the directory it runs in.",
-    "unavailable": "It cannot be always allowed. {reason}"
+    "effect": "\"Always allow\" runs it now, and from then on without asking.",
+    "caution": "The same line can do something else later.",
+    "unavailable": "It cannot be always allowed. {reason}",
+    "whatItAllows": "What it allows",
+    "showLess": "Show less",
+    "details": "Once it ran, Pegasus adds exactly this line to the allowlist of {host}. The agent can then run it there again without asking, until you remove the line in the settings of the host. A script can change, and so can the directory it runs in."
   },
   "size": "{characters} characters in {lines} line. | {characters} characters in {lines} lines.",
   "unread": "Scroll to the end to approve it.",
@@ -34,9 +37,9 @@
   },
   "overview": {
     "title": "Approvals",
-    "button": "Approvals | Approvals: 1 waiting | Approvals: {count} waiting",
     "empty": "The agent is not waiting for you.",
-    "show": "Show {name}"
+    "show": "Show {name}",
+    "waiting": "{count} waiting"
   },
   "timeout": {
     "label": "Deny a request I do not answer after",

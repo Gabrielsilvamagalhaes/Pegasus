@@ -76,34 +76,8 @@ form {
   color: var(--text-muted);
 }
 
-.secret input {
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-raised);
-  color: var(--text);
-}
-
 .actions {
   display: flex;
   gap: 10px;
-}
-
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
-button[type='submit'] {
-  border-color: var(--you);
-  background: var(--you);
-  color: var(--text-on-color);
-  font-weight: 600;
-}
-
-button:disabled {
-  opacity: 0.6;
 }
 </style>

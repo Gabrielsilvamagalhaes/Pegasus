@@ -32,16 +32,15 @@ async function onCopyCommandClick(): Promise<void> {
 </template>
 
 <style scoped>
-p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 pre {
   width: 100%;
   max-height: 160px;
   margin: 0;
+  padding: 10px 12px;
   overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: 400 12px / 1.5 var(--font-terminal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;

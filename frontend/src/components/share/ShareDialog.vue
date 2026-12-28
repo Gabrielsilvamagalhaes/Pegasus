@@ -51,30 +51,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
-dialog {
-  max-width: min(560px, 100% - 32px);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-raised);
-  color: var(--text);
-  white-space: normal;
-}
-
 dialog[open] {
   display: grid;
   gap: 14px;
-}
-
-h2 {
-  margin: 0;
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-
-.failure {
-  margin: 0;
-  color: var(--danger);
-  overflow-wrap: anywhere;
 }
 
 .actions {
@@ -83,18 +62,7 @@ h2 {
   justify-content: flex-end;
 }
 
-button {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: transparent;
-}
-
 button[name='confirm-share'] {
   border-color: var(--you);
-}
-
-button:disabled {
-  opacity: 0.6;
 }
 </style>

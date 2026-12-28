@@ -172,17 +172,17 @@ test('an answer that came too late does not open the keyboard', async () => {
 
 test('no other field gets keys until the user picks one', async () => {
   const mounted = await mountOpenTab()
-  const filter = mounted.wrapper.get<HTMLInputElement>('[name=name-filter]').element
+  const filter = mounted.wrapper.get<HTMLInputElement>('[name=host-filter]').element
   filter.focus()
   await askAsAgent(mounted)
   await typeKeys('s3c')
-  await pointAt(mounted, '[name=name-filter]')
+  await pointAt(mounted, '[name=host-filter]')
   await typeKeys('r')
   await endByItself(mounted)
   filter.focus()
   await typeKeys('et\n')
   expect(filter.value).toBe('')
-  await pointAt(mounted, '[name=name-filter]')
+  await pointAt(mounted, '[name=host-filter]')
   await typeKeys('web')
   expect(filter.value).toBe('web')
   expect(mounted.wrapper.find(interruption).exists()).toBe(false)

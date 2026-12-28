@@ -15,16 +15,12 @@ async function loadedStore() {
 
 const names = (hosts: { name: string }[]) => hosts.map((host) => host.name)
 
-test('filters by name and by tag, without case', async () => {
+test('filters by name, tag and target', async () => {
   const { store } = await loadedStore()
-  expect(store.allTags).toEqual(['db', 'Prod'])
-  store.nameFilter = ' WEB '
+  store.filter = ' WEB '
   expect(names(store.visibleHosts)).toEqual(['web-1'])
-  store.nameFilter = ''
-  store.tagFilter = 'prod'
+  store.filter = 'prod'
   expect(names(store.visibleHosts)).toEqual(['db-1', 'web-1'])
-  store.tagFilter = 'db'
-  expect(names(store.visibleHosts)).toEqual(['db-1'])
 })
 
 test('saving creates or updates and reloads', async () => {
@@ -38,17 +34,15 @@ test('saving creates or updates and reloads', async () => {
   expect(store.hosts).toHaveLength(3)
 })
 
-test('removing forgets the selection and a tag nobody has', async () => {
+test('removing forgets the selection', async () => {
   const { store, service } = await loadedStore()
   const [database] = store.hosts
   if (!database) throw new Error('fixture is empty')
-  store.tagFilter = 'db'
   store.requestConnect(database)
   store.openEditor(database)
   await store.remove(service, database.id)
   expect(store.requested).toBeNull()
   expect(store.editing).toBeNull()
-  expect(store.tagFilter).toBe('')
   expect(names(store.visibleHosts)).toEqual(['web-1'])
 })
 
@@ -61,14 +55,6 @@ test('failures are kept for the list, and thrown for the form', async () => {
   expect(store.failure?.detail).toBe('disk full')
   expect(store.hosts).toHaveLength(2)
   await expect(store.save(service, 'a', savedHosts()[0] as never)).rejects.toBe(service.error)
-})
-
-test('the tag filter follows the spelling the options show', async () => {
-  const { store, service } = await loadedStore()
-  store.tagFilter = 'Prod'
-  await store.remove(service, 'b')
-  expect(store.allTags).toContain(store.tagFilter)
-  expect(names(store.visibleHosts)).toEqual(['db-1'])
 })
 
 test('asking to connect closes the editor', async () => {
