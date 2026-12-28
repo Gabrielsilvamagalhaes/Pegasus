@@ -39,6 +39,13 @@ test('says beforehand that the user types the password of a line with more in it
   expect(wrapper.text()).not.toContain('Pegasus types the one you saved')
 })
 
+test('says both when sudo may also be unlocked still', async () => {
+  const wrapper = await mountPrompt('sudo_not_alone_ticket_left')
+  expect(wrapper.text()).toContain('Sudo may still be unlocked in this session')
+  expect(wrapper.text()).toContain('This line has more in it than one plain sudo command')
+  expect(wrapper.text()).not.toContain('Pegasus types the one you saved')
+})
+
 test('can only be approved once the command was read', async () => {
   vi.useFakeTimers()
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)

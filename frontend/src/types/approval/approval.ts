@@ -20,7 +20,8 @@ export interface ApprovalPart {
  * Why the user is asked where they may not expect it, or empty: approval.Reason in
  * Go. Each has a message under `approval.reasons`.
  */
-export type ApprovalReason = '' | 'hidden_command' | 'sudo_ticket_left' | 'sudo_not_alone'
+export type ApprovalReason =
+  '' | 'hidden_command' | 'sudo_ticket_left' | 'sudo_not_alone' | 'sudo_not_alone_ticket_left'
 
 /** Something the agent waits to do in a session until the user decides. */
 export interface ApprovalRequest {
