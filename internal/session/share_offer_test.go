@@ -3,6 +3,7 @@ package session_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,13 +88,13 @@ func TestTheUserChoosesAmongTheirTabsOnThatHost(t *testing.T) {
 
 func TestAnOfferTellsInWhichTabACommandRuns(t *testing.T) {
 	finish := make(chan struct{})
-	desk := tabDesk(t, func(string, func(string)) int { <-finish; return 0 })
+	desk := tabDesk(t, func(_ string, print func(string)) int { print("making"); <-finish; return 0 })
 	defer close(finish)
 	busy, free := desk.id, desk.openTab(t)
 	desk.share(t, commandOwner)
 	desk.handBack(t)
 	go func() { _, _ = desk.RunCommand(t.Context(), commandOwner, busy, "make") }()
-	eventually(t, "the command", func() bool { return desk.isHeldUp(t, busy) })
+	eventually(t, "the command", func() bool { return strings.HasSuffix(desk.observer.Output(), "making") })
 	if err := desk.StopSharing(busy); err != nil {
 		t.Fatal(err)
 	}
