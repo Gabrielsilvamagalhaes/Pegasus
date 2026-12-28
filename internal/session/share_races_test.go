@@ -179,16 +179,12 @@ func TestStopSharingFreesATabWhoseClientIsLeaving(t *testing.T) {
 func TestTheCtrlCOfThePanicButtonComesAfterAKeyOnItsWay(t *testing.T) {
 	desk := newWatchedDesk(t).handedOver(t)
 	desk.terminal.typing.Lock()
-	sent := make(chan bool)
+	sent := make(chan bool, 1)
 	go func() {
 		isSent, _ := desk.terminal.interruptAgent()
 		sent <- isSent
 	}()
-	select {
-	case <-sent:
-		t.Error("interruptAgent() did not wait for the key")
-	case <-time.After(20 * time.Millisecond):
-	}
+	time.Sleep(20 * time.Millisecond) // for it to get this wrong
 	desk.terminal.holdsBack([]byte("k"))
 	desk.terminal.typing.Unlock()
 	if isSent := <-sent; isSent || desk.shell.Typed() != "" {

@@ -76,7 +76,7 @@ func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
 		answer func(*ApprovalService, approval.ID) error
 		want   approval.Decision
 	}{
-		"once":   {func(s *ApprovalService, id approval.ID) error { return s.ApproveOnce(id) }, approval.Decision{Verdict: approval.Approved}},
+		"once": {func(s *ApprovalService, id approval.ID) error { return s.ApproveOnce(id) }, approval.Decision{Verdict: approval.Approved}},
 		"a tab": {
 			func(s *ApprovalService, id approval.ID) error { return s.ApproveTab(id, "mine") },
 			approval.Decision{Verdict: approval.Approved, Tab: "mine"},
