@@ -313,3 +313,16 @@ func TestWhoIsStillOnTheTerminal(t *testing.T) {
 		}
 	}
 }
+
+// The shell is free and sudo has no ticket, and still nobody knows who got the password.
+func TestNoCommandBeginsWhileADeliveryIsOpen(t *testing.T) {
+	terminal, _ := agentTerminal(phaseIdle)
+	terminal.ticket, terminal.delivery.isOpen = ticketGone, true
+	if _, err := terminal.begin(t.Context(), "one", "ls"); !errors.Is(err, ErrTerminalBusy) {
+		t.Errorf("begin() error = %v, want ErrTerminalBusy", err)
+	}
+	terminal.delivery.isOpen = false
+	if _, err := terminal.begin(t.Context(), "one", "ls"); err != nil {
+		t.Errorf("begin() error = %v once it is known, want it to begin", err)
+	}
+}
