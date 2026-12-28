@@ -25,8 +25,9 @@ const (
 	// shows a prompt: a program, or a shell in its place. After "exec bash", or
 	// when the shell lost its prompt hook, the terminal never goes back.
 	BlockOtherPrompt HandBackBlock = "other_prompt"
-	// BlockLineWaiting means that a line waited for the shell when it showed its
-	// prompt. The shell runs it next.
+	// BlockLineWaiting means that keys waited for the shell when it showed its
+	// prompt. A line among them runs next, and brings another prompt. Keys that were
+	// no line bring none, and the one after Ctrl+C will do.
 	BlockLineWaiting HandBackBlock = "line_waiting"
 	// BlockPromptUnknown means that something changed the hooks the shell tells
 	// about its prompt with. They are back since, so the next prompt will do.

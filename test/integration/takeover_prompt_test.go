@@ -192,6 +192,25 @@ func TestTakeoverEndsWithAnEmptyLineAfterAChangeOfTheHooks(t *testing.T) {
 	})
 }
 
+// Keys that the shell found waiting at its prompt need not be a line that it runs
+// next. When they are not, no other prompt comes by itself, and Ctrl+C brings one,
+// as the banner says under takeover.blocked.line_waiting.
+func TestTakeoverEndsWithCtrlCAfterKeysThatWereNoLine(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := login(t, server, user)
+		desk.expectRun(t, "echo ready", "ready", 0)
+		desk.press(t, "sleep 0.3\rk\x15")
+		desk.awaitBlock(t, session.BlockLineWaiting)
+		time.Sleep(300 * time.Millisecond)
+		desk.expectNotHandedBack(t, session.BlockLineWaiting)
+		desk.press(t, "\x03")
+		check(t, WaitFor(t.Context(), "the prompt after Ctrl+C", func(context.Context) error {
+			return desk.agents.HandBack(desk.id)
+		}))
+		desk.expectRun(t, "echo next", "next", 0)
+	})
+}
+
 // expectOnlyEnters checks that nothing but Enter got to the "cat -v" that wrote
 // file. The user of these tests presses Enter at any moment: one that arrives
 // while the line editor still reads keeps its carriage return, which cat -v
