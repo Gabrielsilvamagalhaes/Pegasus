@@ -81,6 +81,8 @@ func newAgentFixture(t *testing.T, observer session.Observer) *agentFixture {
 	sources := session.NewHostPasswords(f.secrets, f.prompter)
 	hosts := session.NewHostSessions(FakeSavedHosts{}, f.registry, sources)
 	f.AgentSessions = session.NewAgentSessions(f.access, hosts, f.registry).WithClock(f.clock)
+	f.Connect("one")
+	f.Connect("two")
 	f.OnClosed(func(closed session.ClosedByAgent) { f.closed = append(f.closed, closed.SessionID) })
 	return f
 }

@@ -85,7 +85,7 @@ func (d *panicDesk) connect(t *testing.T, database *sqlitedb.Database, approvals
 		WithShellIntegration(d.hosts)
 	sessions := session.NewAgentSessions(d.hosts, hostSessions, d.registry)
 	d.agents = sessions
-	d.agent = connectAgent(t, mcp.Setup{
+	d.agent = connectAgent(t, sessions, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
 		},

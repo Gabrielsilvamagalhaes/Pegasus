@@ -48,7 +48,7 @@ func composedBridge(t *testing.T, emit func(string, ...any) bool) (dependencies,
 		notifier: NewDesktopNotifier(&FakeNotificationSender{}),
 	}
 	t.Cleanup(deps.registry.Sessions().CloseAll)
-	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, FakeHostSources{})
+	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, FakeHostSources{}).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	composeAgentBridge(&deps, database, emit, &windowFocus{})
 	t.Cleanup(func() {
@@ -58,6 +58,7 @@ func composedBridge(t *testing.T, emit func(string, ...any) bool) (dependencies,
 	if err != nil || deps.hosts.SetAgentAllowed(t.Context(), saved.ID, true) != nil {
 		t.Fatalf("the host was not saved: %v", err)
 	}
+	deps.agentSessions.Connect("agent")
 	id, err := deps.agentSessions.Open(t.Context(), "agent", saved.ID)
 	if err != nil {
 		t.Fatal(err)

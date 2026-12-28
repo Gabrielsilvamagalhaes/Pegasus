@@ -200,7 +200,7 @@ func (a *relayAgent) expectNoAccess(t *testing.T, id session.ID) {
 	for tool, input := range inputs(id) {
 		output := map[string]any{}
 		got, invented := a.call(t, tool, input, &output), a.call(t, tool, inputs("no-such-session")[tool], &output)
-		if got != invented || !strings.Contains(got, "belongs to the connection that opened it") {
+		if got != invented || !strings.Contains(got, "belongs to one connection") {
 			t.Errorf("%s = %q and %q for an invented ID, want the same refusal", tool, got, invented)
 		}
 	}

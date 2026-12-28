@@ -35,7 +35,7 @@ func newAuditedDesk(t *testing.T, server *Server, path string) *commandDesk {
 	passwords := session.NewHostPasswords(secrets, &typingUser{password: vault.Secret(TestPassword)})
 	hostSessions := session.NewHostSessions(desk.hosts, registry, passwords).WithShellIntegration(desk.hosts)
 	sessions := session.NewAgentSessions(desk.hosts, hostSessions, registry)
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, sessions, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
 		},

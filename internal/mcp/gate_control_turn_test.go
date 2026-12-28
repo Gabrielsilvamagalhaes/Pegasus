@@ -85,8 +85,9 @@ func TestAKeyAfterTheGateLookedKeepsTheSessionOpen(t *testing.T) {
 	desk := (*commandDesk)(nil)
 	desk = newCommandDesk(t, repeating).openReady(t)
 	agent := serve(t, Setup{
-		Tools: []Tool{NewOpenSessionTool(desk.sessions), NewCloseSessionTool(desk.sessions)},
-		Gates: []Gate{NewControlGate(desk.sessions), FakeCloseKeyGate{Press: func() { desk.press(t, "k") }}},
+		Tools:     []Tool{NewOpenSessionTool(desk.sessions), NewCloseSessionTool(desk.sessions)},
+		Gates:     []Gate{NewControlGate(desk.sessions), FakeCloseKeyGate{Press: func() { desk.press(t, "k") }}},
+		Observers: []ClientObserver{NewSessionReleaser(desk.sessions)},
 	}).connect(t)
 	desk.id = answered[OpenSessionOutput](t, call(t, agent, OpenSessionName, OpenSessionInput{HostID: desk.hostID})).SessionID
 	expectRefusal(t, call(t, agent, CloseSessionName, CloseSessionInput{SessionID: desk.id}), closeRefusedText)

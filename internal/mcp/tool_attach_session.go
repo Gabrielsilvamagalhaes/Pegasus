@@ -38,6 +38,8 @@ const (
 		"unanswered or cancelled a moment ago. Wait up to %.0f seconds, and ask the user how to go on."
 	tooManySharedFormat = "No tab was shared: agents have %d sessions, which is the limit. " +
 		"Close one with close_session, or ask the user to close a tab."
+	ownSharedFormat = "No tab was shared: you have %d sessions, which is the limit for one agent. " +
+		"Close one with close_session, or ask the user to close a tab."
 	attachEndedText = "No tab was shared: the tab ended, or can no longer be shared. Ask the user before trying again."
 )
 
@@ -164,6 +166,8 @@ func attachFailure(err error) error {
 		return &AgentError{Message: fmt.Sprintf(attachRefusedFormat, session.AgentHostCooldown.Seconds())}
 	case errors.Is(err, session.ErrTooManyAgentSessions), isRefused && refused.Refusal == session.ShareTooMany:
 		return &AgentError{Message: fmt.Sprintf(tooManySharedFormat, session.MaxAgentSessions)}
+	case errors.Is(err, session.ErrTooManyClientSessions), isRefused && refused.Refusal == session.ShareAgentFull:
+		return &AgentError{Message: fmt.Sprintf(ownSharedFormat, session.MaxAgentSessionsPerClient)}
 	case isRefused, errors.Is(err, session.ErrNoTabChosen), errors.Is(err, session.ErrUnknownSession), errors.Is(err, approval.ErrClosed):
 		return &AgentError{Message: attachEndedText}
 	default:

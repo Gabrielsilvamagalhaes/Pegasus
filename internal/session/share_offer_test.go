@@ -30,8 +30,8 @@ func (d *commandDesk) offerFails(t *testing.T, want error) {
 func (d *commandDesk) offered(t *testing.T, offer *session.TabOffer, owner session.OwnerID) []session.ID {
 	t.Helper()
 	question, ids := d.OfferedTabs(offer.Anchor()), []session.ID{}
-	if question.Client.ID != owner || question.Client.ConnectedAt.IsZero() {
-		t.Errorf("OfferedTabs() is of the client %+v, want %q", question.Client, owner)
+	if question.Client != owner {
+		t.Errorf("OfferedTabs() is of the client %q, want %q", question.Client, owner)
 	}
 	for _, tab := range question.Tabs {
 		ids = append(ids, tab.ID)
@@ -81,7 +81,7 @@ func TestTheUserChoosesAmongTheirTabsOnThatHost(t *testing.T) {
 		t.Errorf("Accept() error = %v, want the first shared alone", err)
 	}
 	offer.Close(session.OfferAnswered)
-	if got := desk.OfferedTabs(offer.Anchor()); len(got.Tabs) != 0 || got.Client.ID != "" {
+	if got := desk.OfferedTabs(offer.Anchor()); len(got.Tabs) != 0 || got.Client != "" {
 		t.Errorf("OfferedTabs() = %+v after the answer, want nothing to choose", got)
 	}
 }

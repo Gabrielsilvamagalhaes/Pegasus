@@ -5,22 +5,13 @@ import (
 	"log/slog"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
 // Failures of sharing a tab, translated under errors in locales/en/share.json. The
 // reasons in session.ShareRefusal bring their own codes.
 const codeShareFailure ErrorCode = "share.unknown"
-
-// ShareAgent is a connected agent that the user can share a tab with.
-//
-//	ShareAgent{ID: "K7Q2...", ConnectedAt: 1798362000000, Sessions: 1}
-type ShareAgent struct {
-	ID session.OwnerID `json:"id"`
-	// ConnectedAt is in milliseconds since 1970.
-	ConnectedAt int64 `json:"connectedAt"`
-	Sessions    int   `json:"sessions"`
-}
 
 // OfferedTab is a tab of the user that an agent could get.
 //
@@ -33,50 +24,50 @@ type OfferedTab struct {
 
 // AttachQuestion is who asks for a tab, and which ones the user can choose from.
 //
-//	AttachQuestion{Agent: ShareAgent{ID: "K7Q2..."}, Tabs: []OfferedTab{{ID: id}}}
+//	AttachQuestion{Agent: AgentClient{ID: "K7Q2..."}, Tabs: []OfferedTab{{ID: id}}}
 type AttachQuestion struct {
-	Agent ShareAgent   `json:"agent"`
+	Agent AgentClient  `json:"agent"`
 	Tabs  []OfferedTab `json:"tabs"`
 }
 
 // sharedSessions is the part of session.AgentSessions this service uses.
 type sharedSessions interface {
-	Clients() []session.AgentClient
 	CheckShare(ctx context.Context, id session.ID) error
 	Share(ctx context.Context, owner session.OwnerID, id session.ID) error
 	StopSharing(id session.ID) error
 	OfferedTabs(anchor session.ID) session.TabQuestion
 }
 
+// listedAgents is the part of AgentClientsService this service uses: the user
+// chooses among the very agents that the window lists.
+type listedAgents interface{ ListAgentClients() []AgentClient }
+
 // ShareService is how the user shares their own tabs with an agent. Only the
 // interface calls it: no tool of the agent reaches it. Which tabs are shared the
 // frontend hears from ControlService: those of the user that have an agent.
 //
-//	service := NewShareService(deps.agentSessions)
-type ShareService struct{ sessions sharedSessions }
+//	service := NewShareService(deps.agentSessions, NewAgentClientsService(deps.agentServer, deps.agentSessions))
+type ShareService struct {
+	sessions sharedSessions
+	agents   listedAgents
+}
 
-// NewShareService returns the service over sessions.
+// NewShareService returns the service over sessions, for the agents that agents lists.
 //
-//	application.NewService(NewShareService(deps.agentSessions))
-func NewShareService(sessions sharedSessions) *ShareService { return &ShareService{sessions: sessions} }
+//	application.NewService(NewShareService(deps.agentSessions, agentClients))
+func NewShareService(sessions sharedSessions, agents listedAgents) *ShareService {
+	return &ShareService{sessions: sessions, agents: agents}
+}
 
 // ListShareAgents returns the agents a tab can be shared with now, the longest
 // connected first. It fails when the tab cannot be shared at all.
 //
 //	agents, err := service.ListShareAgents(ctx, id)
-func (s *ShareService) ListShareAgents(ctx context.Context, id session.ID) ([]ShareAgent, error) {
+func (s *ShareService) ListShareAgents(ctx context.Context, id session.ID) ([]AgentClient, error) {
 	if err := s.sessions.CheckShare(ctx, id); err != nil {
 		return nil, codeError(err, shareFailureCode)
 	}
-	agents := []ShareAgent{}
-	for _, client := range s.sessions.Clients() {
-		agents = append(agents, shareAgent(client))
-	}
-	return agents, nil
-}
-
-func shareAgent(client session.AgentClient) ShareAgent {
-	return ShareAgent{ID: client.ID, ConnectedAt: client.ConnectedAt.UnixMilli(), Sessions: client.Sessions}
+	return s.agents.ListAgentClients(), nil
 }
 
 // ShareTab shares a tab of the user with one agent. The user stays in control. Only
@@ -107,11 +98,21 @@ func (s *ShareService) StopSharingTab(id session.ID) error {
 //	question := service.OfferedTabs(asked.SessionID)
 func (s *ShareService) OfferedTabs(anchor session.ID) AttachQuestion {
 	asked := s.sessions.OfferedTabs(anchor)
-	question := AttachQuestion{Agent: shareAgent(asked.Client), Tabs: []OfferedTab{}}
+	question := AttachQuestion{Agent: s.agentOf(asked.Client), Tabs: []OfferedTab{}}
 	for _, tab := range asked.Tabs {
 		question.Tabs = append(question.Tabs, OfferedTab(tab))
 	}
 	return question
+}
+
+// agentOf also knows the ID of one that left a moment ago.
+func (s *ShareService) agentOf(owner session.OwnerID) AgentClient {
+	for _, agent := range s.agents.ListAgentClients() {
+		if session.OwnerID(agent.ID) == owner {
+			return agent
+		}
+	}
+	return AgentClient{ID: mcp.ClientID(owner)}
 }
 
 func shareFailureCode(error) ErrorCode { return codeShareFailure }

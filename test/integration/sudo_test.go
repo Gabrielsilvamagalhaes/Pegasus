@@ -64,7 +64,7 @@ func newSudoDesk(t *testing.T, server *Server, user string, saved vault.Secret) 
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.agents.WithSudoPasswords(oneSudoPassword{saved, desk.refused})
 	desk.agents.OnSudoPrompt(func(changed session.SudoPrompt) { desk.prompts <- changed })
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
 		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewRunCommandTool(desk.agents), mcp.NewRunCommandOutputTool(desk.agents), mcp.NewReadScreenTool(desk.agents)},
 		Gates: []mcp.Gate{
 			desk.gate, mcp.NewControlGate(desk.agents), mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),

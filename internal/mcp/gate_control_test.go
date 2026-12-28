@@ -128,6 +128,7 @@ func TestAKeyAfterTheGateLookedStopsTheCommand(t *testing.T) {
 	gates := []Gate{NewControlGate(desk.sessions), FakeKeyGate{Press: func() { desk.press(t, "k") }}}
 	agent := serve(t, Setup{
 		Tools: []Tool{NewOpenSessionTool(desk.sessions), NewRunCommandTool(desk.sessions)}, Gates: gates,
+		Observers: []ClientObserver{NewSessionReleaser(desk.sessions)},
 	}).connect(t)
 	desk.id = answered[OpenSessionOutput](t, call(t, agent, OpenSessionName, OpenSessionInput{HostID: desk.hostID})).SessionID
 	for limit := time.Now().Add(10 * time.Second); strings.Count(desk.screen.Output(), "\r\x1b[J") < 2; time.Sleep(time.Millisecond) {

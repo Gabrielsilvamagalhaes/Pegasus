@@ -3,6 +3,7 @@ package session_test
 import (
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -91,6 +92,7 @@ func TestClientsWorkAndLeaveAtTheSameTime(t *testing.T) {
 	desk := newCommandDesk(t, shortLimits(), echoing)
 	working := sync.WaitGroup{}
 	for _, owner := range []session.OwnerID{"one", "two", "three", "four"} {
+		desk.Connect(owner)
 		working.Go(func() {
 			defer desk.Release(owner)
 			for range 3 { // the observer has room for the ends of 16 sessions
@@ -113,4 +115,70 @@ func TestClientsWorkAndLeaveAtTheSameTime(t *testing.T) {
 		t.Errorf("%d sessions and %v left, want none", len(desk.registry.List()), desk.OwnedCounts())
 	}
 	desk.open(t) // nothing stayed reserved
+}
+
+// f95: the client leaves right when its session gets a tab, which is before the client
+// owns it. A dead owner would keep it from everybody.
+func TestASessionStillOpeningWhenItsClientLeavesIsTheUsers(t *testing.T) {
+	desk := newCommandDesk(t, shortLimits(), echoing)
+	told := 0
+	desk.OnOwned(func() { told++ })
+	desk.registry.OnOpened(func(session.Entry) { desk.Release(commandOwner) })
+	desk.open(t)
+	desk.isLost(t)
+	if owned := desk.OwnedCounts(); len(owned) != 0 || told != 0 {
+		t.Errorf("OwnedCounts() = %v, told %d times; want nobody to own it", owned, told)
+	}
+	want := session.ControlState{SessionID: desk.id, Controller: session.ControllerUser, AgentGone: true}
+	if controls := desk.Controls(); len(controls) != 1 || controls[0].Controller != want.Controller || !controls[0].AgentGone {
+		t.Errorf("Controls() = %+v, want %+v", controls, want)
+	}
+	if err := desk.HandBack(desk.id); !errors.Is(err, session.ErrNoAgentInSession) {
+		t.Errorf("HandBack() error = %v, want ErrNoAgentInSession", err)
+	}
+	desk.press(t, "mine")
+	eventually(t, "the keys of the user", func() bool { return strings.HasSuffix(desk.server.Shell(0).Typed(), "mine") })
+}
+
+func TestASharedTabCountsInTheShareOfItsClient(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	shared := desk.id
+	desk.share(t, commandOwner)
+	for range session.MaxAgentSessionsPerClient - 1 {
+		desk.open(t)
+	}
+	if _, err := desk.Open(t.Context(), commandOwner, savedHostID); !errors.Is(err, session.ErrTooManyClientSessions) {
+		t.Errorf("Open() past the share error = %v, want ErrTooManyClientSessions", err)
+	}
+	desk.id = desk.openTab(t)
+	refused := (*session.ShareError)(nil)
+	if err := desk.Share(t.Context(), commandOwner, desk.id); !errors.As(err, &refused) || refused.Refusal != session.ShareAgentFull {
+		t.Errorf("Share() past the share error = %v, want %q", err, session.ShareAgentFull)
+	}
+	if _, err := desk.OfferTabs(t.Context(), commandOwner, savedHostID); !errors.Is(err, session.ErrTooManyClientSessions) {
+		t.Errorf("OfferTabs() past the share error = %v, want ErrTooManyClientSessions", err)
+	}
+	desk.share(t, otherOwner)
+	if err := errors.Join(desk.StopSharing(desk.id), desk.StopSharing(shared)); err != nil {
+		t.Fatal(err)
+	}
+	desk.share(t, commandOwner)
+}
+
+func TestOnOwnedFollowsTheTabsThatTheUserShares(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	counts := []int{}
+	desk.OnOwned(func() { counts = append(counts, desk.OwnedCounts()[commandOwner]) })
+	desk.openTab(t) // a tab that is not shared is nobody's business
+	desk.share(t, commandOwner)
+	if err := desk.StopSharing(desk.id); err != nil {
+		t.Fatal(err)
+	}
+	desk.share(t, commandOwner)
+	if err := desk.Close(t.Context(), commandOwner, desk.id); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int{1, 0, 1, 0}; !slices.Equal(counts, want) {
+		t.Errorf("counts when told = %v, want %v", counts, want)
+	}
 }

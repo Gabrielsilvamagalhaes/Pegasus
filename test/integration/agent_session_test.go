@@ -86,15 +86,24 @@ func newAgentDesk(t *testing.T) *agentDesk {
 	hostSessions := session.NewHostSessions(desk.hosts, desk.registry, session.NewHostPasswords(desk.secrets, desk.typist))
 	agentSessions := session.NewAgentSessions(desk.hosts, hostSessions, desk.registry)
 	desk.agents = agentSessions
-	desk.agent = connectAgent(t, mcp.Setup{Tools: []mcp.Tool{
+	desk.agent = connectAgent(t, agentSessions, mcp.Setup{Tools: []mcp.Tool{
 		mcp.NewOpenSessionTool(agentSessions), mcp.NewListSessionsTool(agentSessions), mcp.NewCloseSessionTool(agentSessions),
 	}})
 	return desk
 }
 
-// connectAgent serves setup on a socket of its own and connects one MCP client.
-func connectAgent(t *testing.T, setup mcp.Setup) *mcpsdk.ClientSession {
+// arrivals has the ID of every client that connected, as the user chooses it.
+type arrivals chan mcp.ClientID
+
+func (a arrivals) ClientConnected(client mcp.ClientID) { a <- client }
+
+func (arrivals) ClientDisconnected(mcp.ClientID) {}
+
+// connectAgent serves setup on a socket of its own and connects one MCP client, which
+// can own sessions.
+func connectAgent(t *testing.T, sessions *session.AgentSessions, setup mcp.Setup) *mcpsdk.ClientSession {
 	t.Helper()
+	setup.Observers = append([]mcp.ClientObserver{mcp.NewSessionReleaser(sessions)}, setup.Observers...)
 	socket := filepath.Join(t.TempDir(), "p", "mcp.sock")
 	ctx, stop := context.WithCancel(context.Background())
 	listener, err := agentsocket.Listen(ctx, socket)

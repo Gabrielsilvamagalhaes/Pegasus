@@ -30,6 +30,9 @@ const (
 	ShareAgentGone ShareRefusal = "agent_gone"
 	// ShareTooMany means that MaxAgentSessions was reached.
 	ShareTooMany ShareRefusal = "too_many"
+	// ShareAgentFull means that MaxAgentSessionsPerClient was reached: there is room for
+	// other clients.
+	ShareAgentFull ShareRefusal = "agent_full"
 )
 
 // ErrNotShared means that the session was not shared, see ShareRefusal. It comes in

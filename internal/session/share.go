@@ -1,33 +1,19 @@
 package session
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"log/slog"
 	"maps"
-	"slices"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 )
 
-// AgentClient is a connected agent, as the user can choose it for a tab.
-//
-//	for _, client := range agentSessions.Clients() { offer(client.ID, client.ConnectedAt) }
-type AgentClient struct {
-	ID          OwnerID
-	ConnectedAt time.Time
-	// Sessions is how many live sessions it has, shared ones included.
-	Sessions int
-}
-
 // shareBook is what AgentSessions knows for sharing the tabs of the user. Who has
 // a shared session is not in it: that is in AgentSessions.owners, as for any other.
 // The mutex of AgentSessions guards it.
 type shareBook struct {
-	// clients are the connected agents, and since when.
-	clients map[OwnerID]time.Time
 	// offers are the questions of agents for a tab, by TabOffer.Anchor.
 	offers map[ID]*TabOffer
 	// quietUntil holds the hosts whose tabs no agent may ask for again yet.
@@ -35,38 +21,7 @@ type shareBook struct {
 }
 
 func newShareBook() shareBook {
-	return shareBook{clients: map[OwnerID]time.Time{}, offers: map[ID]*TabOffer{}, quietUntil: map[host.ID]time.Time{}}
-}
-
-// Connect notes a client that can be given a tab, until Release.
-//
-//	agentSessions.Connect(owner)
-func (a *AgentSessions) Connect(owner OwnerID) {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	a.sharing.clients[owner] = a.clock.Now()
-}
-
-// Clients returns the connected agents, the longest connected first.
-//
-//	if len(agentSessions.Clients()) > 1 { askWhichOne() }
-func (a *AgentSessions) Clients() []AgentClient {
-	a.mutex.Lock()
-	defer a.mutex.Unlock()
-	sessions := map[OwnerID]int{}
-	for id, owner := range a.owners {
-		if _, isRunning := a.registry.runningEntry(id); isRunning {
-			sessions[owner.id]++
-		}
-	}
-	clients := []AgentClient{}
-	for id, at := range a.sharing.clients {
-		clients = append(clients, AgentClient{ID: id, ConnectedAt: at, Sessions: sessions[id]})
-	}
-	slices.SortFunc(clients, func(one, other AgentClient) int {
-		return cmp.Or(one.ConnectedAt.Compare(other.ConnectedAt), cmp.Compare(one.ID, other.ID))
-	})
-	return clients
+	return shareBook{offers: map[ID]*TabOffer{}, quietUntil: map[host.ID]time.Time{}}
 }
 
 // CheckShare tells why the user cannot share a session now, with a *ShareError, or
@@ -102,23 +57,32 @@ func (a *AgentSessions) Share(ctx context.Context, owner OwnerID, id ID) error {
 	if err != nil {
 		return err
 	}
-	live.sharing.Lock()
-	defer live.sharing.Unlock()
-	if err := a.claimTab(owner, id); err != nil {
-		return err
-	}
-	// After the claim: whoever switches the host off meanwhile finds the session in
-	// StopSharingHost, or the switch is seen here.
-	err = a.requireShareable(ctx, entry)
-	if err == nil {
-		err = live.share()
-	}
+	err = a.giveTab(ctx, owner, entry, live)
+	// Also after a refusal: for a moment the tab counted for the client.
+	a.tellOwned()
 	if err != nil {
-		a.dropOwner(id, owner)
 		return err
 	}
 	slog.Info("session_shared", "session_id", id, "host_id", entry.HostID, "client_id", owner)
 	return nil
+}
+
+func (a *AgentSessions) giveTab(ctx context.Context, owner OwnerID, entry Entry, live *liveSession) error {
+	live.sharing.Lock()
+	defer live.sharing.Unlock()
+	if err := a.claimTab(owner, entry.SessionID); err != nil {
+		return err
+	}
+	// After the claim: whoever switches the host off meanwhile finds the session in
+	// StopSharingHost, or the switch is seen here.
+	err := a.requireShareable(ctx, entry)
+	if err == nil {
+		err = live.share()
+	}
+	if err != nil {
+		a.dropOwner(entry.SessionID, owner)
+	}
+	return err
 }
 
 // StopSharing takes a shared session from its agent, at once and whoever controls
@@ -146,6 +110,7 @@ func (a *AgentSessions) detach(id ID, only OwnerID) (wasOwned bool) {
 		return false
 	}
 	a.leaveToUser([]ID{id})
+	a.tellOwned()
 	slog.Info("session_sharing_stopped", "session_id", id)
 	return true
 }
@@ -195,14 +160,16 @@ func (a *AgentSessions) requireShareable(ctx context.Context, entry Entry) error
 func (a *AgentSessions) claimTab(owner OwnerID, id ID) error {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	if _, isConnected := a.sharing.clients[owner]; !isConnected {
+	_, isShared := a.owners[id]
+	switch {
+	case !a.ownership.isConnected(owner):
 		return &ShareError{ShareAgentGone}
-	}
-	if _, isShared := a.owners[id]; isShared {
+	case isShared:
 		return &ShareError{ShareAlreadyShared}
-	}
-	if a.sessionsOfAgents() >= MaxAgentSessions {
+	case a.sessionsOfAgents() >= MaxAgentSessions:
 		return &ShareError{ShareTooMany}
+	case a.isClientFull(owner):
+		return &ShareError{ShareAgentFull}
 	}
 	a.own(owner, id)
 	return nil
@@ -228,5 +195,5 @@ func (a *AgentSessions) sessionsOfAgents() int {
 //	if agentSessions.IsSharedWith(owner, id) { recordItsID() }
 func (a *AgentSessions) IsSharedWith(owner OwnerID, id ID) bool {
 	entry, isRunning := a.registry.runningEntry(id)
-	return isRunning && entry.Opener == OpenerUser && a.owns(owner, id)
+	return isRunning && entry.Opener == OpenerUser && a.mayUse(owner, id)
 }

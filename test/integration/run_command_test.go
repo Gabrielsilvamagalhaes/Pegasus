@@ -75,7 +75,7 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 			t.Error(err)
 		}
 	})
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, sessions, mcp.Setup{
 		Tools: []mcp.Tool{
 			mcp.NewOpenSessionTool(sessions), mcp.NewRunCommandTool(sessions), mcp.NewRunCommandOutputTool(sessions),
 			mcp.NewListSessionsTool(sessions), mcp.NewReadScreenTool(sessions),

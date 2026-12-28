@@ -147,7 +147,6 @@ func TestTheUserIsToldThatSudoStaysUnlockedInATabTheyHandOver(t *testing.T) {
 	desk.WithSudoPasswords(&FakeSudoPasswords{})
 	prompts := make(chan session.SudoPrompt, 9)
 	desk.OnSudoPrompt(func(changed session.SudoPrompt) { prompts <- changed })
-	desk.Connect(commandOwner)
 	desk.id = desk.openTab(t)
 	desk.share(t, commandOwner)
 	if listed := desk.SudoPrompts(); len(listed) != 0 {

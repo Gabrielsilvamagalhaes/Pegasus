@@ -134,7 +134,8 @@ func openingLimitFailure(err error) error {
 //
 //	var sessions mcp.AgentSessionReleaser = session.NewAgentSessions(hosts, hostSessions, registry)
 type AgentSessionReleaser interface {
-	// Connect lets the user share tabs with the client until Release.
+	// Connect lets the client own sessions until Release: those it opens, and the tabs
+	// the user shares with it.
 	Connect(owner session.OwnerID)
 	Release(owner session.OwnerID)
 }
@@ -146,20 +147,21 @@ type sessionReleaser struct {
 
 // NewSessionReleaser returns the observer that releases the sessions of agents
 // that disconnect. Their tabs stay open for the user. Only while it knows of a client
-// can the user share a tab with it.
+// can that one own a session, so no server of agents goes without it.
 //
 //	observers := []mcp.ClientObserver{mcp.NewSessionReleaser(agentSessions)}
 func NewSessionReleaser(sessions AgentSessionReleaser) ClientObserver {
 	return sessionReleaser{sessions: sessions}
 }
 
-// ClientConnected offers the client to the user, who may share a tab with it.
+// ClientConnected lets the client own sessions. It runs before its first call.
 func (s sessionReleaser) ClientConnected(client ClientID) {
 	s.sessions.Connect(session.OwnerID(client))
 }
 
-// ClientDisconnected releases the sessions. It runs after the last call of the
-// client, so none is claimed later.
+// ClientDisconnected releases the sessions. It runs after the last call of the client
+// returned. An open_session that the panic button cut short may still be at work then,
+// and AgentSessions gives what that one opens to the user.
 func (s sessionReleaser) ClientDisconnected(client ClientID) {
 	s.sessions.Release(session.OwnerID(client))
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 )
@@ -31,6 +32,8 @@ type transferDesk struct {
 	journal *audit.Repository
 	asked   chan approval.Pending
 	hostID  host.ID
+	// arrived has the client of agent.
+	arrived arrivals
 	// local stands for the files of the user.
 	local string
 }
@@ -43,12 +46,12 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 	check(t, err)
 	desk := &transferDesk{
 		panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(), journal: audit.NewRepository(database),
-		asked: make(chan approval.Pending, 9), local: local,
+		asked: make(chan approval.Pending, 9), arrived: make(arrivals, 1), local: local,
 	}
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.queue.FollowControl(desk.agents)
 	disk := transfer.NewLocalDisk(transfer.NewPathRules(""))
-	desk.agent = connectAgent(t, mcp.Setup{
+	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
 		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewUploadFileTool(), mcp.NewDownloadFileTool()},
 		Gates: []mcp.Gate{
 			mcp.NewAuditGate(desk.journal, desk.registry, desk.agents), mcp.NewControlGate(desk.agents),
@@ -56,7 +59,7 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
-		Observers: []mcp.ClientObserver{mcp.NewSessionReleaser(desk.agents)},
+		Observers: []mcp.ClientObserver{desk.arrived},
 	})
 	desk.hostID = desk.save(t, PasswordUser)
 	check(t, desk.hosts.SetAgentPolicy(t.Context(), desk.hostID, policy.Policy{Level: policy.Automatic}))
@@ -248,7 +251,7 @@ func TestTransferInASharedTabFollowsWhoControlsIt(t *testing.T) {
 	desk := newTransferDesk(t, Start(t.Context(), t))
 	tab := &attachDesk{panicDesk: desk.panicDesk, hostID: desk.hostID}
 	tab.openTab(t, PasswordUser)
-	check(t, desk.agents.Share(t.Context(), desk.agents.Clients()[0].ID, desk.id))
+	check(t, desk.agents.Share(t.Context(), session.OwnerID(receiveWithin(t, desk.arrived)), desk.id))
 	input := desk.upload(desk.write(t, "a.txt", "mine"), remoteHome+"/a.txt")
 	expectBytes(t, receiveWithin(t, desk.startUpload(t, input.LocalPath, input.RemotePath)), mcp.StatusUserInControl, 0)
 	check(t, desk.agents.HandBack(desk.id))

@@ -118,8 +118,8 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewKeyAuthService(deps.hosts)),
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
-		application.NewService(NewAgentClientsService(deps.agentServer, deps.agentSessions)),
-		application.NewService(NewShareService(deps.agentSessions)),
+		application.NewService(composeAgentClients(deps)),
+		application.NewService(NewShareService(deps.agentSessions, composeAgentClients(deps))),
 		application.NewService(NewCommandStatusService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),
@@ -135,6 +135,10 @@ func composeTerminalService(deps dependencies) *TerminalService {
 func composeBridgeService(deps dependencies) *AgentBridgeService {
 	server, access := journaledServer{deps.agentServer, deps.journal}, sharingAccess{deps.hosts, deps.agentSessions}
 	return NewAgentBridgeService(server, access, agentsocket.DefaultPath())
+}
+
+func composeAgentClients(deps dependencies) *AgentClientsService {
+	return NewAgentClientsService(deps.agentServer, deps.agentSessions)
 }
 
 // registerEvents declares every event the backend emits, which types them in

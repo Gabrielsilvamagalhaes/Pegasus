@@ -13,15 +13,17 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
+// FakeAgentList lists Connected.
+type FakeAgentList struct{ Connected []AgentClient }
+
+func (f FakeAgentList) ListAgentClients() []AgentClient { return f.Connected }
+
 // FakeSharedSessions records what the user does with their tabs, and fails with Err.
 type FakeSharedSessions struct {
-	Connected []session.AgentClient
-	Question  session.TabQuestion
-	Err       error
-	Calls     []string
+	Question session.TabQuestion
+	Err      error
+	Calls    []string
 }
-
-func (f *FakeSharedSessions) Clients() []session.AgentClient { return f.Connected }
 
 func (f *FakeSharedSessions) CheckShare(context.Context, session.ID) error { return f.Err }
 
@@ -38,19 +40,22 @@ func (f *FakeSharedSessions) StopSharing(id session.ID) error {
 func (f *FakeSharedSessions) OfferedTabs(session.ID) session.TabQuestion { return f.Question }
 
 func TestShareServiceCarriesOutWhatTheUserDoes(t *testing.T) {
-	client := session.AgentClient{ID: "one", ConnectedAt: time.UnixMilli(1000), Sessions: 2}
 	sessions := &FakeSharedSessions{
-		Connected: []session.AgentClient{client},
-		Question:  session.TabQuestion{Client: client, Tabs: []session.OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}},
+		Question: session.TabQuestion{Client: "two", Tabs: []session.OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}},
 	}
-	service := NewShareService(sessions)
+	connected := []AgentClient{{ID: "one", ConnectedAt: 1000, Sessions: 2}, {ID: "two", ConnectedAt: 2000}}
+	service := NewShareService(sessions, FakeAgentList{Connected: connected})
 	agents, err := service.ListShareAgents(t.Context(), "a")
-	if want := []ShareAgent{{ID: "one", ConnectedAt: 1000, Sessions: 2}}; err != nil || !slices.Equal(agents, want) {
-		t.Errorf("ListShareAgents() = %+v, %v; want %+v", agents, err, want)
+	if err != nil || !slices.Equal(agents, connected) {
+		t.Errorf("ListShareAgents() = %+v, %v; want %+v", agents, err, connected)
 	}
 	got := service.OfferedTabs("a")
-	if got.Agent != agents[0] || !slices.Equal(got.Tabs, []OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}) {
+	if got.Agent != connected[1] || !slices.Equal(got.Tabs, []OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}) {
 		t.Errorf("OfferedTabs() = %+v, want %+v", got, sessions.Question)
+	}
+	sessions.Question.Client = "left"
+	if got := service.OfferedTabs("a").Agent; got != (AgentClient{ID: "left"}) {
+		t.Errorf("OfferedTabs() is of %+v, want the ID of the one that left", got)
 	}
 	failed := errors.Join(service.ShareTab(t.Context(), "a", "one"), service.StopSharingTab("a"))
 	if want := []string{"share a with one", "stop a"}; failed != nil || !slices.Equal(sessions.Calls, want) {
@@ -61,7 +66,7 @@ func TestShareServiceCarriesOutWhatTheUserDoes(t *testing.T) {
 func TestShareServiceExplainsEveryFailure(t *testing.T) {
 	refused := &session.ShareError{Refusal: session.ShareNoSavedHost}
 	for err, want := range map[error]ErrorCode{refused: "share.no_saved_host", errors.New("disk full"): codeShareFailure} {
-		service := NewShareService(&FakeSharedSessions{Err: fmt.Errorf("wrapped: %w", err)})
+		service := NewShareService(&FakeSharedSessions{Err: fmt.Errorf("wrapped: %w", err)}, FakeAgentList{})
 		_, listed := service.ListShareAgents(t.Context(), "a")
 		for _, failure := range []error{listed, service.ShareTab(t.Context(), "a", "one"), service.StopSharingTab("a")} {
 			assertCode(t, failure, want)
@@ -98,7 +103,6 @@ func TestTheSharingOnAHostEndsWithTheAccessOfTheAgentAndTheHost(t *testing.T) {
 func TestDeletingAHostTakesItsTabsFromTheAgent(t *testing.T) {
 	desk := newSudoDesk(t)
 	sessions := desk.deps.agentSessions
-	sessions.Connect(sudoAgent)
 	id, err := desk.deps.hostSessions.Open(t.Context(), desk.saved.ID, session.OpenerUser, ssh.WindowSize{Columns: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
