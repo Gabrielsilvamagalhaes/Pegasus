@@ -166,6 +166,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
+| Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, and asks again when that changes. See "What an agent types into a running command" |
 | Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
@@ -192,6 +193,8 @@ session and eight in all, and a time to answer that the user sets from 1 to 60 m
 default. After a denial without a message the session can request nothing for a minute. After a request that nobody
 answered or the agent dropped, the same one cannot come back for a minute, and a drop also pauses
 the session for ten seconds.
+
+`Queue.WithdrawInput` takes a request about an input back without a pause, because its screen is gone.
 
 A new kind of request (#18, #21, #24) is one file and one line on each side:
 
@@ -444,6 +447,48 @@ gets an agent is in "Sharing a tab of the user".
 - The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
   crash the next start turns the first into `not_run` and the second into `unknown`. The partial file
   of such a copy stays, as nothing was there to remove it.
+
+### What an agent types into a running command
+
+`send_input` answers a program that `run_command` started. It could also put a line into a shell or a
+database client, past the policy and the sudo gate, so the user decides about every input, at every level
+of the policy, with `approval.InputKind`. No answer is kept.
+
+- An input is only typed while a command of that client runs (`phaseRunning`). At a prompt it would be a
+  command, and `run_command` is for those. The session layer looks once more under the lock that the keys
+  of the user take (`commandTerminal.takeInput`), so the end of the command, a takeover, a hand-back, the
+  panic button and the end of the session all come before the keys or after them. The switch of the host
+  is read right before that, as for a command.
+- Text is one line of at most 1000 bytes without control characters. Keys come by name, out of a closed
+  list: `enter`, `tab`, `escape`, `backspace`, the arrows, `ctrl+c` and `ctrl+d`. Escape has to be the last
+  one, so that no text or key makes a sequence with it. The arrows have the form that the program chose.
+- The request shows the input, the running command and the last 12 lines as `read_screen` would give
+  them. The approval is for that screen. `AwaitOutdated` takes the request back as soon as something one can
+  read changed, the cursor included. Once the screen stands still, the user is asked again, and the new
+  request says that the earlier one is void. After three requests the agent gets `screen_changed`, and the
+  session is paused as after a dropped request. A program that prints without a break is not asked about.
+- Ctrl+C alone is typed at once, also at a question for a password. It goes through the panic gate, the
+  control of the terminal and the audit as anything else, and once in two seconds at most.
+- A question for a secret is refused without a request: the prompt of sudo, a last line with a word such
+  as `password`, `passphrase`, `PIN`, `token` or `secret` and a colon at its end, or a terminal with the
+  echo off. A second channel asks the server about the echo, before the request and after the approval. If
+  it cannot tell, as without `ps`, nothing is typed. A program that takes every key by itself, such as a menu,
+  has the echo off too. It can get keys, which spell no secret, but no text.
+- After an input no saved sudo password is typed for that command anymore: a shell in it could have started
+  another sudo.
+- The audit has one entry for each input, marked by the column `is_input`. `completed` means typed. The text
+  is only added once the first look found no question for a secret. Until then, and for arguments that
+  do not fit the tool, the entry says that it was not recorded.
+
+What is left:
+
+- A program that asks for a secret with the echo on and none of the words is not recognized. The request
+  tells the user to look for that. So is one that turns the echo off without printing anything, in the
+  moment between the last look and the keys.
+- Nothing tells whether a program reads its input. What it leaves behind when it ends goes to the shell,
+  which runs a line that ended with Enter. The request says so. The marker `S` of that line then gives the
+  terminal to the user, as for any line that is not of `run_command`.
+- Changed startup files of the account can forge the answer about the echo.
 
 ### The sudo password
 
