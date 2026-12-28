@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -170,7 +171,28 @@ func TestAProgramThatHidesTheAnswerGetsNone(t *testing.T) {
 	asking.expectTyped(t, "")
 }
 
-// Colours, titles and questions to the terminal emulator change nothing one can read.
+// Issue #21: Enter was approved with [No] marked, and typed with [Yes].
+func TestAnotherEntryThatIsMarkedEndsTheApproval(t *testing.T) {
+	asking := newAskingTerminal(t)
+	asking.server.says(menuRuns)
+	asking.shows("\r\n\x1b[7m[No]\x1b[0m [Yes]")
+	seen := asking.look(t)
+	if !slices.Equal(seen.marked, []string{"[No]"}) {
+		t.Errorf("marked = %q, want the first entry", seen.marked)
+	}
+	asking.shows("\r[No] \x1b[7m[Yes]\x1b[0m")
+	now := asking.look(t)
+	if now.lines != seen.lines || now.column != seen.column || now.total != seen.total {
+		t.Fatalf("now = %+v, want the same text as in %+v", now, seen)
+	}
+	if err := asking.types(t.Context(), AgentInput{Keys: "enter"}, seen); !errors.Is(err, ErrScreenChanged) {
+		t.Errorf("error = %v, want ErrScreenChanged", err)
+	}
+	asking.expectTyped(t, "")
+}
+
+// A style nothing is drawn with, titles and questions to the terminal emulator change
+// nothing one can see.
 func TestOutputThatShowsNothingKeepsTheApproval(t *testing.T) {
 	asking := newAskingTerminal(t)
 	seen := asking.look(t)
@@ -256,6 +278,101 @@ func TestCtrlCGoesOnlyToARunningCommandOfTheAgent(t *testing.T) {
 		}
 		asking.expectTyped(t, "")
 	}
+}
+
+// The look before this one refuses all of these too. Each comes right after it.
+func TestTheLastLookHasGuardsOfItsOwn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(*askingTerminal, *inputScreen, context.CancelFunc)
+		want   error
+	}{
+		"another command with the same screen": {func(_ *askingTerminal, seen *inputScreen, _ context.CancelFunc) {
+			seen.run = newCommandRun("id", "one", "rm x")
+		}, ErrScreenChanged},
+		"the command ended, and the phase is not told": {func(a *askingTerminal, _ *inputScreen, _ context.CancelFunc) {
+			a.run.end(0, true)
+		}, ErrNothingRunning},
+		"the agent was stopped": {func(_ *askingTerminal, _ *inputScreen, stop context.CancelFunc) { stop() }, context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			asking := newAskingTerminal(t)
+			seen := asking.look(t)
+			tc.change(asking, &seen, stop)
+			if run, err := asking.typeInputAt(ctx, "one", yes, seen); run != nil || !errors.Is(err, tc.want) {
+				t.Errorf("typeInputAt() = %v, %v; want %v", run, err, tc.want)
+			}
+			asking.expectTyped(t, "")
+		})
+	}
+}
+
+// Ctrl+C has no screen to compare, so only these guards are left for it.
+func TestCtrlCOfAStoppedAgentIsNotTyped(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	asking := newAskingTerminal(t)
+	if err := asking.types(ctx, AgentInput{Keys: "ctrl+c"}, inputScreen{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want context.Canceled", err)
+	}
+	asking.expectTyped(t, "")
+}
+
+// The keys of the user, and the sudo password, hold the same lock.
+func TestAnInputWaitsForTheKeysBeingTyped(t *testing.T) {
+	asking := newAskingTerminal(t)
+	seen, typed := asking.look(t), make(chan error, 1)
+	asking.typing.Lock()
+	go func() {
+		_, err := asking.typeInput(t.Context(), "one", yes, seen)
+		typed <- err
+	}()
+	select {
+	case err := <-typed:
+		t.Errorf("typeInput() returned %v while something else is typed", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	asking.expectTyped(t, "")
+	asking.typing.Unlock()
+	if err := <-typed; err != nil {
+		t.Errorf("typeInput() error = %v", err)
+	}
+	asking.expectTyped(t, "y\r")
+}
+
+func TestEveryPartOfTheScreenCounts(t *testing.T) {
+	seen := inputScreen{run: newCommandRun("id", "one", "rm x"), revision: 3, lines: "a", total: 7, column: 1, look: "0", isEditing: true}
+	same := seen
+	same.revision = 9
+	if !same.isSame(seen) {
+		t.Error("output that nobody sees is a change")
+	}
+	for name, change := range map[string]func(*inputScreen){
+		"the command": func(s *inputScreen) { s.run = newCommandRun("id", "one", "rm x") }, "the text": func(s *inputScreen) { s.lines = "b" },
+		"the number of lines": func(s *inputScreen) { s.total++ }, "the cursor": func(s *inputScreen) { s.column++ },
+		"the look": func(s *inputScreen) { s.look = "1" }, "the line editor": func(s *inputScreen) { s.isEditing = false },
+	} {
+		other := seen
+		if change(&other); other.isSame(seen) {
+			t.Errorf("a change of %s goes unseen", name)
+		}
+	}
+}
+
+// A line like the ones before it moves them up, and all twelve read the same.
+func TestTheSameLineOnceMoreEndsTheApproval(t *testing.T) {
+	asking := newAskingTerminal(t)
+	asking.shows(strings.Repeat("\r\nmore? ", 2*inputScreenLines))
+	seen := asking.look(t)
+	asking.shows("\r\nmore? ")
+	if now := asking.look(t); now.lines != seen.lines {
+		t.Fatalf("lines = %q, want them as they were", now.lines)
+	}
+	if err := asking.types(t.Context(), yes, seen); !errors.Is(err, ErrScreenChanged) {
+		t.Errorf("error = %v, want ErrScreenChanged", err)
+	}
+	asking.expectTyped(t, "")
 }
 
 func TestAnInputWithoutAnApprovedScreenIsNotTyped(t *testing.T) {

@@ -2,11 +2,19 @@
   "title": "The agent wants to type into a running command",
   "repeated": "The screen changed after the agent asked, so the earlier request is void and nothing was typed. The agent chose this input before it saw the lines below. Read them again.",
   "typed": "It types exactly this:",
-  "enters": "It does not press Enter. | It presses Enter once. | It presses Enter {count} times, so it sends {count} lines.",
+  "submits": {
+    "none": "It has no key that sends a line: neither Enter nor Ctrl+D.",
+    "enter": "It presses Enter once, which sends the line. | It presses Enter {count} times, so it sends {count} lines.",
+    "ctrl+d": "It presses Ctrl+D, which sends what is on the line, and on an empty line ends the input: a shell then exits. | It presses Ctrl+D {count} times. The first one sends what is on the line, so a shell runs it, and one on an empty line ends the input."
+  },
   "command": "Into this running command:",
   "screen": "The last lines of the terminal, as the agent reads them:",
+  "marked": "Marked there, in reverse video, as a menu shows the entry it is at:",
   "secret": "Do they ask for a password or another secret? Then deny it, and answer in the terminal yourself. Pegasus refuses the questions it recognizes, but cannot recognize every one.",
-  "unread": "The policy of the host does not judge this text. A program such as a shell or a database client can run it as a command, and so can the shell of this tab if the command ends without reading it.",
+  "unread": {
+    "title": "If the command ends before it reads this, the shell runs the text as a command.",
+    "detail": "Nothing tells whether the program reads it. Neither the policy of the host nor the question about sudo comes before that. Approve only what may also run in this shell. A program such as a shell or a database client runs it as a command too."
+  },
   "keys": {
     "enter": "[Enter]",
     "tab": "[Tab]",

@@ -138,7 +138,7 @@ func TestSendInputTypesWhatTheUserApproved(t *testing.T) {
 		results := desk.send(t.Context(), yes)
 		asked := receive(t, desk.asked)
 		if asked.Kind != approval.InputKind || asked.SessionID != desk.id || asked.HostID != desk.hostID ||
-			!strings.HasPrefix(asked.Text, "first\ny\nenter\n1\napt upgrade\n") || !strings.HasSuffix(asked.Text, "apt upgrade\n"+inputQuestion) {
+			!strings.HasPrefix(asked.Text, "first\ny\nenter\n1\napt upgrade\n0\n") || !strings.HasSuffix(asked.Text, "$ apt upgrade\n"+inputQuestion) {
 			t.Errorf("asked %+v, want the input, the command and the screen", asked.Request)
 		}
 		if err := desk.approvals.AnswerAlways(t.Context(), asked.ID); !errors.Is(err, approval.ErrAskedEveryTime) {

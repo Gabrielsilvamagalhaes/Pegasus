@@ -33,17 +33,20 @@ type inputScreen struct {
 	lines  string
 	total  int
 	column int
+	// look is how all of it looks, see lineStyles, and marked what is in reverse video.
+	look   string
+	marked []string
 	// isEditing is the one of inputWatch.
 	isEditing bool
 	// line is the one of the run by then.
 	line AgentLine
 }
 
-// isSame tells whether nothing changed that somebody could read. Colours and
-// answers of the terminal emulator are no change.
+// isSame tells whether nothing changed that somebody could see. A colour that nothing is
+// drawn with yet, a title and a question to the terminal emulator are no change.
 func (s inputScreen) isSame(other inputScreen) bool {
 	return s.run == other.run && s.lines == other.lines && s.total == other.total && s.column == other.column &&
-		s.isEditing == other.isEditing
+		s.look == other.look && s.isEditing == other.isEditing
 }
 
 // readable is what the user is shown: the end counts, so the start is cut.
@@ -65,17 +68,24 @@ func (t *commandTerminal) seeInputScreen(ctx context.Context, owner OwnerID) (in
 	if refusal != nil {
 		return inputScreen{}, refusal
 	}
-	page := t.pageOf(&t.shown, 0, seen.run.id)
-	lines := strings.Split(page.Text, "\n")
+	page := t.drawInputScreen(&seen)
+	lines := strings.Split(t.masked(page, seen.run.id).Text, "\n")
 	seen.lines = strings.Join(lines[max(0, len(lines)-inputScreenLines):], "\n")
-	seen.total, seen.column = page.TotalLines, t.cursorColumn()
+	for index, text := range seen.marked {
+		seen.marked[index] = t.masked(OutputPage{Text: text}, seen.run.id).Text
+	}
 	return seen, nil
 }
 
-func (t *commandTerminal) cursorColumn() int {
+// drawInputScreen reads all of the screen at one moment. The page and what is marked are
+// not masked yet.
+func (t *commandTerminal) drawInputScreen(seen *inputScreen) OutputPage {
 	t.shown.reading.Lock()
 	defer t.shown.reading.Unlock()
-	return t.shown.output.column
+	output := &t.shown.output
+	page := output.page(0)
+	seen.total, seen.column, seen.look, seen.marked = page.TotalLines, output.column, output.styles.look(), output.reversed()
+	return page
 }
 
 // isAtSudoPrompt also holds once something came after the prompt, such as the signs

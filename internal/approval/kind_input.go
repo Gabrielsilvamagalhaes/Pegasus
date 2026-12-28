@@ -24,12 +24,18 @@ type InputSummary struct {
 	// Keys are names with spaces in between, pressed after Text.
 	Keys    string
 	Command string
+	// Marked are the parts of Screen in reverse video, one line each.
+	Marked []string
 	// Screen is the end of what the terminal shows, as the agent reads it.
 	Screen string
 }
 
+// maxMarkedBytes is far more than the entry of a menu has.
+const maxMarkedBytes = 1000
+
 // RequestText returns the summary line by line, in the order the interface reads it in: how
-// many lines the command has comes before it, and the screen takes the rest.
+// many lines the command has comes before it, and so for what is marked. The screen takes
+// the rest.
 //
 //	request.Text = summary.RequestText()
 func (s InputSummary) RequestText() string {
@@ -38,7 +44,11 @@ func (s InputSummary) RequestText() string {
 		state = "repeated"
 	}
 	commandLines := strings.Count(s.Command, "\n") + 1
-	return strings.Join([]string{state, s.Text, s.Keys, strconv.Itoa(commandLines), s.Command, s.Screen}, "\n")
+	lines := []string{state, s.Text, s.Keys, strconv.Itoa(commandLines), s.Command, strconv.Itoa(len(s.Marked))}
+	for _, marked := range s.Marked {
+		lines = append(lines, strings.ToValidUTF8(marked[:min(len(marked), maxMarkedBytes)], ""))
+	}
+	return strings.Join(append(lines, s.Screen), "\n")
 }
 
 // WithdrawInput takes back what waits for the user about an input in a session,

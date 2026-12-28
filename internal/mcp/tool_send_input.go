@@ -17,7 +17,8 @@ const SendInputName ToolName = "send_input"
 const sendInputDescription = "Types text or keys into the command you started with run_command, while it runs and waits for " +
 	"input, such as the question of a package manager. It cannot start anything: at a prompt use run_command. The user " +
 	"approves every input, so the call can take minutes, and sees it beside the last lines of the screen. If the screen " +
-	"changes meanwhile, nothing is typed. Only ctrl+c alone needs no approval, to stop the command. Never send a password " +
+	"changes meanwhile, nothing is typed. Only ctrl+c alone needs no approval, to stop the command, but nothing is typed while " +
+	"sudo asks for its password. Text with sudo is refused: that is for run_command. Never send a password " +
 	"or another secret: only the user answers those. The result is that of run_command, for the same command."
 
 // AgentInputTyper types into the running commands of an agent client.

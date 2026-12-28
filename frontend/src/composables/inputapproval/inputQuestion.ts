@@ -22,6 +22,17 @@ function readKeys(names: string): InputKey[] | null {
   return known.length === wanted.length ? known : null
 }
 
+/** Splits lines after as many as count says, or returns null when that is no number of them. */
+function takeCounted(
+  count: ApprovalPart[],
+  lines: ApprovalPart[][],
+): { taken: ApprovalPart[][]; rest: ApprovalPart[][] } | null {
+  const written = textOf(count)
+  const length = Number(written)
+  if (!/^\d+$/.test(written) || length > lines.length) return null
+  return { taken: lines.slice(0, length), rest: lines.slice(length) }
+}
+
 /**
  * Reads the request about an input, or null when it is not one this version knows, so
  * that it is then shown whole.
@@ -31,18 +42,20 @@ function readKeys(names: string): InputKey[] | null {
 export function readInputQuestion(parts: ApprovalPart[]): InputQuestion | null {
   const [state, text, keyLine, countLine, ...rest] = splitLines(parts)
   if (!state || !text || !keyLine || !countLine) return null
-  const commandLines = Number(textOf(countLine))
+  const command = takeCounted(countLine, rest)
+  const [markedLine, ...others] = command?.rest ?? []
+  const marked = markedLine && takeCounted(markedLine, others)
   const keys = readKeys(textOf(keyLine))
   const isRepeated = textOf(state) === 'repeated'
   if (!keys || (!isRepeated && textOf(state) !== 'first')) return null
-  if (!Number.isInteger(commandLines) || commandLines < 1 || rest.length <= commandLines)
-    return null
+  if (!command?.taken.length || !marked?.rest.length) return null
   return {
     isRepeated,
     text,
     keys,
-    command: joinLines(rest.slice(0, commandLines)),
-    screen: joinLines(rest.slice(commandLines)),
+    command: joinLines(command.taken),
+    marked: marked.taken,
+    screen: joinLines(marked.rest),
   }
 }
 

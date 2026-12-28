@@ -118,7 +118,7 @@ func TestSendInputAnswersAConfirmation(t *testing.T) {
 		desk.waits(t, confirmation, "Do you want to continue? [y/N] ")
 		results := desk.send(t, "y", "enter")
 		if asked := desk.answer(t, approval.Approved); asked.Kind != approval.InputKind ||
-			!strings.HasPrefix(asked.Text, "first\ny\nenter\n1\n"+confirmation+"\n") || !strings.HasSuffix(asked.Text, "continue? [y/N] ") {
+			!strings.HasPrefix(asked.Text, "first\ny\nenter\n1\n"+confirmation+"\n0\n") || !strings.HasSuffix(asked.Text, "continue? [y/N] ") {
 			t.Errorf("asked %q, want the input, the command and the question", asked.Text)
 		}
 		fields := expectStatus(t, results, mcp.StatusCompleted)
@@ -219,6 +219,22 @@ func TestSendInputIsAskedAgainWhenTheProgramGoesOn(t *testing.T) {
 	})
 }
 
+// Issue #21: only the colours change, and Enter would choose another entry.
+func TestSendInputIsAskedAgainWhenAnotherEntryIsMarked(t *testing.T) {
+	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
+		desk := newInputDesk(t, server, user)
+		desk.waits(t, `printf 'Delete? \033[7m[No]\033[0m [Yes]'; read -r -t 6 one; printf '\rDelete? [No] \033[7m[Yes]\033[0m'; read -r two; echo "end"`, "Delete? [No] [Yes]")
+		results := desk.send(t, "", "enter")
+		if first := receiveWithin(t, desk.asked); !strings.Contains(first.Text, "\n1\n[No]\n") {
+			t.Errorf("asked %q, want [No] marked", first.Text)
+		}
+		if second := desk.answer(t, approval.Denied); !strings.HasPrefix(second.Text, "repeated\n") || !strings.Contains(second.Text, "\n1\n[Yes]\n") {
+			t.Errorf("asked %q, want it again with [Yes] marked", second.Text)
+		}
+		expectStatus(t, results, mcp.StatusDenied)
+	})
+}
+
 // The program reads every key by itself and chose the other form of the arrows.
 func TestSendInputPressesKeysInAMenu(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
@@ -246,8 +262,9 @@ func TestSendInputThatNobodyReadGoesToTheShellAndTheTerminalToTheUser(t *testing
 		check(t, WaitFor(t.Context(), "the user in control", desk.isWithTheUser))
 		check(t, WaitFor(t.Context(), "the record", func(ctx context.Context) error {
 			page, err := desk.journal.List(ctx, audit.Query{})
-			if last := page.Entries[0]; err != nil || !strings.HasPrefix(last.Command, "text: \"echo left-over\"\n") || !strings.HasSuffix(last.Command, "the shell ran it as a command.") {
-				return fmt.Errorf("entry = %+v, %v", last, err)
+			check(t, err)
+			if last := page.Entries[0]; !strings.HasPrefix(last.Command, "text: \"echo left-over\"\n") || !strings.HasSuffix(last.Command, "the shell ran it as a command.") {
+				return fmt.Errorf("entry = %+v", last)
 			}
 			return nil
 		}))

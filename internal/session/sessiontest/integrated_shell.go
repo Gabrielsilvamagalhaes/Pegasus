@@ -277,6 +277,8 @@ type FakeIntegratedServer struct {
 	// SudoStays has sudo keep the password it was given, whoever asks it to forget. Use
 	// KeepSudo once there is a connection.
 	SudoStays bool
+	// Meanwhile, if set, runs while a question beside the shell is on its way.
+	Meanwhile func(question string)
 
 	mutex     sync.Mutex
 	shells    []*FakeIntegratedShell
@@ -333,6 +335,9 @@ type integratedConnection struct {
 // Exec implements ssh.Connection.
 func (i integratedConnection) Exec(ctx context.Context, command string) (string, error) {
 	i.server.noteQuestion(command)
+	if i.server.Meanwhile != nil {
+		i.server.Meanwhile(command)
+	}
 	answer, err := i.FakeConnection.Exec(ctx, command)
 	return answer + i.server.aboutTicket(), err
 }

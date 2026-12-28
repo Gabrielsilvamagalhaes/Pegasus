@@ -49,6 +49,8 @@ type outputBuffer struct {
 	blank int
 	// touched counts the cells ever written, which is the work done.
 	touched int
+	// styles is nil where only the text counts.
+	styles *lineStyles
 }
 
 func (b *outputBuffer) write(raw []byte) { b.escapes.feed(raw, b) }
@@ -95,6 +97,7 @@ func (b *outputBuffer) put(char rune) {
 	}
 	b.padTo(b.column + 1)
 	b.cells[b.column] = char
+	b.styles.put(b.column)
 	b.touched++
 	b.blank = min(b.blank, b.column)
 	b.column++
@@ -109,6 +112,7 @@ func (b *outputBuffer) padTo(length int) {
 
 func (b *outputBuffer) endLine() {
 	line := string(b.cells)
+	b.styles.endLine()
 	b.cells, b.column, b.blank = b.cells[:0], 0, 0
 	b.lines = append(b.lines, line)
 	b.keptBytes += len(line) + 1
@@ -126,6 +130,7 @@ func (b *outputBuffer) moveTo(column int) {
 
 // erase blanks part of the line: 0 from the cursor on, 1 up to it, 2 all.
 func (b *outputBuffer) erase(part int) {
+	b.styles.erase(part, b.column)
 	switch part {
 	case 0:
 		b.cells = b.cells[:min(b.column, len(b.cells))]

@@ -1,6 +1,7 @@
 package approval_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
@@ -9,11 +10,15 @@ import (
 
 func TestInputSummaryTellsWhereTheCommandEnds(t *testing.T) {
 	summary := approval.InputSummary{Text: "y", Keys: "enter", Command: "a\nb", Screen: "one\ntwo? "}
-	if got, want := summary.RequestText(), "first\ny\nenter\n2\na\nb\none\ntwo? "; got != want {
+	if got, want := summary.RequestText(), "first\ny\nenter\n2\na\nb\n0\none\ntwo? "; got != want {
 		t.Errorf("RequestText() = %q, want %q", got, want)
 	}
 	repeated := approval.InputSummary{IsRepeated: true, Keys: "up enter", Command: "a"}
-	if got, want := repeated.RequestText(), "repeated\n\nup enter\n1\na\n"; got != want {
+	if got, want := repeated.RequestText(), "repeated\n\nup enter\n1\na\n0\n"; got != want {
+		t.Errorf("RequestText() = %q, want %q", got, want)
+	}
+	menu := approval.InputSummary{Keys: "enter", Command: "a", Marked: []string{"[No]", strings.Repeat("é", 600)}, Screen: "[Yes] [No]"}
+	if got, want := menu.RequestText(), "first\n\nenter\n1\na\n2\n[No]\n"+strings.Repeat("é", 500)+"\n[Yes] [No]"; got != want {
 		t.Errorf("RequestText() = %q, want %q", got, want)
 	}
 }

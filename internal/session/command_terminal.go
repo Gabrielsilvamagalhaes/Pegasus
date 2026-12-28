@@ -121,13 +121,15 @@ type commandTerminal struct {
 
 func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits CommandLimits) *commandTerminal {
 	sudoPrompt := "[pegasus sudo " + rand.Text()[:10] + "] password: "
-	return &commandTerminal{
+	terminal := &commandTerminal{
 		session: session, shell: shell, server: server, limits: limits.withDefaults(),
 		key: rand.Text(), loadID: rand.Text(), sudoPrompt: sudoPrompt,
 		passwordLine: sudoFilter{prompt: []byte(sudoPrompt)},
 		watching:     commandWatch{clock: systemCommandClock{}},
 		work:         make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
+	terminal.shown.output.styles = &lineStyles{}
+	return terminal
 }
 
 // close tells whoever waits that the session ended, and forgets the passwords that
