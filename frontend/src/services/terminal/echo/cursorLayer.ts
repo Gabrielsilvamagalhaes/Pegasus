@@ -15,7 +15,7 @@ function isCursorRowShown({ buffer: { active } }: Terminal): boolean {
   return active.baseY === active.viewportY
 }
 
-function createElement(container: HTMLElement, className: string): HTMLElement {
+function appendLayer(container: HTMLElement, className: string): HTMLElement {
   const layer = document.createElement('div')
   layer.className = `cursor-layer ${className}`
   layer.hidden = true
@@ -47,7 +47,7 @@ export function createCursorLayer(
   className: string,
 ): CursorLayer {
   const screen = container.querySelector<HTMLElement>('.xterm-screen') ?? container
-  const layer = createElement(container, className)
+  const layer = appendLayer(container, className)
   const place = (column: number) => {
     const { cursorX, cursorY } = terminal.buffer.active
     const box = screen.getBoundingClientRect()
