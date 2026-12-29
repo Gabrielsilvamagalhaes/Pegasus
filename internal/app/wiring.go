@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -48,6 +49,7 @@ type dependencies struct {
 	sudo            *SudoService
 	clientNews      mcp.ClientObserver
 	updates         *UpdateService
+	chats           *chat.Conversations
 }
 
 // composeDependencies builds the core objects, in dependency order. version is
@@ -57,7 +59,7 @@ func composeDependencies(wails *application.App, version string) dependencies {
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(),
-		forward.Migrations(),
+		forward.Migrations(), chat.Migrations(),
 		ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
 	)
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
@@ -105,6 +107,7 @@ func composeAgentBridge(
 	deps.sudo = newSudoService(*deps, emit)
 	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
 	deps.agentServer = newAgentServer(*deps)
+	deps.chats = composeChats(database, emit)
 }
 
 // boundServices lists every service the frontend can call.
@@ -123,10 +126,10 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
-		application.NewService(NewCommandStatusService(deps.agentSessions)),
-		application.NewService(NewShellIntegrationService(deps.hosts)),
+		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),
-		application.NewService(NewPanicService(deps.panicGate, deps.registry)), application.NewService(deps.updates),
+		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
+		application.NewService(NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(deps.notifier),
 	}
 }
@@ -165,6 +168,7 @@ func registerEvents() {
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
 	application.RegisterEvent[application.Void]("agentclients:changed")
 	application.RegisterEvent[application.Void](updateChanged)
+	application.RegisterEvent[chat.Change](chatChanged)
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {
