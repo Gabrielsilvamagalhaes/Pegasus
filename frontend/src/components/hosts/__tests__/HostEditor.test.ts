@@ -7,6 +7,8 @@ import { createTranslations } from '../../../locales/createTranslations'
 import { FakeHostService } from '../../../services/hosts/__tests__/FakeHostService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { hostServiceKey } from '../../../services/hosts/hostService'
+import { FakeHostTrialService } from '../../../services/hosttrial/__tests__/FakeHostTrialService'
+import { hostTrialServiceKey } from '../../../services/hosttrial/hostTrialService'
 import type { Host } from '../../../types/hosts/host'
 import HostEditor from '../HostEditor.vue'
 import { hostFormSections } from '../hostFormSections'
@@ -30,7 +32,10 @@ test('sections receive the host, and form sections hear about the save', async (
     props: { host: host ?? null, formSections: [formSection], settingsSections: [settingsSection] },
     global: {
       plugins: [createPinia(), createTranslations()],
-      provide: { [hostServiceKey as symbol]: new FakeHostService(savedHosts()) },
+      provide: {
+        [hostServiceKey as symbol]: new FakeHostService(savedHosts()),
+        [hostTrialServiceKey as symbol]: new FakeHostTrialService(),
+      },
     },
   })
   expect(wrapper.get('form').text()).toContain('form section')
@@ -77,4 +82,37 @@ test('a key path that cannot be used saves no host and says why', async () => {
   expect(wrapper.text()).toContain('The key path id_ed25519 is relative.')
   expect(wrapper.emitted('close')).toBeUndefined()
   expect(await hosts.list()).toHaveLength(savedHosts().length)
+})
+
+test('tests the connection as typed, before anything is saved', async () => {
+  const hosts = new FakeHostService([])
+  const trials = new FakeHostTrialService()
+  const provide = {
+    ...hostSectionFakes(),
+    [hostServiceKey as symbol]: hosts,
+    [hostTrialServiceKey as symbol]: trials,
+  }
+  const global = { plugins: [createPinia(), createTranslations()], provide }
+  const wrapper = mount(HostEditor, { props: { host: null }, global })
+  await wrapper.get('input[name="host-address"]').setValue('203.0.113.7')
+  await wrapper.get('input[name="host-user"]').setValue('deploy')
+  await wrapper.get('input[name="saved-password"]').setValue('typed')
+  await wrapper.get('button[name="test-connection"]').trigger('click')
+  await flushPromises()
+  const authentication = { method: 'password', keyPath: '' }
+  expect(trials.tried).toEqual([
+    {
+      id: null,
+      address: '203.0.113.7',
+      port: 22,
+      user: 'deploy',
+      authentication,
+      password: 'typed',
+    },
+  ])
+  expect(wrapper.text()).toContain('The server accepted this login.')
+  expect(await hosts.list()).toEqual([])
+  // What was found out is not about what is typed now.
+  await wrapper.get('input[name="host-user"]').setValue('root')
+  expect(wrapper.text()).not.toContain('The server accepted this login.')
 })

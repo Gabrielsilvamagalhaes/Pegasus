@@ -11,7 +11,7 @@ async function openSwitch(service: FakeAgentAccessService, id: HostId | null) {
   const hooks: HostSavedHook[] = []
   const state = useAgentAccessSwitch(
     service,
-    { onSaved: (hook) => hooks.push(hook), beforeSave: () => {} },
+    { onSaved: (hook) => hooks.push(hook), beforeSave: () => {}, describeLogin: () => {} },
     id,
   )
   await flushPromises()

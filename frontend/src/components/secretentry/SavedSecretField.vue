@@ -41,6 +41,9 @@ onMounted(async () => {
   if (props.host) await load(props.host.id)
 })
 
+/** What is typed right now. Pass it on and never keep it. */
+defineExpose({ typedSecret: () => passwordInput.value?.value ?? '' })
+
 async function onForgetClick(): Promise<void> {
   if (props.host) await forget(props.host.id)
 }

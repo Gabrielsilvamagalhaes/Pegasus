@@ -8,7 +8,11 @@ import { useHostPolicy } from '../useHostPolicy'
 /** The policy in a form, and `submit`, which saves that form. */
 async function readPolicy(service = new FakePolicyService()) {
   const hooks: HostSavedHook[] = []
-  const form = { onSaved: (hook: HostSavedHook) => hooks.push(hook), beforeSave: () => {} }
+  const form = {
+    onSaved: (hook: HostSavedHook) => hooks.push(hook),
+    beforeSave: () => {},
+    describeLogin: () => {},
+  }
   const policy = useHostPolicy(service, form, 'a')
   expect(policy.ready.value).toBe(false)
   await flushPromises()

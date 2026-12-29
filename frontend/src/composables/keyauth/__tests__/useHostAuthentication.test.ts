@@ -2,7 +2,12 @@ import { flushPromises } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
 import type { Host } from '../../../types/hosts/host'
-import type { HostFormSectionContext, HostSaveCheck, HostSavedHook } from '../../hosts/useHostForm'
+import type {
+  HostFormSectionContext,
+  HostLoginPart,
+  HostSaveCheck,
+  HostSavedHook,
+} from '../../hosts/useHostForm'
 import { useHostAuthentication } from '../useHostAuthentication'
 
 const host: Host = { id: 'h1', name: 'web-1', address: 'a', port: 22, user: 'u', tags: [] }
@@ -18,6 +23,12 @@ class FakeHostForm implements HostFormSectionContext {
 
   onSaved(hook: HostSavedHook): void {
     this.hooks.push(hook)
+  }
+
+  readonly login: HostLoginPart[] = []
+
+  describeLogin(part: HostLoginPart): void {
+    this.login.push(part)
   }
 
   async save(): Promise<void> {
@@ -45,8 +56,10 @@ test('saves the key path of a new host', async () => {
   const fields = useHostAuthentication(service, form, null)
   fields.method.value = 'key'
   fields.keyPath.value = ' ~/.ssh/id '
+  const authentication = { method: 'key', keyPath: '~/.ssh/id' }
+  expect(form.login.map((part) => part())).toEqual([{ authentication }])
   await form.save()
-  expect(service.writes).toEqual([{ id: 'h1', method: 'key', keyPath: '~/.ssh/id' }])
+  expect(service.writes).toEqual([{ id: 'h1', ...authentication }])
 })
 
 test('leaves the value alone when it could not be read', async () => {
@@ -56,6 +69,8 @@ test('leaves the value alone when it could not be read', async () => {
   const fields = useHostAuthentication(service, form, 'h1')
   await flushPromises()
   expect(fields.failure.value?.detail).toBe('boom')
+  // A test of the connection would try another login than the saved one.
+  expect(() => form.login[0]?.()).toThrow()
   service.error = null
   fields.method.value = 'key'
   await form.save()

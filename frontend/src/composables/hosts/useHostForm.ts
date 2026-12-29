@@ -10,6 +10,7 @@ import {
 } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { Host, HostDetails, HostId } from '../../types/hosts/host'
+import type { HostCandidate, HostLogin } from '../../types/hosttrial/hostTrial'
 
 const defaultPort = 22
 
@@ -32,6 +33,12 @@ export type HostSavedHook = (host: Host) => Promise<void>
  */
 export type HostSaveCheck = () => void
 
+/**
+ * What a section knows of how to log in, as typed. It may refuse as a
+ * `HostSaveCheck` does.
+ */
+export type HostLoginPart = () => Partial<HostLogin>
+
 /** What a section of the host form can do. */
 export interface HostFormSectionContext {
   onSaved(hook: HostSavedHook): void
@@ -43,6 +50,12 @@ export interface HostFormSectionContext {
    * @example useHostFormSection().beforeSave(() => assertKeyPath(keyPath.value))
    */
   beforeSave(check: HostSaveCheck): void
+  /**
+   * Says what the section knows of the login, when the user tests the connection.
+   *
+   * @example useHostFormSection().describeLogin(() => ({ password: input.value?.value ?? '' }))
+   */
+  describeLogin(part: HostLoginPart): void
 }
 
 export const hostFormSectionKey: InjectionKey<HostFormSectionContext> = Symbol('HostFormSection')
@@ -92,6 +105,8 @@ export interface HostForm {
   section: HostFormSectionContext
   /** Resolves to whether everything was saved. */
   submit(): Promise<boolean>
+  /** The host as typed, to test it. Throws what `readCallFailure` reads. */
+  candidate(): HostCandidate
 }
 
 type SaveHost = (id: HostId | null, details: HostDetails) => Promise<Host>
@@ -100,6 +115,23 @@ type SaveHost = (id: HostId | null, details: HostDetails) => Promise<Host>
 interface SectionHooks {
   checks: HostSaveCheck[]
   saved: HostSavedHook[]
+  login: HostLoginPart[]
+}
+
+/** Holds the typed password, so the caller sends it and forgets it. */
+function candidateOf(
+  { fields, saved }: Pick<HostForm, 'fields' | 'saved'>,
+  login: readonly HostLoginPart[],
+): HostCandidate {
+  const candidate: HostCandidate = {
+    id: saved.value?.id ?? null,
+    address: fields.address,
+    port: parsePort(fields.port),
+    user: fields.user,
+    authentication: { method: 'password', keyPath: '' },
+    password: '',
+  }
+  return Object.assign(candidate, ...login.map((part) => part()))
 }
 
 /** Saves the host if no section refuses, then lets each save what belongs to it. */
@@ -148,12 +180,18 @@ export function useHostForm(
   const saved = shallowRef(initial)
   const saving = ref(false)
   const failure = shallowRef<CallFailure | null>(null)
-  const hooks: SectionHooks = { checks: [], saved: [] }
+  const hooks: SectionHooks = { checks: [], saved: [], login: [] }
   const section: HostFormSectionContext = {
     onSaved: (hook) => hooks.saved.push(hook),
     beforeSave: (check) => hooks.checks.push(check),
+    describeLogin: (part) => hooks.login.push(part),
   }
 
   const state = { fields, saved, saving, failure }
-  return { ...state, section, submit: () => submitForm(state, save, hooks) }
+  return {
+    ...state,
+    section,
+    submit: () => submitForm(state, save, hooks),
+    candidate: () => candidateOf(state, hooks.login),
+  }
 }

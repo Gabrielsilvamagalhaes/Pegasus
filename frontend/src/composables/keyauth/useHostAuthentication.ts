@@ -50,13 +50,27 @@ async function readSaved(
   }
 }
 
+function typedIn({ method, keyPath }: AuthenticationState): HostAuthentication {
+  const isKey = method.value === 'key'
+  return { method: method.value, keyPath: isKey ? keyPath.value.trim() : '' }
+}
+
+/** Refuses while the saved value is unknown: the test would try another login. */
+function describeTyped(state: AuthenticationState): { authentication: HostAuthentication } {
+  if (!state.ready.value) {
+    const detail = 'the authentication of this host was not read yet; expected its saved method'
+    const cause = state.failure.value ?? { code: 'keyauth.storage', detail, params: {} }
+    throw new Error(detail, { cause })
+  }
+  return { authentication: typedIn(state) }
+}
+
 async function saveChanged(
   service: KeyAuthService,
   state: AuthenticationState,
   id: HostId,
 ): Promise<void> {
-  const method = state.method.value
-  const wanted = { method, keyPath: method === 'key' ? state.keyPath.value.trim() : '' }
+  const wanted = typedIn(state)
   if (!state.ready.value || sameAs(wanted, state.saved)) return
   await service.save(id, wanted)
   state.saved = wanted
@@ -79,6 +93,7 @@ export function useHostAuthentication(
     if (state.ready.value && state.method.value === 'key') assertKeyPath(state.keyPath.value)
   })
   form.onSaved((host) => saveChanged(service, state, host.id))
+  form.describeLogin(() => describeTyped(state))
   if (id !== null) void readSaved(service, state, id)
   const { method, keyPath, ready, failure } = state
   return { method, keyPath, ready, failure }

@@ -13,7 +13,11 @@ const host: Host = { id: 'b', name: 'web-1', address: '10.0.0.2', port: 22, user
 /** The section in a host form, and `submit`, which saves that form. */
 async function mountSection(service: FakePolicyService | null, shown: Host | null = host) {
   const hooks: HostSavedHook[] = []
-  const form = { onSaved: (hook: HostSavedHook) => hooks.push(hook), beforeSave: () => {} }
+  const form = {
+    onSaved: (hook: HostSavedHook) => hooks.push(hook),
+    beforeSave: () => {},
+    describeLogin: () => {},
+  }
   const wrapper = mount(PolicySection, {
     props: { host: shown },
     global: {

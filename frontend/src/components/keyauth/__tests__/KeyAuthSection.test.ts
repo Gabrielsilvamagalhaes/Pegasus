@@ -17,6 +17,7 @@ async function mountSection(service: FakeKeyAuthService) {
   const form: HostFormSectionContext = {
     onSaved: (hook) => hooks.push(hook),
     beforeSave: () => {},
+    describeLogin: () => {},
   }
   const provide = {
     [keyAuthServiceKey as symbol]: service,
