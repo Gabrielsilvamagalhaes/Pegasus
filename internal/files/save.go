@@ -72,7 +72,7 @@ func save(ctx context.Context, server *sftpchannel.Client, target string, text [
 	}
 	replacing := &replacement{server: server, asked: target, path: real, info: info, text: text, expected: expected}
 	if err := replacing.checkVersion(ctx); err != nil {
-		return err
+		return replacing.unlessItIsThere(ctx, err)
 	}
 	if info == nil {
 		return saveNew(ctx, server, target, text)
@@ -136,6 +136,15 @@ func (r *replacement) checkVersion(ctx context.Context) error {
 	}
 	if now != r.expected {
 		return changed(r.asked, now)
+	}
+	return nil
+}
+
+// unlessItIsThere takes a change on the server for success when the file has just the text
+// to save, as after a save whose answer was lost with the connection.
+func (r *replacement) unlessItIsThere(ctx context.Context, failure error) error {
+	if now, err := r.currentVersion(ctx); err != nil || now != versionOf(r.text) {
+		return failure
 	}
 	return nil
 }

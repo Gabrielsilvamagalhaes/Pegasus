@@ -192,3 +192,15 @@ func TestACopyElsewhereReplacesNothing(t *testing.T) {
 	_, err = browser.SaveNew(t.Context(), sessionID, free+"c", strings.Repeat("x", files.MaxTextBytes+1))
 	expectCode(t, err, "too_large")
 }
+
+func TestATextThatIsAlreadyThereCountsAsSaved(t *testing.T) {
+	path := write(t, filepath.Join(t.TempDir(), "a"), "old")
+	browser := browse(t, nil)
+	opened := openText(t, browser, path)
+	write(t, path, "mine") // as a save whose answer was lost
+	version, err := browser.Save(t.Context(), sessionID, path, "mine", opened.Version)
+	must(t, err)
+	if again := openText(t, browser, path); again.Version != version {
+		t.Errorf("Save() = %q, want the version %q of what is there", version, again.Version)
+	}
+}
