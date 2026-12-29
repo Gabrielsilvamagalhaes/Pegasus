@@ -1,9 +1,10 @@
-import { type Ref, ref, type ShallowRef, shallowRef } from 'vue'
+import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import { folderOf, nameOf } from '../../services/files/filePath'
 import type { FilesService } from '../../services/files/filesService'
 import { useOpenFilesStore } from '../../stores/files/useOpenFilesStore'
 import { useSidebarStore } from '../../stores/window/useSidebarStore'
+import type { NewEntry } from '../../types/files/folderTree'
 import type { SessionTab } from '../../types/tabs/tab'
 import type { FileTexts } from './useFileTexts'
 import type { FolderTreeReader } from './useFolderTree'
@@ -20,9 +21,15 @@ export interface NamingQuestion {
 /** The question for a name, and what its answer does. */
 export interface EntryNaming {
   question: ShallowRef<NamingQuestion | null>
+  /** What the question is about when it is a new entry, which is named in the tree. */
+  newEntry: ComputedRef<NewEntry | null>
+  /** What was typed for a new entry. */
+  draft: Ref<string>
   failure: Ref<CallFailure | null>
   isBusy: Ref<boolean>
+  /** For a new entry, also unfolds its folder. */
   ask(question: NamingQuestion): void
+  cancel(): void
   answer(name: string): Promise<void>
 }
 
@@ -38,9 +45,9 @@ function entryNamer({ service, texts, reader, tab }: EntryNamingReach) {
   const files = useOpenFilesStore()
   const sidebar = useSidebarStore()
   const { reveal, forget } = reader
-  /** Shows the entry and what else is new in its folder. */
+  /** Shows the entry and what else is new in `folder`, which it is in or under. */
   const showEntry = async (path: string, folder: string) => {
-    await reveal(folder)
+    await reveal(folderOf(path))
     await reader.refreshFolder(folder)
     reader.tree.value.current = path
   }
@@ -62,22 +69,33 @@ function entryNamer({ service, texts, reader, tab }: EntryNamingReach) {
 }
 
 /**
- * Creates and renames entries through one dialog.
+ * Creates entries, which are named in the tree, and renames them in a dialog.
  *
  * @example const naming = useEntryNaming(reach); naming.ask({ kind: 'file', folder: '/srv', path: '' })
  */
 export function useEntryNaming(reach: EntryNamingReach): EntryNaming {
   const question = shallowRef<NamingQuestion | null>(null)
+  const draft = ref('')
   const failure = ref<CallFailure | null>(null)
   const isBusy = ref(false)
   const applyName = entryNamer(reach)
   return {
     question,
+    newEntry: computed(() => {
+      if (!question.value || question.value.kind === 'rename') return null
+      return { kind: question.value.kind, folder: question.value.folder }
+    }),
+    draft,
     failure,
     isBusy,
     ask: (asked) => {
       failure.value = null
+      draft.value = ''
       question.value = asked
+      if (asked.kind !== 'rename') void reach.reader.reveal(asked.folder)
+    },
+    cancel: () => {
+      question.value = null
     },
     answer: async (name) => {
       const asked = question.value

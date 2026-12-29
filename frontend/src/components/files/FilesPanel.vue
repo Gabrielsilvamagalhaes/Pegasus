@@ -9,7 +9,7 @@ import { useFileTexts } from '../../composables/files/useFileTexts'
 import { useFolderTree } from '../../composables/files/useFolderTree'
 import { useSavedSizes } from '../../composables/files/useSavedSizes'
 import type { LoadEditorKit } from '../../services/files/editorKit'
-import { folderOf } from '../../services/files/filePath'
+import { folderOf, isWithin } from '../../services/files/filePath'
 import type { FilesService } from '../../services/files/filesService'
 import { injectRequired } from '../../services/injectRequired'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
@@ -23,6 +23,7 @@ import FilesHeading from './FilesHeading.vue'
 import FilesNoticeLine from './FilesNoticeLine.vue'
 import FilesUnavailable from './FilesUnavailable.vue'
 import FileTree from './FileTree.vue'
+import FolderMenu from './FolderMenu.vue'
 import PathParts from './PathParts.vue'
 import UploadQuestion from './UploadQuestion.vue'
 
@@ -48,11 +49,13 @@ useSavedSizes(reader, tab)
 
 const host = computed(() => props.tab.label || props.tab.address)
 const menu = ref<{ row: EntryRow; x: number; y: number } | null>(null)
+const folderMenu = ref<{ folder: string; x: number; y: number } | null>(null)
 
 /** Where something new goes: the folder that is current, or that the current entry is in. */
 function chosenFolder(): string {
   const { current, root, folders } = tree.value
-  if (!current) return root
+  // The folder at the top can change and leave what is current outside.
+  if (!current || !isWithin(current, root)) return root
   return folders.has(current) ? current : folderOf(current)
 }
 
@@ -68,6 +71,10 @@ async function onRefresh(): Promise<void> {
   await Promise.all([reader.refresh(), texts.refresh(props.tab.tabId)])
 }
 
+function askNew(kind: 'file' | 'folder', folder: string): void {
+  naming.ask({ kind, folder, path: '' })
+}
+
 function askRename({ path }: EntryRow): void {
   naming.ask({ kind: 'rename', folder: folderOf(path), path })
 }
@@ -78,8 +85,8 @@ function askRename({ path }: EntryRow): void {
     <FilesHeading
       :host="host"
       :disabled="!tree.root"
-      @new-file="naming.ask({ kind: 'file', folder: chosenFolder(), path: '' })"
-      @new-folder="naming.ask({ kind: 'folder', folder: chosenFolder(), path: '' })"
+      @new-file="askNew('file', chosenFolder())"
+      @new-folder="askNew('folder', chosenFolder())"
       @upload="actions.upload(chosenFolder())"
       @refresh="onRefresh"
     />
@@ -95,12 +102,14 @@ function askRename({ path }: EntryRow): void {
         :tree="tree"
         :host="host"
         :terminal-folder="terminalFolder"
+        :naming="naming"
         @select="(path) => (tree.current = path)"
         @open="actions.open"
         @toggle="reader.toggle"
         @rename="askRename"
         @remove="deletion.ask"
         @menu="(row, x, y) => (menu = { row, x, y })"
+        @folder-menu="(folder, x, y) => (folderMenu = { folder, x, y })"
       />
     </template>
     <FilesNoticeLine v-if="notice" :notice="notice" @dismiss="notice = null" />
@@ -109,12 +118,21 @@ function askRename({ path }: EntryRow): void {
       v-if="menu"
       v-bind="menu"
       @close="menu = null"
+      @new-file="(folder) => askNew('file', folder)"
+      @new-folder="(folder) => askNew('folder', folder)"
       @open="actions.open"
       @go-to-folder="actions.goToFolder"
       @copy-path="(row) => actions.copyPath(row.path)"
       @download="(row) => actions.download(row.path)"
       @rename="askRename"
       @remove="deletion.ask"
+    />
+    <FolderMenu
+      v-if="folderMenu"
+      v-bind="folderMenu"
+      @close="folderMenu = null"
+      @new-file="(folder) => askNew('file', folder)"
+      @new-folder="(folder) => askNew('folder', folder)"
     />
     <EntryNameDialog :naming="naming" />
     <DeleteEntryDialog :deletion="deletion" />

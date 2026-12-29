@@ -158,6 +158,9 @@ func TestEntriesAreCreatedRenamedAndDeletedOnARealServer(t *testing.T) {
 	if err := desk.browser.Delete(ctx, desk.id, folder, false); !errors.Is(err, files.ErrNotEmpty) {
 		t.Errorf("Delete() error = %v, want ErrNotEmpty", err)
 	}
+	deep, err := desk.browser.CreateFile(ctx, desk.id, siteFolder, "sub/conf.d/gzip.conf")
+	check(t, err)
+	desk.shell(t, "test -f "+deep)
 	check(t, desk.browser.Delete(ctx, desk.id, folder, true))
 	check(t, desk.browser.Delete(ctx, desk.id, created, false))
 	if left := desk.shell(t, "ls -A "+siteFolder); left != "" {

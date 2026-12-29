@@ -48,3 +48,26 @@ test('a refused name keeps the question open, and the same name changes nothing'
   await naming.answer('app')
   expect([service.calls, naming.question.value]).toEqual([[], null])
 })
+
+test('a new entry unfolds its folder and starts without a name', async () => {
+  const { naming, reader } = await openNaming()
+  naming.draft.value = 'left over'
+  naming.ask({ kind: 'file', folder: '/srv/app', path: '' })
+  expect(naming.newEntry.value).toEqual({ kind: 'file', folder: '/srv/app' })
+  expect(naming.draft.value).toBe('')
+  expect(reader.tree.value.unfolded.has('/srv/app')).toBe(true)
+  naming.cancel()
+  expect(naming.newEntry.value).toBeNull()
+  naming.ask({ kind: 'rename', folder: '/srv', path: '/srv/app' })
+  expect(naming.newEntry.value).toBeNull()
+})
+
+test('a name with folders in it shows all that is new', async () => {
+  const { naming, reader } = await openNaming()
+  naming.ask({ kind: 'folder', folder: '/srv', path: '' })
+  await naming.answer('conf.d/ssl')
+  const { folders, current } = reader.tree.value
+  expect(folders.get('/srv')?.entries.map(({ name }) => name)).toEqual(['app', 'conf.d'])
+  expect(folders.get('/srv/conf.d')?.entries.map(({ name }) => name)).toEqual(['ssl'])
+  expect(current).toBe('/srv/conf.d/ssl')
+})

@@ -31,6 +31,17 @@ func checkName(name string) error {
 	return nil
 }
 
+// checkNames accepts a name, or several with a slash between them.
+func checkNames(names string) error {
+	for _, name := range strings.Split(names, "/") {
+		if !isName(name) {
+			return failed("invalid_name", names, fmt.Errorf(
+				"%w: %q: expected names of 1-255 bytes with one / between them", ErrInvalidName, names))
+		}
+	}
+	return nil
+}
+
 // checkPath accepts the paths that this package builds from names.
 func checkPath(target string) error {
 	if !path.IsAbs(target) || path.Clean(target) != target || strings.Contains(target, "\x00") {

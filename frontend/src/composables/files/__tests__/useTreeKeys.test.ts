@@ -13,7 +13,7 @@ const folder = { entries: [], isCut: true, unlisted: 0, isReading: false, failur
 const rows: TreeRow[] = [
   row('/open', 1, true),
   row('/open/a', 2),
-  { kind: 'note', key: 'note', level: 2, note: 'cut', folder },
+  { kind: 'note', path: '/srv', key: 'note', level: 2, note: 'cut', folder },
   row('/shut', 1, false),
   row('/z', 1),
 ]

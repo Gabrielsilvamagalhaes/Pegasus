@@ -3,6 +3,7 @@ import type {
   EntryRow,
   FolderNote,
   FolderTree,
+  NewEntry,
   NoteRow,
   TreeFolder,
   TreeRow,
@@ -28,29 +29,39 @@ function entryRow(
   return { kind: 'entry', key: path, path, entry, isUnfolded }
 }
 
-function addRows(rows: TreeRow[], tree: FolderTree, path: string, level: number): void {
+/** What the lines are made from. */
+interface RowSource {
+  tree: FolderTree
+  newEntry: NewEntry | null
+}
+
+function addRows(rows: TreeRow[], source: RowSource, path: string, level: number): void {
+  const { tree, newEntry } = source
   const folder = tree.folders.get(path)
   if (!folder) return
+  if (newEntry?.folder === path)
+    rows.push({ kind: 'new', key: `${path}//new`, level, entry: newEntry })
   const count = folder.entries.length
   folder.entries.forEach((entry, index) => {
     const row = entryRow(tree, path, entry)
     rows.push({ ...row, level, position: index + 1, count })
-    if (row.isUnfolded) addRows(rows, tree, row.path, level + 1)
+    if (row.isUnfolded) addRows(rows, source, row.path, level + 1)
   })
   const notes = notesOf(folder).map(
     // No path has two slashes in a row.
-    (note): NoteRow => ({ kind: 'note', key: `${path}//${note}`, level, note, folder }),
+    (note): NoteRow => ({ kind: 'note', key: `${path}//${note}`, level, path, note, folder }),
   )
   rows.push(...notes)
 }
 
 /**
- * The lines of the tree from top to bottom, without those of folded folders.
+ * The lines of the tree from top to bottom, without those of folded folders. The line for
+ * the name of a new entry is the first one of its folder.
  *
- * @example const rows = computed(() => treeRows(tree))
+ * @example const rows = computed(() => treeRows(tree, { kind: 'file', folder: '/srv' }))
  */
-export function treeRows(tree: FolderTree): TreeRow[] {
+export function treeRows(tree: FolderTree, newEntry: NewEntry | null = null): TreeRow[] {
   const rows: TreeRow[] = []
-  if (tree.root) addRows(rows, tree, tree.root, 1)
+  if (tree.root) addRows(rows, { tree, newEntry }, tree.root, 1)
   return rows
 }

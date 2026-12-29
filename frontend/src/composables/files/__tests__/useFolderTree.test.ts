@@ -15,7 +15,9 @@ async function openTree() {
   const reach = withFiles(contents, () => null)
   await reach.reader.openRoot('')
   const rows = () =>
-    treeRows(reach.reader.tree.value).map((row) => (row.kind === 'entry' ? row.path : row.note))
+    treeRows(reach.reader.tree.value).map((row) =>
+      row.kind === 'entry' ? row.path : 'note' in row ? row.note : row.key,
+    )
   return { ...reach, rows }
 }
 

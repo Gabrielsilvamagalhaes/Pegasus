@@ -42,7 +42,7 @@ function onMoreClick(event: MouseEvent): void {
     :title="name"
     :style="{ '--level': row.level - 1 }"
     @click="emit('open')"
-    @contextmenu.prevent="emit('menu', $event.clientX, $event.clientY)"
+    @contextmenu.prevent.stop="emit('menu', $event.clientX, $event.clientY)"
   >
     <span class="fold">
       <WindowIcon v-if="isFolder" :name="row.isUnfolded ? 'chevronDown' : 'chevronRight'" :size="14" />

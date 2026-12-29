@@ -7,6 +7,8 @@ export interface PlacedMenuItem {
   text: string
   /** Shows as something that deletes. */
   isDangerous?: boolean
+  /** Has a line above it, which sets it apart from the items before. */
+  startsGroup?: boolean
   run(): void
 }
 
@@ -92,19 +94,20 @@ function onMenuKey(event: KeyboardEvent): void {
     :style="{ left: `${place.left}px`, top: `${place.top}px` }"
     @keydown="onMenuKey"
   >
-    <button
-      v-for="{ name, text, isDangerous, run } in items"
-      :key="name"
-      type="button"
-      class="quiet"
-      :class="{ delete: isDangerous }"
-      role="menuitem"
-      tabindex="-1"
-      :name="name"
-      @click="onItemClick(run)"
-    >
-      {{ text }}
-    </button>
+    <template v-for="{ name, text, isDangerous, startsGroup, run } in items" :key="name">
+      <hr v-if="startsGroup">
+      <button
+        type="button"
+        class="quiet"
+        :class="{ delete: isDangerous }"
+        role="menuitem"
+        tabindex="-1"
+        :name="name"
+        @click="onItemClick(run)"
+      >
+        {{ text }}
+      </button>
+    </template>
   </div>
 </template>
 
@@ -132,6 +135,13 @@ function onMenuKey(event: KeyboardEvent): void {
   border-radius: 9px;
   background: var(--surface);
   box-shadow: 0 8px 24px rgb(18 22 31 / 60%);
+}
+
+.menu hr {
+  width: calc(100% - 8px);
+  margin: 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
 }
 
 .menu button {

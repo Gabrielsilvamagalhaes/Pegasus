@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { FileEntry } from '../../../types/files/files'
-import type { FolderTree, TreeFolder } from '../../../types/files/folderTree'
+import type { FolderTree, NewEntry, TreeFolder } from '../../../types/files/folderTree'
 import { treeRows } from '../treeRows'
 
 function folder(entries: FileEntry[], changes: Partial<TreeFolder> = {}): TreeFolder {
@@ -21,8 +21,11 @@ function tree(folders: Record<string, TreeFolder>, ...unfolded: string[]): Folde
   }
 }
 
-const briefly = (read: FolderTree) =>
-  treeRows(read).map((row) => `${row.level} ${row.kind === 'entry' ? row.path : row.note}`)
+const briefly = (read: FolderTree, newEntry: NewEntry | null = null) =>
+  treeRows(read, newEntry).map((row) => {
+    if (row.kind === 'new') return `${row.level} new ${row.entry.kind}`
+    return `${row.level} ${row.kind === 'entry' ? row.path : row.note}`
+  })
 
 test('lists what is unfolded under its folder, and nothing of the rest', () => {
   const folders = {
@@ -62,4 +65,15 @@ test('keeps the old lines while a folder is read again, and has none before the 
   const read = tree({ '/srv': folder([entry('a')], { isReading: true }) })
   expect(briefly(read)).toEqual(['1 /srv/a'])
   expect(treeRows({ ...read, root: '' })).toEqual([])
+})
+
+test('asks for the name of a new entry on the first line of its folder', () => {
+  const folders = { '/srv': folder([entry('app', 'folder')]), '/srv/app': folder([entry('b')]) }
+  const read = tree(folders, '/srv/app')
+  expect(briefly(read, { kind: 'file', folder: '/srv/app' })).toEqual([
+    '1 /srv/app',
+    '2 new file',
+    '2 /srv/app/b',
+  ])
+  expect(briefly(read, { kind: 'folder', folder: '/srv' })[0]).toBe('1 new folder')
 })
