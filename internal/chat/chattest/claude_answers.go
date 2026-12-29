@@ -1,0 +1,121 @@
+package chattest
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	initLine = `{"type":"system","subtype":"init","tools":[%s],"mcp_servers":[{"name":"pegasus","status":"connected"}]}`
+	ownTool  = `"mcp__pegasus__run_command"`
+	startOf  = `{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}`
+	pieceOf  = `{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":%s}},"parent_tool_use_id":null}`
+	saidLine = `{"type":"assistant","message":{"content":[{"type":"text","text":%s}]},"parent_tool_use_id":null}`
+	callLine = `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"mcp__pegasus__run_command",` +
+		`"input":{"session_id":"s1","command":"hostname"}}]},"parent_tool_use_id":null}`
+	answerLine = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1",` +
+		`"content":"{\"status\":\"completed\",\"exit_code\":1}"}]},"parent_tool_use_id":null}`
+	limitLine = `{"type":"assistant","message":{"content":[{"type":"text","text":"You've hit your session limit"}]},"error":"rate_limit"}`
+	endLine   = `{"type":"result","subtype":"success","is_error":false,"result":""}`
+	failLine  = `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit"}`
+	stopLine  = `{"type":"result","subtype":"error_during_execution","is_error":true}`
+	crashCode = 3
+	// signalCode is what a program ended by SIGINT exits with.
+	signalCode = 130
+)
+
+func say(format string, args ...any) { _, _ = fmt.Printf(format+"\n", args...) }
+
+func quoted(text string) string {
+	encoded, _ := json.Marshal(text)
+	return string(encoded)
+}
+
+// answer returns the exit code when the process ends with this message, else 0.
+func (c *fakeClaude) answer(line string) int {
+	place, text, isMessage := readMessage(line)
+	if !isMessage {
+		return 0
+	}
+	_ = os.WriteFile(c.session, nil, recordLimit)
+	if text == AskForeign {
+		say(initLine, ownTool+`,"Bash"`)
+		say(callLine)
+		return 0
+	}
+	say(initLine, ownTool)
+	say(startOf)
+	return c.answerText(place, text)
+}
+
+func (c *fakeClaude) answerText(place, text string) int {
+	switch text {
+	case AskCommand:
+		say(callLine)
+		say(answerLine)
+		say(startOf)
+		sayText("It is web-prod-1.")
+	case AskSlow, AskDeaf, AskStone:
+		return c.answerSlowly(text)
+	case AskLimit:
+		say(limitLine)
+		say(failLine)
+		return 0
+	case AskCrash:
+		_, _ = fmt.Fprintln(os.Stderr, "out of memory")
+		return crashCode
+	default:
+		sayText("You said: " + place + "|" + text)
+	}
+	say(endLine)
+	return 0
+}
+
+func sayText(text string) {
+	half := len(text) / 2
+	say(pieceOf, quoted(text[:half]))
+	say(pieceOf, quoted(text[half:]))
+	say(saidLine, quoted(text))
+}
+
+func (c *fakeClaude) answerSlowly(text string) int {
+	if text == AskStone {
+		signal.Ignore(syscall.SIGINT, syscall.SIGTERM)
+	}
+	say(pieceOf, quoted("One, two"))
+	for {
+		select {
+		case line, isOpen := <-c.lines:
+			if !isOpen {
+				time.Sleep(time.Hour)
+			}
+			if text == AskSlow && strings.Contains(line, `"interrupt"`) {
+				say(saidLine, quoted("One, two"))
+				say(stopLine)
+				return 0
+			}
+		case <-c.signals:
+			return signalCode
+		}
+	}
+}
+
+func readMessage(line string) (place, text string, isMessage bool) {
+	var read struct {
+		Type    string `json:"type"`
+		Message struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal([]byte(line), &read) != nil || read.Type != "user" || len(read.Message.Content) != 2 {
+		return "", "", false
+	}
+	return read.Message.Content[0].Text, read.Message.Content[1].Text, true
+}

@@ -1,0 +1,261 @@
+package chat
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+// EventKind is what a line of the stream of `claude` says.
+//
+//	if event.Kind == chat.EventTurnEnded { letTheUserSend() }
+type EventKind string
+
+// The kinds of events. A line of any other type has none.
+const (
+	// EventReady comes first in every turn and lists the tools.
+	EventReady EventKind = "ready"
+	// EventRestarted: the model begins a message, so what was written of the last one
+	// and never finished is void.
+	EventRestarted EventKind = "restarted"
+	// EventGrew has a piece of a text that is being written.
+	EventGrew EventKind = "grew"
+	// EventSaid has a whole text.
+	EventSaid     EventKind = "said"
+	EventCalled   EventKind = "called"
+	EventAnswered EventKind = "answered"
+	// EventRetrying: a request failed and is repeated.
+	EventRetrying EventKind = "retrying"
+	// EventFailed: a request failed for good.
+	EventFailed    EventKind = "failed"
+	EventTurnEnded EventKind = "turn_ended"
+)
+
+// ToolCall is the agent calling a tool.
+//
+//	chat.ToolCall{ID: "toolu_1", Tool: "mcp__pegasus__run_command", Input: chat.ToolInput{Command: "id"}}
+type ToolCall struct {
+	ID string
+	// Tool is the whole name, with the one of the server.
+	Tool  string
+	Input ToolInput
+}
+
+// ToolInput has the fields of the tools of Pegasus that are shown.
+//
+//	chat.ToolInput{SessionID: id, Command: "uptime"}
+type ToolInput struct {
+	SessionID  string `json:"session_id"`
+	Command    string `json:"command"`
+	RemotePath string `json:"remote_path"`
+}
+
+// ToolAnswer is what a tool of Pegasus returned.
+//
+//	chat.ToolAnswer{ID: "toolu_1", Status: "completed", ExitCode: &code}
+type ToolAnswer struct {
+	ID        string `json:"-"`
+	IsError   bool   `json:"-"`
+	Status    string `json:"status"`
+	ExitCode  *int   `json:"exit_code"`
+	SessionID string `json:"session_id"`
+}
+
+// Event is one thing the stream says. Which fields it has depends on Kind.
+//
+//	for _, event := range chat.ReadStreamLine(line) { transcript.take(event) }
+type Event struct {
+	Kind EventKind
+	// Tools and Servers are of EventReady. Servers has the status of each by name.
+	Tools   []string
+	Servers map[string]string
+	// Text is of EventGrew, EventSaid, EventFailed and EventTurnEnded.
+	Text   string
+	Call   ToolCall
+	Answer ToolAnswer
+	// Category is what Claude Code calls the failure, such as "rate_limit".
+	Category string
+	// IsError is of EventTurnEnded.
+	IsError bool
+}
+
+// ReadStreamLine reads one line of `--output-format stream-json`. Types and fields
+// it does not know are left out, and so is a line that is no JSON: the format grows
+// with each version of Claude Code (recorded from 2.1.358).
+//
+//	events := chat.ReadStreamLine([]byte(`{"type":"result","subtype":"success"}`))
+func ReadStreamLine(line []byte) []Event {
+	var read streamLine
+	if err := json.Unmarshal(line, &read); err != nil || read.ParentToolUseID != nil {
+		return nil
+	}
+	switch read.Type {
+	case "system":
+		return read.systemEvents()
+	case "stream_event":
+		return read.Event.events()
+	case "assistant":
+		return read.assistantEvents()
+	case userType:
+		return read.answerEvents()
+	case "result":
+		return []Event{{Kind: EventTurnEnded, Text: read.Result, IsError: read.IsError}}
+	default:
+		return nil
+	}
+}
+
+// streamLine has the fields of every type of line that Pegasus reads.
+type streamLine struct {
+	Type            string          `json:"type"`
+	Subtype         string          `json:"subtype"`
+	ParentToolUseID *string         `json:"parent_tool_use_id"`
+	Tools           []string        `json:"tools"`
+	MCPServers      []streamServer  `json:"mcp_servers"`
+	Event           streamPiece     `json:"event"`
+	Message         streamMessage   `json:"message"`
+	Error           json.RawMessage `json:"error"`
+	IsError         bool            `json:"is_error"`
+	Result          string          `json:"result"`
+	ToolUseResult   json.RawMessage `json:"tool_use_result"`
+}
+
+type streamServer struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// streamPiece is an event of the Messages API: a message while it is written.
+type streamPiece struct {
+	Type  string `json:"type"`
+	Delta struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"delta"`
+}
+
+type streamMessage struct {
+	// Content is a text or a list of blocks.
+	Content json.RawMessage `json:"content"`
+}
+
+type streamBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	IsError   bool            `json:"is_error"`
+	Content   json.RawMessage `json:"content"`
+}
+
+func (l streamLine) systemEvents() []Event {
+	switch l.Subtype {
+	case "init":
+		servers := make(map[string]string, len(l.MCPServers))
+		for _, server := range l.MCPServers {
+			servers[server.Name] = server.Status
+		}
+		return []Event{{Kind: EventReady, Tools: l.Tools, Servers: servers}}
+	case "api_retry":
+		return []Event{{Kind: EventRetrying}}
+	default:
+		return nil
+	}
+}
+
+func (p streamPiece) events() []Event {
+	switch {
+	case p.Type == "message_start":
+		return []Event{{Kind: EventRestarted}}
+	case p.Type == "content_block_delta" && p.Delta.Type == "text_delta" && p.Delta.Text != "":
+		return []Event{{Kind: EventGrew, Text: p.Delta.Text}}
+	default:
+		return nil
+	}
+}
+
+// assistantEvents takes the message of a failed request for the failure, and not for
+// something the agent said.
+func (l streamLine) assistantEvents() []Event {
+	blocks := l.Message.blocks()
+	var category string
+	if json.Unmarshal(l.Error, &category) == nil && category != "" {
+		return []Event{{Kind: EventFailed, Category: category, Text: joinedText(blocks)}}
+	}
+	var events []Event
+	for _, block := range blocks {
+		switch {
+		case block.Type == textType && strings.TrimSpace(block.Text) != "":
+			events = append(events, Event{Kind: EventSaid, Text: block.Text})
+		case block.Type == "tool_use":
+			events = append(events, Event{Kind: EventCalled, Call: block.call()})
+		}
+	}
+	return events
+}
+
+func (b streamBlock) call() ToolCall {
+	call := ToolCall{ID: b.ID, Tool: b.Name}
+	// Arguments that do not fit are refused by the tool, which says so in its answer.
+	_ = json.Unmarshal(b.Input, &call.Input)
+	return call
+}
+
+func (l streamLine) answerEvents() []Event {
+	blocks := l.Message.blocks()
+	var events []Event
+	for _, block := range blocks {
+		if block.Type != "tool_result" {
+			continue
+		}
+		answer := readToolAnswer(block.Content)
+		if answer.Status == "" && len(blocks) == 1 {
+			answer = readStructuredAnswer(l.ToolUseResult)
+		}
+		answer.ID, answer.IsError = block.ToolUseID, block.IsError
+		events = append(events, Event{Kind: EventAnswered, Answer: answer})
+	}
+	return events
+}
+
+// readToolAnswer reads the content of a result: the output of the tool as JSON, in
+// a text or in a list of text blocks.
+func readToolAnswer(content json.RawMessage) ToolAnswer {
+	var answer ToolAnswer
+	var text string
+	if json.Unmarshal(content, &text) != nil {
+		text = joinedText(streamMessage{Content: content}.blocks())
+	}
+	if json.Unmarshal([]byte(text), &answer) != nil {
+		return ToolAnswer{}
+	}
+	return answer
+}
+
+func readStructuredAnswer(result json.RawMessage) ToolAnswer {
+	var read struct {
+		StructuredContent ToolAnswer `json:"structuredContent"`
+	}
+	if json.Unmarshal(result, &read) != nil {
+		return ToolAnswer{}
+	}
+	return read.StructuredContent
+}
+
+// blocks is empty for a message that is a plain text: only the user writes those.
+func (m streamMessage) blocks() []streamBlock {
+	var blocks []streamBlock
+	if json.Unmarshal(m.Content, &blocks) != nil {
+		return nil
+	}
+	return blocks
+}
+
+func joinedText(blocks []streamBlock) string {
+	var text strings.Builder
+	for _, block := range blocks {
+		text.WriteString(block.Text)
+	}
+	return text.String()
+}

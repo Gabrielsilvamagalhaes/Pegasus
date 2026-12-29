@@ -1,0 +1,300 @@
+package chat
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// The names Claude Code gives to what the relay offers.
+const (
+	serverName = "pegasus"
+	toolPrefix = "mcp__pegasus__"
+	runCommand = "run_command"
+	connected  = "connected"
+)
+
+// transcript is what was said and done in a chat, and whose turn it is. It is pure:
+// it takes the events of the stream and tells what changed.
+type transcript struct {
+	items   []Item
+	turn    Turn
+	failure *Failure
+	// calls has the item of each call that has no answer yet.
+	calls map[string]int
+	// writing is the item of the text that is being written, or -1.
+	writing int
+	// isReady is whether Claude Code listed its tools, and they were those of Pegasus.
+	isReady bool
+	// refusal is the failure of a request, until the turn ends with it or goes on.
+	refusal *Failure
+	changed map[int]bool
+	growth  *Growth
+}
+
+func newTranscript(items []Item) *transcript {
+	t := &transcript{items: items, turn: TurnIdle, writing: -1, calls: map[string]int{}, changed: map[int]bool{}}
+	for index := range t.items {
+		t.items[index].State = settledState(t.items[index].State)
+	}
+	return t
+}
+
+// settledState is what becomes of an item nobody hears about any more.
+func settledState(state ItemState) ItemState {
+	if state == StateRunning {
+		return StateUnfinished
+	}
+	return state
+}
+
+// ask begins a turn with the text of the user.
+func (t *transcript) ask(text string) {
+	t.add(Item{Kind: KindUser, State: StateDone, Text: text})
+	t.turn, t.failure, t.refusal = TurnWorking, nil, nil
+}
+
+// isAnswered tells whether the agent ever said or did something.
+func (t *transcript) isAnswered() bool {
+	return slices.ContainsFunc(t.items, func(item Item) bool { return item.Kind != KindUser })
+}
+
+// take adds what one event says. It reports false when Claude Code can do something
+// that is not of Pegasus: the process must end then.
+func (t *transcript) take(event Event) bool {
+	switch event.Kind {
+	case EventReady:
+		return t.checkTools(event)
+	case EventCalled:
+		return t.call(event.Call)
+	default:
+		t.note(event)
+		return true
+	}
+}
+
+func (t *transcript) note(event Event) {
+	switch event.Kind {
+	case EventRestarted:
+		t.restart()
+	case EventGrew:
+		t.grow(event.Text)
+	case EventSaid:
+		t.say(event.Text)
+	case EventAnswered:
+		t.answer(event.Answer)
+	case EventRetrying:
+		t.proceed(TurnRetrying)
+	case EventFailed:
+		t.refusal = classifyFailure(event.Category, event.Text)
+	case EventTurnEnded:
+		t.endTurn(t.failureOf(event))
+	}
+}
+
+// checkTools refuses anything but the tools of Pegasus. Nothing else was asked for,
+// but a later version or a managed setting could add some, and those would pass by
+// the approvals.
+func (t *transcript) checkTools(event Event) bool {
+	if slices.ContainsFunc(event.Tools, isForeign) {
+		t.endTurn(&Failure{Kind: FailureForeignTool})
+		return false
+	}
+	if event.Servers[serverName] != connected {
+		t.endTurn(&Failure{Kind: FailureNotConnected})
+		return false
+	}
+	t.isReady = true
+	t.proceed(TurnWorking)
+	return true
+}
+
+func isForeign(tool string) bool { return !strings.HasPrefix(tool, toolPrefix) }
+
+// proceed notes that the agent does something. A stop that was asked for stays.
+func (t *transcript) proceed(turn Turn) {
+	if t.turn != TurnStopping {
+		t.turn = turn
+	}
+}
+
+// restart empties a text that was cut off: the model writes it again.
+func (t *transcript) restart() {
+	t.proceed(TurnWorking)
+	if t.writing >= 0 {
+		t.items[t.writing].Text = ""
+		t.touch(t.writing)
+	}
+}
+
+func (t *transcript) grow(text string) {
+	t.proceed(TurnWorking)
+	if t.writing < 0 {
+		t.writing = t.add(Item{Kind: KindAgent, State: StateRunning, Text: text})
+		return
+	}
+	t.items[t.writing].Text += text
+	if t.growth == nil {
+		t.growth = &Growth{Position: t.writing}
+	}
+	t.growth.Text += text
+}
+
+func (t *transcript) say(text string) {
+	t.proceed(TurnWorking)
+	if t.writing < 0 {
+		t.add(Item{Kind: KindAgent, State: StateDone, Text: text})
+		return
+	}
+	t.items[t.writing].Text = text
+	t.settleWriting()
+}
+
+func (t *transcript) settleWriting() {
+	if t.writing < 0 {
+		return
+	}
+	t.items[t.writing].State = StateDone
+	t.touch(t.writing)
+	t.writing = -1
+}
+
+func (t *transcript) call(call ToolCall) bool {
+	if !t.isReady || isForeign(call.Tool) {
+		t.endTurn(&Failure{Kind: FailureForeignTool})
+		return false
+	}
+	t.proceed(TurnWorking)
+	t.settleWriting()
+	item := itemOf(call)
+	if last := len(t.items) - 1; last >= 0 && isRepeated(t.items[last], item) {
+		t.items[last].State = StateRunning
+		t.calls[call.ID] = last
+		t.touch(last)
+		return true
+	}
+	t.calls[call.ID] = t.add(item)
+	return true
+}
+
+func itemOf(call ToolCall) Item {
+	item := Item{
+		Kind: KindTool, State: StateRunning, Tool: strings.TrimPrefix(call.Tool, toolPrefix),
+		Text: visibleText(call.Input.RemotePath), SessionID: session.ID(call.Input.SessionID),
+	}
+	if item.Tool == runCommand {
+		item.Kind, item.Text = KindCommand, visibleText(call.Input.Command)
+	}
+	return item
+}
+
+// visibleText writes out what would not be seen or would change how the rest looks.
+func visibleText(text string) string {
+	if len(text) > session.MaxCommandBytes {
+		text = text[:session.MaxCommandBytes] + "…"
+	}
+	var visible strings.Builder
+	for _, part := range session.VisibleCommand(text) {
+		visible.WriteString(part.Text)
+	}
+	return visible.String()
+}
+
+// isRepeated keeps an agent that waits for a command from filling the chat with
+// "Read the terminal".
+func isRepeated(last, item Item) bool {
+	return item.Kind == KindTool && last.Kind == KindTool && last.Tool == item.Tool &&
+		last.Text == item.Text && last.SessionID == item.SessionID
+}
+
+func (t *transcript) answer(answer ToolAnswer) {
+	position, isKnown := t.calls[answer.ID]
+	if !isKnown {
+		return
+	}
+	delete(t.calls, answer.ID)
+	item := &t.items[position]
+	if item.SessionID == "" {
+		item.SessionID = session.ID(answer.SessionID)
+	}
+	item.State = stateOf(answer, item.Kind)
+	if item.Kind == KindCommand && item.State == StateDone {
+		item.ExitCode = answer.ExitCode
+	}
+	t.touch(position)
+	if item.Kind == KindTool {
+		t.finishEarlierCommand(item.SessionID, answer)
+	}
+}
+
+// finishEarlierCommand takes the end of a command that outlasted its call from a
+// later look at the terminal.
+func (t *transcript) finishEarlierCommand(id session.ID, answer ToolAnswer) {
+	if answer.Status != statusCompleted || answer.ExitCode == nil {
+		return
+	}
+	for position := len(t.items) - 1; position >= 0; position-- {
+		item := &t.items[position]
+		if item.Kind != KindCommand || item.SessionID != id {
+			continue
+		}
+		if item.State == StateStillRunning {
+			item.State, item.ExitCode = StateDone, answer.ExitCode
+			t.touch(position)
+		}
+		return
+	}
+}
+
+// failureOf is why the turn ended. A request that failed and was repeated with
+// success is no failure.
+func (t *transcript) failureOf(end Event) *Failure {
+	switch {
+	case t.turn == TurnStopping:
+		return &Failure{Kind: FailureStopped}
+	case !end.IsError:
+		return nil
+	case t.refusal != nil:
+		return t.refusal
+	default:
+		return classifyFailure("", end.Text)
+	}
+}
+
+// endTurn lets the user write again. No answer comes any more for what is open.
+func (t *transcript) endTurn(failure *Failure) {
+	t.settleWriting()
+	for id, position := range t.calls {
+		t.items[position].State = settledState(t.items[position].State)
+		t.touch(position)
+		delete(t.calls, id)
+	}
+	t.turn, t.failure, t.refusal = TurnIdle, failure, nil
+}
+
+func (t *transcript) add(item Item) int {
+	item.Position = len(t.items)
+	t.items = append(t.items, item)
+	t.touch(item.Position)
+	return item.Position
+}
+
+func (t *transcript) touch(position int) { t.changed[position] = true }
+
+// takeChanges returns the items that changed since the last call, in order, and the
+// growth of the text that is being written when that item itself is not among them.
+func (t *transcript) takeChanges() ([]Item, *Growth) {
+	items := make([]Item, 0, len(t.changed))
+	growth := t.growth
+	for position := range t.changed {
+		items = append(items, t.items[position])
+		if growth != nil && growth.Position == position {
+			growth = nil
+		}
+	}
+	slices.SortFunc(items, func(a, b Item) int { return a.Position - b.Position })
+	clear(t.changed)
+	t.growth = nil
+	return items, growth
+}

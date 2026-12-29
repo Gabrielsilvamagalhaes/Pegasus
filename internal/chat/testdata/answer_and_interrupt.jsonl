@@ -1,0 +1,47 @@
+{"type": "system", "subtype": "init", "tools": ["mcp__pegasus__run_command"], "mcp_servers": [{"name": "pegasus", "status": "connected", "source": "dynamic"}]}
+{"type": "system", "subtype": "status", "status": "requesting"}
+{"type": "stream_event", "event": {"type": "message_start", "message": {"type": "message", "role": "assistant", "content": [], "stop_reason": null, "stop_sequence": null, "stop_details": null, "input_transformations": [], "context_management": null}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_01XsJvf8MFLE4sj4HcHroWbG", "name": "mcp__pegasus__run_command", "input": {}, "caller": {"type": "direct"}}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": ""}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "{\"command\": \"hostname"}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": "\"}"}}, "parent_tool_use_id": null}
+{"type": "assistant", "message": {"type": "message", "role": "assistant", "content": [{"type": "tool_use", "id": "toolu_01XsJvf8MFLE4sj4HcHroWbG", "name": "mcp__pegasus__run_command", "input": {"command": "hostname"}, "caller": {"type": "direct"}}], "stop_reason": null, "stop_sequence": null, "stop_details": null, "input_transformations": [], "context_management": null}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "tool_use", "stop_sequence": null, "stop_details": null, "container": null}, "usage": {"input_tokens": 2, "cache_creation_input_tokens": 12827, "cache_read_input_tokens": 0, "output_tokens": 58, "output_tokens_details": {"thinking_tokens": 0}, "iterations": [{"input_tokens": 2, "output_tokens": 58, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 12827, "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 12827}, "type": "message"}]}, "context_management": {"applied_edits": []}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "message_stop"}, "parent_tool_use_id": null}
+{"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_01XsJvf8MFLE4sj4HcHroWbG", "type": "tool_result", "content": "{\"exit_code\":0,\"output\":\"web-prod-1\"}"}]}, "parent_tool_use_id": null, "tool_use_result": {"content": "{\"exit_code\":0,\"output\":\"web-prod-1\"}", "structuredContent": {"exit_code": 0, "output": "web-prod-1"}}}
+{"type": "system", "subtype": "status", "status": "requesting"}
+{"type": "stream_event", "event": {"type": "message_start", "message": {"type": "message", "role": "assistant", "content": [], "stop_reason": null, "stop_sequence": null, "stop_details": null, "input_transformations": [], "context_management": null}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "Host"}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": " is web"}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "-prod-1."}}, "parent_tool_use_id": null}
+{"type": "assistant", "message": {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "Host is web-prod-1."}], "stop_reason": null, "stop_sequence": null, "stop_details": null, "input_transformations": [], "context_management": null}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": null, "stop_details": null, "container": null}, "usage": {"input_tokens": 2, "cache_creation_input_tokens": 108, "cache_read_input_tokens": 12827, "output_tokens": 12, "output_tokens_details": {"thinking_tokens": 0}, "iterations": [{"input_tokens": 2, "output_tokens": 12, "cache_read_input_tokens": 12827, "cache_creation_input_tokens": 108, "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 108}, "type": "message"}]}, "context_management": {"applied_edits": []}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "message_stop"}, "parent_tool_use_id": null}
+{"type": "system", "subtype": "post_turn_summary"}
+{"stop_reason": "end_turn", "permission_denials": [], "terminal_reason": "completed", "is_error": false, "num_turns": 2, "subtype": "success", "api_error_status": null, "result": "Host is web-prod-1.", "type": "result"}
+{"type": "system", "subtype": "init", "tools": ["mcp__pegasus__run_command"], "mcp_servers": [{"name": "pegasus", "status": "connected", "source": "dynamic"}]}
+{"type": "system", "subtype": "status", "status": "requesting"}
+{"type": "stream_event", "event": {"type": "message_start", "message": {"type": "message", "role": "assistant", "content": [], "stop_reason": null, "stop_sequence": null, "stop_details": null, "input_transformations": [], "context_management": null}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}}, "parent_tool_use_id": null}
+{"type": "system", "subtype": "thinking_tokens"}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "", "estimated_tokens": 50}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "", "estimated_tokens": null}}, "parent_tool_use_id": null}
+{"type": "system", "subtype": "thinking_tokens"}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "signature_delta", "signature": "cut"}}, "parent_tool_use_id": null}
+{"type": "assistant", "message": {"type": "message", "role": "assistant", "content": [{"type": "thinking", "thinking": "", "signature": "cut"}], "stop_reason": null}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "one"}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "\ntwo\nthree\nfour\nfive"}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "\nsix\nseven\neight"}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "\nnine\nten\ne"}}, "parent_tool_use_id": null}
+{"type": "control_response", "response": {"subtype": "success", "request_id": "r1", "response": {"still_queued": []}}}
+{"type": "assistant", "message": {"type": "message", "role": "assistant", "content": [{"type": "text", "text": "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven"}], "stop_reason": null}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 1}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "message_delta", "context_management": null, "delta": {"container": null, "stop_details": null, "stop_reason": null, "stop_sequence": null}, "usage": {"output_tokens_details": {"thinking_tokens": 0}, "cache_creation_input_tokens": 220, "cache_read_input_tokens": 12935, "input_tokens": 2, "iterations": [], "output_tokens": 2, "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}, "fallback_credit": null}}, "parent_tool_use_id": null}
+{"type": "stream_event", "event": {"type": "message_stop"}, "parent_tool_use_id": null}
+{"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}, "parent_tool_use_id": null}
+{"stop_reason": null, "permission_denials": [], "terminal_reason": "aborted_streaming", "is_error": true, "num_turns": 2, "subtype": "error_during_execution", "type": "result"}
