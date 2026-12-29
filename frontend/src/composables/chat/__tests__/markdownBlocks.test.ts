@@ -57,6 +57,10 @@ describe('readMarkdown', () => {
     expect(readMarkdown('- a\n1. b')).toHaveLength(2)
   })
 
+  it('drops marks that change the order of the letters', () => {
+    expect(readMarkdown('rm \u202egpj.x')).toEqual([paragraph('rm gpj.x')])
+  })
+
   it('keeps the columns of a table', () => {
     expect(readMarkdown('| a | b |\n|---|---|\n| 1 | 2 |')).toEqual([
       { type: 'code', text: '| a | b |\n|---|---|\n| 1 | 2 |' },

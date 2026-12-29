@@ -1,9 +1,11 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ref } from 'vue'
+import { FakeShareService } from '../../../services/share/__tests__/FakeShareService'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import type { ChatPlaceChoice } from '../../../stores/chat/useChatStore'
+import { useTabAccessStore } from '../../../stores/share/useTabAccessStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { useSessionDirectoryStore } from '../../../stores/terminal/useSessionDirectoryStore'
 import { useChatPlace } from '../useChatPlace'
@@ -46,6 +48,12 @@ describe('useChatPlace', () => {
     choice.value = 'none'
     expect(place.current.value).toBeNull()
     expect(place.address()).toEqual({ hostId: '', directory: '' })
+  })
+
+  it('respects a tab the user keeps private', async () => {
+    const { place } = setUp()
+    await useTabAccessStore().setPrivate(new FakeShareService(), 's1', true)
+    expect(place.current.value?.obstacle).toBe('private')
   })
 
   it('says why the agent cannot work in a tab', () => {

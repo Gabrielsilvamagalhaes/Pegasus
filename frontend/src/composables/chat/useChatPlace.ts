@@ -1,5 +1,6 @@
 import { type ComputedRef, computed, type Ref } from 'vue'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
+import { useTabAccessStore } from '../../stores/share/useTabAccessStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { ChatMessage } from '../../types/chat/chat'
@@ -7,7 +8,7 @@ import type { HostId } from '../../types/hosts/host'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
 
 /** Why the agent cannot work in a tab. Each has a text under `chat.place`. */
-export type ChatPlaceObstacle = 'ended' | 'notSaved' | 'notAllowed'
+export type ChatPlaceObstacle = 'ended' | 'notSaved' | 'notAllowed' | 'private'
 
 /** A tab the agent could work in. */
 export interface ChatPlaceOption {
@@ -37,11 +38,13 @@ export function useChatPlace(
 ): ChatPlace {
   const store = useTabStore()
   const directories = useSessionDirectoryStore()
+  const access = useTabAccessStore()
 
-  function obstacleIn({ endReason, hostId }: SessionTab): ChatPlaceObstacle | null {
+  function obstacleIn({ endReason, hostId, sessionId }: SessionTab): ChatPlaceObstacle | null {
     if (endReason) return 'ended'
     if (!hostId) return 'notSaved'
-    return allowed.value.has(hostId) ? null : 'notAllowed'
+    if (!allowed.value.has(hostId)) return 'notAllowed'
+    return access.accessOf(sessionId) === 'private' ? 'private' : null
   }
   const toOption = (tab: SessionTab): ChatPlaceOption => ({
     tabId: tab.tabId,

@@ -2,6 +2,7 @@ import { type ComputedRef, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
+import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../stores/window/usePanelStore'
 import type { PickerOption } from '../../types/picker/pickerOption'
 import { isFound, targetText } from '../hosts/hostSearch'
@@ -17,6 +18,7 @@ function useSearchActions(): () => SearchResult[] {
   const tabs = useTabStore()
   const hosts = useHostStore()
   const panels = usePanelStore()
+  const chat = useChatPanelStore()
   return () => [
     { key: 'new-tab', icon: 'plus', title: t('tabs.bar.new'), run: tabs.showNewConnection },
     {
@@ -37,6 +39,7 @@ function useSearchActions(): () => SearchResult[] {
       title: t('audit.title'),
       run: () => panels.showHeaderPanel('audit'),
     },
+    { key: 'chat', icon: 'chat', title: t('chat.title'), run: chat.show },
     {
       key: 'claude-code',
       icon: 'claude',

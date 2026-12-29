@@ -11,25 +11,25 @@ function giveHeights(element: Element, heights: { scrollHeight: number; clientHe
   }
 }
 
-describe('useStickToEnd', () => {
-  function mountList() {
-    const growth = ref(0)
-    let goToEnd = () => {}
-    const list = shallowRef<HTMLElement | null>(null)
-    const wrapper = mount(
-      defineComponent(() => {
-        goToEnd = useStickToEnd(list, () => growth.value)
-        return () => h('div', { ref: list })
-      }),
-    )
-    const grow = async (scrollHeight: number) => {
-      giveHeights(wrapper.element, { scrollHeight, clientHeight: 100 })
-      growth.value++
-      await nextTick()
-    }
-    return { element: wrapper.element, grow, goToEnd: () => goToEnd() }
+function mountList() {
+  const growth = ref(0)
+  let goToEnd = () => {}
+  const list = shallowRef<HTMLElement | null>(null)
+  const wrapper = mount(
+    defineComponent(() => {
+      goToEnd = useStickToEnd(list, () => growth.value)
+      return () => h('div', { ref: list })
+    }),
+  )
+  const grow = async (scrollHeight: number) => {
+    giveHeights(wrapper.element, { scrollHeight, clientHeight: 100 })
+    growth.value++
+    await nextTick()
   }
+  return { element: wrapper.element, grow, goToEnd: () => goToEnd() }
+}
 
+describe('useStickToEnd', () => {
   it('follows what is written, unless the user scrolled up', async () => {
     const { element, grow, goToEnd } = mountList()
     await grow(300)
@@ -41,6 +41,15 @@ describe('useStickToEnd', () => {
     goToEnd()
     await grow(500)
     expect(element.scrollTop).toBe(500)
+  })
+
+  it('stays at the end when the list gets lower before its own scroll is told', async () => {
+    const { element, grow } = mountList()
+    await grow(300)
+    giveHeights(element, { scrollHeight: 300, clientHeight: 20 })
+    element.dispatchEvent(new Event('scroll'))
+    await grow(400)
+    expect(element.scrollTop).toBe(400)
   })
 })
 

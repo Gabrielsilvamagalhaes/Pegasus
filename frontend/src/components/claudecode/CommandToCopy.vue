@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import WindowIcon from '../icons/WindowIcon.vue'
 
-/** A command to run elsewhere, with a clipboard beside it. */
-const props = defineProps<{ command: string; clipboard: TerminalClipboard }>()
+/** A command to run elsewhere, with a clipboard beside it. `copyLabel` names that. */
+const props = defineProps<{ command: string; clipboard: TerminalClipboard; copyLabel?: string }>()
 
 const { t } = useI18n()
 const copied = ref(false)
-const label = computed(() => t(copied.value ? 'claudecode.copied' : 'claudecode.copy'))
+const label = computed(() =>
+  copied.value ? t('claudecode.copied') : (props.copyLabel ?? t('claudecode.copy')),
+)
 
 async function onCopyCommandClick(): Promise<void> {
   await props.clipboard.write(props.command)

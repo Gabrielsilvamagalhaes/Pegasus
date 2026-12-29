@@ -1,4 +1,118 @@
 {
   "title": "Chat",
-  "width": "Change the width of the chat"
+  "width": "Change the width of the chat",
+  "close": "Close the chat",
+  "startNew": "New chat",
+  "messages": "Messages",
+  "hint": "Ask about the server in the tab below. What the agent runs shows in its terminal.",
+  "placeholder": "Ask about this server",
+  "field": "Message to the agent",
+  "send": "Send",
+  "stop": "Stop this answer",
+  "retry": "Try again",
+  "copyCode": "Copy",
+  "setup": {
+    "check": "Check again",
+    "looking": {
+      "title": "Looking for Claude Code…",
+      "text": "The chat uses the Claude Code on this computer."
+    },
+    "not_connected": {
+      "title": "Connect Claude Code",
+      "text": "The chat uses the Claude Code on this computer, with the account you signed in to there. Pegasus never sees your login."
+    },
+    "connecting": {
+      "title": "Connecting…",
+      "text": "Adding Pegasus to Claude Code. This takes a few seconds."
+    },
+    "cli_missing": {
+      "title": "Claude Code is not on this computer",
+      "text": "Install it, then connect again. If it is installed where Pegasus cannot see it, run this there:"
+    },
+    "relay_missing": {
+      "title": "A part of Pegasus is missing",
+      "text": "Claude Code reaches Pegasus through pegasus-mcp, which was not found. Searched: {searched}. Install Pegasus again."
+    },
+    "signed_out": {
+      "title": "Sign in to Claude Code first",
+      "text": "Run this in a terminal of this computer and follow its steps. The chat is ready as soon as you are signed in."
+    }
+  },
+  "turns": {
+    "working": "Working…",
+    "retrying": "The model does not answer. Trying again…",
+    "stopping": "Stopping…"
+  },
+  "command": {
+    "show": "Show {command} in the terminal. {note}",
+    "exitCode": "Exit code {code}"
+  },
+  "states": {
+    "running": "Running…",
+    "done": "Done",
+    "still_running": "Still running",
+    "denied": "Denied",
+    "unanswered": "Not answered in time",
+    "taken_over": "You took over",
+    "failed": "Did not run",
+    "unfinished": "Outcome unknown"
+  },
+  "tools": {
+    "open_session": "Uses a terminal on the server",
+    "close_session": "Is done with the terminal",
+    "list_hosts": "Looks up the servers",
+    "list_sessions": "Looks up the terminals",
+    "read_screen": "Reads the terminal",
+    "run_command_output": "Reads the output",
+    "send_input": "Types in the terminal",
+    "upload_file": "Copies a file to {file}",
+    "download_file": "Copies {file} to this computer",
+    "other": "Uses {tool}"
+  },
+  "approval": {
+    "title": "Waits for your approval",
+    "show": "Show the request"
+  },
+  "failures": {
+    "stopped": "You stopped this answer.",
+    "signed_out": "You are not signed in to Claude Code. Run this in a terminal of this computer, then try again:",
+    "limit_reached": "The limit of your plan is reached.",
+    "offline": "Claude Code cannot reach the model. Check the internet connection.",
+    "overloaded": "The model has a problem right now. Try again in a moment.",
+    "not_connected": "Claude Code could not connect to Pegasus.",
+    "foreign_tool": "The answer was ended: Claude Code offered a tool that is not part of Pegasus, and the chat must not use any other.",
+    "forgotten": "Claude Code no longer has this chat, so it cannot go on. You can still read it here.",
+    "ended": "Claude Code ended in the middle of the answer.",
+    "other": "The answer ended with an error."
+  },
+  "place": {
+    "label": "Tab the agent works in: {name}",
+    "menu": "Tab the agent works in",
+    "front": "The tab in front",
+    "none": "No tab",
+    "obstacle": "The agent cannot work in this tab. {reason} Choose another one below.",
+    "ended": "Its session has ended.",
+    "notSaved": "Its host is not saved.",
+    "notAllowed": "The agent may not use this host: allow it in the settings of the host.",
+    "private": "You keep it to yourself: the switch below the terminal lets the agent in."
+  },
+  "earlier": {
+    "title": "Earlier chats",
+    "empty": "There are no earlier chats.",
+    "ask": "Delete “{title}”?",
+    "copy": "It leaves Pegasus for good. Claude Code keeps its own copy.",
+    "keep": "Keep",
+    "delete": "Delete",
+    "deleteOne": "Delete {title}"
+  },
+  "errors": {
+    "blocked": "You stopped the agent. Let it in again to go on with the chat.",
+    "host_not_allowed": "The agent may not use this host. Allow it in the settings of the host.",
+    "answering": "The agent still answers. Wait for the end or stop it.",
+    "empty": "There is nothing to send.",
+    "too_long": "The message is too long. Shorten it, or put the text in a file on the server.",
+    "unknown_chat": "This chat no longer exists.",
+    "not_started": "Claude Code could not be started: {detail}",
+    "storage": "The chat could not be saved or read, so nothing was sent: {detail}"
+  }
 }

@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
@@ -64,4 +64,19 @@ test('the button of the header opens the chat and closes it', async () => {
   expect([useChatPanelStore().isOpen, button.attributes('aria-expanded')]).toEqual([true, 'true'])
   await button.trigger('click')
   expect(useChatPanelStore().isOpen).toBe(false)
+})
+
+test('the button of the header takes the focus when the chat closes', async () => {
+  const wrapper = mount(ChatToggle, {
+    attachTo: document.body,
+    global: { plugins: [createTranslations()] },
+  })
+  const chat = useChatPanelStore()
+  chat.show()
+  await flushPromises()
+  expect(document.activeElement).toBe(document.body)
+  chat.isOpen = false
+  await flushPromises()
+  expect(document.activeElement).toBe(wrapper.get('button').element)
+  wrapper.unmount()
 })

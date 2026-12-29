@@ -1,14 +1,29 @@
 <script setup lang="ts">
+import { nextTick, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 const { t } = useI18n()
 const chat = useChatPanelStore()
+const button = useTemplateRef<HTMLButtonElement>('button')
+
+// The focus comes back to what opened the chat, after a terminal that was brought to the
+// front with it could take the keys: see useSessionReveal.ts.
+watch(
+  () => chat.isOpen,
+  async (isOpen) => {
+    if (isOpen) return
+    await nextTick()
+    button.value?.focus()
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
   <button
+    ref="button"
     type="button"
     class="quiet"
     name="toggle-chat"

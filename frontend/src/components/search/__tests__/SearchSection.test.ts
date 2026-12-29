@@ -8,6 +8,7 @@ import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTe
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useHostStore } from '../../../stores/hosts/useHostStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
+import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../../stores/window/usePanelStore'
 import SearchSection from '../SearchSection.vue'
 
@@ -50,6 +51,7 @@ test('finds open tabs before saved hosts, then actions', async () => {
     'add-host',
     'approvals',
     'audit',
+    'chat',
     'claude-code',
   ])
 })
@@ -75,6 +77,13 @@ test('actions open what they name', async () => {
   await find('claude')
   await pickFirst()
   expect(usePanelStore().isClaudeCodeOpen).toBe(true)
+})
+
+test('the chat opens from the search, ready to write in', async () => {
+  const { find, pickFirst } = await openSearch()
+  await find('chat')
+  await pickFirst()
+  expect(useChatPanelStore()).toMatchObject({ isOpen: true, isFieldWanted: true })
 })
 
 test('says so when nothing has the name', async () => {
