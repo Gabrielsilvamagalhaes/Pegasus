@@ -24,3 +24,20 @@ func OwnerOf(info fs.FileInfo) (owner Owner, isKnown bool) {
 	}
 	return Owner{User: status.UID, Group: status.GID}, true
 }
+
+// KeepOwner gives file the owner and the group of replaced, whose place it takes. It does
+// nothing when it has them, or when the server does not tell. Set the mode after it.
+//
+//	err := sftpchannel.KeepOwner(part, replaced)
+func KeepOwner(file *File, replaced fs.FileInfo) error {
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	wanted, isKnown := OwnerOf(replaced)
+	given, isGiven := OwnerOf(info)
+	if !isKnown || !isGiven || wanted == given {
+		return nil
+	}
+	return file.Chown(int(wanted.User), int(wanted.Group))
+}

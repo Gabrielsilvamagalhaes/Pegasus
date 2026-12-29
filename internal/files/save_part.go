@@ -37,30 +37,14 @@ func (r *replacement) fill(part *sftpchannel.File) error {
 	if _, err := part.Write(r.text); err != nil {
 		return err
 	}
-	if err := r.keepOwner(part); err != nil {
-		return err
+	if err := sftpchannel.KeepOwner(part, r.info); err != nil {
+		return errors.Join(errInPlace, err)
 	}
 	// After the owner: changing that clears some bits of the mode.
 	if err := part.Chmod(r.info.Mode() & keptMode); err != nil {
 		return errors.Join(errInPlace, err)
 	}
 	return r.sync(part)
-}
-
-func (r *replacement) keepOwner(part *sftpchannel.File) error {
-	info, err := part.Stat()
-	if err != nil {
-		return err
-	}
-	wanted, isKnown := sftpchannel.OwnerOf(r.info)
-	given, isGiven := sftpchannel.OwnerOf(info)
-	if !isKnown || !isGiven || wanted == given {
-		return nil
-	}
-	if err := part.Chown(int(wanted.User), int(wanted.Group)); err != nil {
-		return errors.Join(errInPlace, err)
-	}
-	return nil
 }
 
 // removePart returns reason, or says that the part file is still there.

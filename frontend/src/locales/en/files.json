@@ -210,6 +210,7 @@
     "half_written": "Writing stopped in the middle, so {path} on the server may have only a part of the text.",
     "not_empty": "{path} is not empty.",
     "partly_deleted": "Deleting stopped after {count} entries. The rest of {path} is still there.",
+    "owner": "{path} belongs to another user or group, and the new file could not get the same owner. It was not replaced.",
     "changed_meanwhile": "{path} changed while it was copied. Try again.",
     "local": "This computer could not read or write {path}: {reason}",
     "dialog": "The window to choose a file did not open: {detail}",
