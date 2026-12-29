@@ -4,12 +4,14 @@
     "noReply": "Disconnected: the server stopped answering"
   },
   "reason": {
-    "connection_lost": "Disconnected: the connection was lost.",
-    "noReply": "Disconnected: the server stopped answering.",
+    "connection_lost": "The connection was lost.",
+    "noReply": "The server stopped answering.",
     "exited": "The server ended the session.",
     "closed": "You ended this session."
   },
   "overlay": {
+    "title": "Session disconnected",
+    "readOutput": "Read the last output",
     "hint": "Reconnecting starts a new session. Nothing is sent again.",
     "password": "Password of {user}",
     "submit": "Reconnect",

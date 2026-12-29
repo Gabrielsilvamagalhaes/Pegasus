@@ -69,7 +69,7 @@ describe('reconnect', () => {
     terminal.end('connection_lost', 'old')
     await flushPromises()
     expect(wrapper.get('[role=img]').attributes('aria-label')).toContain('connection lost')
-    expect(wrapper.get('.reconnect').text()).toContain('the connection was lost')
+    expect(wrapper.get('.reconnect').text()).toContain('The connection was lost.')
   })
 
   it('says when the server stopped answering', async () => {
@@ -142,6 +142,16 @@ describe('reconnect', () => {
     await flushPromises()
     expect(document.activeElement).toBe(field)
     expect(screens.at(-1)?.focused).toBe(false)
+  })
+
+  it('covers the terminal until the user wants to read its output', async () => {
+    const { terminal, wrapper } = await mountTab()
+    terminal.end('connection_lost', 'old')
+    await flushPromises()
+    expect(wrapper.get('.disconnected h2').text()).toBe('Session disconnected')
+    await wrapper.get('[name=read-output]').trigger('click')
+    expect(wrapper.get('.disconnected').classes()).toContain('aside')
+    expect(wrapper.find('.reconnect [name=reconnect]').exists()).toBe(true)
   })
 
   it('never reconnects by itself', async () => {
