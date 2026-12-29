@@ -159,8 +159,9 @@ Frontend tests sit in `__tests__/` beside the code.
 
 Integration tests run the core against a real `sshd` in a Docker container. They build the image in
 `test/integration/sshd/` (the first build downloads Debian packages), start one container per test
-on a random port of `127.0.0.1` and remove it afterwards. A container whose test process was killed
-removes itself ten minutes after it started. `-count=1` stops Go from reusing a cached
+on a random port of `127.0.0.1` and end it afterwards. Docker then removes the container, which can take
+a while longer on a busy machine. A container whose test process was killed ends ten minutes after it
+started and is removed the same way. `-count=1` stops Go from reusing a cached
 result, and `-timeout 30m` replaces its default limit of 10 minutes, which the suite can exceed. The
 container has these accounts, with secrets that are only valid inside it:
 
