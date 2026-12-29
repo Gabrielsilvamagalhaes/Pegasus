@@ -25,10 +25,10 @@ test('tells how many commands are kept and forgets them', async () => {
   const service = new FakeCommandHistoryService()
   service.commands.a = ['ls', 'df -h']
   const wrapper = await mountSection(service)
-  expect(wrapper.get('[role=status]').text()).toBe('2 commands kept')
+  expect(wrapper.get('.count').text()).toBe('2 commands kept')
   await wrapper.get('[name=forget-commands]').trigger('click')
   await flushPromises()
-  expect(wrapper.get('[role=status]').text()).toBe('No command kept')
+  expect(wrapper.get('.count').text()).toBe('No command kept')
   expect(wrapper.find('[name=forget-commands]').exists()).toBe(false)
   expect(service.commands.a).toBeUndefined()
 })

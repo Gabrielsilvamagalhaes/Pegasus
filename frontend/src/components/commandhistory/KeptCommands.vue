@@ -19,7 +19,7 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
     <h2>{{ t('commandhistory.title') }}</h2>
     <p>{{ t('commandhistory.hint') }}</p>
     <div class="kept">
-      <span role="status">{{ t('commandhistory.kept', count) }}</span>
+      <span class="count" aria-live="polite">{{ t('commandhistory.kept', count) }}</span>
       <button v-if="count" type="button" name="forget-commands" @click="forget">
         {{ t('commandhistory.forget') }}
       </button>
