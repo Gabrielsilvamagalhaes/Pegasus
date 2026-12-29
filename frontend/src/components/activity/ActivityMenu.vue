@@ -3,18 +3,21 @@ import { computed, inject, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWaitingRequests } from '../../composables/approval/useWaitingRequests'
 import { connectedServers } from '../../composables/monitoring/connectedServers'
+import { agentChangesServiceKey } from '../../services/agentchanges/agentChangesService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { auditServiceKey } from '../../services/audit/auditService'
 import { monitoringServiceKey } from '../../services/monitoring/monitoringService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
+import type { WindowView } from '../../types/tabs/viewTab'
 import WindowIcon from '../icons/WindowIcon.vue'
 import PlacedMenu, { type PlacedMenuItem } from '../window/PlacedMenu.vue'
 
-/** Opens approvals, the audit log and the monitoring of each connected server in a tab. */
+/** Opens approvals, the agent changes, the audit log and the monitoring of each connected server in a tab. */
 
 // Optional: a window built without a service offers nothing about it.
 const approvals = inject(approvalServiceKey, null)
+const agentChanges = inject(agentChangesServiceKey, null)
 const audit = inject(auditServiceKey, null)
 const monitoring = inject(monitoringServiceKey, null)
 
@@ -32,6 +35,7 @@ const label = computed(() =>
 
 const pages = computed((): PlacedMenuItem[] => [
   ...(approvals ? [pageItem('approvals', 'check')] : []),
+  ...(agentChanges ? [pageItem('agentchanges', 'fileDifference')] : []),
   ...(audit ? [pageItem('audit', 'log')] : []),
 ])
 const servers = computed((): PlacedMenuItem[] =>
@@ -45,7 +49,10 @@ const servers = computed((): PlacedMenuItem[] =>
   })),
 )
 
-function pageItem(kind: 'approvals' | 'audit', icon: 'check' | 'log'): PlacedMenuItem {
+function pageItem(
+  kind: Exclude<WindowView['kind'], 'monitoring'>,
+  icon: 'check' | 'fileDifference' | 'log',
+): PlacedMenuItem {
   return {
     name: `open-${kind}`,
     text: t(`activity.${kind}.title`),
@@ -64,7 +71,7 @@ function onActivityClick({ currentTarget }: MouseEvent): void {
 
 <template>
   <button
-    v-if="approvals || audit || monitoring"
+    v-if="approvals || agentChanges || audit || monitoring"
     type="button"
     class="quiet toggle"
     name="toggle-activity"

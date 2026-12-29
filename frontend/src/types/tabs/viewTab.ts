@@ -11,7 +11,10 @@ export interface ServerPlace extends TerminalTarget {
 
 /** What a tab without a session shows. */
 export type WindowView =
-  { kind: 'approvals' } | { kind: 'audit' } | { kind: 'monitoring'; server: ServerPlace }
+  | { kind: 'approvals' }
+  | { kind: 'agentchanges' }
+  | { kind: 'audit' }
+  | { kind: 'monitoring'; server: ServerPlace }
 
 /** A view that is open as a tab. */
 export type ViewTab = WindowView & { viewId: ViewId }

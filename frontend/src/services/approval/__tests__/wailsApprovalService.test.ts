@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { ApprovalTimeout } from '../../../types/approval/approval'
+import type { SentComparison } from '../../linediff/readComparison'
 import {
   type ApprovalBindings,
   type ApprovalEventPayloads,
@@ -16,6 +17,11 @@ class FakeApprovalBindings implements ApprovalBindings {
 
   async ListApprovals(): Promise<BackendApproval[] | null> {
     return this.waiting
+  }
+
+  async ApprovalChanges(): Promise<SentComparison> {
+    const diff = { added: 0, removed: 0, hunks: null, skipped: 3, omitted: 0 }
+    return { outcome: 'lines', beforeSize: 1, afterSize: 1, diff }
   }
 
   async ApproveOnce(id: string): Promise<void> {
@@ -63,8 +69,13 @@ class FakeApprovalEvents implements ApprovalEventSource {
 }
 
 const parts = [{ text: 'ls', escaped: false }]
-const plain = { reason: '', noAlways: null, returnsTerminal: true }
+const plain = { reason: '', noAlways: null, returnsTerminal: true, hasChanges: true }
 const sent = { id: 'r', kind: 'command', sessionId: 's', parts, ...plain }
+
+test('reads what a request does to a file', async () => {
+  const service = createWailsApprovalService(new FakeApprovalBindings(), new FakeApprovalEvents())
+  expect((await service.readChanges('r')).diff.hunks).toEqual([])
+})
 
 test('lists and answers requests', async () => {
   const bindings = new FakeApprovalBindings()

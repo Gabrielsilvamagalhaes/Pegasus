@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { inject, nextTick, useTemplateRef, watch } from 'vue'
 import { useHostLayerCover } from '../../composables/hosts/useHostLayerCover'
+import { agentChangesServiceKey } from '../../services/agentchanges/agentChangesService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { auditServiceKey } from '../../services/audit/auditService'
 import { monitoringServiceKey } from '../../services/monitoring/monitoringService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
+import AgentChangesView from '../../views/agentchanges/AgentChangesView.vue'
 import ApprovalsView from '../../views/approval/ApprovalsView.vue'
 import AuditView from '../../views/audit/AuditView.vue'
 import MonitoringView from '../../views/monitoring/MonitoringView.vue'
@@ -13,6 +15,7 @@ import MonitoringView from '../../views/monitoring/MonitoringView.vue'
 /** The views that are open as tabs, over the terminals. One that is not in front goes on. */
 
 const approvals = inject(approvalServiceKey, null)
+const agentChanges = inject(agentChangesServiceKey, null)
 const audit = inject(auditServiceKey, null)
 const monitoring = inject(monitoringServiceKey, null)
 
@@ -43,6 +46,11 @@ watch(
     <template v-for="view in viewTabs.views" :key="view.viewId">
       <div v-show="view.viewId === tabs.activeViewId" class="place" :data-view-panel="view.viewId">
         <ApprovalsView v-if="view.kind === 'approvals' && approvals" :service="approvals" />
+        <AgentChangesView
+          v-else-if="view.kind === 'agentchanges' && agentChanges"
+          :service="agentChanges"
+          :shown="view.viewId === tabs.activeViewId"
+        />
         <AuditView
           v-else-if="view.kind === 'audit' && audit"
           :service="audit"

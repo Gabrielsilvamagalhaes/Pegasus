@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRequestedChanges } from '../../composables/approval/useRequestedChanges'
 import { readTransferQuestion } from '../../composables/transfer/transferQuestion'
+import { useFailureText } from '../../composables/useFailureText'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import ApprovalText from '../approval/ApprovalText.vue'
+import RequestedChanges from '../approval/RequestedChanges.vue'
+import ApprovalPath from './ApprovalPath.vue'
 
 const props = defineProps<{ request: ApprovalRequest; shown: boolean }>()
 /** Whether every path was in view, or all of a request that cannot be read. */
@@ -19,15 +23,21 @@ const paths = computed(() => {
     { field: 'to', label: `transfer.${direction}.to`, parts: to },
     { field: 'askedRemote', label: 'transfer.askedRemote', parts: askedRemote },
   ]
-  return shownPaths
-    .filter(({ parts }) => parts.length > 0)
-    .map(({ field, label, parts }) => ({ field, label, request: { ...props.request, parts } }))
+  return shownPaths.filter(({ parts }) => parts.length > 0)
 })
+const { comparison, failure } = useRequestedChanges(() => props.request)
+const textOf = useFailureText()
+/** Until the changes arrive the user has not seen what they approve. */
+const isAnswered = computed(
+  () => !props.request.hasChanges || !!comparison.value || !!failure.value,
+)
 const readFields = ref<Record<string, boolean>>({})
 const onPathRead = (field: string, isRead: boolean): void => {
   readFields.value = { ...readFields.value, [field]: isRead }
 }
-watch(readFields, (read) => emit('read', paths.value.every((path) => read[path.field])))
+watch([readFields, isAnswered], ([read, isKnown]) =>
+  emit('read', isKnown && paths.value.every((path) => read[path.field])),
+)
 </script>
 
 <template>
@@ -36,55 +46,48 @@ watch(readFields, (read) => emit('read', paths.value.every((path) => read[path.f
     <p data-field="direction">
       {{ t(`transfer.direction.${question.direction}`, { host: question.hostName }) }}
     </p>
-    <section v-for="path in paths" :key="path.field" class="path">
-      <p>{{ t(path.label) }}</p>
-      <div :data-path="path.field">
-        <ApprovalText :request="path.request" :shown="shown" @read="onPathRead(path.field, $event)" />
-      </div>
-    </section>
+    <div class="paths">
+      <ApprovalPath
+        v-for="path in paths"
+        :key="path.field"
+        :request="request"
+        :parts="path.parts"
+        :field="path.field"
+        :label="t(path.label)"
+        :shown="shown"
+        @read="onPathRead(path.field, $event)"
+      />
+    </div>
     <div class="outcome">
       <p data-field="destination" :class="{ overwrites: question.overwrites }">
         {{ t(question.overwrites ? 'transfer.overwrites' : 'transfer.newFile') }}
       </p>
       <p data-field="size">{{ t('transfer.size', { bytes: question.size.toLocaleString() }) }}</p>
     </div>
+    <RequestedChanges v-if="comparison" :key="request.id" :comparison="comparison" :shown="shown" />
+    <p v-if="failure" class="failure" role="alert">{{ textOf(failure) }}</p>
     <p data-field="host-limit" class="limit">{{ t('transfer.hostLimit') }}</p>
   </template>
 </template>
 
 <style scoped>
-/* Low enough for the answers to fit below it in a small window: how long a path
-   is stands beside its label. */
-.path {
-  position: relative;
+/* Side by side where there is room for it. */
+.paths {
   display: grid;
   flex: none;
-  gap: 4px;
-}
-
-[data-path] {
-  display: grid;
-  gap: 4px;
-}
-
-[data-path] :deep(pre) {
-  padding-block: 7px;
-  font-size: 14px;
-}
-
-[data-path] :deep(.size) {
-  position: absolute;
-  top: 0;
-  right: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 12px 16px;
 }
 
 .outcome {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 4px 16px;
 }
 
 .limit {
+  flex: none;
   color: var(--text-muted);
   font-size: 12px;
 }

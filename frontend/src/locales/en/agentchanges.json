@@ -1,0 +1,95 @@
+{
+  "title": "Agent changes",
+  "subtitle": "Files that agents uploaded or edited through Pegasus. What their commands changed is not listed and cannot be undone here.",
+  "openAudit": "Open the audit log",
+  "host": "Host",
+  "everyHost": "Every host",
+  "list": "Changed files",
+  "back": "All changes",
+  "empty": "No agent has uploaded or edited a file in the last 7 days.",
+  "today": "today at {time}",
+  "onDay": "{day} at {time}",
+  "place": "{host}, {moment}",
+  "kept": "Earlier versions stay on this computer for 7 days, encrypted.",
+  "state": {
+    "created": "New file",
+    "undone": "Undone",
+    "missing": "Cannot be undone"
+  },
+  "approval": {
+    "user": "{host}, {moment}, approved by you",
+    "auto_mode": "{host}, {moment}, approved by auto mode"
+  },
+  "undo": "Undo",
+  "redo": "Redo",
+  "undoing": "Undoing…",
+  "redoing": "Redoing…",
+  "connect": {
+    "undo": "Connect to undo",
+    "redo": "Connect to redo"
+  },
+  "loading": "Reading the change…",
+  "status": {
+    "replaced": "Undo puts the earlier file back. A service that already read the new one keeps running with it.",
+    "created": "The agent created this file. Undo removes it.",
+    "undone": "Undone. The earlier version is back on {host}.",
+    "undoneCreated": "Undone. The file is no longer on {host}.",
+    "notConnected": "You are not connected to {host}.",
+    "gone": "This cannot be changed from here: {host} is no longer saved, or it has another address or user now.",
+    "missing": {
+      "too_large": "This cannot be undone: the earlier version was too large to keep. The file had {size}. Pegasus keeps earlier versions of up to 2 MB.",
+      "unreadable": "This cannot be undone: the earlier version could not be read.",
+      "no_keyring": "This cannot be undone: the keyring of this computer was not available, and Pegasus keeps no version without encrypting it."
+    }
+  },
+  "question": {
+    "title": {
+      "exists": "{name} changed after the agent",
+      "gone": "{name} is no longer on {host}"
+    },
+    "undo": {
+      "replace": "Somebody changed it on {host}, {moment}. Undoing now loses that change too. This is what the undo would do:",
+      "remove": "Somebody changed it on {host}, {moment}. Undoing now removes the file with that change:",
+      "create": "Somebody removed or renamed it. Undoing now creates it again with the earlier text:"
+    },
+    "redo": {
+      "replace": "Somebody changed it on {host}, {moment}. Redoing now loses that change too. This is what the redo would do:",
+      "create": "Somebody removed or renamed it. Redoing now creates it again with the text of the agent:"
+    },
+    "cancel": "Cancel",
+    "confirm": {
+      "undo": {
+        "replace": "Undo anyway",
+        "remove": "Remove anyway",
+        "create": "Create it again"
+      },
+      "redo": {
+        "replace": "Redo anyway",
+        "create": "Create it again"
+      }
+    }
+  },
+  "failed": {
+    "title": {
+      "unchanged": "{name} was not changed",
+      "unknown": "Pegasus cannot tell if this worked"
+    },
+    "again": "Connect to {host} and choose {action} once more. Pegasus compares the file first, and writes only what is missing.",
+    "close": "Close",
+    "connect": "Connect again"
+  },
+  "delete": {
+    "open": "Delete them now",
+    "title": "Delete all earlier versions?",
+    "text": "The change in the list can no longer be compared or undone. The file on the server stays as it is. | The {count} changes in the list can no longer be compared or undone. The files on the servers stay as they are.",
+    "confirm": "Delete",
+    "cancel": "Cancel"
+  },
+  "errors": {
+    "not_connected": "You are not connected to this host.",
+    "expired": "This change is no longer kept.",
+    "unreadable": "The kept versions could not be opened: the keyring of this computer is locked, or its key is gone.",
+    "not_kept": "This version of the file is not kept.",
+    "unknown": "The agent changes failed: {detail}"
+  }
+}

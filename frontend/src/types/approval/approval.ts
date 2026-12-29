@@ -41,6 +41,8 @@ export interface ApprovalRequest {
   noAlways: CallFailure | null
   /** Whether the user has the terminal, and an approval gives it back to the agent. */
   returnsTerminal: boolean
+  /** Whether `readChanges` tells what the request does to a file. */
+  hasChanges: boolean
 }
 
 /** How many characters of a denial reach the agent: MaxDenialMessage in Go. */

@@ -28,6 +28,11 @@
   /* What no other text of a file has a color for. */
   --code-string: #a5d6b0;
   --code-value: #cbb8f2;
+  /* The lines of a difference, green and red as in git, and what stands for them in text. */
+  --diff-added: #2ea04340;
+  --diff-removed: #f8514938;
+  --diff-added-text: #8bd49c;
+  --diff-removed-text: #ff9a91;
   /* On --you, --agent, --danger and --text. */
   --text-on-color: #12161f;
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;

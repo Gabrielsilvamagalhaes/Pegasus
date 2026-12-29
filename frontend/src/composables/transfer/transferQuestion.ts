@@ -35,7 +35,12 @@ export function splitLines(parts: ApprovalPart[]): ApprovalPart[][] {
   return lines
 }
 
-const textOf = (line: ApprovalPart[]): string => line.map((part) => part.text).join('')
+/**
+ * The text of parts, as it is shown.
+ *
+ * @example textOfParts(line) // "upload"
+ */
+export const textOfParts = (line: ApprovalPart[]): string => line.map((part) => part.text).join('')
 
 /**
  * Reads the request of a transfer, or null when it is not one this version
@@ -47,13 +52,13 @@ export function readTransferQuestion(parts: ApprovalPart[]): TransferQuestion | 
   const [first, from, to, sizeLine, destinationLine, askedRemote, ...host] = splitLines(parts)
   if (!first || !from || !to || !sizeLine || !destinationLine) return null
   if (!askedRemote || host.length === 0) return null
-  const direction = textOf(first)
-  const destination = textOf(destinationLine)
-  const size = Number(textOf(sizeLine))
+  const direction = textOfParts(first)
+  const destination = textOfParts(destinationLine)
+  const size = Number(textOfParts(sizeLine))
   if (direction !== 'upload' && direction !== 'download') return null
   if (destination !== 'new' && destination !== 'overwrite') return null
   if (!Number.isInteger(size) || size < 0) return null
-  const hostName = host.map(textOf).join(' ')
+  const hostName = host.map(textOfParts).join(' ')
   const overwrites = destination === 'overwrite'
   return { direction, from, to, size, overwrites, askedRemote, hostName }
 }

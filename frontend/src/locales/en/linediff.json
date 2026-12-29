@@ -1,0 +1,19 @@
+{
+  "added": "{count} line added | {count} lines added",
+  "removed": "{count} line removed | {count} lines removed",
+  "skipped": "{count} line without a change | {count} lines without a change",
+  "omitted": "{count} more line is not shown. | {count} more lines are not shown.",
+  "same": "The two versions are the same.",
+  "cut": "{count} more bytes",
+  "noBreak": "no line end",
+  "not_text": {
+    "changed": "This is not a text file, so there are no lines to compare. It was {before} and is now {after}.",
+    "created": "This is not a text file, so its lines cannot be shown. It has {after}.",
+    "removed": "This is not a text file, so its lines cannot be shown. It had {before}."
+  },
+  "not_kept": {
+    "changed": "The lines cannot be compared, because one of the versions is too large or could not be read. It was {before} and is now {after}.",
+    "created": "The file is too large to show its lines. It has {after}.",
+    "removed": "The file is too large to show its lines. It had {before}."
+  }
+}

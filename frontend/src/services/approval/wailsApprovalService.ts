@@ -5,6 +5,7 @@ import type {
   ApprovalTimeout,
 } from '../../types/approval/approval'
 import type { CallFailure } from '../callFailure'
+import { readComparison, type SentComparison } from '../linediff/readComparison'
 import type { ApprovalService } from './approvalService'
 
 /** A request as the backend sends it: ApprovalAsked in Go. */
@@ -22,6 +23,7 @@ type BackendRefusal = Pick<CallFailure, 'code' | 'detail'> & {
 /** The functions Wails generates for ApprovalService in internal/app. */
 export interface ApprovalBindings {
   ListApprovals(): PromiseLike<BackendApproval[] | null>
+  ApprovalChanges(id: string): PromiseLike<SentComparison>
   ApproveOnce(id: string): PromiseLike<void>
   AlwaysAllow(id: string): PromiseLike<void>
   DenyRequest(id: string, message: string): PromiseLike<void>
@@ -77,6 +79,7 @@ export function createWailsApprovalService(
 ): ApprovalService {
   return {
     listRequests: async () => ((await bindings.ListApprovals()) ?? []).map(toRequest),
+    readChanges: async (id) => readComparison(await bindings.ApprovalChanges(id)),
     onAsked: (listener) => events.On('approval:asked', ({ data }) => listener(toRequest(data))),
     onSettled: (listener) => events.On('approval:settled', ({ data }) => listener(data.id)),
     approveOnce: async (id) => bindings.ApproveOnce(id),

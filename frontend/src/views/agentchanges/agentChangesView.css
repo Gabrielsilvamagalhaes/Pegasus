@@ -1,0 +1,79 @@
+/* From edge to edge of the content of ViewFrame.vue, each half scrolls by itself. */
+.panes {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  height: calc(100% + 36px);
+  margin: -16px -20px -20px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--surface-selected);
+}
+
+ul {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.kept {
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--surface-selected);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.kept button {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.shown {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.shown article {
+  flex: 1;
+  min-height: 0;
+}
+
+.back {
+  display: none;
+}
+
+/* The width of narrowWindow in useSidebarStore.ts. */
+@media (max-width: 760px) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(100% + 28px);
+    margin: -12px -14px -16px;
+  }
+
+  .list {
+    border-right: 0;
+  }
+
+  .panes.detail .list,
+  .panes:not(.detail) .shown {
+    display: none;
+  }
+
+  .back {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-self: start;
+    margin: 8px 8px 0;
+  }
+}

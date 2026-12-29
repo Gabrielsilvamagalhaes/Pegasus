@@ -1,9 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import baseStyles from '../../../styles/base.css?raw'
-import { terminalColorNames, themeVariables, windowColorNames } from '../../../types/themes/theme'
+import {
+  type HexColor,
+  terminalColorNames,
+  themeVariables,
+  windowColorNames,
+} from '../../../types/themes/theme'
 import { builtInThemes, pegasusThemeId } from '../builtInThemes'
-import { contrastOf, hexColorOf, lowestContrast } from '../hexColor'
+import { contrastOf, hexColorOf, lowestContrast, mixColors } from '../hexColor'
 import { isLightTheme, tonesOf, xtermColorsOf } from '../themeTones'
 
 test('Pegasus looks as the styles say before a theme is painted', () => {
@@ -64,6 +69,18 @@ describe.each(builtInThemes.map((theme) => [theme.id, theme] as const))('%s', (i
       lowestContrast(tones['--text-on-color'], [you, agent, danger]),
       lowestContrast(tones['--code-string'], [surface]),
       lowestContrast(tones['--code-value'], [surface]),
+    ]
+    expect(Math.min(...readable)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  test('a difference can be read, on its green and red lines too', () => {
+    const lines = (tint: HexColor) => [surface, raised].map((color) => mixColors(color, tint, 0.25))
+    const [green, red] = [lines('#2ea043'), lines('#f85149')]
+    const count = [surface, tones['--surface-selected'], tones['--surface-approval']]
+    const readable = [
+      lowestContrast(theme.window.text, [...green, ...red]),
+      lowestContrast(tones['--diff-added-text'], [...green, ...count]),
+      lowestContrast(tones['--diff-removed-text'], [...red, ...count]),
     ]
     expect(Math.min(...readable)).toBeGreaterThanOrEqual(4.5)
   })

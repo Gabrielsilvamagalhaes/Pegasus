@@ -12,6 +12,14 @@ import {
 /** The teal of what a server uses, before it is made readable on the theme. */
 const measure: HexColor = '#7fd0c4'
 
+/** The green and the red of a difference, as in git and whatever colors the user chose. */
+const difference = {
+  onDark: { added: '#8bd49c', removed: '#ff9a91' },
+  onLight: { added: '#1a7f37', removed: '#cf222e' },
+  /** Of the lines, as in --diff-added and --diff-removed. */
+  tint: { added: '#2ea043', removed: '#f85149' },
+} as const
+
 /**
  * Whether a theme has dark text on light ground.
  *
@@ -19,6 +27,23 @@ const measure: HexColor = '#7fd0c4'
  */
 export function isLightTheme(theme: Theme): boolean {
   return isLightColor(theme.window.surface)
+}
+
+type DifferenceTones = Pick<ThemeTones, '--diff-added-text' | '--diff-removed-text'>
+
+/** They stand on `others`, and on the lines tinted over the surface or a dialog. */
+function differenceTones(theme: Theme, others: readonly HexColor[]): DifferenceTones {
+  const { added, removed } = difference[isLightTheme(theme) ? 'onLight' : 'onDark']
+  const { tint } = difference
+  const { surface, raised, text } = theme.window
+  const tinted = (shade: HexColor) =>
+    [surface, raised].map((color) => mixColors(color, shade, 0.25))
+  const readable = (color: HexColor, shade: HexColor) =>
+    readableColor(color, text, [surface, raised, ...others, ...tinted(shade)])
+  return {
+    '--diff-added-text': readable(added, tint.added),
+    '--diff-removed-text': readable(removed, tint.removed),
+  }
 }
 
 /** The text on a button or a badge that is filled with one of the three colors. */
@@ -60,6 +85,7 @@ export function tonesOf(theme: Theme): ThemeTones {
     '--danger': danger,
     '--measure': readableColor(measure, text, both),
     '--success': readableColor(theme.terminal.green, text, both),
+    ...differenceTones(theme, [selected, approval]),
     '--text-on-color': textOnColor(theme.window),
     '--code-string': onSurface(theme.terminal.green),
     '--code-value': onSurface(theme.terminal.magenta),
