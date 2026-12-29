@@ -1,22 +1,23 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useSearchShortcut } from '../../composables/search/useSearchShortcut'
+import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
+import { usePanelStore } from '../../stores/window/usePanelStore'
 import WindowIcon from '../icons/WindowIcon.vue'
 import SearchDialog from './SearchDialog.vue'
 
 const { t } = useI18n()
-const isOpen = ref(false)
-useSearchShortcut(() => {
-  isOpen.value = true
-})
+const { isSearchOpen: isOpen } = storeToRefs(usePanelStore())
+const shortcuts = useShortcutStore()
+const keys = computed(() => shortcuts.bindings.search[0] ?? '')
 </script>
 
 <template>
   <button type="button" name="open-search" :aria-label="t('search.open')" @click="isOpen = true">
     <WindowIcon name="search" />
     <span>{{ t('search.open') }}</span>
-    <kbd>{{ t('search.keys') }}</kbd>
+    <kbd v-if="keys">{{ keys }}</kbd>
   </button>
   <SearchDialog v-if="isOpen" @close="isOpen = false" />
 </template>

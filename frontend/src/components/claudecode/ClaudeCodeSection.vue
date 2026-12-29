@@ -2,13 +2,13 @@
 import { inject } from 'vue'
 import { claudeCodeServiceKey } from '../../services/claudecode/claudeCodeService'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
-import ClaudeCodePanel from './ClaudeCodePanel.vue'
+import ClaudeCodeSettings from './ClaudeCodeSettings.vue'
 
-// Optional: a window built without the services shows no button and still works.
+// Optional: a window built without the services has nothing to connect.
 const service = inject(claudeCodeServiceKey, null)
 const clipboard = inject(terminalClipboardKey, null)
 </script>
 
 <template>
-  <ClaudeCodePanel v-if="service && clipboard" :service="service" :clipboard="clipboard" />
+  <ClaudeCodeSettings v-if="service && clipboard" :service="service" :clipboard="clipboard" />
 </template>

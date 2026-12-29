@@ -1,5 +1,6 @@
 import { EditorView } from '@codemirror/view'
 import { afterEach, expect, test } from 'vitest'
+import { combinationOf } from '../../../shortcuts/keyCombination'
 import type { EditorScreen } from '../../editorKit'
 import { loadCodeMirrorKit } from '../loadCodeMirrorKit'
 
@@ -14,7 +15,10 @@ async function openEditor(path: string, text: string) {
   const buffer = kit.createBuffer(path, text)
   const host = document.body.appendChild(document.createElement('div'))
   let saves = 0
-  const screen = kit.openScreen(host, { onSave: () => saves++ })
+  const screen = kit.openScreen(host, {
+    isSaveKey: (pressed) => combinationOf(pressed) === 'Ctrl+S',
+    onSave: () => saves++,
+  })
   open.push(screen)
   screen.show(buffer, 'Text of a file')
   const view = EditorView.findFromDOM(host) as EditorView

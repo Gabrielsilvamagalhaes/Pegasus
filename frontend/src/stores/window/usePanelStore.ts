@@ -3,15 +3,12 @@ import { type Ref, ref } from 'vue'
 
 /** The dialogs that more than one place opens. */
 export interface PanelStore {
-  isClaudeCodeOpen: Ref<boolean>
+  isSearchOpen: Ref<boolean>
 }
 
 /**
- * What is open around the terminal, for the button of each and for the search.
+ * What is open over the window, for all that opens it.
  *
- * @example usePanelStore().isClaudeCodeOpen = true
+ * @example usePanelStore().isSearchOpen = true
  */
-export const usePanelStore = defineStore(
-  'panels',
-  (): PanelStore => ({ isClaudeCodeOpen: ref(false) }),
-)
+export const usePanelStore = defineStore('panels', (): PanelStore => ({ isSearchOpen: ref(false) }))

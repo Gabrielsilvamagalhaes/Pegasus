@@ -1,6 +1,7 @@
 {
   "title": "Command suggestions",
-  "hint": "While you type, the terminal suggests the rest of one of these commands. Tab or the right arrow takes it.",
+  "hint": "While you type, the terminal suggests the rest of one of these commands.",
+  "keys": "{keys} takes it. | {keys} or {other} takes it.",
   "add": {
     "label": "Add a command",
     "example": "docker compose logs -f",

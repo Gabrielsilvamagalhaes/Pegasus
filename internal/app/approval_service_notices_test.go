@@ -1,6 +1,9 @@
 package app
 
 import (
+	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,6 +30,21 @@ type FakeFocusedWindow struct{ change func(hasFocus bool) }
 
 func (f *FakeFocusedWindow) onFocusChanged(listener func(hasFocus bool)) { f.change = listener }
 
+// FakeNoticeSetting is on until the test or the service turns it off.
+type FakeNoticeSetting struct {
+	Off atomic.Bool
+	Err error
+}
+
+func (f *FakeNoticeSetting) Enabled() bool { return !f.Off.Load() }
+
+func (f *FakeNoticeSetting) SetEnabled(_ context.Context, isEnabled bool) error {
+	if f.Err == nil {
+		f.Off.Store(!isEnabled)
+	}
+	return f.Err
+}
+
 // noticesDesk is a user who has just left the window.
 func noticesDesk(t *testing.T, notifier *FakeNotifier) (*approval.Queue, *FakeFocusedWindow, *approvalNotices) {
 	t.Helper()
@@ -35,7 +53,7 @@ func noticesDesk(t *testing.T, notifier *FakeNotifier) (*approval.Queue, *FakeFo
 		{SessionID: "saved", HostID: "h", Label: "web-1", Address: "203.0.113.7", User: "deploy"},
 		{SessionID: "typed", Label: "deploy@203.0.113.7", Address: "203.0.113.7", User: "deploy"},
 	}}
-	notices := newApprovalNotices(queue, notifier, sessions, focus)
+	notices := newApprovalNotices(queue, notifier, sessions, focus, &FakeNoticeSetting{})
 	focus.watch(window)
 	t.Cleanup(queue.Close)
 	return queue, window, notices
@@ -138,4 +156,23 @@ func TestASlowDesktopHoldsNoRequestUp(t *testing.T) {
 	if shown := len(notifier.Shown); shown > 1 {
 		t.Errorf("%d notifications, want at most the one on its way", shown)
 	}
+}
+
+func TestTheUserTurnsNotificationsOffAndOn(t *testing.T) {
+	notifier := &FakeNotifier{Shown: make(chan string, 9)}
+	queue, window, notices := noticesDesk(t, notifier)
+	defer notices.close()
+	service := NewApprovalService(queue, nil, notices)
+	if err := service.SetApprovalNotices(t.Context(), false); err != nil || service.ApprovalNotices() {
+		t.Fatalf("SetApprovalNotices(false) = %v and ApprovalNotices() = %t", err, service.ApprovalNotices())
+	}
+	askAndWait(t, queue, "saved")
+	expectNoMore(t, notifier)
+	if err := service.SetApprovalNotices(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	window.change(false)
+	expectNotice(t, notifier, savedHostNotice)
+	failing := NewApprovalService(queue, nil, &approvalNotices{setting: &FakeNoticeSetting{Err: errors.New("disk full")}})
+	expectCode(t, failing.SetApprovalNotices(t.Context(), false), codeApprovalNoticeStorage)
 }

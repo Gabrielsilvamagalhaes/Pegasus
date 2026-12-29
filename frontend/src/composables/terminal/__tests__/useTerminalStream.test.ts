@@ -9,7 +9,7 @@ import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import { type FontShortcut, outputWindowBytes, useTerminalStream } from '../useTerminalStream'
 
-function attachFixture() {
+function attachFixture(copiesSelection = false) {
   const service = new FakeTerminalService()
   const screen = new FakeTerminalScreen()
   const clipboard = new FakeTerminalClipboard()
@@ -26,6 +26,8 @@ function attachFixture() {
     clipboard,
     blockTexts: fakeBlockTexts,
     onFontShortcut,
+    shortcutOf: () => null,
+    copiesSelection: () => copiesSelection,
     onDirectory: (id, directory) => directories.push(`${id} ${directory}`),
     onSize: (size) => sizes.push(size),
   })
@@ -90,6 +92,23 @@ test('copies the selection and pastes the clipboard into the session', async () 
   await flushPromises()
   expect(clipboard.text).toBe('uptime')
   expect(service.typed).toEqual(['uptime'])
+})
+
+test('copies a selection without a shortcut only for who wants that', async () => {
+  const usual = attachFixture()
+  usual.screen.select('uptime')
+  await flushPromises()
+  expect(usual.clipboard.text).toBe('')
+  const { screen, clipboard } = attachFixture(true)
+  screen.select('uptime')
+  await flushPromises()
+  expect(clipboard.text).toBe('uptime')
+})
+
+test('gives the cursor its shape', () => {
+  const { screen, attached } = attachFixture()
+  attached.setCursor({ cursorShape: 'line', isCursorBlinking: true, copiesSelection: false })
+  expect(screen.cursor).toBe('line, blinking')
 })
 
 test('passes font shortcuts on', () => {

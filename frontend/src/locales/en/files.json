@@ -116,7 +116,7 @@
     "unsaved": "Not saved",
     "close": "Close {name}",
     "save": "Save",
-    "saveKeys": "Save (Ctrl+S)",
+    "saveKeys": "Save ({keys})",
     "reading": "Opening the file…",
     "height": "Change the height of the editor",
     "phrases": {

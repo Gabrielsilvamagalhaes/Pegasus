@@ -4,8 +4,9 @@ import type { UsedCommands } from '../../services/terminal/suggestions/drawSugge
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { OpenTerminalScreen, TerminalScreen } from '../../services/terminal/terminalScreen'
 import type { TerminalService } from '../../services/terminal/terminalService'
-import type { TerminalShortcut } from '../../services/terminal/terminalShortcuts'
+import type { ReadShortcut, TerminalShortcut } from '../../services/terminal/terminalShortcuts'
 import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
+import type { TerminalPreferences } from '../../types/terminal/terminalPreferences'
 
 /**
  * How much output may be on its way to the screen. Larger windows raise
@@ -20,6 +21,7 @@ export type FontShortcut = Exclude<TerminalShortcut, 'copy' | 'paste'>
 export interface AttachedTerminal {
   focus(): void
   setFontSize(pixels: number): void
+  setCursor(preferences: TerminalPreferences): void
   detach(): void
 }
 
@@ -36,6 +38,10 @@ export interface TerminalComforts {
   /** Left out for a server without a history. */
   commands?: UsedCommands
   onFontShortcut(shortcut: FontShortcut): void
+  /** What the user gave to a key press. */
+  shortcutOf: ReadShortcut
+  /** Asked each time something was selected. */
+  copiesSelection(): boolean
   /** Told where the shell of a session is, at each prompt. Empty when that is not known. */
   onDirectory(id: TerminalSessionId, directory: string): void
   /** Told each size that a terminal takes. */
@@ -91,7 +97,10 @@ async function copyText(text: string, clipboard: TerminalClipboard): Promise<boo
 }
 
 function handleShortcuts(screen: TerminalScreen, comforts: TerminalComforts): void {
-  screen.onShortcut((shortcut) => {
+  screen.onSelected((text) => {
+    if (comforts.copiesSelection()) void copyText(text, comforts.clipboard)
+  })
+  screen.onShortcut(comforts.shortcutOf, (shortcut) => {
     if (shortcut === 'copy') void copyText(screen.selection(), comforts.clipboard)
     else if (shortcut === 'paste') {
       comforts.clipboard
@@ -128,6 +137,7 @@ function attachedTerminal(screen: TerminalScreen, stopOutput: () => void): Attac
   return {
     focus: () => screen.focus(),
     setFontSize: (pixels) => screen.setFontSize(pixels),
+    setCursor: (chosen) => screen.setCursor(chosen.cursorShape, chosen.isCursorBlinking),
     detach: () => {
       stopOutput()
       screen.dispose()

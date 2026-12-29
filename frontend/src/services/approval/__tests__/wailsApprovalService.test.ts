@@ -12,6 +12,7 @@ class FakeApprovalBindings implements ApprovalBindings {
   waiting: BackendApproval[] | null = null
   readonly answers: string[][] = []
   minutes = 5
+  notices = true
 
   async ListApprovals(): Promise<BackendApproval[] | null> {
     return this.waiting
@@ -35,6 +36,14 @@ class FakeApprovalBindings implements ApprovalBindings {
 
   async SetApprovalTimeout(minutes: number): Promise<void> {
     this.minutes = minutes
+  }
+
+  async ApprovalNotices(): Promise<boolean> {
+    return this.notices
+  }
+
+  async SetApprovalNotices(isEnabled: boolean): Promise<void> {
+    this.notices = isEnabled
   }
 }
 
@@ -126,4 +135,11 @@ test('reports requests and their end until unsubscribed', () => {
   events.emit('approval:asked', sent)
   events.emit('approval:settled', { id: 'r' })
   expect(heard).toEqual([sent, 'r'])
+})
+
+test('reads and saves whether the desktop tells of a request', async () => {
+  const service = createWailsApprovalService(new FakeApprovalBindings(), new FakeApprovalEvents())
+  expect(await service.readNotices()).toBe(true)
+  await service.saveNotices(false)
+  expect(await service.readNotices()).toBe(false)
 })

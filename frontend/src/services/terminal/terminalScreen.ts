@@ -1,9 +1,10 @@
 import type { InjectionKey } from 'vue'
 import type { CommandMark } from '../../types/terminal/commandMark'
 import type { TerminalSize } from '../../types/terminal/terminal'
+import type { CursorShape } from '../../types/terminal/terminalPreferences'
 import type { BlockSurroundings } from './blocks/drawCommandBlocks'
 import type { UsedCommands } from './suggestions/drawSuggestion'
-import type { TerminalShortcut } from './terminalShortcuts'
+import type { ReadShortcut, TerminalShortcut } from './terminalShortcuts'
 
 /** A terminal emulator drawn inside an element, which it always fills. */
 export interface TerminalScreen {
@@ -14,13 +15,19 @@ export interface TerminalScreen {
   write(chunk: Uint8Array, onParsed: () => void, marks?: readonly CommandMark[]): void
   onInput(listener: (typed: Uint8Array) => void): void
   onResize(listener: (size: TerminalSize) => void): void
-  /** Keys the application takes for itself instead of sending them to the shell. */
-  onShortcut(listener: (shortcut: TerminalShortcut) => void): void
+  /**
+   * Keys the application takes for itself instead of sending them to the shell.
+   * `actionOf` is asked at each press, so what the user changes counts at once.
+   */
+  onShortcut(actionOf: ReadShortcut, listener: (shortcut: TerminalShortcut) => void): void
+  /** Told the text once the user finished selecting it. */
+  onSelected(listener: (text: string) => void): void
   /** The selected text, empty without a selection. */
   selection(): string
   /** Enters text as the user pasting it, which reaches the `onInput` listener. */
   paste(text: string): void
   setFontSize(pixels: number): void
+  setCursor(shape: CursorShape, isBlinking: boolean): void
   focus(): void
   dispose(): void
 }

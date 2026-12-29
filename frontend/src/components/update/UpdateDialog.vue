@@ -12,7 +12,6 @@ const emit = defineEmits<{
   install: []
   cancel: []
   restart: []
-  automatic: [automatic: boolean]
   close: []
 }>()
 
@@ -20,14 +19,6 @@ const { t } = useI18n()
 const textOf = useFailureText()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
-
-function onAutomaticChange(event: Event): void {
-  const box = event.target as HTMLInputElement
-  const wanted = box.checked
-  // The box shows what is saved, which is not this yet and may never be.
-  box.checked = props.state.automatic
-  emit('automatic', wanted)
-}
 
 onMounted(() => dialog.value?.showModal())
 </script>
@@ -53,13 +44,6 @@ onMounted(() => dialog.value?.showModal())
       @restart="emit('restart')"
     />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-    <div class="automatic">
-      <label>
-        <input type="checkbox" name="automatic-update-checks" :checked="state.automatic" @change="onAutomaticChange" />
-        {{ t('update.dialog.automatic') }}
-      </label>
-      <p>{{ t('update.dialog.automaticNote') }}</p>
-    </div>
     <div class="actions">
       <button type="button" name="close-update" autofocus @click="dialog?.close()">
         {{ t('update.dialog.close') }}
@@ -97,8 +81,7 @@ dl {
   gap: 4px 16px;
 }
 
-dt,
-.automatic p {
+dt {
   color: var(--text-muted);
 }
 
@@ -111,19 +94,6 @@ dt,
   color: var(--danger);
   overflow-wrap: anywhere;
   white-space: pre-line;
-}
-
-.automatic {
-  display: grid;
-  gap: 4px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-label {
-  display: flex;
-  gap: 8px;
-  align-items: center;
 }
 
 .actions {

@@ -22,7 +22,9 @@
     "fontLarger": "Larger font",
     "fontSmallerSymbol": "A−",
     "fontLargerSymbol": "A+",
-    "connectedAs": "Connected as {target}. Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V.",
+    "connectedAs": "Connected as {target}.",
+    "copyKeys": "Copy: {keys}.",
+    "pasteKeys": "Paste: {keys}.",
     "directory": "Current directory"
   },
   "ended": {

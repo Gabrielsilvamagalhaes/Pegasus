@@ -1,35 +1,21 @@
-/** What a key combination asks of the application. */
-export type TerminalShortcut = 'copy' | 'paste' | 'fontLarger' | 'fontSmaller' | 'fontReset'
+import type { ShortcutAction } from '../../types/shortcuts/shortcut'
+import type { PressedKeys } from '../shortcuts/keyCombination'
 
-/** The part of a KeyboardEvent that tells shortcuts apart. */
-export type ShortcutKeys = Pick<
-  KeyboardEvent,
-  'key' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey'
->
+const terminalShortcuts = ['copy', 'paste', 'fontLarger', 'fontSmaller', 'fontReset'] as const
 
-const withCtrlShift: Record<string, TerminalShortcut> = {
-  c: 'copy',
-  v: 'paste',
-  '+': 'fontLarger',
-}
+/** What a key combination in a terminal asks of the application. */
+export type TerminalShortcut = (typeof terminalShortcuts)[number]
 
-const withCtrl: Record<string, TerminalShortcut> = {
-  insert: 'copy',
-  '=': 'fontLarger',
-  '+': 'fontLarger',
-  '-': 'fontSmaller',
-  '0': 'fontReset',
-}
+/** Tells the action that the user gave to a key press, or null when it has none. */
+export type ReadShortcut = (pressed: PressedKeys) => ShortcutAction | null
 
 /**
- * Reads the shortcut of a key press, or null when the key belongs to the shell.
- * Ctrl+C and Ctrl+V stay with the shell.
+ * Picks the shortcuts that a terminal carries out. The keys of all others are not its
+ * business, and go to the shell unless the window took them before.
  *
- * @example terminalShortcutOf(keyboardEvent) // 'copy' for Ctrl+Shift+C
+ * @example terminalShortcutOf('copy') // 'copy'
+ * @example terminalShortcutOf('saveFile') // null
  */
-export function terminalShortcutOf(keys: ShortcutKeys): TerminalShortcut | null {
-  if (keys.altKey || keys.metaKey) return null
-  const key = keys.key.toLowerCase()
-  if (!keys.ctrlKey) return keys.shiftKey && key === 'insert' ? 'paste' : null
-  return (keys.shiftKey ? withCtrlShift : withCtrl)[key] ?? null
+export function terminalShortcutOf(action: ShortcutAction | null): TerminalShortcut | null {
+  return terminalShortcuts.find((shortcut) => shortcut === action) ?? null
 }

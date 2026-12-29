@@ -1,21 +1,23 @@
 import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import type { TerminalScreen } from '../terminalScreen'
-import type { TerminalShortcut } from '../terminalShortcuts'
+import type { ReadShortcut, TerminalShortcut } from '../terminalShortcuts'
 
 /**
  * Records what is drawn and lets a test play the user with `type`, `resizeTo`,
- * `press` and by setting `selected`.
+ * `press`, `select` and by setting `selected`.
  */
 export class FakeTerminalScreen implements TerminalScreen {
   drawn = ''
   readonly marks: CommandMark[] = []
   selected = ''
   fontSize = 0
+  cursor = ''
   focused = false
   disposed = false
   private inputListener: (typed: Uint8Array) => void = () => {}
   private resizeListener: (size: TerminalSize) => void = () => {}
+  private selectedListener: (text: string) => void = () => {}
   private shortcutListener: (shortcut: TerminalShortcut) => void = () => {}
 
   write(chunk: Uint8Array, onParsed: () => void, marks: readonly CommandMark[] = []): void {
@@ -32,8 +34,12 @@ export class FakeTerminalScreen implements TerminalScreen {
     this.resizeListener = listener
   }
 
-  onShortcut(listener: (shortcut: TerminalShortcut) => void): void {
+  onShortcut(_: ReadShortcut, listener: (shortcut: TerminalShortcut) => void): void {
     this.shortcutListener = listener
+  }
+
+  onSelected(listener: (text: string) => void): void {
+    this.selectedListener = listener
   }
 
   selection(): string {
@@ -46,6 +52,10 @@ export class FakeTerminalScreen implements TerminalScreen {
 
   setFontSize(pixels: number): void {
     this.fontSize = pixels
+  }
+
+  setCursor(shape: string, isBlinking: boolean): void {
+    this.cursor = isBlinking ? `${shape}, blinking` : shape
   }
 
   focus(): void {
@@ -62,6 +72,11 @@ export class FakeTerminalScreen implements TerminalScreen {
 
   resizeTo(size: TerminalSize): void {
     this.resizeListener(size)
+  }
+
+  select(text: string): void {
+    this.selected = text
+    this.selectedListener(text)
   }
 
   press(shortcut: TerminalShortcut): void {

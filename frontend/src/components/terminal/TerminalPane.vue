@@ -9,9 +9,12 @@ import { isFieldInUse } from '../../services/credentials/fieldInUse'
 import { injectRequired } from '../../services/injectRequired'
 import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
+import { terminalPreferencesStorageKey } from '../../services/terminal/terminalPreferencesStorage'
 import { terminalScreenKey } from '../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
+import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
+import { useTerminalPreferencesStore } from '../../stores/terminal/useTerminalPreferencesStore'
 import { useTerminalSizeStore } from '../../stores/terminal/useTerminalSizeStore'
 import type { HostId } from '../../types/hosts/host'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
@@ -21,6 +24,8 @@ const props = defineProps<{ sessionId: TerminalSessionId; hostId: HostId; focuse
 
 const container = useTemplateRef<HTMLElement>('container')
 const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
+const preferences = useTerminalPreferencesStore()
+preferences.load(injectRequired(terminalPreferencesStorageKey))
 const directories = useSessionDirectoryStore()
 const stream = useTerminalStream(
   injectRequired(terminalServiceKey),
@@ -31,6 +36,8 @@ const stream = useTerminalStream(
     // Optional: a terminal without a history suggests nothing.
     commands: useUsedCommands(inject(commandHistoryServiceKey, null), props.hostId),
     onFontShortcut: fontSize.apply,
+    shortcutOf: useShortcutStore().actionOf,
+    copiesSelection: () => preferences.chosen.copiesSelection,
     onDirectory: directories.note,
     onSize: useTerminalSizeStore().note,
   },
@@ -47,10 +54,15 @@ onMounted(() => {
   if (!container.value) return
   attached = stream.attach(container.value, props.sessionId)
   attached.setFontSize(fontSize.size())
+  attached.setCursor(preferences.chosen)
   // A terminal can appear by itself, as on reconnection: never take a field's focus.
   if (document.activeElement === null || document.activeElement === document.body) focusIfMine()
 })
 watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
+watch(
+  () => preferences.chosen,
+  (chosen) => attached?.setCursor(chosen),
+)
 // After the DOM update: a hidden or inert terminal cannot take the focus.
 watch(() => props.focused, focusIfMine, { flush: 'post' })
 onBeforeUnmount(() => {

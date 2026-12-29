@@ -2,7 +2,6 @@ import type { Component } from 'vue'
 import ActivityMenu from '../components/activity/ActivityMenu.vue'
 import ChatSection from '../components/chat/ChatSection.vue'
 import ChatToggle from '../components/chat/ChatToggle.vue'
-import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
 import DockerSection from '../components/docker/DockerSection.vue'
@@ -14,6 +13,9 @@ import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import PanicControl from '../components/panic/PanicControl.vue'
 import SearchSection from '../components/search/SearchSection.vue'
+import SettingsLayer from '../components/settings/SettingsLayer.vue'
+import SettingsRow from '../components/settings/SettingsRow.vue'
+import WindowShortcuts from '../components/shortcuts/WindowShortcuts.vue'
 import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
 import TabBar from '../components/tabs/TabBar.vue'
 import ViewLayer from '../components/tabs/ViewLayer.vue'
@@ -45,6 +47,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'workspace', content: TerminalWorkspace },
   { region: 'workspace', content: ViewLayer },
   { region: 'workspace', content: HostWorkspaceLayer },
+  { region: 'workspace', content: SettingsLayer },
   { region: 'workspace', content: HostKeyPrompt },
   { region: 'workspace', content: CredentialLayer },
   { region: 'header', content: WindowStart },
@@ -58,11 +61,12 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'sidebar', content: TabBar, view: 'sessions' },
   { region: 'sidebar', content: HostList, view: 'sessions' },
   { region: 'sidebar', content: FilesSection, view: 'files' },
-  { region: 'sidebar', content: ClaudeCodeSection },
+  { region: 'sidebar', content: SettingsRow },
   { region: 'sidebar', content: UpdateSection },
   { region: 'side', content: ChatSection },
   { region: 'side', content: DockerSection },
   { region: 'notices', content: CloseWindowDialog },
+  { region: 'notices', content: WindowShortcuts },
   { region: 'notices', content: CredentialNotice },
   { region: 'notices', content: UnsavedTabDialog },
 ]

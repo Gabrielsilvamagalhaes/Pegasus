@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import SystemLogo from '../icons/SystemLogo.vue'
@@ -14,6 +15,7 @@ const props = withDefaults(defineProps<{ tab: SessionTab; actions?: readonly Tab
 const emit = defineEmits<{ disconnect: []; closeTab: [] }>()
 
 const { t } = useI18n()
+const shortcuts = useShortcutStore()
 const target = computed(() => t('terminal.session.target', { ...props.tab }))
 // Another port than the usual one can be another server, so it is said.
 const address = computed(() =>
@@ -23,6 +25,16 @@ const directories = useSessionDirectoryStore()
 const directory = computed(() =>
   props.tab.endReason ? '' : directories.directoryOf(props.tab.sessionId),
 )
+const targetTitle = computed(() => {
+  const [copy, paste] = [shortcuts.bindings.copy[0], shortcuts.bindings.paste[0]]
+  return [
+    t('terminal.session.connectedAs', { target: target.value }),
+    copy && t('terminal.session.copyKeys', { keys: copy }),
+    paste && t('terminal.session.pasteKeys', { keys: paste }),
+  ]
+    .filter(Boolean)
+    .join(' ')
+})
 const endedText = computed(() => {
   const { program, endReason } = props.tab
   if (program && endReason === 'exited') return t(`docker.tab.ended.${program.kind}`)
@@ -36,7 +48,7 @@ const endedText = computed(() => {
       <SystemLogo name="docker" :size="14" />
       <span class="value">{{ tab.program.name }}</span>
     </span>
-    <span class="fact" :title="t('terminal.session.connectedAs', { target })">
+    <span class="fact" :title="targetTitle">
       <WindowIcon name="user" :size="14" />
       <span class="value">{{ address }}</span>
     </span>

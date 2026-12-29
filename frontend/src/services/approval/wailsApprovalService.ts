@@ -27,6 +27,8 @@ export interface ApprovalBindings {
   DenyRequest(id: string, message: string): PromiseLike<void>
   ApprovalTimeout(): PromiseLike<ApprovalTimeout>
   SetApprovalTimeout(minutes: number): PromiseLike<void>
+  ApprovalNotices(): PromiseLike<boolean>
+  SetApprovalNotices(isEnabled: boolean): PromiseLike<void>
 }
 
 /** Payloads of the events internal/app emits, by event name. */
@@ -82,5 +84,7 @@ export function createWailsApprovalService(
     deny: async (id, message) => bindings.DenyRequest(id, message),
     readTimeout: async () => bindings.ApprovalTimeout(),
     saveTimeout: async (minutes) => bindings.SetApprovalTimeout(minutes),
+    readNotices: async () => bindings.ApprovalNotices(),
+    saveNotices: async (isEnabled) => bindings.SetApprovalNotices(isEnabled),
   }
 }

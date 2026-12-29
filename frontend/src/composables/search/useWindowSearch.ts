@@ -1,10 +1,10 @@
 import { type ComputedRef, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useHostStore } from '../../stores/hosts/useHostStore'
+import { useSettingsStore } from '../../stores/settings/useSettingsStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
-import { usePanelStore } from '../../stores/window/usePanelStore'
 import type { PickerOption } from '../../types/picker/pickerOption'
 import { isFound, targetText } from '../hosts/hostSearch'
 
@@ -18,9 +18,9 @@ function useSearchActions(): () => SearchResult[] {
   const { t } = useI18n()
   const tabs = useTabStore()
   const hosts = useHostStore()
-  const panels = usePanelStore()
   const views = useViewTabStore()
   const chat = useChatPanelStore()
+  const settings = useSettingsStore()
   return () => [
     { key: 'new-tab', icon: 'plus', title: t('tabs.bar.new'), run: tabs.showNewConnection },
     {
@@ -46,9 +46,19 @@ function useSearchActions(): () => SearchResult[] {
       key: 'claude-code',
       icon: 'claude',
       title: t('claudecode.title'),
-      run: () => {
-        panels.isClaudeCodeOpen = true
-      },
+      run: () => settings.open('agents'),
+    },
+    {
+      key: 'preferences',
+      icon: 'gear',
+      title: t('settings.search.preferences'),
+      run: () => settings.open('preferences'),
+    },
+    {
+      key: 'shortcuts',
+      icon: 'gear',
+      title: t('settings.search.shortcuts'),
+      run: () => settings.open('shortcuts'),
     },
   ]
 }

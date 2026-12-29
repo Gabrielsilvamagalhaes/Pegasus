@@ -1,0 +1,109 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, expect, test } from 'vitest'
+import { FakeShortcutStorage } from '../../../services/shortcuts/__tests__/FakeShortcutStorage'
+import { shortcutStorageKey } from '../../../services/shortcuts/shortcutStorage'
+import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { terminalServiceKey } from '../../../services/terminal/terminalService'
+import { useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
+import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
+import { useTabStore } from '../../../stores/tabs/useTabStore'
+import { useViewTabStore } from '../../../stores/tabs/useViewTabStore'
+import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
+import { usePanelStore } from '../../../stores/window/usePanelStore'
+import { useSidebarStore } from '../../../stores/window/useSidebarStore'
+import WindowShortcuts from '../WindowShortcuts.vue'
+
+enableAutoUnmount(afterEach)
+
+/** A window with two tabs, whose chat opens with F4 and whose Docker with F8. */
+function mountShortcuts() {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const terminal = new FakeTerminalService()
+  const [first, second] = ['one', 'two'].map((id) =>
+    useTabStore().adopt(terminal, liveSession(id, { label: id })),
+  )
+  mount(WindowShortcuts, {
+    global: {
+      plugins: [pinia],
+      provide: {
+        [shortcutStorageKey as symbol]: new FakeShortcutStorage({ chat: ['F4'], docker: ['F8'] }),
+        [terminalServiceKey as symbol]: terminal,
+      },
+    },
+  })
+  const press = async (key: string, held: KeyboardEventInit = {}) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, ...held }))
+    await flushPromises()
+  }
+  return { press, first, second }
+}
+
+const ctrl = { ctrlKey: true }
+const ctrlShift = { ctrlKey: true, shiftKey: true }
+
+test('opens what the buttons of the window open', async () => {
+  const { press } = mountShortcuts()
+  await press('P', ctrlShift)
+  await press(',', ctrl)
+  await press('B', ctrlShift)
+  await press('F4')
+  expect(usePanelStore().isSearchOpen).toBe(true)
+  expect(useSettingsStore().isOpen).toBe(true)
+  expect(useSidebarStore().isHidden).toBe(true)
+  expect(useChatPanelStore().isOpen).toBe(true)
+})
+
+test('without the service of Docker its shortcut opens nothing', async () => {
+  const { press } = mountShortcuts()
+  await press('F8')
+  expect(useDockerPanelStore().isOpen).toBe(false)
+})
+
+test('goes from tab to tab, around the ends', async () => {
+  const { press, first, second } = mountShortcuts()
+  const tabs = useTabStore()
+  const shown: (string | null)[] = []
+  for (const key of ['PageDown', 'PageDown', 'PageDown', 'PageUp']) {
+    await press(key, ctrl)
+    shown.push(tabs.activeTabId)
+  }
+  expect(shown).toEqual([first, second, first, second])
+  await press('T', ctrlShift)
+  expect(tabs.activeTabId).toBeNull()
+  await press('PageUp', ctrl)
+  expect(tabs.activeTabId).toBe(second)
+})
+
+test('closes the tab in front, and nothing without one', async () => {
+  const { press, first, second } = mountShortcuts()
+  const tabs = useTabStore()
+  await press('W', ctrlShift)
+  expect(tabs.tabs).toHaveLength(2)
+  tabs.activate(second ?? '')
+  await press('W', ctrlShift)
+  expect(tabs.tabs.map((tab) => tab.tabId)).toEqual([first])
+})
+
+test('goes to and closes the tabs of the views too, never the session under one', async () => {
+  const { press, second } = mountShortcuts()
+  const tabs = useTabStore()
+  tabs.activate(second ?? '')
+  useViewTabStore().open({ kind: 'audit' })
+  await press('PageUp', ctrl)
+  expect([tabs.activeTabId, tabs.activeViewId]).toEqual([second, null])
+  await press('PageDown', ctrl)
+  expect(tabs.activeViewId).toBe('audit')
+  await press('W', ctrlShift)
+  expect([useViewTabStore().views, tabs.tabs.length]).toEqual([[], 2])
+})
+
+test('closes the settings before the session that they hide', async () => {
+  const { press, first } = mountShortcuts()
+  useTabStore().activate(first ?? '')
+  await press(',', ctrl)
+  await press('W', ctrlShift)
+  expect([useSettingsStore().isOpen, useTabStore().tabs.length]).toEqual([false, 2])
+})

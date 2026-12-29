@@ -123,7 +123,9 @@ func composeAgentBridge(
 	deps.approvals.FollowControl(deps.agentSessions)
 	deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))
 	deps.approvalTimeout = approval.NewTimeoutSetting(context.Background(), database, deps.approvals)
-	deps.approvalNotices = newApprovalNotices(deps.approvals, deps.notifier, deps.registry, focus)
+	deps.approvalNotices = newApprovalNotices(
+		deps.approvals, deps.notifier, deps.registry, focus, approval.NewNoticeSetting(context.Background(), database),
+	)
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
 	deps.sudo = newSudoService(*deps, emit)
 	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
