@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -24,6 +23,7 @@ import (
 // asking, with a user who decides about every input by hand.
 type inputDesk struct {
 	*panicDesk
+	*commandSilence
 	queue   *approval.Queue
 	asked   chan approval.Pending
 	journal *audit.Repository
@@ -37,7 +37,7 @@ func newInputDesk(t *testing.T, server *Server, user string) *inputDesk {
 		panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(), asked: make(chan approval.Pending, 99),
 		journal: audit.NewRepository(database),
 	}
-	desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 500 * time.Millisecond})
+	desk.commandSilence = desk.onStillClock()
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.queue.FollowControl(desk.agents)
 	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
@@ -55,14 +55,6 @@ func newInputDesk(t *testing.T, server *Server, user string) *inputDesk {
 	desk.choose(t, id, policy.Automatic)
 	desk.open(t, id)
 	return desk
-}
-
-// waits runs a command that then waits for input with the last line shown.
-func (d *inputDesk) waits(t *testing.T, command, lastLine string) {
-	t.Helper()
-	if output := d.run(t, command); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, lastLine) {
-		t.Fatalf("run_command = %+v, want it waiting at %q", output, lastLine)
-	}
 }
 
 func (d *inputDesk) send(t *testing.T, text, keys string) <-chan *mcpsdk.CallToolResult {
@@ -179,7 +171,7 @@ func TestSendInputNeverAnswersAQuestionForASecret(t *testing.T) {
 			desk.expectRefused(t, "hunter2", "enter", "asks for a password or another secret")
 			expectStatus(t, desk.send(t, "", "ctrl+c"), mcp.StatusCompleted)
 			desk.expectRun(t, "stty sane", "", 0)
-			time.Sleep(2 * time.Second) // between two Ctrl+C
+			// The next question makes more than the two seconds between two Ctrl+C pass.
 		}
 		page, err := desk.journal.List(t.Context(), audit.Query{})
 		check(t, err)
@@ -204,12 +196,13 @@ func TestSendInputIsRefusedAtThePromptOfSudo(t *testing.T) {
 
 func TestSendInputIsAskedAgainWhenTheProgramGoesOn(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
-		desk := newInputDesk(t, server, user)
-		desk.waits(t, `printf 'Keep the logs? '; read -r -t 6 one; printf '\nDelete everything? '; read -r two; echo "one=$one two=$two"`, "logs? ")
+		desk, answeredItself := newInputDesk(t, server, user), newCue(server)
+		desk.waits(t, `printf 'Keep the logs? '; `+answeredItself.awaited()+`; printf '\nDelete everything? '; read -r two; echo "one=$one two=$two"`, "logs? ")
 		results := desk.send(t, "y", "enter")
 		if first := receiveWithin(t, desk.asked); !strings.HasPrefix(first.Text, "first\n") || !strings.HasSuffix(first.Text, "logs? ") {
 			t.Errorf("asked %q, want the first question", first.Text)
 		}
+		answeredItself.give(t)
 		if second := desk.answer(t, approval.Approved); !strings.HasPrefix(second.Text, "repeated\n") || !strings.HasSuffix(second.Text, "Delete everything? ") {
 			t.Errorf("asked %q, want the second question", second.Text)
 		}
@@ -222,12 +215,13 @@ func TestSendInputIsAskedAgainWhenTheProgramGoesOn(t *testing.T) {
 // Issue #21: only the colours change, and Enter would choose another entry.
 func TestSendInputIsAskedAgainWhenAnotherEntryIsMarked(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
-		desk := newInputDesk(t, server, user)
-		desk.waits(t, `printf 'Delete? \033[7m[No]\033[0m [Yes]'; read -r -t 6 one; printf '\rDelete? [No] \033[7m[Yes]\033[0m'; read -r two; echo "end"`, "Delete? [No] [Yes]")
+		desk, marksOther := newInputDesk(t, server, user), newCue(server)
+		desk.waits(t, `printf 'Delete? \033[7m[No]\033[0m [Yes]'; `+marksOther.awaited()+`; printf '\rDelete? [No] \033[7m[Yes]\033[0m'; read -r two; echo "end"`, "Delete? [No] [Yes]")
 		results := desk.send(t, "", "enter")
 		if first := receiveWithin(t, desk.asked); !strings.Contains(first.Text, "\n1\n[No]\n") {
 			t.Errorf("asked %q, want [No] marked", first.Text)
 		}
+		marksOther.give(t)
 		if second := desk.answer(t, approval.Denied); !strings.HasPrefix(second.Text, "repeated\n") || !strings.Contains(second.Text, "\n1\n[Yes]\n") {
 			t.Errorf("asked %q, want it again with [Yes] marked", second.Text)
 		}
@@ -253,10 +247,12 @@ func TestSendInputPressesKeysInAMenu(t *testing.T) {
 // leaves it to the shell. Pegasus then takes the terminal from the agent.
 func TestSendInputThatNobodyReadGoesToTheShellAndTheTerminalToTheUser(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
-		desk := newInputDesk(t, server, user)
-		desk.waits(t, "echo started; sleep 4", "started")
+		desk, ends := newInputDesk(t, server, user), newCue(server)
+		desk.waits(t, "echo started; "+ends.awaited(), "started")
 		results := desk.send(t, "echo left-over", "enter")
 		desk.answer(t, approval.Approved)
+		desk.expect(t, "echo left-over\r\n") // the echo of the terminal, as nobody read it yet
+		ends.give(t)
 		receiveWithin(t, results)
 		desk.expect(t, "left-over\r\n")
 		check(t, WaitFor(t.Context(), "the user in control", desk.isWithTheUser))

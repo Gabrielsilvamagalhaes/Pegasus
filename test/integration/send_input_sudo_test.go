@@ -5,7 +5,6 @@ package integration
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,7 +16,6 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
-	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
 
@@ -154,60 +152,17 @@ func TestSudoThatEndsBeforeThePasswordLeavesTheAgentNothingToRead(t *testing.T) 
 }
 
 // quietDesk is a sudoDesk whose commands fall silent only when the test says so.
-//
-// With a short CommandLimits.Quiet on the clock of the system, the call returned whenever the
-// server took longer than that to have sudo ask, to check the password or to start a shell,
-// and the test went on before the question was there.
 type quietDesk struct {
 	*sudoDesk
-	clock *sessiontest.FakeCommandClock
+	*commandSilence
 }
 
 // quietly opens a session with a clock that stands still.
 func (d *sudoDesk) quietly(t *testing.T) *quietDesk {
 	t.Helper()
-	desk := &quietDesk{sudoDesk: d, clock: &sessiontest.FakeCommandClock{}}
-	d.sessions.WithCommandClock(desk.clock)
+	desk := &quietDesk{sudoDesk: d, commandSilence: d.onStillClock()}
 	d.open(t, d.hostID)
 	return desk
-}
-
-// expectWaiting has the command fall silent with the last line shown, and wants the call to
-// say that it may wait.
-func (d *quietDesk) expectWaiting(t *testing.T, results <-chan *mcpsdk.CallToolResult, lastLine string) {
-	t.Helper()
-	d.awaitLastLine(t, lastLine)
-	d.fallSilent(t, results)
-	if output := d.output(t, results); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, lastLine) {
-		t.Fatalf("the call returned %+v, want the command waiting at %q", output, lastLine)
-	}
-}
-
-// awaitLastLine asks the agent, which reads nothing of a shell under sudo before Pegasus
-// knows that sudo read the password.
-func (d *quietDesk) awaitLastLine(t *testing.T, lastLine string) {
-	t.Helper()
-	check(t, WaitFor(t.Context(), fmt.Sprintf("the command to wait at %q", lastLine), func(context.Context) error {
-		output := mcp.RunCommandOutput{}
-		failure := d.call(t, mcp.RunCommandOutputName, mcp.ReadCommandInput{SessionID: d.id}, &output)
-		if output.Status != mcp.StatusRunning || !strings.HasSuffix(output.Output, lastLine) {
-			return fmt.Errorf("got %+v %s", output, failure)
-		}
-		return nil
-	}))
-}
-
-// fallSilent lets time pass until the call returned. Once is not enough: the session reads
-// the clock and sets its alarm in two steps.
-func (d *quietDesk) fallSilent(t *testing.T, results <-chan *mcpsdk.CallToolResult) {
-	t.Helper()
-	check(t, WaitFor(t.Context(), "the call to return", func(context.Context) error {
-		d.clock.Advance(time.Minute)
-		if len(results) == 0 {
-			return errors.New("it still waits")
-		}
-		return nil
-	}))
 }
 
 // answers sends a line that the user approves.

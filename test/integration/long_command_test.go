@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -72,15 +71,15 @@ func TestLongCommandKeepsRunningAndTellsHowItEnded(t *testing.T) {
 func TestLongCommandThatWaitsForInput(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		desk := newCommandDesk(t, server)
-		desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 500 * time.Millisecond})
+		silence := desk.onStillClock()
 		news := make(chan session.CommandWaiting, 9)
 		desk.agents.OnCommandWaiting(func(changed session.CommandWaiting) { news <- changed })
 		desk.open(t, desk.save(t, user))
-		output := desk.run(t, `printf 'Name: '; read -r name; echo "hello $name"; exit_with() { return 5; }; exit_with`)
-		if output.Status != mcp.StatusMaybeWaiting || output.Output != "Name: " {
-			t.Fatalf("run_command = %+v, want it maybe waiting with the question", output)
+		output := silence.waits(t, `printf 'Name: '; read -r name; echo "hello $name"; exit_with() { return 5; }; exit_with`, "Name: ")
+		if output.Output != "Name: " {
+			t.Errorf("run_command = %+v, want nothing but the question", output)
 		}
-		if got := receiveWithin(t, news); !got.Waiting || !got.Notify || got.HostName != "web-1" {
+		if got := silence.expectNews(t, news); !got.Waiting || !got.Notify || got.HostName != "web-1" {
 			t.Errorf("news = %+v, want the user notified", got)
 		}
 		if screen := desk.readScreen(t, 0); screen.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(screen.Screen, "\nName: ") {
@@ -134,7 +133,7 @@ func (d *commandDesk) expectLastLine(t *testing.T, end string) error {
 func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 	server := Start(t.Context(), t)
 	desk := newCommandDesk(t, server)
-	desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 500 * time.Millisecond})
+	silence := desk.onStillClock()
 	desk.open(t, desk.save(t, SudoUser))
 	for name, command := range map[string]string{
 		"sudo":                                 "sudo -k; sudo id -u",
@@ -146,9 +145,7 @@ func TestLongCommandNeverShowsATypedPassword(t *testing.T) {
 			if strings.HasPrefix(name, "sudo with feedback") {
 				server.Exec(t.Context(), t, "sh", "-c", "echo 'Defaults pwfeedback' > /etc/sudoers.d/feedback")
 			}
-			if output := desk.run(t, command); output.Status != mcp.StatusMaybeWaiting || !strings.Contains(output.Output, "password: ") {
-				t.Fatalf("run_command = %+v, want the question for the password", output)
-			}
+			silence.waits(t, command, "password: ")
 			for _, key := range string(TestPassword) {
 				desk.press(t, string(key))
 			}
