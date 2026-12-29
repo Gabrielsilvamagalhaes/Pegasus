@@ -2,10 +2,10 @@ package transfer
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
 )
 
 // RemoteFiles are the files of a server, until closed.
@@ -22,31 +22,23 @@ type RemoteFiles interface {
 //
 //	remotes := transfer.NewSessionRemotes(registry)
 type SessionRemotes struct {
-	registry *session.Registry
+	channels sftpchannel.Sessions
 }
 
 // NewSessionRemotes returns the remotes of the sessions in registry.
 //
 //	remotes := transfer.NewSessionRemotes(registry)
 func NewSessionRemotes(registry *session.Registry) SessionRemotes {
-	return SessionRemotes{registry: registry}
+	return SessionRemotes{channels: sftpchannel.NewSessions(registry)}
 }
 
 // Open starts SFTP on the connection of the session.
 //
 //	remote, err := remotes.Open(ctx, found.ID)
 func (r SessionRemotes) Open(ctx context.Context, id session.ID) (RemoteFiles, error) {
-	tunnel, err := r.registry.Tunnel(id)
+	client, err := r.channels.Open(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	stream, err := tunnel.OpenSubsystem(ctx, "sftp")
-	if err != nil {
-		return nil, fmt.Errorf("open SFTP in session %q: %w", id, err)
-	}
-	remote, err := NewSFTP(ctx, stream)
-	if err != nil {
-		return nil, err
-	}
-	return remote, nil
+	return NewSFTP(ctx, client), nil
 }

@@ -31,7 +31,8 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/approval` | Pending requests, decisions, timeout | |
 | `internal/audit` | Record of what the agent did | |
 | `internal/forward` | Local port forwards | |
-| `internal/transfer` | Upload and download | SFTP client |
+| `internal/sftpchannel` | SFTP channels on live sessions | SFTP client |
+| `internal/transfer` | Upload and download by the agent | |
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
 | `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
 | `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |

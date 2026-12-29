@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel/sftpchanneltest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 )
 
@@ -44,7 +45,7 @@ func TestARemoteDestinationIsShownWhereItsDirectoryLeads(t *testing.T) {
 
 // Some servers answer RealPath without looking at the disk.
 func TestALinkTheServerDoesNotResolveIsRefused(t *testing.T) {
-	remote, visible := (&FakeSFTPServer{FollowsNoLink: true}).connect(t), temporary(t)
+	remote, visible := connect(t, &sftpchanneltest.FakeSFTPServer{FollowsNoLink: true}), temporary(t)
 	link := filepath.Join(temporary(t), "notes")
 	must(t, os.Symlink(visible, link))
 	write(t, filepath.Join(visible, "config"), "x")
@@ -72,12 +73,12 @@ func TestARemoteLinkToADeviceOrAProcessIsRefused(t *testing.T) {
 // OpenSSH says of a path below a file that nothing is there, as of a new file.
 func TestARemoteDestinationBelowAFileIsRefused(t *testing.T) {
 	path := filepath.Join(write(t, filepath.Join(temporary(t), "file"), "x"), "new")
-	remote := (&FakeSFTPServer{OnRequest: func(kind byte, asked string) error {
-		if kind == sftpLstat && asked == path {
+	remote := connect(t, &sftpchanneltest.FakeSFTPServer{OnRequest: func(kind sftpchanneltest.Request, asked string) error {
+		if kind == sftpchanneltest.Lstat && asked == path {
 			return fs.ErrNotExist
 		}
 		return nil
-	}}).connect(t)
+	}})
 	if _, err := remote.Destination(t.Context(), path); !errors.Is(err, transfer.ErrUnusable) {
 		t.Errorf("Destination() error = %v, want ErrUnusable", err)
 	}
@@ -147,9 +148,9 @@ func TestAFileToReplaceThatIsGoneIsNotReplaced(t *testing.T) {
 }
 
 // swappingServer runs swap right before the first request of a kind.
-func swappingServer(kind byte, swap func()) *FakeSFTPServer {
+func swappingServer(kind sftpchanneltest.Request, swap func()) *sftpchanneltest.FakeSFTPServer {
 	var swapped atomic.Bool
-	return &FakeSFTPServer{OnRequest: func(seen byte, _ string) error {
+	return &sftpchanneltest.FakeSFTPServer{OnRequest: func(seen sftpchanneltest.Request, _ string) error {
 		if seen == kind && !swapped.Swap(true) {
 			swap()
 		}
@@ -159,10 +160,10 @@ func swappingServer(kind byte, swap func()) *FakeSFTPServer {
 
 func TestARemoteSourceIsLookedAtAgainOnceOpen(t *testing.T) {
 	path := write(t, filepath.Join(temporary(t), "a"), "abc")
-	remote := swappingServer(sftpOpen, func() {
+	remote := connect(t, swappingServer(sftpchanneltest.Open, func() {
 		must(t, os.Remove(path))
 		must(t, os.Mkdir(path, 0o700))
-	}).connect(t)
+	}))
 	if _, err := remote.Source(t.Context(), path); !errors.Is(err, transfer.ErrDirectory) {
 		t.Errorf("Source() error = %v, want ErrDirectory", err)
 	}
@@ -171,10 +172,10 @@ func TestARemoteSourceIsLookedAtAgainOnceOpen(t *testing.T) {
 func TestARemoteSourceDivertedWhileOpenedIsRefused(t *testing.T) {
 	directory := temporary(t)
 	path, shadow := write(t, filepath.Join(directory, "a"), "abc"), write(t, filepath.Join(directory, "shadow"), "x")
-	remote := swappingServer(sftpOpen, func() {
+	remote := connect(t, swappingServer(sftpchanneltest.Open, func() {
 		must(t, os.Remove(path))
 		must(t, os.Symlink(shadow, path))
-	}).connect(t)
+	}))
 	if _, err := remote.Source(t.Context(), path); !errors.Is(err, transfer.ErrChanged) {
 		t.Errorf("Source() error = %v, want ErrChanged", err)
 	}
@@ -186,7 +187,7 @@ func TestARemoteSizeBelowZeroIsRefused(t *testing.T) {
 	attributes := binary.BigEndian.AppendUint32(nil, hasSizeAndMode)
 	attributes = binary.BigEndian.AppendUint64(attributes, uint64(belowZero))
 	attributes = binary.BigEndian.AppendUint32(attributes, syscall.S_IFREG|0o644)
-	remote := (&FakeSFTPServer{Attributes: attributes}).connect(t)
+	remote := connect(t, &sftpchanneltest.FakeSFTPServer{Attributes: attributes})
 	path := write(t, filepath.Join(temporary(t), "a"), "abc")
 	if _, err := remote.Source(t.Context(), path); !errors.Is(err, transfer.ErrUnusable) {
 		t.Errorf("Source() error = %v, want ErrUnusable", err)

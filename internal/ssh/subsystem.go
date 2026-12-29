@@ -2,11 +2,16 @@ package ssh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
 	gossh "golang.org/x/crypto/ssh"
 )
+
+// ErrNoSubsystem means that the server refused to start a subsystem, as one without SFTP
+// does.
+var ErrNoSubsystem = errors.New("the server does not offer the subsystem")
 
 // subsystemStream is the standard input and output of one subsystem channel.
 type subsystemStream struct {
@@ -47,7 +52,15 @@ func startSubsystem(channel *gossh.Session, name string) (io.ReadWriteCloser, er
 		return nil, fmt.Errorf("open the output of the subsystem %q: %w", name, err)
 	}
 	if err := channel.RequestSubsystem(name); err != nil {
-		return nil, fmt.Errorf("start the subsystem %q: %w", name, err)
+		return nil, fmt.Errorf("start the subsystem %q: %w", name, refusedSubsystem(err))
 	}
 	return subsystemStream{Reader: output, WriteCloser: input, channel: channel}, nil
+}
+
+// refusedSubsystem tells the answer of the server from a connection that ended.
+func refusedSubsystem(err error) error {
+	if errors.Is(err, io.EOF) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrNoSubsystem, err)
 }

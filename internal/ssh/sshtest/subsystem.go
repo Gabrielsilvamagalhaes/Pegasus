@@ -6,9 +6,12 @@ import (
 	"io"
 )
 
-// OpenSubsystem fails: the fake server has no subsystems.
+// OpenSubsystem is answered by Subsystem, and fails without it.
 //
 //	_, err := connection.OpenSubsystem(ctx, "sftp")
-func (f *FakeConnection) OpenSubsystem(context.Context, string) (io.ReadWriteCloser, error) {
+func (f *FakeConnection) OpenSubsystem(ctx context.Context, name string) (io.ReadWriteCloser, error) {
+	if f.Subsystem != nil {
+		return f.Subsystem(ctx, name)
+	}
 	return nil, errors.New("fake connection has no subsystem: expected none to be asked for")
 }

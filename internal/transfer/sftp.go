@@ -4,54 +4,39 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
-	"time"
 
-	"github.com/pkg/sftp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
 )
-
-// stuckGrace is how long a cancelled transfer has to remove what it wrote
-// before the channel is closed under it.
-const stuckGrace = 5 * time.Second
 
 // SFTP opens files of the server over one SFTP channel.
 //
-//	remote, err := transfer.NewSFTP(ctx, stream)
+//	remote := transfer.NewSFTP(ctx, client)
 //	defer remote.Close()
 type SFTP struct {
-	client *sftp.Client
-	stop   func() bool
+	client *sftpchannel.Client
+	done   func()
 }
 
-// NewSFTP speaks SFTP over stream, which it owns. Its requests take no context,
-// so after ctx ends the stream is closed, a grace later.
+// NewSFTP returns the files that client reaches, and owns client. Its requests take
+// no context, so the channel is cut a grace after ctx ends.
 //
-//	remote, err := transfer.NewSFTP(ctx, stream)
-func NewSFTP(ctx context.Context, stream io.ReadWriteCloser) (*SFTP, error) {
-	stop := context.AfterFunc(ctx, func() { time.AfterFunc(stuckGrace, func() { _ = stream.Close() }) })
-	hurry := context.AfterFunc(ctx, func() { _ = stream.Close() })
-	client, err := sftp.NewClientPipe(stream, &privateCreator{WriteCloser: stream})
-	// Nothing is written before the handshake, so closing at once costs nothing.
-	hurry()
-	if err != nil {
-		stop()
-		return nil, errors.Join(fmt.Errorf("start SFTP: %w", err), stream.Close())
-	}
-	return &SFTP{client: client, stop: stop}, nil
+//	remote := transfer.NewSFTP(ctx, client)
+func NewSFTP(ctx context.Context, client *sftpchannel.Client) *SFTP {
+	return &SFTP{client: client, done: client.Guard(ctx)}
 }
 
-// Close ends the channel.
+// Close ends the channel. Call it once.
 //
 //	err := remote.Close()
 func (s *SFTP) Close() error {
-	s.stop()
+	s.done()
 	return s.client.Close()
 }
 
 type sftpSource struct {
-	file   *sftp.File
+	file   *sftpchannel.File
 	path   string
 	opened os.FileInfo
 }
