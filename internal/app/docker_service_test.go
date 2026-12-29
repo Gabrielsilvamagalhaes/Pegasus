@@ -21,7 +21,24 @@ type FakeDockerHost struct {
 	Commands []string
 	Program  session.Program
 	Private  []session.ID
+	// User is who Docker runs as, and UserErr fails reading and keeping it.
+	User    docker.User
+	UserErr error
+	Unsaved bool
 }
+
+func (f *FakeDockerHost) dockerUser(context.Context, session.ID) (docker.User, error) {
+	return f.User, f.UserErr
+}
+
+func (f *FakeDockerHost) keepDockerUser(_ context.Context, _ session.ID, user docker.User) error {
+	if f.UserErr == nil {
+		f.User = user
+	}
+	return f.UserErr
+}
+
+func (f *FakeDockerHost) isSaved(session.ID) bool { return !f.Unsaved }
 
 func (f *FakeDockerHost) dockerServer(id session.ID) (docker.Server, error) {
 	if id != "s" {

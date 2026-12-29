@@ -7,6 +7,7 @@ class FakeDockerBindings implements DockerBindings {
   DockerOverview: DockerBindings['DockerOverview'] = async () => ({
     engine: '27',
     compose: '',
+    user: '',
     containers: null,
   })
   DockerImages: DockerBindings['DockerImages'] = async () => ({ images: null, size: '1GB' })
@@ -20,6 +21,14 @@ class FakeDockerBindings implements DockerBindings {
     services: null,
     managers: ['10.0.0.1'],
   })
+
+  async DockerOtherUser(): Promise<string> {
+    return 'ops'
+  }
+
+  async UseDockerUser(...call: [string, string]): Promise<void> {
+    this.calls.push(['user', ...call])
+  }
 
   async ChangeContainers(...call: [string, string, string[]]): Promise<void> {
     this.calls.push(call)
@@ -38,7 +47,12 @@ class FakeDockerBindings implements DockerBindings {
 
 test('a list that Go leaves out is empty', async () => {
   const service = createWailsDockerService(new FakeDockerBindings())
-  expect(await service.overview('s')).toEqual({ engine: '27', compose: '', containers: [] })
+  expect(await service.overview('s')).toEqual({
+    engine: '27',
+    compose: '',
+    user: '',
+    containers: [],
+  })
   expect(await service.images('s')).toEqual({ images: [], size: '1GB' })
   expect(await service.volumes('s')).toMatchObject([{ name: 'v', usedBy: [] }])
   expect(await service.networks('s')).toEqual([])
@@ -62,4 +76,12 @@ test('changes containers and opens their programs', async () => {
     ['shell', 's', '1', 'web', size],
     ['logs', 's', '1', 'web', size],
   ])
+})
+
+test('finds another user and keeps the choice', async () => {
+  const bindings = new FakeDockerBindings()
+  const service = createWailsDockerService(bindings)
+  expect(await service.otherUser('s')).toBe('ops')
+  await service.useUser('s', 'ops')
+  expect(bindings.calls).toEqual([['user', 's', 'ops']])
 })

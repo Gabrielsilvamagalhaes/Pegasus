@@ -1,5 +1,12 @@
 /** What matters of the state of a container. */
-export type ContainerCondition = 'running' | 'stopped' | 'failing'
+export const containerConditions = ['running', 'stopped', 'failing'] as const
+export type ContainerCondition = (typeof containerConditions)[number]
+
+/** Which containers to show: the ones with `text` in them and, unless it is null, in one state. */
+export interface ContainerSearch {
+  text: string
+  condition: ContainerCondition | null
+}
 
 /** One container of a server. */
 export interface Container {
@@ -25,6 +32,8 @@ export interface Container {
 export interface DockerOverview {
   engine: string
   compose: string
+  /** Who Docker runs as through sudo, empty for the user that is logged in. */
+  user: string
   containers: Container[]
 }
 

@@ -7,6 +7,8 @@ import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTe
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
+import { FakeChatWidthStorage } from '../../../services/window/__tests__/FakeChatWidthStorage'
+import { dockerWidthStorageKey } from '../../../services/window/dockerWidthStorage'
 import { useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import type { Container } from '../../../types/docker/docker'
@@ -17,6 +19,7 @@ export async function mountDocker(containers: Container[] = [], docker = new Fak
   docker.containers = containers
   const terminal = new FakeTerminalService()
   const clipboard = new FakeTerminalClipboard()
+  const width = new FakeChatWidthStorage()
   const tabs = useTabStore()
   const web = liveSession('s-web', { hostId: 'b', label: 'web-1', user: 'deploy' })
   tabs.activate(tabs.adopt(terminal, web))
@@ -29,6 +32,7 @@ export async function mountDocker(containers: Container[] = [], docker = new Fak
         [dockerServiceKey as symbol]: docker,
         [terminalServiceKey as symbol]: terminal,
         [terminalClipboardKey as symbol]: clipboard,
+        [dockerWidthStorageKey as symbol]: width,
       },
     },
   })
@@ -40,5 +44,5 @@ export async function mountDocker(containers: Container[] = [], docker = new Fak
   }
   const inRow = (name: string, button: string) =>
     click(`[data-container="${name}"] [name=${button}]`)
-  return { wrapper, docker, terminal, clipboard, tabs, row, click, inRow }
+  return { wrapper, docker, terminal, clipboard, width, tabs, row, click, inRow }
 }

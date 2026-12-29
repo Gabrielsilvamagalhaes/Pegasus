@@ -24,6 +24,10 @@ const (
 	Unreadable FailureKind = "unreadable"
 	// InvalidID means that a container was not named by its ID. Nothing ran.
 	InvalidID FailureKind = "invalid_id"
+	// UserRefused means that sudo did not let the logged in user act as the one in Message.
+	UserRefused FailureKind = "user_refused"
+	// InvalidUser means that Message is no name of an account. Nothing ran.
+	InvalidUser FailureKind = "invalid_user"
 )
 
 const daemonPrefix = "Error response from daemon: "

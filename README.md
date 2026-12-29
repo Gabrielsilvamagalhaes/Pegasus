@@ -26,9 +26,9 @@ As an SSH client:
   terminal. A right-click on a folder creates files and folders in it. It works over the session you
   have, with the permissions of your login and without `sudo`.
 - Shows the containers, images, volumes, networks and swarm of the server's Docker in a panel beside
-  the terminal, over the same session and without `sudo`. There you start, stop, restart and remove
-  containers, and open a shell or the logs of one in a tab. An agent cannot use such a tab until you
-  share it.
+  the terminal, over the same session. There you start, stop, restart and remove containers, and open a
+  shell or the logs of one in a tab. An agent cannot use such a tab until you share it. It uses `sudo`
+  only where your login may not use Docker and you choose to run it as another user of the server.
 - Shows the CPU, memory and storage of a connected Linux server in a tab, updated every 5 seconds over
   the session you have.
 - Opens what waits for your approval and the audit log in tabs of their own, from the **Activity** menu.

@@ -30,16 +30,14 @@ const (
 	dockerActionLimit = 5 * time.Minute
 )
 
-// dockerServers finds the server of a session.
+// dockerServers finds the server of a session, and the user that Docker runs as there.
 type dockerServers interface {
 	dockerServer(id session.ID) (docker.Server, error)
-}
-
-// sessionServers reaches the server over the connection of a live session.
-type sessionServers struct{ registry *session.Registry }
-
-func (s sessionServers) dockerServer(id session.ID) (docker.Server, error) {
-	return s.registry.Tunnel(id)
+	// dockerUser is empty for the user that is logged in.
+	dockerUser(ctx context.Context, id session.ID) (docker.User, error)
+	keepDockerUser(ctx context.Context, id session.ID, user docker.User) error
+	// isSaved tells whether there is a host to keep a user for.
+	isSaved(id session.ID) bool
 }
 
 // programOpener is the part of session.Registry that opens programs in tabs.
@@ -55,7 +53,7 @@ type privacyKeeper interface {
 // DockerService is the user's access to the Docker engine of a server, over the
 // connection of a live session. It has no MCP counterpart: no agent reaches it.
 //
-//	service := NewDockerService(sessionServers{registry}, registry, agentSessions)
+//	service := NewDockerService(sessionServers{registry, hosts}, registry, agentSessions)
 type DockerService struct {
 	servers  dockerServers
 	programs programOpener
@@ -73,7 +71,15 @@ func NewDockerService(servers dockerServers, programs programOpener, privacy pri
 //
 //	overview, err := service.DockerOverview(ctx, id)
 func (d *DockerService) DockerOverview(ctx context.Context, id session.ID) (docker.Overview, error) {
-	return readDocker(ctx, d, id, docker.ReadOverview)
+	overview, err := readDocker(ctx, d, id, docker.ReadOverview)
+	if err != nil {
+		return docker.Overview{}, err
+	}
+	overview.User, err = d.servers.dockerUser(ctx, id)
+	if err != nil {
+		return docker.Overview{}, codeError(err, dockerFailureCode)
+	}
+	return overview, nil
 }
 
 // DockerImages reads the images.
@@ -113,7 +119,7 @@ func (d *DockerService) ChangeContainers(
 ) error {
 	ctx, cancel := context.WithTimeout(ctx, dockerActionLimit)
 	defer cancel()
-	server, err := d.servers.dockerServer(id)
+	server, err := d.server(ctx, id)
 	if err == nil {
 		err = docker.Act(ctx, server, action, containers)
 	}
@@ -162,8 +168,12 @@ func (d *DockerService) openProgram(
 	}
 	ctx, cancel := context.WithTimeout(ctx, dockerReadLimit)
 	defer cancel()
+	command, err := d.commandFor(ctx, beside, wanted.command)
+	if err != nil {
+		return "", codeError(err, dockerFailureCode)
+	}
 	program := session.Program{Kind: wanted.kind, Name: wanted.name}
-	opened, err := d.programs.OpenProgram(ctx, beside, program, wanted.command, ssh.WindowSize(size))
+	opened, err := d.programs.OpenProgram(ctx, beside, program, command, ssh.WindowSize(size))
 	if err != nil {
 		return "", codeError(err, dockerFailureCode)
 	}
@@ -178,7 +188,7 @@ func readDocker[T any](
 	ctx, cancel := context.WithTimeout(ctx, dockerReadLimit)
 	defer cancel()
 	var nothing T
-	server, err := service.servers.dockerServer(id)
+	server, err := service.server(ctx, id)
 	if err != nil {
 		return nothing, codeError(err, dockerFailureCode)
 	}

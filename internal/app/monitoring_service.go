@@ -31,12 +31,12 @@ func (s sessionServers) monitoredServer(id session.ID) (monitoring.Server, error
 // MonitoringService shows the user what a server has and uses, over the connection of a
 // live session. It has no MCP counterpart: no agent reaches it.
 //
-//	service := NewMonitoringService(sessionServers{registry})
+//	service := NewMonitoringService(sessionServers{registry, hosts})
 type MonitoringService struct{ servers monitoredServers }
 
 // NewMonitoringService returns the service.
 //
-//	application.NewService(NewMonitoringService(sessionServers{deps.registry}))
+//	application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts}))
 func NewMonitoringService(servers monitoredServers) *MonitoringService {
 	return &MonitoringService{servers: servers}
 }

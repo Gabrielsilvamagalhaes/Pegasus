@@ -150,8 +150,8 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(NewCommandHistoryService(deps.usedCommands)),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)), application.NewService(deps.updates),
-		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry}, deps.registry, deps.agentSessions)),
-		application.NewService(NewMonitoringService(sessionServers{deps.registry})), application.NewService(deps.notifier),
+		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
+		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.notifier),
 	}
 }
 

@@ -24,6 +24,8 @@ export interface DockerBindings {
   DockerVolumes(id: string): PromiseLike<Bound<DockerVolume[]>>
   DockerNetworks(id: string): PromiseLike<Bound<DockerNetwork[]>>
   DockerSwarm(id: string): PromiseLike<Bound<DockerSwarm>>
+  DockerOtherUser(id: string): PromiseLike<string>
+  UseDockerUser(id: string, user: string): PromiseLike<void>
   ChangeContainers(id: string, action: string, containers: string[]): PromiseLike<void>
   OpenContainerShell(
     id: string,
@@ -63,6 +65,8 @@ export function createWailsDockerService(bindings: DockerBindings): DockerServic
     volumes: async (id) => read<DockerVolume[]>(bindings.DockerVolumes(id)),
     networks: async (id) => read<DockerNetwork[]>(bindings.DockerNetworks(id)),
     swarm: async (id) => read<DockerSwarm>(bindings.DockerSwarm(id)),
+    otherUser: async (id) => bindings.DockerOtherUser(id),
+    useUser: async (id, user) => bindings.UseDockerUser(id, user),
     change: async (id, action, containerIds) =>
       bindings.ChangeContainers(id, action, [...containerIds]),
     open: async (id, program, container, size) =>

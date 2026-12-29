@@ -19,3 +19,9 @@ func ExampleReadOverview() {
 	}
 	// Output: 29.10.2 web running 127.0.0.1:8080 → 80/tcp
 }
+
+func ExampleCommandAs() {
+	command, err := docker.CommandAs("ops", "docker ps")
+	fmt.Println(command, err)
+	// Output: cd / && sudo -n -H -u ops docker ps <nil>
+}
