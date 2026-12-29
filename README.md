@@ -9,8 +9,9 @@ As an SSH client:
 
 - Connects to a saved host or to an address you type, each session in a tab of its own. Saved hosts
   have tags to filter by, and Ctrl+Shift+P finds hosts, tabs and actions. A lost connection can be opened again in its tab, as a new session.
-- Draws a line around each command and its output in bash and zsh, 5.1 or later, with the exit code of
-  one that failed and a button that copies the output. For that it adds invisible marks to the prompt,
+- Treats each command and its output as one block in bash and zsh, 5.1 or later: one that failed is red
+  and shows its exit code, those of the agent have a gold edge, and a button copies the output. For
+  that it adds invisible marks to the prompt,
   which each saved host can turn off.
 - Logs in with a password or a private key file. Passwords and passphrases are saved in the system
   keyring or asked for on each connection, never written to a file. The key file is not copied.
@@ -35,6 +36,9 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
 - You and the agent work in the same SSH session: on a host where you have a tab open, it works in that
   tab. Press a key to take over, and let it continue when you are done. The switch under a tab keeps it
   to yourself.
+- A chat beside the terminal talks to the `claude` you installed, with the account you signed in to
+  there. Pegasus sees no login. The agent of the chat has the tools above and no others, and its
+  commands run in your terminal. Chats are kept in plain text on this computer.
 - **Stop agent** refuses every request of every agent until you allow them again. Commands that
   already started keep running, and Pegasus offers to send them Ctrl+C.
 - The audit log has an entry for each command, input and file transfer of an agent, with the
