@@ -96,3 +96,13 @@ func TestPathRulesFollowTheLinksOfWhatTheyKeep(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatTheUserPickedOnlyHasToBeAPlainPath(t *testing.T) {
+	rules := transfer.ChosenByUser()
+	if err := rules.Check("/home/u/.config/id_rsa"); err != nil {
+		t.Errorf("Check() error = %v, want a hidden path allowed", err)
+	}
+	if err := rules.Check("/home/u/../a"); !errors.Is(err, transfer.ErrInvalidPath) {
+		t.Errorf("Check() error = %v, want ErrInvalidPath", err)
+	}
+}

@@ -47,7 +47,8 @@ func Start(ctx context.Context, stream io.ReadWriteCloser) (*Client, error) {
 	// Nothing is written before the handshake, so closing at once costs nothing.
 	hurry := context.AfterFunc(ctx, func() { _ = cuttable.Close() })
 	defer hurry()
-	client, err := sftp.NewClientPipe(cuttable, creator)
+	// A write that failed may leave a hole behind its end. Part files are thrown away then.
+	client, err := sftp.NewClientPipe(cuttable, creator, sftp.UseConcurrentWrites(true))
 	if err != nil {
 		_ = cuttable.Close()
 		return nil, fmt.Errorf("start SFTP: %w", errors.Join(err, context.Cause(ctx)))
