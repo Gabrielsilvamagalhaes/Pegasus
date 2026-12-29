@@ -8,10 +8,12 @@ const { t } = useI18n()
 const service = injectRequired(windowCloseServiceKey)
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const activeSessions = ref(0)
+const unsavedFiles = ref(0)
 
 // A modal dialog keeps the keyboard away from the shells underneath.
-const stopListening = service.onCloseRequested((count) => {
-  activeSessions.value = count
+const stopListening = service.onCloseRequested((sessions, files) => {
+  activeSessions.value = sessions
+  unsavedFiles.value = files
   if (dialog.value && !dialog.value.open) dialog.value.showModal()
 })
 onBeforeUnmount(stopListening)
@@ -19,7 +21,8 @@ onBeforeUnmount(stopListening)
 
 <template>
   <dialog ref="dialog">
-    <p>{{ t('tabs.closeWindow.question', activeSessions) }}</p>
+    <p v-if="activeSessions">{{ t('tabs.closeWindow.question', activeSessions) }}</p>
+    <p v-if="unsavedFiles">{{ t('tabs.closeWindow.unsaved', unsavedFiles) }}</p>
     <div class="actions">
       <button type="button" name="keep-window" autofocus @click="dialog?.close()">
         {{ t('tabs.closeWindow.keep') }}

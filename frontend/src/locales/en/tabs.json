@@ -9,6 +9,7 @@
   },
   "closeWindow": {
     "question": "{count} session is still active. Closing the window ends it. | {count} sessions are still active. Closing the window ends them.",
+    "unsaved": "{count} file is not saved. Closing the window loses what you changed in it. | {count} files are not saved. Closing the window loses what you changed in them.",
     "keep": "Keep window open",
     "confirm": "Close window"
   },

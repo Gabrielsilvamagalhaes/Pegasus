@@ -32,3 +32,12 @@ test('closes the window once confirmed', async () => {
   await wrapper.get('[name=confirm-window-close]').trigger('click')
   expect(closing.confirmed).toBe(1)
 })
+
+test('says how many files would lose their text, also without a session', async () => {
+  const { closing, wrapper } = mountDialog()
+  await closing.noteUnsavedFiles(2)
+  closing.requestClose(0)
+  await flushPromises()
+  expect(wrapper.text()).toContain('2 files are not saved.')
+  expect(wrapper.text()).not.toContain('still active')
+})
