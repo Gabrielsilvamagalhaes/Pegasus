@@ -29,7 +29,7 @@ describe('useChatPlace', () => {
   it('follows the tab in front', () => {
     const { tabs, db, place } = setUp()
     expect(place.current.value).toMatchObject({ name: 'web-1', directory: '/srv', obstacle: null })
-    expect(place.address()).toEqual({ hostId: 'web', directory: '/srv' })
+    expect(place.address()).toEqual({ hostId: 'web', directory: '/srv', sessionId: 's1' })
     tabs.activate(db)
     expect(place.current.value?.name).toBe('db-1')
   })
@@ -43,28 +43,18 @@ describe('useChatPlace', () => {
     expect(place.current.value?.name).toBe('web-1')
   })
 
-  it('offers the chosen tab to the agent, and none when none is chosen', async () => {
+  it('sends the terminal of the chosen tab, not of the one in front', () => {
     const { web, db, tabs, choice, place } = setUp()
-    const share = new FakeShareService()
     choice.value = { tabId: db }
     tabs.activate(web)
-    await place.offer(share)
-    choice.value = 'none'
-    await place.offer(share)
-    expect(share.shown).toEqual(['s2'])
-  })
-
-  it('goes on when the tab cannot be offered', async () => {
-    const share = new FakeShareService()
-    share.error = new Error('gone')
-    await expect(setUp().place.offer(share)).resolves.toBeUndefined()
+    expect(place.address().sessionId).toBe('s2')
   })
 
   it('can send the agent nowhere', () => {
     const { choice, place } = setUp()
     choice.value = 'none'
     expect(place.current.value).toBeNull()
-    expect(place.address()).toEqual({ hostId: '', directory: '' })
+    expect(place.address()).toEqual({ hostId: '', directory: '', sessionId: '' })
   })
 
   it('respects a tab the user keeps private', async () => {

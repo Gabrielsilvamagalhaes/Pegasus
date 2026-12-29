@@ -98,6 +98,8 @@ const (
 //
 //	chat.Place{HostID: saved.ID, HostName: saved.Name, Directory: "/srv/app"}
 type Place struct {
+	// SessionID is the terminal of the tab.
+	SessionID session.ID
 	HostID    host.ID
 	HostName  string
 	Directory string
@@ -133,6 +135,9 @@ type Snapshot struct {
 	Turn     Turn     `json:"turn"`
 	Failure  *Failure `json:"failure"`
 	Items    []Item   `json:"items"`
+	// SessionID is the terminal the user chose for the answer that is given now, and
+	// empty between answers.
+	SessionID session.ID `json:"-"`
 }
 
 // Growth is a piece of text to add to the item at Position.

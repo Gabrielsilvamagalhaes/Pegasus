@@ -20,7 +20,7 @@ const { connecting, failure, reconnect } = useReconnect(
 )
 
 function onReconnectSubmit(): void {
-  const { hostId } = props.tab
+  const { hostId, sessionId } = props.tab
   // Leaving the host earlier must not dismiss the question asked now.
   credentials.returnToHost(hostId)
   // The host may have been edited since: the backend connects to what it is now.
@@ -31,7 +31,7 @@ function onReconnectSubmit(): void {
     port: saved.port,
     user: saved.user,
   }
-  void reconnect(() => service.openHost(hostId, initialTerminalSize), current)
+  void reconnect(() => service.reopenHost(hostId, initialTerminalSize, sessionId), current)
 }
 </script>
 

@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { approvalRequest } from '../../../services/approval/__tests__/FakeApprovalService'
 import { chatItem, chatSnapshot } from '../../../services/chat/__tests__/FakeChatService'
+import { FakeShareService } from '../../../services/share/__tests__/FakeShareService'
 import { userControl } from '../../../services/takeover/__tests__/FakeTakeoverService'
+import { useTabAccessStore } from '../../../stores/share/useTabAccessStore'
 import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
 import { chatServices, mountChat, openTabs } from './mountChat'
 
@@ -67,10 +69,10 @@ describe('the way to the first message', () => {
 describe('a chat', () => {
   it('sends the text with the host of the tab in front, and shows the answer', async () => {
     openTabs()
-    const { wrapper, field, write, chat, share } = await mountChat()
+    const { wrapper, field, write, chat } = await mountChat()
     await write('Is it **full**?')
-    expect(share.shown).toEqual(['s-web'])
-    expect(chat.sent).toEqual([{ text: 'Is it **full**?', hostId: 'b', directory: '' }])
+    const place = { hostId: 'b', directory: '', sessionId: 's-web' }
+    expect(chat.sent).toEqual([{ text: 'Is it **full**?', ...place }])
     expect(field().element.value).toBe('')
     expect(wrapper.text()).toContain('Working…')
     chat.change({}, [chatItem({ position: 1, state: 'running', text: 'It is **fu' })])
@@ -157,6 +159,16 @@ describe('a chat', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('You stopped this answer.')
     expect(wrapper.find('[name=retry]').exists()).toBe(false)
+  })
+
+  it('does not try again in a tab that the user made private meanwhile', async () => {
+    openTabs()
+    const { wrapper, write, chat } = await mountChat()
+    await write('Is it full?')
+    chat.change({ turn: 'idle', failure: { kind: 'limit_reached', detail: '' } })
+    await useTabAccessStore().setPrivate(new FakeShareService(), 's-web', true)
+    await flushPromises()
+    expect(wrapper.get<HTMLButtonElement>('[name=retry]').element.disabled).toBe(true)
   })
 
   it('begins anew when Claude Code lost it', async () => {

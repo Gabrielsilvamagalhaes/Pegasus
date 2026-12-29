@@ -28,6 +28,8 @@ const (
 	ShareAlreadyShared ShareRefusal = "already_shared"
 	// ShareTabPrivate means that the user keeps the tab to themselves.
 	ShareTabPrivate ShareRefusal = "tab_private"
+	// ShareOnePerHost means that the client has another tab of the user on the host.
+	ShareOnePerHost ShareRefusal = "one_per_host"
 	// ShareAgentGone means that the client is not connected.
 	ShareAgentGone ShareRefusal = "agent_gone"
 	// ShareTooMany means that MaxAgentSessions was reached.

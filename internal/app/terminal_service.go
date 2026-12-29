@@ -54,6 +54,14 @@ type sessionRegistry interface {
 // implements it.
 type savedHostOpener interface {
 	Open(ctx context.Context, id host.ID, opener session.Opener, size ssh.WindowSize) (session.ID, error)
+	OpenPrivate(ctx context.Context, id host.ID, size ssh.WindowSize) (session.ID, error)
+}
+
+// tabPrivacy knows which tabs the user keeps from every agent. *session.AgentSessions
+// implements it.
+type tabPrivacy interface {
+	IsKeptPrivate(id session.ID) bool
+	KeepPrivacy(id session.ID)
 }
 
 // PasswordLogin is what the connection form submits. The password lives only
@@ -81,6 +89,8 @@ type TerminalService struct {
 	registry sessionRegistry
 	// savedHosts is nil in tests that open no saved host.
 	savedHosts savedHostOpener
+	// privacy is nil in tests that open no saved host again.
+	privacy tabPrivacy
 }
 
 // NewTerminalService returns the service that drives sessions and paces their
@@ -100,6 +110,12 @@ func (t *TerminalService) withRegistry(registry sessionRegistry) *TerminalServic
 // withSavedHosts lets the service open saved hosts by ID.
 func (t *TerminalService) withSavedHosts(savedHosts savedHostOpener) *TerminalService {
 	t.savedHosts = savedHosts
+	return t
+}
+
+// withPrivacy lets the service know which tabs the user keeps from the agent.
+func (t *TerminalService) withPrivacy(privacy tabPrivacy) *TerminalService {
+	t.privacy = privacy
 	return t
 }
 
@@ -137,6 +153,24 @@ func (t *TerminalService) OpenSavedHost(ctx context.Context, id host.ID, size Te
 	if err != nil {
 		return "", codeError(err, terminalFailureCode)
 	}
+	return opened, nil
+}
+
+// ReopenSavedHost is OpenSavedHost for the tab of a session that ended. A tab that the
+// user keeps from the agent stays so, and no agent finds the new session before that.
+//
+//	id, err := service.ReopenSavedHost(ctx, saved.ID, TerminalSize{Columns: 80, Rows: 24}, ended)
+func (t *TerminalService) ReopenSavedHost(
+	ctx context.Context, id host.ID, size TerminalSize, ended session.ID,
+) (session.ID, error) {
+	if !t.privacy.IsKeptPrivate(ended) {
+		return t.OpenSavedHost(ctx, id, size)
+	}
+	opened, err := t.savedHosts.OpenPrivate(ctx, id, ssh.WindowSize(size))
+	if err != nil {
+		return "", codeError(err, terminalFailureCode)
+	}
+	t.privacy.KeepPrivacy(opened)
 	return opened, nil
 }
 

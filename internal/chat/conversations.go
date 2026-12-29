@@ -43,6 +43,8 @@ type talk struct {
 	// isRefused is set when the process was killed for what it could do. Nothing it
 	// still says counts.
 	isRefused bool
+	// place is where the last message sent the agent.
+	place Place
 }
 
 // Conversations holds the one open chat and the earlier ones. A chat has at most one
@@ -101,10 +103,14 @@ func (c *Conversations) Current() Snapshot {
 }
 
 func (c *Conversations) snapshotOf(t *talk) Snapshot {
-	return Snapshot{
+	snapshot := Snapshot{
 		Revision: c.revision, ID: t.summary.ID, Title: t.summary.Title,
 		Turn: t.transcript.turn, Failure: t.transcript.failure,
 	}
+	if snapshot.Turn != TurnIdle {
+		snapshot.SessionID = t.place.SessionID
+	}
+	return snapshot
 }
 
 // Send begins a turn. It returns once the message is saved and on its way; what
@@ -131,7 +137,7 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 	if summary.Title == "" {
 		summary.Title = titleOf(message.Text)
 	}
-	return c.begin(ctx, t, spec, summary, message.Text, line)
+	return c.begin(ctx, t, spec, summary, message, line)
 }
 
 func checkedLine(message Message) ([]byte, error) {
@@ -182,9 +188,9 @@ func (c *Conversations) specFor(t *talk) (processSpec, error) {
 // begin saves before it sends: what was sent and forgotten could not be gone on
 // with.
 func (c *Conversations) begin(
-	ctx context.Context, t *talk, spec processSpec, summary Summary, text string, line []byte,
+	ctx context.Context, t *talk, spec processSpec, summary Summary, message Message, line []byte,
 ) error {
-	if err := c.store.Save(ctx, summary, []Item{c.nextQuestion(t, text)}); err != nil {
+	if err := c.store.Save(ctx, summary, []Item{c.nextQuestion(t, message.Text)}); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -196,8 +202,8 @@ func (c *Conversations) begin(
 	if err := t.start(spec); err != nil {
 		return err
 	}
-	t.summary = summary
-	t.transcript.ask(text)
+	t.summary, t.place = summary, message.Place
+	t.transcript.ask(message.Text)
 	c.publish(t)
 	t.process.send(line)
 	return nil

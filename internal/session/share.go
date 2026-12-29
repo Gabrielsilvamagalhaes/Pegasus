@@ -13,17 +13,22 @@ import (
 // a shared session is not in it: that is in AgentSessions.owners, as for any other.
 // The mutex of AgentSessions guards it.
 type shareBook struct {
-	// private are the tabs that the user keeps from every agent.
-	private map[ID]struct{}
+	// private is what the user chose for a tab: true keeps it from every agent. A session
+	// that ended stays, for the one that takes its place, see KeepPrivacy.
+	private map[ID]bool
 	// shown is the session on screen, see NoteShownTab.
 	shown ID
+	// ofChat is the session that the user chose in the chat, see NoteChatTab.
+	ofChat ID
 }
 
-func newShareBook() shareBook { return shareBook{private: map[ID]struct{}{}} }
+func newShareBook() shareBook { return shareBook{private: map[ID]bool{}} }
 
-func (b *shareBook) isPrivate(id ID) bool {
-	_, isPrivate := b.private[id]
-	return isPrivate
+func (b *shareBook) isPrivate(entry Entry) bool {
+	if isPrivate, isChosen := b.private[entry.SessionID]; isChosen {
+		return isPrivate
+	}
+	return entry.startsPrivate
 }
 
 // CheckShare tells why a client cannot get a session of the user now, with a
@@ -40,7 +45,7 @@ func (a *AgentSessions) CheckShare(ctx context.Context, id ID) error {
 	}
 	a.mutex.Lock()
 	_, isShared := a.owners[id]
-	isPrivate := a.sharing.isPrivate(id)
+	isPrivate := a.sharing.isPrivate(entry)
 	a.mutex.Unlock()
 	switch {
 	case isShared:
@@ -79,7 +84,7 @@ func (a *AgentSessions) Share(ctx context.Context, owner OwnerID, id ID) error {
 func (a *AgentSessions) giveTab(ctx context.Context, owner OwnerID, entry Entry, live *liveSession) error {
 	live.sharing.Lock()
 	defer live.sharing.Unlock()
-	if err := a.claimTab(owner, entry.SessionID); err != nil {
+	if err := a.claimTab(owner, entry); err != nil {
 		return err
 	}
 	// After the claim: whoever switches the host off meanwhile finds the session in
@@ -165,25 +170,41 @@ func (a *AgentSessions) requireShareable(ctx context.Context, entry Entry) error
 }
 
 // claimTab makes a connected client the owner. Release cannot come in between, so
-// no session stays shared with a client that left.
-func (a *AgentSessions) claimTab(owner OwnerID, id ID) error {
+// no session stays shared with a client that left. Two calls of one client cannot both
+// pass either, so it never gets a second tab on the host.
+func (a *AgentSessions) claimTab(owner OwnerID, entry Entry) error {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	_, isShared := a.owners[id]
+	_, isShared := a.owners[entry.SessionID]
 	switch {
 	case !a.ownership.isConnected(owner):
 		return &ShareError{ShareAgentGone}
 	case isShared:
 		return &ShareError{ShareAlreadyShared}
-	case a.sharing.isPrivate(id):
+	case a.sharing.isPrivate(entry):
 		return &ShareError{ShareTabPrivate}
 	case a.sessionsOfAgents() >= MaxAgentSessions:
 		return &ShareError{ShareTooMany}
 	case a.isClientFull(owner):
 		return &ShareError{ShareAgentFull}
+	case a.hasTabOn(owner, entry.HostID):
+		return &ShareError{ShareOnePerHost}
 	}
-	a.own(owner, id)
+	a.own(owner, entry.SessionID)
 	return nil
+}
+
+// hasTabOn tells whether the client has a tab of the user on the host. It runs under the
+// mutex.
+func (a *AgentSessions) hasTabOn(owner OwnerID, host host.ID) bool {
+	for id := range a.owners {
+		entry, isRunning := a.registry.runningEntry(id)
+		isTab := isRunning && entry.Opener == OpenerUser && entry.HostID == host
+		if isTab && a.isOwnedBy(owner, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // sessionsOfAgents counts what MaxAgentSessions limits. It runs under the mutex.

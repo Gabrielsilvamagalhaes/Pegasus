@@ -28,6 +28,8 @@ type Origin struct {
 	// Label is the name shown for the session, and may be empty.
 	Label  string
 	Opener Opener
+	// Private keeps a session of the user from every agent from its first moment.
+	Private bool
 }
 
 // Entry is one registered session. It holds no secret, so it can cross to the
@@ -45,6 +47,8 @@ type Entry struct {
 	// Shared is set by List for a session of the user that an agent has. The
 	// interface hears of it as a ControlState.
 	Shared bool `json:"-"`
+	// startsPrivate is Origin.Private. What the user chose since is in shareBook.
+	startsPrivate bool
 }
 
 // Registry knows which host every live session belongs to and who opened it.
@@ -104,7 +108,7 @@ func (r *Registry) Open(ctx context.Context, origin Origin, request OpenRequest)
 	entry := Entry{
 		SessionID: id, HostID: origin.HostID, Label: origin.Label, Opener: origin.Opener,
 		Address: request.Target.Endpoint.Address, Port: request.Target.Endpoint.Port,
-		User: request.Target.User,
+		User: request.Target.User, startsPrivate: origin.Private,
 	}
 	for _, listener := range r.register(entry) {
 		listener(entry)

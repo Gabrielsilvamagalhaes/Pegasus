@@ -9,6 +9,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 )
 
@@ -52,6 +53,8 @@ type ChatMessage struct {
 	HostID host.ID `json:"hostId"`
 	// Directory is empty when the terminal does not tell.
 	Directory string `json:"directory"`
+	// SessionID is the terminal of the tab, and empty with none.
+	SessionID session.ID `json:"sessionId"`
 }
 
 // ChatService is the chat with the agent beside the terminal. What the agent says is
@@ -72,12 +75,18 @@ func NewChatService(chats *chat.Conversations, hosts chatHosts, block chatBlock,
 	return &ChatService{chats: chats, hosts: hosts, block: block, signIn: signIn}
 }
 
+// chatTabs is the part of session.AgentSessions that hears where the chat works.
+type chatTabs interface{ NoteChatTab(id session.ID) }
+
 // composeChats builds the chats. Their processes run in a folder beside the
 // database.
-func composeChats(database *sqlitedb.Database, emit func(string, ...any) bool) *chat.Conversations {
+func composeChats(database *sqlitedb.Database, tabs chatTabs, emit func(string, ...any) bool) *chat.Conversations {
 	folder := filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "chat")
 	chats := chat.NewConversations(newClaudeCodeClient(), chat.NewRepository(database), folder)
-	chats.OnChanged(func(change chat.Change) { emit(chatChanged, change) })
+	chats.OnChanged(func(change chat.Change) {
+		tabs.NoteChatTab(change.SessionID)
+		emit(chatChanged, change)
+	})
 	return chats
 }
 
@@ -126,7 +135,9 @@ func (c *ChatService) placeOf(ctx context.Context, message ChatMessage) (chat.Pl
 	}
 	for _, saved := range allowed {
 		if saved.ID == message.HostID {
-			return chat.Place{HostID: saved.ID, HostName: saved.Name, Directory: message.Directory}, nil
+			return chat.Place{
+				SessionID: message.SessionID, HostID: saved.ID, HostName: saved.Name, Directory: message.Directory,
+			}, nil
 		}
 	}
 	return chat.Place{}, &CodedError{Code: codeChatHostNotAllowed, Detail: "host " + string(message.HostID)}

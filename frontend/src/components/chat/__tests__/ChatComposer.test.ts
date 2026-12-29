@@ -69,7 +69,9 @@ it('works in the chosen tab, and says why it cannot in another', async () => {
   await options[1]?.trigger('click')
   expect(wrapper.find('[role=menu]').exists()).toBe(false)
   await field().trigger('keydown', { key: 'Enter' })
-  expect(chat.sent).toEqual([{ text: 'Is it full?', hostId: 'b', directory: '' }])
+  expect(chat.sent).toEqual([
+    { text: 'Is it full?', hostId: 'b', directory: '', sessionId: 's-web' },
+  ])
 })
 
 it('goes through the menu with the keyboard alone', async () => {

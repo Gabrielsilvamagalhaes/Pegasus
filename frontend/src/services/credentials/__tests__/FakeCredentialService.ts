@@ -4,7 +4,7 @@ import type {
   CredentialQuestionId,
 } from '../../../types/credentials/credential'
 import type { HostId } from '../../../types/hosts/host'
-import type { TerminalSessionId } from '../../../types/terminal/terminal'
+import type { TerminalSessionId, TerminalSize } from '../../../types/terminal/terminal'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { CredentialService } from '../credentialService'
 
@@ -45,6 +45,8 @@ export function questionFixture(changes: Partial<CredentialQuestion> = {}): Cred
  */
 export class FakeCredentialService implements CredentialService {
   readonly opened: HostId[] = []
+  /** The ended sessions whose tab was connected again. */
+  readonly reopened: TerminalSessionId[] = []
   readonly answers: { id: CredentialQuestionId; secret: string; save: boolean }[] = []
   readonly dismissed: CredentialQuestionId[] = []
   readonly passwords = new Map<HostId, string>()
@@ -64,6 +66,15 @@ export class FakeCredentialService implements CredentialService {
     return new Promise((resolve, reject) => {
       this.openings.push({ hostId: id, resolve, reject })
     })
+  }
+
+  reopenHost(
+    id: HostId,
+    _size: TerminalSize,
+    ended: TerminalSessionId,
+  ): Promise<TerminalSessionId> {
+    this.reopened.push(ended)
+    return this.openHost(id)
   }
 
   succeed(hostId: HostId): void {

@@ -1,5 +1,4 @@
 import { type ComputedRef, computed, type Ref } from 'vue'
-import type { ShareService } from '../../services/share/shareService'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
 import { useTabAccessStore } from '../../stores/share/useTabAccessStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
@@ -24,9 +23,7 @@ export interface ChatPlace {
   /** Where the next message sends the agent, or null for nowhere. */
   current: ComputedRef<ChatPlaceOption | null>
   /** What a message carries about it. */
-  address(): Pick<ChatMessage, 'hostId' | 'directory'>
-  /** Makes the tab the one an agent gets on its host, which can have more than one. */
-  offer(share: ShareService): Promise<void>
+  address(): Omit<ChatMessage, 'text'>
 }
 
 /**
@@ -64,23 +61,13 @@ export function useChatPlace(
     return picked ?? store.activeTab
   })
 
-  async function offer(share: ShareService): Promise<void> {
-    if (!tab.value) return
-    try {
-      await share.noteShownTab(tab.value.sessionId)
-    } catch (error) {
-      // The agent gets the tab in front then, and the user sees where it works.
-      console.info(JSON.stringify({ event: 'chat_tab_unnoted', reason: String(error) }))
-    }
-  }
-
   return {
     options: computed(() => store.tabs.map(toOption)),
     current: computed(() => tab.value && toOption(tab.value)),
-    offer,
     address: () => ({
       hostId: tab.value?.hostId ?? '',
       directory: tab.value ? directories.directoryOf(tab.value.sessionId) : '',
+      sessionId: tab.value?.sessionId ?? '',
     }),
   }
 }

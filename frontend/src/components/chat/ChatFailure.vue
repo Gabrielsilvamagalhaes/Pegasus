@@ -6,7 +6,12 @@ import type { ChatFailure } from '../../types/chat/chat'
 import CommandToCopy from '../claudecode/CommandToCopy.vue'
 
 /** Why the last answer ended early, and the way on. */
-const props = defineProps<{ failure: ChatFailure; clipboard: TerminalClipboard }>()
+const props = defineProps<{
+  failure: ChatFailure
+  /** False while the agent cannot work in the chosen tab. The field says why. */
+  canRetry: boolean
+  clipboard: TerminalClipboard
+}>()
 const emit = defineEmits<{ retry: []; startNew: [] }>()
 
 const { t } = useI18n()
@@ -27,7 +32,14 @@ const wayOn = computed(() => {
     <p>{{ t(`chat.failures.${failure.kind}`) }}</p>
     <p v-if="detail" class="detail">{{ detail }}</p>
     <CommandToCopy v-if="failure.kind === 'signed_out'" command="claude" :clipboard="clipboard" />
-    <button v-if="wayOn === 'retry'" type="button" class="small" name="retry" @click="emit('retry')">
+    <button
+      v-if="wayOn === 'retry'"
+      type="button"
+      class="small"
+      name="retry"
+      :disabled="!canRetry"
+      @click="emit('retry')"
+    >
       {{ t('chat.retry') }}
     </button>
     <button

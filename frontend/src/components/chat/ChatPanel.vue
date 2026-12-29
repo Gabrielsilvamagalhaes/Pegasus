@@ -9,7 +9,6 @@ import type { AgentAccessService } from '../../services/agentaccess/agentAccessS
 import type { ApprovalService } from '../../services/approval/approvalService'
 import type { ChatService } from '../../services/chat/chatService'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
-import type { ShareService } from '../../services/share/shareService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
@@ -26,7 +25,6 @@ const props = defineProps<{
   claudeCode: ClaudeCodeService
   approvals: ApprovalService
   access: AgentAccessService
-  share: ShareService
   clipboard: TerminalClipboard
 }>()
 
@@ -53,7 +51,6 @@ const setupFailure = computed(() =>
 )
 
 async function send(text: string): Promise<boolean> {
-  await place.offer(props.share)
   const isSent = await conversation.send({ text, ...place.address() })
   await nextTick()
   if (isSent) messages.value?.goToEnd()
@@ -111,6 +108,7 @@ async function onOpen(id: ChatId): Promise<void> {
       ref="messages"
       :chat="chat"
       :requests="requests"
+      :can-retry="!current?.obstacle"
       :clipboard="clipboard"
       @retry="onRetry"
       @start-new="onStartNew"

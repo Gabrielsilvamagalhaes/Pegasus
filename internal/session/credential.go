@@ -206,13 +206,25 @@ func NewHostSessions(hosts SavedHosts, registry *Registry, sources HostSources) 
 //
 //	id, err := hostSessions.Open(ctx, hostID, session.OpenerUser, size)
 func (h *HostSessions) Open(ctx context.Context, id host.ID, opener Opener, size ssh.WindowSize) (ID, error) {
+	return h.open(ctx, id, Origin{Opener: opener}, size)
+}
+
+// OpenPrivate is Open for the user, with a session that no agent can get at any moment.
+//
+//	id, err := hostSessions.OpenPrivate(ctx, hostID, size)
+func (h *HostSessions) OpenPrivate(ctx context.Context, id host.ID, size ssh.WindowSize) (ID, error) {
+	return h.open(ctx, id, Origin{Opener: OpenerUser, Private: true}, size)
+}
+
+// open fills in what the saved host says about the origin.
+func (h *HostSessions) open(ctx context.Context, id host.ID, origin Origin, size ssh.WindowSize) (ID, error) {
 	saved, err := h.find(ctx, id)
 	if err != nil {
 		return "", err
 	}
-	source := h.sources.SourceOf(saved, opener)
+	source := h.sources.SourceOf(saved, origin.Opener)
 	target := ssh.Target{Endpoint: ssh.Endpoint{Address: saved.Address, Port: saved.Port}, User: saved.User}
-	origin := Origin{HostID: saved.ID, Label: saved.Name, Opener: opener}
+	origin.HostID, origin.Label = saved.ID, saved.Name
 	opened, err := h.registry.Open(ctx, origin, OpenRequest{
 		Target: target, Credentials: source, Size: size, ShellIntegration: h.wantsIntegration(ctx, id),
 	})

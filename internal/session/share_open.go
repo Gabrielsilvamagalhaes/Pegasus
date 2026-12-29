@@ -10,20 +10,21 @@ import (
 )
 
 // openInTabOfUser gives a client the tab that the user has open on the host, so that
-// both work in one session instead of each in their own. The tab on screen comes first,
-// then the one opened last. It gives one per client and host: an agent that opens
+// both work in one session instead of each in their own. The tab chosen in the chat comes
+// first, then the one on screen and the one opened last. It gives one per client and host: an agent that opens
 // another session has work for a second shell. The tabs that the user keeps to
 // themselves are left alone, and so is one that another client has.
 //
 // The agent gets the terminal at once at a clean prompt. Anywhere else the user stays in
 // control, and the approval of the first command lets the agent in.
 func (a *AgentSessions) openInTabOfUser(ctx context.Context, owner OwnerID, id host.ID) (opened ID, isOpened bool) {
-	tabs := a.tabsOfUser(id)
-	if slices.ContainsFunc(tabs, func(tab ID) bool { return a.mayUse(owner, tab) }) {
-		return "", false
-	}
-	for _, tab := range tabs {
-		if err := a.Share(ctx, owner, tab); err != nil {
+	for _, tab := range a.tabsOfUser(id) {
+		err := a.Share(ctx, owner, tab)
+		var refused *ShareError
+		if errors.As(err, &refused) && refused.Refusal == ShareOnePerHost {
+			return "", false
+		}
+		if err != nil {
 			slog.Info("session_not_shared", "session_id", tab, "host_id", id, "reason", err.Error())
 			continue
 		}
@@ -44,10 +45,12 @@ func (a *AgentSessions) tabsOfUser(id host.ID) []ID {
 		}
 	}
 	a.mutex.Lock()
-	shown := a.sharing.shown
+	preferred := []ID{a.sharing.shown, a.sharing.ofChat}
 	a.mutex.Unlock()
-	if index := slices.Index(tabs, shown); index > 0 {
-		tabs = slices.Insert(slices.Delete(tabs, index, index+1), 0, shown)
+	for _, first := range preferred {
+		if index := slices.Index(tabs, first); index > 0 {
+			tabs = slices.Insert(slices.Delete(tabs, index, index+1), 0, first)
+		}
 	}
 	return tabs
 }
@@ -60,6 +63,17 @@ func (a *AgentSessions) NoteShownTab(id ID) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	a.sharing.shown = id
+}
+
+// NoteChatTab tells which session the user chose for the answer that the chat gives now,
+// or that there is none with an empty ID. It goes before the one on screen: the user may
+// look elsewhere before the agent of the chat opens its session.
+//
+//	agentSessions.NoteChatTab(id)
+func (a *AgentSessions) NoteChatTab(id ID) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.sharing.ofChat = id
 }
 
 // TabAccess is whether agents can use a tab of the user.
@@ -119,17 +133,31 @@ func (a *AgentSessions) SetTabPrivate(id ID, isPrivate bool) error {
 	return a.StopSharing(id)
 }
 
-// notePrivate also forgets the sessions that ended.
 func (a *AgentSessions) notePrivate(id ID, isPrivate bool) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	for other := range a.sharing.private {
-		if _, isRunning := a.registry.runningEntry(other); !isRunning {
-			delete(a.sharing.private, other)
-		}
-	}
-	delete(a.sharing.private, id)
-	if isPrivate {
-		a.sharing.private[id] = struct{}{}
+	a.sharing.private[id] = isPrivate
+}
+
+// IsKeptPrivate tells whether the user kept a tab to themselves, also once its session
+// ended.
+//
+//	if agentSessions.IsKeptPrivate(ended) { openPrivate() }
+func (a *AgentSessions) IsKeptPrivate(id ID) bool {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	return a.sharing.private[id]
+}
+
+// KeepPrivacy notes that a private session took the place of one in its tab, so that the
+// next one in the same tab is private too. Open that session with Origin.Private: this
+// comes after agents could see it. It changes nothing that the user chose meanwhile.
+//
+//	agentSessions.KeepPrivacy(id)
+func (a *AgentSessions) KeepPrivacy(id ID) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if _, isChosen := a.sharing.private[id]; !isChosen {
+		a.sharing.private[id] = true
 	}
 }

@@ -22,9 +22,10 @@ export interface VaultBindings {
   ForgetPassword(id: string): PromiseLike<void>
 }
 
-/** The function of TerminalService that opens a saved host. */
+/** The functions of TerminalService that open a saved host. */
 export interface SavedHostBindings {
   OpenSavedHost(id: string, size: TerminalSize): PromiseLike<string>
+  ReopenSavedHost(id: string, size: TerminalSize, ended: string): PromiseLike<string>
 }
 
 /** Payloads of the events internal/app emits, by event name. */
@@ -92,6 +93,7 @@ export function createWailsCredentialService(
   return {
     ...subscriptionsOf(events),
     openHost: async (id, size) => savedHosts.OpenSavedHost(id, size),
+    reopenHost: async (id, size, ended) => savedHosts.ReopenSavedHost(id, size, ended),
     listQuestions: async () => ((await vault.ListCredentialQuestions()) ?? []).map(toQuestion),
     answer: async (questionId, secret, save) =>
       vault.AnswerCredential({ questionId, secret, save }),

@@ -61,13 +61,17 @@ class FakeCredentialEvents implements CredentialEventSource {
 function connected() {
   const vault = new FakeVaultBindings()
   const events = new FakeCredentialEvents()
-  const savedHosts = { OpenSavedHost: async (id: string) => `session of ${id}` }
+  const savedHosts = {
+    OpenSavedHost: async (id: string) => `session of ${id}`,
+    ReopenSavedHost: async (id: string, _size: unknown, ended: string) => `${id} after ${ended}`,
+  }
   return { vault, events, service: createWailsCredentialService(vault, savedHosts, events) }
 }
 
 test('passes each call to its binding', async () => {
   const { vault, service } = connected()
   expect(await service.openHost('a', { columns: 80, rows: 24 })).toBe('session of a')
+  expect(await service.reopenHost('a', { columns: 80, rows: 24 }, 's1')).toBe('a after s1')
   expect(await service.listQuestions()).toEqual([])
   expect(await service.hasPassword('a')).toBe(true)
   await service.answer('q1', 's3cret', true)
