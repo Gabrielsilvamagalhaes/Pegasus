@@ -1,4 +1,4 @@
-import { type Ref, ref } from 'vue'
+import { type EdgeDrag, useEdgeDrag } from './useEdgeDrag'
 
 /** What a handle does with the width of the panel on its right. */
 export interface WidthDragTarget {
@@ -9,50 +9,12 @@ export interface WidthDragTarget {
   done(): void
 }
 
-/** The listeners of a handle that is dragged or moved by keys. */
-export interface WidthDrag {
-  isDragging: Ref<boolean>
-  onHandleDown(event: PointerEvent): void
-  onHandleMove(event: PointerEvent): void
-  onHandleUp(): void
-  onHandleKey(event: KeyboardEvent): void
-}
-
-const keyStep = 16
-const keySteps: Partial<Record<string, number>> = { ArrowLeft: keyStep, ArrowRight: -keyStep }
-
 /**
  * Lets the user change the width of a panel by its left edge, with the pointer or with
  * the left and right arrows.
  *
  * @example const drag = useWidthDrag({ shownWidth, resize, done })
  */
-export function useWidthDrag(target: WidthDragTarget): WidthDrag {
-  const isDragging = ref(false)
-  let start = { x: 0, width: 0 }
-  return {
-    isDragging,
-    onHandleDown: (event) => {
-      if (event.button !== 0) return
-      start = { x: event.clientX, width: target.shownWidth() }
-      isDragging.value = true
-      // The pointer goes over the terminal, which would take the moves.
-      if (event.target instanceof Element) event.target.setPointerCapture(event.pointerId)
-    },
-    onHandleMove: (event) => {
-      if (isDragging.value) target.resize(start.width + start.x - event.clientX)
-    },
-    onHandleUp: () => {
-      if (!isDragging.value) return
-      isDragging.value = false
-      target.done()
-    },
-    onHandleKey: (event) => {
-      const step = keySteps[event.key]
-      if (!step) return
-      event.preventDefault()
-      target.resize(target.shownWidth() + step)
-      target.done()
-    },
-  }
+export function useWidthDrag({ shownWidth, resize, done }: WidthDragTarget): EdgeDrag {
+  return useEdgeDrag('left', { shownSize: shownWidth, resize, done })
 }
