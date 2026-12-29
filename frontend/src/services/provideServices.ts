@@ -12,6 +12,7 @@ import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
+import * as hostTrialBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hosttrialservice'
 import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
@@ -49,6 +50,8 @@ import { hostKeyServiceKey } from './hostkey/hostKeyService'
 import { createWailsHostKeyService } from './hostkey/wailsHostKeyService'
 import { hostServiceKey } from './hosts/hostService'
 import { createWailsHostService } from './hosts/wailsHostService'
+import { hostTrialServiceKey } from './hosttrial/hostTrialService'
+import { createWailsHostTrialService } from './hosttrial/wailsHostTrialService'
 import { keyAuthServiceKey } from './keyauth/keyAuthService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
 import { panicServiceKey } from './panic/panicService'
@@ -118,6 +121,7 @@ export function provideServices(app: App): void {
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
+  app.provide(hostTrialServiceKey, createWailsHostTrialService(hostTrialBindings))
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
   app.provide(sudoServiceKey, createWailsSudoService(sudoBindings, Events))
   app.provide(auditServiceKey, createWailsAuditService(auditBindings))

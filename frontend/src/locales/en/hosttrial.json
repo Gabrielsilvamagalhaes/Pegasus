@@ -1,0 +1,9 @@
+{
+  "start": "Test connection",
+  "trying": "Connecting to the server…",
+  "passed": "The server accepted this login. The test opened no session and saved no change to the host.",
+  "errors": {
+    "password_missing": "Type the password to test this login. No password is saved for it.",
+    "passphrase_missing": "This key needs a passphrase, and none is saved for it. Pegasus asks for it when you save the host and connect."
+  }
+}

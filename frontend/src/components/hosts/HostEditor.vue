@@ -3,8 +3,10 @@ import { type Component, computed, provide, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { hostFormSectionKey, useHostForm } from '../../composables/hosts/useHostForm'
 import { useLeftUntouched } from '../../composables/hosts/useLeftUntouched'
+import { useHostTrial } from '../../composables/hosttrial/useHostTrial'
 import { useFailureText } from '../../composables/useFailureText'
 import { hostServiceKey } from '../../services/hosts/hostService'
+import { hostTrialServiceKey } from '../../services/hosttrial/hostTrialService'
 import { injectRequired } from '../../services/injectRequired'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import type { Host, HostDetails } from '../../types/hosts/host'
@@ -29,12 +31,13 @@ const { t } = useI18n()
 const textOf = useFailureText()
 const service = injectRequired(hostServiceKey)
 const store = useHostStore()
-const { fields, saved, saving, failure, section, submit } = useHostForm(
+const { fields, saved, saving, failure, section, submit, candidate } = useHostForm(
   props.host,
   (id, details) => store.save(service, id, details),
   props.draft,
 )
 provide(hostFormSectionKey, section)
+const trial = useHostTrial(injectRequired(hostTrialServiceKey), candidate)
 
 const formId = 'host-form'
 const isTouched = ref(false)
@@ -44,19 +47,25 @@ useLeftUntouched(
   () => emit('close'),
 )
 
+function onFormInput(): void {
+  isTouched.value = true
+  trial.forget()
+}
+
 async function onHostSubmit(): Promise<void> {
   if (await submit()) emit('close')
 }
 </script>
 
 <template>
-  <div class="host-layer editor" @input="isTouched = true">
+  <div class="host-layer editor" @input="onFormInput">
     <HostEditorHeader
       :host="host"
       :form-id="formId"
       :saving="saving"
       :touched="isTouched"
       :failure="failureText"
+      :trial="trial"
       @close="emit('close')"
     />
     <div class="content">

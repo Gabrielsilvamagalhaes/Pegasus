@@ -38,6 +38,7 @@ type dependencies struct {
 	hostSecrets   *vault.HostSecrets
 	prompts       *credentialPrompts
 	hostSessions  *session.HostSessions
+	hostTrials    *session.HostTrials
 	agentSessions *session.AgentSessions
 	approvals     *approval.Queue
 	// approvalTimeout and approvalNotices belong to approvals.
@@ -66,12 +67,12 @@ func composeDependencies(wails *application.App, version string) dependencies {
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
 	deps.hostKeyPrompt = newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
-	verifier := ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt)
-	deps.registry = session.NewRegistry(newSSHDialer(verifier), deps.terminalRelay)
+	dialer := newSSHDialer(ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt))
+	deps.registry = session.NewRegistry(dialer, deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.closeGuard, deps.files = guardWindowClose(wails, deps.registry), composeWailsFiles(wails, deps.registry)
-	composeCredentials(&deps, database, wails.Event.Emit)
+	composeCredentials(&deps, dialer, database, wails.Event.Emit)
 	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
@@ -81,11 +82,15 @@ func composeDependencies(wails *application.App, version string) dependencies {
 // composeCredentials builds where the credentials of saved hosts come from:
 // the keyring first, then a question to the user (issue #5). It needs the
 // hosts and the registry.
-func composeCredentials(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
+func composeCredentials(
+	deps *dependencies, dialer session.SSHDialer, database *sqlitedb.Database, emit func(string, ...any) bool,
+) {
 	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), vault.NewKeyring())
 	deps.prompts = newCredentialPrompts(emit)
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
-	keys := session.NewHostKeys(deps.hosts, session.NewDiskKeyFiles(), deps.hostSecrets, deps.prompts, passwords)
+	files := session.NewDiskKeyFiles()
+	keys := session.NewHostKeys(deps.hosts, files, deps.hostSecrets, deps.prompts, passwords)
+	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, files, deps.hostSecrets)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
@@ -122,7 +127,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
-		application.NewService(NewKeyAuthService(deps.hosts)),
+		application.NewService(NewKeyAuthService(deps.hosts)), application.NewService(NewHostTrialService(deps.hostTrials)),
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(composeAgentClients(deps)),
