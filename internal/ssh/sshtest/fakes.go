@@ -65,6 +65,8 @@ type FakeConnection struct {
 	DialErr error
 	// ExecOutput is what every Exec prints.
 	ExecOutput string
+	// Subsystem answers OpenSubsystem, which fails without it.
+	Subsystem func(ctx context.Context, name string) (io.ReadWriteCloser, error)
 }
 
 // OpenShell records the initial size on the shell and returns it.

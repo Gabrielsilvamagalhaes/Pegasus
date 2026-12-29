@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel/sftpchanneltest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer/transfertest"
 )
@@ -71,7 +72,7 @@ func TestACopyThatIsNotConfirmedLeavesNothing(t *testing.T) {
 		from := write(t, filepath.Join(directory, "from"), "abc")
 		plan, err := transfer.Open(t.Context(), transfer.Request{
 			Direction: transfer.Upload, LocalPath: from, RemotePath: filepath.Join(directory, "to"),
-		}, localDisk(), (&FakeSFTPServer{}).connect(t))
+		}, localDisk(), connect(t, &sftpchanneltest.FakeSFTPServer{}))
 		must(t, err)
 		partsThen := 0
 		plan.Confirm = func(context.Context) error { partsThen = len(names(t, directory)); return answer }
@@ -90,12 +91,12 @@ func TestAnUploadThatFailsAtItsEndCountsWhatItSent(t *testing.T) {
 	from := filepath.Join(directory, "from")
 	must(t, os.WriteFile(from, content, 0o600))
 	var writes atomic.Int64
-	remote := (&FakeSFTPServer{OnRequest: func(kind byte, _ string) error {
-		if kind == sftpWrite && writes.Add(1) == int64(len(content)/(32<<10))+1 {
+	remote := connect(t, &sftpchanneltest.FakeSFTPServer{OnRequest: func(kind sftpchanneltest.Request, _ string) error {
+		if kind == sftpchanneltest.Write && writes.Add(1) == int64(len(content)/(32<<10))+1 {
 			return errors.New("disk full")
 		}
 		return nil
-	}}).connect(t)
+	}})
 	plan, err := transfer.Open(t.Context(),
 		transfer.Request{Direction: transfer.Upload, LocalPath: from, RemotePath: filepath.Join(directory, "to")}, localDisk(), remote)
 	must(t, err)
@@ -112,13 +113,13 @@ func TestAnUploadThatFailsAtItsEndCountsWhatItSent(t *testing.T) {
 func TestAPartTheServerDoesNotRemoveIsTold(t *testing.T) {
 	directory := temporary(t)
 	from := write(t, filepath.Join(directory, "from"), "abc")
-	remote := (&FakeSFTPServer{OnRequest: func(kind byte, _ string) error {
+	remote := connect(t, &sftpchanneltest.FakeSFTPServer{OnRequest: func(kind sftpchanneltest.Request, _ string) error {
 		// The library tries to remove a directory after a file it could not.
-		if kind == sftpWrite || kind == sftpRemove || kind == sftpRmdir {
+		if kind == sftpchanneltest.Write || kind == sftpchanneltest.Remove || kind == sftpchanneltest.Rmdir {
 			return errors.New("no")
 		}
 		return nil
-	}}).connect(t)
+	}})
 	plan, err := transfer.Open(t.Context(),
 		transfer.Request{Direction: transfer.Upload, LocalPath: from, RemotePath: filepath.Join(directory, "to")}, localDisk(), remote)
 	must(t, err)

@@ -2,14 +2,13 @@ package transfer
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path"
 
-	"github.com/pkg/sftp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
 )
 
 // A new file on the server is never writable by others than its owner.
@@ -19,14 +18,14 @@ const uploadedLimits fs.FileMode = 0o755
 // asked for, and checks that the latter still leads there.
 type sftpDestination struct {
 	remote *SFTP
-	client *sftp.Client
+	client *sftpchannel.Client
 	// askedParent is the directory as the agent sent it, and parent where that
 	// led when the question was asked.
 	askedParent string
 	parent      string
 	path        string
 	replaced    os.FileInfo
-	part        *sftp.File
+	part        *sftpchannel.File
 	partPath    string
 	// mode is what the file gets once it is complete.
 	mode fs.FileMode
@@ -76,8 +75,8 @@ func (d *sftpDestination) Prepare(sourceMode fs.FileMode) error {
 	if err := d.remote.checkLeadsTo(d.askedParent, d.parent); err != nil {
 		return err
 	}
-	name := path.Join(d.parent, ".pegasus-"+rand.Text()+".part")
-	// The mode is set on the way out, see privateCreator.
+	name := path.Join(d.parent, sftpchannel.PartName())
+	// The mode is set on the way out, see sftpchannel.
 	part, err := d.client.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
 		return fmt.Errorf("create a file beside %q: %w", d.path, err)
