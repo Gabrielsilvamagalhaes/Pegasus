@@ -1,0 +1,164 @@
+<script setup lang="ts">
+import { computed, useId, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useChatFieldFocus } from '../../composables/chat/useChatFieldFocus'
+import type { ChatPlaceOption } from '../../composables/chat/useChatPlace'
+import { useGrowingField } from '../../composables/chat/useGrowingField'
+import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
+import type { ChatTurn } from '../../types/chat/chat'
+import WindowIcon from '../icons/WindowIcon.vue'
+import ChatTabChoice from './ChatTabChoice.vue'
+
+/** Where the user writes to the agent, says where it works, and stops it. */
+const props = defineProps<{
+  turn: ChatTurn
+  /** Whether a message is on its way. */
+  isSending: boolean
+  options: readonly ChatPlaceOption[]
+  current: ChatPlaceOption | null
+  /** Why the last message was not sent, or empty. */
+  failureText: string
+}>()
+const emit = defineEmits<{ send: []; stop: [] }>()
+const draft = defineModel<string>('draft', { required: true })
+const choice = defineModel<ChatPlaceChoice>('choice', { required: true })
+
+const { t } = useI18n()
+const noteId = useId()
+const field = useTemplateRef<HTMLTextAreaElement>('field')
+useGrowingField(field, () => draft.value)
+useChatFieldFocus(field)
+
+const isAnswering = computed(() => props.turn !== 'idle')
+const obstacleText = computed(() =>
+  props.current?.obstacle
+    ? t('chat.place.obstacle', { reason: t(`chat.place.${props.current.obstacle}`) })
+    : '',
+)
+const note = computed(() => props.failureText || obstacleText.value)
+const canSend = computed(
+  () =>
+    draft.value.trim() !== '' && !isAnswering.value && !props.isSending && !obstacleText.value,
+)
+
+function onFieldEnter(event: KeyboardEvent): void {
+  // An input method ends a word with Enter, and Shift makes a line.
+  if (event.shiftKey || event.isComposing) return
+  event.preventDefault()
+  if (canSend.value && !event.repeat) emit('send')
+}
+function onRoundButtonClick(): void {
+  if (isAnswering.value) emit('stop')
+  else if (canSend.value) emit('send')
+}
+const roundButton = computed(() =>
+  isAnswering.value
+    ? { icon: 'haltAnswer' as const, label: t('chat.stop'), off: props.turn === 'stopping' }
+    : { icon: 'send' as const, label: t('chat.send'), off: !canSend.value },
+)
+</script>
+
+<template>
+  <div class="around">
+    <p v-if="note" :id="noteId" role="status" :class="{ failure: failureText }">{{ note }}</p>
+    <form class="composer" @submit.prevent>
+      <textarea
+        ref="field"
+        v-model="draft"
+        name="chat-message"
+        rows="2"
+        :placeholder="t('chat.placeholder')"
+        :aria-label="t('chat.field')"
+        :aria-describedby="note ? noteId : undefined"
+        @keydown.enter="onFieldEnter"
+      />
+      <div class="under">
+        <ChatTabChoice v-model="choice" :options="options" :current="current" />
+        <!-- One button in one place: it keeps the focus when its meaning changes. -->
+        <button
+          type="button"
+          class="round"
+          name="chat-send"
+          :class="{ answering: isAnswering }"
+          :aria-disabled="roundButton.off"
+          :aria-label="roundButton.label"
+          :title="roundButton.label"
+          @click="onRoundButtonClick"
+        >
+          <WindowIcon :name="roundButton.icon" />
+        </button>
+      </div>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.around {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  margin: 0 10px 10px;
+}
+
+p {
+  padding-top: 8px;
+}
+
+p:not(.failure) {
+  color: var(--text-approval);
+}
+
+.composer {
+  position: relative;
+  border: 1px solid var(--field-border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.composer:focus-within {
+  border-color: var(--you);
+}
+
+/* The frame shows the focus. Above its limit the field scrolls. */
+textarea {
+  display: block;
+  min-height: 56px;
+  max-height: min(200px, 30vh);
+  padding: 10px 12px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: 400 13px / 1.5 var(--font-ui);
+  resize: none;
+}
+
+.under {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 6px 6px;
+}
+
+.round {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-color: var(--you);
+  background: var(--you);
+  color: var(--text-on-color);
+}
+
+.round:hover {
+  background: color-mix(in srgb, var(--you) 85%, white);
+}
+
+.round.answering {
+  border-color: var(--field-border);
+  background: var(--surface-selected);
+  color: var(--text);
+}
+
+.round[aria-disabled="true"] {
+  opacity: 0.6;
+}
+</style>

@@ -1,0 +1,32 @@
+<script setup lang="ts">
+import { inject } from 'vue'
+import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
+import { approvalServiceKey } from '../../services/approval/approvalService'
+import { chatServiceKey } from '../../services/chat/chatService'
+import { claudeCodeServiceKey } from '../../services/claudecode/claudeCodeService'
+import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
+import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
+import ChatFrame from './ChatFrame.vue'
+import ChatPanel from './ChatPanel.vue'
+
+// Optional: a window built without the services shows no chat and still works.
+const service = inject(chatServiceKey, null)
+const claudeCode = inject(claudeCodeServiceKey, null)
+const approvals = inject(approvalServiceKey, null)
+const access = inject(agentAccessServiceKey, null)
+const clipboard = inject(terminalClipboardKey, null)
+const panel = useChatPanelStore()
+</script>
+
+<template>
+  <!-- Closing it ends neither the answer nor what was typed: both are in useChatStore. -->
+  <ChatFrame v-if="panel.isOpen && service && claudeCode && approvals && access && clipboard">
+    <ChatPanel
+      :service="service"
+      :claude-code="claudeCode"
+      :approvals="approvals"
+      :access="access"
+      :clipboard="clipboard"
+    />
+  </ChatFrame>
+</template>

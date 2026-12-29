@@ -14,9 +14,12 @@ export function useStickToEnd(
   growth: () => unknown,
 ): () => void {
   let isAtEnd = true
+  let last = 0
   const goToEnd = () => {
     isAtEnd = true
-    if (list.value) list.value.scrollTop = list.value.scrollHeight
+    if (!list.value) return
+    list.value.scrollTop = list.value.scrollHeight
+    last = list.value.scrollTop
   }
   const follow = () => {
     if (isAtEnd) goToEnd()
@@ -24,7 +27,11 @@ export function useStickToEnd(
   const onScroll = () => {
     if (!list.value) return
     const { scrollHeight, scrollTop, clientHeight } = list.value
-    isAtEnd = scrollHeight - scrollTop - clientHeight <= tolerance
+    const isNearEnd = scrollHeight - scrollTop - clientHeight <= tolerance
+    // The event of our own scroll can come after the list got lower or longer. Only
+    // somebody who went up has left the end.
+    isAtEnd = isNearEnd || (isAtEnd && scrollTop >= last)
+    last = scrollTop
   }
   // A panel that gets narrower or lower moves the end away without a scroll.
   const sizes = new ResizeObserver(follow)

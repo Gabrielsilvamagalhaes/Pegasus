@@ -1,9 +1,10 @@
-import { Clipboard, Events } from '@wailsio/runtime'
+import { Browser, Clipboard, Events } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
 import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
+import * as chatBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
@@ -29,6 +30,8 @@ import { approvalServiceKey } from './approval/approvalService'
 import { createWailsApprovalService } from './approval/wailsApprovalService'
 import { auditServiceKey } from './audit/auditService'
 import { createWailsAuditService } from './audit/wailsAuditService'
+import { chatServiceKey } from './chat/chatService'
+import { createWailsChatService } from './chat/wailsChatService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { commandStatusServiceKey } from './commandstatus/commandStatusService'
@@ -67,6 +70,7 @@ import { openXtermScreen } from './terminal/xtermScreen'
 import { updateServiceKey } from './update/updateService'
 import { createWailsUpdateService } from './update/wailsUpdateService'
 import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
+import { createWailsLinkOpener, linkOpenerKey } from './window/linkOpener'
 
 /**
  * Provides every service to the components. This is the only module that
@@ -83,6 +87,8 @@ export function provideServices(app: App): void {
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
+  app.provide(linkOpenerKey, createWailsLinkOpener(Browser))
+  app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(agentClientsServiceKey, createWailsAgentClientsService(agentClientsBindings, Events))

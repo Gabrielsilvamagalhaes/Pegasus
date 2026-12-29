@@ -138,6 +138,9 @@ function readBlocks(lines: readonly string[], depth: number): MarkdownBlock[] {
   return blocks
 }
 
+/** They would show a command in another order than it is copied in. */
+const directionOverrides = /[\u202a-\u202e\u2066-\u2069]/g
+
 /**
  * Reads the Markdown an agent writes, also while it is being written. Nothing in it can
  * become more than text, lists, code and links: there is no HTML and no image.
@@ -145,5 +148,6 @@ function readBlocks(lines: readonly string[], depth: number): MarkdownBlock[] {
  * @example readMarkdown('Two files:\n- `a.log`\n- `b.log`')
  */
 export function readMarkdown(text: string): MarkdownBlock[] {
-  return readBlocks(text.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n'), 0)
+  const plain = text.replace(directionOverrides, '').replace(/\r\n?/g, '\n')
+  return readBlocks(plain.replace(/\t/g, '    ').split('\n'), 0)
 }

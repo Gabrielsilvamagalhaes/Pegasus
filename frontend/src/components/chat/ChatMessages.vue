@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import { computed, toRef, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useSessionReveal } from '../../composables/chat/useSessionReveal'
+import { useSpokenAnswer } from '../../composables/chat/useSpokenAnswer'
+import { useStickToEnd } from '../../composables/chat/useStickToEnd'
+import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
+import type { ApprovalRequest } from '../../types/approval/approval'
+import type { ChatItem, ChatSnapshot } from '../../types/chat/chat'
+import ChatApproval from './ChatApproval.vue'
+import ChatFailureNote from './ChatFailure.vue'
+import ChatItemLine from './ChatItemLine.vue'
+
+/** What was said and done, and what the answer waits for. */
+const props = defineProps<{
+  chat: ChatSnapshot
+  requests: readonly ApprovalRequest[]
+  clipboard: TerminalClipboard
+}>()
+const emit = defineEmits<{ retry: []; startNew: [] }>()
+
+const { t } = useI18n()
+const { canReveal, reveal } = useSessionReveal()
+const spoken = useSpokenAnswer(toRef(props, 'chat'))
+const goToEnd = useStickToEnd(useTemplateRef<HTMLElement>('log'), () => [
+  props.chat.revision,
+  props.requests.length,
+])
+
+/** A command that waits shows as its request, not twice. */
+const isAsked = ({ kind, state, sessionId }: ChatItem) =>
+  kind === 'command' &&
+  state === 'running' &&
+  props.requests.some((request) => request.sessionId === sessionId)
+/** A text that was cut off and begun again is empty for a moment. */
+const isEmpty = ({ text, tool }: ChatItem) => text === '' && tool === ''
+const items = computed(() => props.chat.items.filter((item) => !isEmpty(item) && !isAsked(item)))
+const isWriting = computed(() => {
+  const last = props.chat.items.at(-1)
+  return last?.kind === 'agent' && last.state === 'running' && last.text !== ''
+})
+const progress = computed(() => {
+  const { turn } = props.chat
+  const isPlain = turn === 'idle' || (turn === 'working' && isWriting.value)
+  return isPlain || props.requests.length ? '' : t(`chat.turns.${turn}`)
+})
+
+defineExpose({ goToEnd })
+</script>
+
+<template>
+  <!-- What is being written is not read out piece by piece: the status below says it whole. -->
+  <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: without it the keyboard cannot scroll the list -->
+  <div ref="log" class="log" role="log" aria-live="off" tabindex="0" :aria-label="t('chat.messages')">
+    <p v-if="!chat.items.length" class="hint">{{ t('chat.hint') }}</p>
+    <ChatItemLine
+      v-for="item in items"
+      :key="item.position"
+      :class="item.kind"
+      :item="item"
+      :can-show="canReveal(item.sessionId)"
+      :clipboard="clipboard"
+      @show="reveal(item.sessionId)"
+    />
+    <ChatApproval
+      v-for="request in requests"
+      :key="request.id"
+      :request="request"
+      :can-show="canReveal(request.sessionId)"
+      @show="reveal(request.sessionId)"
+    />
+    <p v-if="progress" class="progress">{{ progress }}</p>
+    <ChatFailureNote
+      v-if="chat.failure"
+      :failure="chat.failure"
+      :clipboard="clipboard"
+      @retry="emit('retry')"
+      @start-new="emit('startNew')"
+    />
+  </div>
+  <p class="spoken" role="status">{{ spoken }}</p>
+</template>
+
+<style scoped>
+.log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px;
+  overflow: hidden auto;
+}
+
+/* A flex item would shrink instead of making the list scroll. */
+.log > * {
+  flex: none;
+}
+
+/* One step after the other. */
+.command + .command,
+.tool + .tool {
+  margin-top: -8px;
+}
+
+.hint,
+.progress {
+  color: var(--text-muted);
+}
+
+.hint {
+  line-height: 1.5;
+}
+
+.progress {
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress {
+    animation: none;
+  }
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+</style>

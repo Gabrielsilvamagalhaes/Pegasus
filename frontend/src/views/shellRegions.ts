@@ -1,6 +1,8 @@
 import type { Component } from 'vue'
 import ApprovalSection from '../components/approval/ApprovalSection.vue'
 import AuditSection from '../components/audit/AuditSection.vue'
+import ChatSection from '../components/chat/ChatSection.vue'
+import ChatToggle from '../components/chat/ChatToggle.vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
@@ -42,11 +44,13 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'header', content: SearchSection },
   { region: 'header', content: ApprovalSection },
   { region: 'header', content: AuditSection },
+  { region: 'header', content: ChatToggle },
   { region: 'header', content: PanicControl },
   { region: 'sidebar', content: TabBar, view: 'sessions' },
   { region: 'sidebar', content: HostList, view: 'sessions' },
   { region: 'sidebar', content: ClaudeCodeSection },
   { region: 'sidebar', content: UpdateSection },
+  { region: 'side', content: ChatSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: CredentialNotice },
 ]

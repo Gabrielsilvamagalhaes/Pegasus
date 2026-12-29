@@ -93,7 +93,8 @@ header {
   min-height: 0;
 }
 
-aside {
+/* By its region: the root of what is beside the terminal gets these styles too. */
+[data-region="sidebar"] {
   display: flex;
   flex: 0 0 264px;
   flex-direction: column;
@@ -108,7 +109,7 @@ aside {
   display: contents;
 }
 
-.hidden,
+[data-region="sidebar"].hidden,
 .beside {
   display: none;
 }
@@ -131,11 +132,11 @@ main {
 
 /* The width of narrowWindow in useSidebarStore.ts. */
 @media (max-width: 760px) {
-  aside {
+  [data-region="sidebar"] {
     display: none;
   }
 
-  .over {
+  [data-region="sidebar"].over {
     position: absolute;
     z-index: 50;
     inset: 0 auto 0 0;
