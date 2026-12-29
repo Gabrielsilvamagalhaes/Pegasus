@@ -26,8 +26,9 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
 - Ten MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
   `run_command_output`, `read_screen`, `send_input`, `upload_file` and `download_file`. `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a
-  question (the default), or all of them do. The last level is not available for a `root` login and
-  still asks about a line that can hide a command.
+  question (the default), or all of them do. The last level is auto mode: Pegasus tells you its risks
+  before you turn it on. It is not available for a `root` login and still asks about a line that can
+  hide a command.
 - Whatever the policy, you are asked about every file transfer, every command while you have the
   terminal and every input typed into a running command, except Ctrl+C alone. Where the login is not `root`,
   the same goes for every command that names `sudo` or a program like it.
