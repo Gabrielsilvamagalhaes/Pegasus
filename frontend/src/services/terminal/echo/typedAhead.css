@@ -1,0 +1,23 @@
+/* Over the cursor of the terminal, which is behind what was typed until the echo comes. */
+.typed-ahead {
+  position: absolute;
+  z-index: 7;
+  background: var(--surface);
+  color: var(--text);
+  white-space: pre;
+  pointer-events: none;
+}
+
+.typed-ahead[hidden] {
+  display: none;
+}
+
+.typed-char,
+.typed-cursor {
+  display: inline-block;
+  height: 100%;
+}
+
+.typed-cursor {
+  background: var(--you);
+}

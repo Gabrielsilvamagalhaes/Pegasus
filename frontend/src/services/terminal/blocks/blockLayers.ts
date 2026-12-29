@@ -25,6 +25,8 @@ export interface BlockLayers {
 interface BlockElements {
   ground: HTMLElement
   labels: HTMLElement
+  /** Measured once: what is in them never changes. Null until then. */
+  labelsWidth: number | null
 }
 
 interface BlockFace {
@@ -86,9 +88,17 @@ function placeBlock(elements: BlockElements, drawn: DrawnBlock, cellHeight: numb
   elements.ground.style.top = `${drawn.row * cellHeight}px`
   elements.ground.style.height = `${drawn.rows * cellHeight}px`
   if (!elements.labels.childElementCount) return
-  const row = drawn.row + drawn.labelRow(elements.labels.offsetWidth)
+  const row = drawn.row + drawn.labelRow(elements.labelsWidth ?? 0)
   elements.labels.style.top = `${row * cellHeight}px`
   elements.labels.style.height = `${cellHeight}px`
+}
+
+/**
+ * Measures the new labels in one go, before anything moves. A measure after each move made
+ * the browser lay the page out once per block, on every frame of a scroll.
+ */
+function measureLabels(all: Iterable<BlockElements>): void {
+  for (const elements of all) elements.labelsWidth ??= elements.labels.offsetWidth
 }
 
 /**
@@ -105,9 +115,10 @@ export function createBlockLayers(container: HTMLElement, face: BlockFace): Bloc
   // Keyed by value: a block that changed is another one, and gets new elements.
   const drawn = new Map<CommandBlock, BlockElements>()
   const createElements = (block: CommandBlock): BlockElements => {
-    const elements = {
+    const elements: BlockElements = {
       ground: appendElement(under, 'block-ground'),
       labels: createLabels(over, block, face),
+      labelsWidth: null,
     }
     drawn.set(block, elements)
     return elements
@@ -123,8 +134,10 @@ export function createBlockLayers(container: HTMLElement, face: BlockFace): Bloc
   return {
     draw: (blocks, cellHeight) => {
       removeAllBut(new Set(blocks.map(({ block }) => block)))
-      for (const next of blocks) {
-        placeBlock(drawn.get(next.block) ?? createElements(next.block), next, cellHeight)
+      const placed = blocks.map((next) => drawn.get(next.block) ?? createElements(next.block))
+      measureLabels(placed)
+      for (const [index, elements] of placed.entries()) {
+        placeBlock(elements, blocks[index] as DrawnBlock, cellHeight)
       }
     },
     dispose: () => {
