@@ -41,8 +41,9 @@ As an SSH client:
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
 
-- Ten MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
-  `run_command_output`, `read_screen`, `send_input`, `upload_file` and `download_file`. `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
+- Eleven MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
+  `run_command_output`, `read_screen`, `send_input`, `upload_file`, `download_file` and `edit_file`.
+  `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a
   question (the default), or the host is in auto mode. Pegasus tells you the risks before you turn auto
   mode on, in the settings of the host or in the chat, where you can switch between it and approvals.
@@ -50,6 +51,10 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   except Ctrl+C alone, and, where the login is not `root`, every command that names `sudo` or a program
   like it. In auto mode you are asked about none of that. In every mode you are asked about a command
   while you have the terminal, and an agent cannot answer a question for a password.
+- Before you approve an upload or an edit you see the changed lines, green and red as in git. The **Agent
+  changes** tab, in the Activity menu, lists the files that agents uploaded or edited in the last 7 days,
+  and you can undo each one, or redo it. Only you can. What a command changed is not covered. Earlier
+  versions of up to 2 MB stay on this computer, encrypted with a key from the system keyring.
 - When `sudo` asks for a password, Pegasus types the saved one for a plain `sudo` command you
   approved or that runs in auto mode, or you type it in the terminal. The agent does not get it.
 - You and the agent work in the same SSH session: on a host where you have a tab open, it works in that

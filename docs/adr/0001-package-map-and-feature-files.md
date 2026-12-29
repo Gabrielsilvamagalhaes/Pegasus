@@ -32,7 +32,9 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/audit` | Record of what the agent did | |
 | `internal/forward` | Local port forwards | |
 | `internal/sftpchannel` | SFTP channels on live sessions | SFTP client |
-| `internal/transfer` | Upload and download by the agent | |
+| `internal/transfer` | Upload, download and edit by the agent | |
+| `internal/agentchange` | The versions of the files that agents changed, encrypted, and undo and redo of a change | |
+| `internal/linediff` | How a text became another, line by line, pure logic | |
 | `internal/files` | The files panel of the user | |
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
 | `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
@@ -198,7 +200,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Takeover | #19 | Has the user asked about every `run_command` while they have the terminal, and answers `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
-| Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
+| Transfer | #24 | Opens both ends of `upload_file`, `download_file` and `edit_file`, shows the user what a change does to the file, asks every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, and asks again when that changes. See "What an agent types into a running command" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
@@ -539,6 +541,30 @@ user and the agent".
 - The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
   crash the next start turns the first into `not_run` and the second into `unknown`. The partial file
   of such a copy stays, as nothing was there to remove it.
+
+### Undo of what an agent changed
+
+Issue #91. The user undoes an upload or an edit of an agent in the **Agent changes** tab. There is no MCP
+tool for it. What a command changes in files is not known, so it is neither listed nor undone, and the
+tab says so.
+
+- `edit_file` replaces whole lines that are in the file exactly once, or creates a file. Part of a line is
+  refused, so its answers do not tell an agent what is in a line that it does not know. The user has to have
+  seen the difference to its end before they can approve, and cannot approve one that did not load.
+- The transfer gate reads the file before it asks, shows that difference, and refuses when the file changed
+  since. It keeps both versions before the new one is put in place. When they cannot be recorded, nothing
+  is transferred.
+- `internal/agentchange` keeps versions of up to 2 MB for 7 days, 256 MB in all, oldest out first. They may
+  hold secrets, so they are in SQLite only as AES-256-GCM, with a key in the OS keyring. Without a keyring
+  or for a larger file the change is listed without its versions, and it cannot be undone. Paths, sizes and
+  times are not encrypted. No content is in a log, the audit or a result for the agent.
+- Undo needs a session with the login of the change: the same host, address, port and user. It opens none.
+- Undo and redo look at the file first. When it is not as the agent left it, nothing is done, and the user
+  sees what going on would lose. Their answer holds for the version they saw. Undo of a file that the agent
+  created removes it. A file that already is as wanted counts as done, so trying again after a lost
+  connection is safe.
+- The file keeps its owner, group and mode, by the rules of `internal/files`. A service that read the new
+  file does not notice the undo.
 
 ### What an agent types into a running command
 
