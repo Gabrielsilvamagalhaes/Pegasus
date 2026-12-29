@@ -15,7 +15,14 @@ const refusal = { code: 'approval.asked_every_time', detail: '', params: {} }
 
 async function mountPrompt(reason: ApprovalReason = '') {
   const request = approvalRequest('sudo reboot', { kind: 'sudo', noAlways: refusal, reason })
-  const props = { request, hostName: 'web-1', shown: true, answering: false, failure: null }
+  const props = {
+    request,
+    hostName: 'web-1',
+    shown: true,
+    answering: false,
+    failure: null,
+    blocked: '' as const,
+  }
   const wrapper = mount(ApprovalPrompt, { props, global: { plugins: [createTranslations()] } })
   await flushPromises()
   return wrapper

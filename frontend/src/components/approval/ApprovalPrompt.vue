@@ -5,7 +5,7 @@ import { useSettledOnScreen } from '../../composables/approval/useSettledOnScree
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { ApprovalRequest } from '../../types/approval/approval'
-import type { TerminalSessionId } from '../../types/terminal/terminal'
+import type { HandBackBlock } from '../../types/takeover/terminalControl'
 import ApprovalActions from './ApprovalActions.vue'
 import ApprovalText from './ApprovalText.vue'
 import { viewOfKind } from './approvalKinds'
@@ -17,10 +17,11 @@ const props = defineProps<{
   shown: boolean
   answering: boolean
   failure: CallFailure | null
+  /** Why the agent cannot go on in the terminal of the user yet, if it needs that. */
+  blocked: HandBackBlock
 }>()
-/** An approval of a request for a tab says which one the user chose, empty for others. */
 const emit = defineEmits<{
-  approve: [tab: TerminalSessionId]
+  approve: []
   always: []
   deny: [message: string]
 }>()
@@ -29,20 +30,24 @@ const { t } = useI18n()
 const textOf = useFailureText()
 const settled = useSettledOnScreen(() => props.shown)
 const isRead = ref(false)
-const chosenTab = ref<TerminalSessionId>('')
 
 // A kind this window does not know can be denied only.
 const view = computed(() => viewOfKind(props.request.kind))
 const canApprove = computed(
-  () => view.value !== null && settled.value && isRead.value && !props.answering,
+  () =>
+    view.value !== null &&
+    settled.value &&
+    isRead.value &&
+    !props.answering &&
+    !props.blocked,
 )
 const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
 const titleId = computed(() => `approval-${props.request.id}`)
 
-function onBodyRead(isAllRead: boolean, tab: TerminalSessionId = ''): void {
-  isRead.value = isAllRead
-  chosenTab.value = tab
-}
+const returnText = computed(() => {
+  if (!props.request.returnsTerminal) return ''
+  return t(props.blocked ? `takeover.blocked.${props.blocked}` : 'takeover.approval')
+})
 </script>
 
 <template>
@@ -57,15 +62,16 @@ function onBodyRead(isAllRead: boolean, tab: TerminalSessionId = ''): void {
       :is="view?.body ?? ApprovalText"
       :request="request"
       :shown="shown"
-      @read="onBodyRead"
+      @read="isRead = $event"
     />
+    <p v-if="returnText" class="return" role="status">{{ returnText }}</p>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <ApprovalActions
       :host-name="hostName"
       :no-always="request.noAlways"
       :can-approve="canApprove"
       :can-deny="!answering"
-      @approve="emit('approve', chosenTab)"
+      @approve="emit('approve')"
       @always="emit('always')"
       @deny="emit('deny', $event)"
     />

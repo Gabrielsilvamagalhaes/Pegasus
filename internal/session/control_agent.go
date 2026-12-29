@@ -1,6 +1,9 @@
 package session
 
-import "slices"
+import (
+	"context"
+	"slices"
+)
 
 // OnControlChanged calls listener whenever a terminal of an agent changes hands
 // from now on. What it is told last is how things are. No terminal waits for it.
@@ -31,7 +34,8 @@ func (a *AgentSessions) Controls() []ControlState {
 
 // HandBack returns the terminal of a session to the agent. It is for a gesture
 // of the user in the interface alone: no tool may reach it, or the agent could
-// take back what the user took. It fails with a *HandBackError while the terminal
+// take back what the user took. Only openInTabOfUser calls it for a tab that no agent
+// had until then. It fails with a *HandBackError while the terminal
 // shows no clean prompt, with ErrUnknownSession, or with ErrNoAgentInSession when
 // there is no agent to give the terminal to. sudo forgets the user before the agent
 // types anything, see OnSudoPrompt for when it cannot.
@@ -46,6 +50,24 @@ func (a *AgentSessions) HandBack(id ID) error {
 		a.serveSudo(live.terminal, id)
 	}
 	return live.handBack()
+}
+
+// ReturnTo is HandBack for a user who approved a command of owner while they were in
+// control: their approval is the gesture. RunCommand with the context it returns types
+// that command, unless the user takes the terminal again first. It fails as HandBack
+// does, and as Find.
+//
+//	ctx, err := agentSessions.ReturnTo(ctx, owner, id)
+//	report, err := agentSessions.RunCommand(ctx, owner, id, approved)
+func (a *AgentSessions) ReturnTo(ctx context.Context, owner OwnerID, id ID) (context.Context, error) {
+	if _, err := a.Find(ctx, owner, id); err != nil {
+		return ctx, err
+	}
+	if err := a.HandBack(id); err != nil {
+		return ctx, err
+	}
+	found, err := a.Find(ctx, owner, id)
+	return WithHandBacks(ctx, found.HandBacks), err
 }
 
 func (a *AgentSessions) newControl() *terminalControl {

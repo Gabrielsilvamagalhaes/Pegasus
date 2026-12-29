@@ -168,12 +168,12 @@ func TestPanicStopsTheAgentUntilTheUserAllowsIt(t *testing.T) {
 		}
 
 		check(t, desk.gate.Unblock(t.Context()))
-		// The Ctrl+C was the user's, so the tab is too until they hand it back.
-		if output := desk.run(t, "touch /tmp/after-panic"); output.Status != mcp.StatusUserInControl {
-			t.Errorf("run_command = %+v after the Ctrl+C, want the user in control", output)
+		// The Ctrl+C was the user's, so the tab is too until they let the agent back in.
+		if controls := desk.agents.Controls(); len(controls) != 1 || controls[0].Controller != session.ControllerUser {
+			t.Errorf("controls = %+v after the Ctrl+C, want the user in control", controls)
 		}
 		desk.handBack(t)
-		desk.expectRun(t, "test -e /tmp/after-panic || echo untouched", "untouched", 0)
+		desk.expectRun(t, "echo back", "back", 0)
 		if strings.Contains(desk.observer.Output(), "never-4") {
 			t.Error("Ctrl+C did not stop the command of the agent")
 		}

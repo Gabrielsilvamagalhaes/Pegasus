@@ -3,8 +3,10 @@ import { computed } from 'vue'
 import { useApprovalAnswer } from '../../composables/approval/useApprovalAnswer'
 import { useTabApprovals } from '../../composables/approval/useTabApprovals'
 import { useTopModalDialog } from '../../composables/panic/useTopModalDialog'
+import { useTerminalControl } from '../../composables/takeover/useTerminalControl'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { injectRequired } from '../../services/injectRequired'
+import { takeoverServiceKey } from '../../services/takeover/takeoverService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import ApprovalLateFailure from './ApprovalLateFailure.vue'
@@ -20,6 +22,8 @@ const isShown = computed(
   () => tabs.activeTabId === props.tab.tabId && !tabs.covered && !dialog.value,
 )
 const request = computed(() => waiting.value[0] ?? null)
+const control = useTerminalControl(injectRequired(takeoverServiceKey), props.tab.sessionId)
+const blocked = computed(() => (request.value?.returnsTerminal ? control.value.blocked : ''))
 const { answering, failure, lateFailure, approveOnce, alwaysAllow, deny, dismissLateFailure } =
   useApprovalAnswer(service, () => request.value?.id ?? null)
 </script>
@@ -35,6 +39,7 @@ const { answering, failure, lateFailure, approveOnce, alwaysAllow, deny, dismiss
     :shown="isShown"
     :answering="answering"
     :failure="failure"
+    :blocked="blocked"
     @approve="approveOnce"
     @always="alwaysAllow"
     @deny="deny"

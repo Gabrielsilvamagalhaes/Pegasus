@@ -26,6 +26,10 @@ const (
 //	var sessions mcp.CommandChecker = session.NewAgentSessions(hosts, hostSessions, registry)
 type CommandChecker interface {
 	CheckCommand(ctx context.Context, owner session.OwnerID, id session.ID, command string) (session.AgentSession, error)
+	// CheckReturn is CheckCommand while the user has the terminal, and ReturnTo gives it
+	// back for the command they approved.
+	CheckReturn(ctx context.Context, owner session.OwnerID, id session.ID, command string) (session.AgentSession, error)
+	ReturnTo(ctx context.Context, owner session.OwnerID, id session.ID) (context.Context, error)
 	// SessionEnd is closed when the session ends.
 	SessionEnd(id session.ID) <-chan struct{}
 }
@@ -65,20 +69,35 @@ func (g approvalGate) Pass(ctx context.Context, call ToolCall, next ToolHandler)
 	}
 	if decision.Verdict == approval.Approved {
 		call.Decide(ApprovedByUser)
-		return runApproved(ctx, call, decision, next)
+		return g.runApproved(ctx, call, decision, next)
 	}
 	return notApproved(call, decision)
 }
 
 // runApproved concludes the decision with what the audit will say, so that a
 // command is allowed for good only if it ran.
-func runApproved(ctx context.Context, call ToolCall, decision approval.Decision, next ToolHandler) (ToolOutput, error) {
+func (g approvalGate) runApproved(
+	ctx context.Context, call ToolCall, decision approval.Decision, next ToolHandler,
+) (ToolOutput, error) {
 	hasRun := false
 	defer func() { decision.Conclude(ctx, hasRun) }()
-	output, err := next(ctx, call)
+	running, err := g.returned(ctx, call)
+	if err != nil {
+		return nil, commandFailure(err)
+	}
+	output, err := next(running, call)
 	outcome := auditResult(call, output, err).Outcome
 	hasRun = outcome == audit.OutcomeCompleted || outcome == audit.OutcomeRunning
 	return output, err
+}
+
+// returned gives the terminal back first when the user had it as they were asked.
+func (g approvalGate) returned(ctx context.Context, call ToolCall) (context.Context, error) {
+	input, isCommand := call.Input.(RunCommandInput)
+	if !isCommand || !needsReturn(ctx) {
+		return ctx, nil
+	}
+	return g.sessions.ReturnTo(ctx, session.OwnerID(call.Client), input.SessionID)
 }
 
 func notApproved(call ToolCall, decision approval.Decision) (ToolOutput, error) {
@@ -95,12 +114,17 @@ func notApproved(call ToolCall, decision approval.Decision) (ToolOutput, error) 
 }
 
 func (g approvalGate) ask(ctx context.Context, client ClientID, input RunCommandInput) (approval.Decision, error) {
-	found, err := g.sessions.CheckCommand(ctx, session.OwnerID(client), input.SessionID, input.Command)
+	check := g.sessions.CheckCommand
+	if needsReturn(ctx) {
+		check = g.sessions.CheckReturn
+	}
+	found, err := check(ctx, session.OwnerID(client), input.SessionID, input.Command)
 	if err != nil {
 		return approval.Decision{}, commandFailure(err)
 	}
 	decision, err := g.askWhileOpen(ctx, approval.Request{
 		Kind: approval.CommandKind, SessionID: found.ID, HostID: found.HostID, Text: input.Command, Reason: askReasonOf(ctx),
+		ReturnsTerminal: needsReturn(ctx),
 	})
 	if err != nil {
 		return approval.Decision{}, approvalFailure(err)

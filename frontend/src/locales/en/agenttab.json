@@ -5,6 +5,6 @@
     "user": "The agent opened this terminal, and you control it"
   },
   "user": {
-    "agent": "You share this terminal, and the agent controls it"
+    "agent": "The agent types in this terminal of yours"
   }
 }

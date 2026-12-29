@@ -1,6 +1,5 @@
 import type { Component } from 'vue'
 import type { ApprovalKind, ApprovalRequest } from '../../types/approval/approval'
-import { attachApproval } from './kinds/attachApproval'
 import { commandApproval } from './kinds/commandApproval'
 import { inputApproval } from './kinds/inputApproval'
 import { sudoApproval } from './kinds/sudoApproval'
@@ -9,8 +8,7 @@ import { transferApproval } from './kinds/transferApproval'
 /**
  * Shows what is asked. It gets the `request` and whether it is `shown`, and emits
  * `read` with whether the user had all of it in view: until then nothing can be
- * approved. One that lets the user choose a tab emits that too, and the approval names
- * the tab.
+ * approved.
  */
 export type ApprovalBody = Component<{ request: ApprovalRequest; shown: boolean }>
 
@@ -29,7 +27,6 @@ export interface ApprovalKindView {
  * @example input: inputApproval,
  */
 export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKindView>>> = {
-  attach: attachApproval,
   command: commandApproval,
   transfer: transferApproval,
   sudo: sudoApproval,

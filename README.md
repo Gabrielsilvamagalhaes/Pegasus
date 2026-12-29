@@ -20,19 +20,19 @@ As an SSH client:
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
 
-- Eleven MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
-  `run_command_output`, `read_screen`, `send_input`, `upload_file`, `download_file` and
-  `attach_session`. `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
+- Ten MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
+  `run_command_output`, `read_screen`, `send_input`, `upload_file` and `download_file`. `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a
   question (the default), or all of them do. The last level is not available for a `root` login and
   still asks about a line that can hide a command.
-- Whatever the policy, you are asked about every file transfer, every request for one of your tabs
-  and every input typed into a running command, except Ctrl+C alone. Where the login is not `root`,
+- Whatever the policy, you are asked about every file transfer, every command while you have the
+  terminal and every input typed into a running command, except Ctrl+C alone. Where the login is not `root`,
   the same goes for every command that names `sudo` or a program like it.
 - When `sudo` asks for a password, Pegasus types the saved one for a plain `sudo` command you
   approved, or you type it in the terminal. The agent does not get it.
-- The agent works in tabs you can see. Press a key in one to take control, and hand it back when you
-  are done. You can also share a tab of yours, and stop sharing it at any time.
+- You and the agent work in the same SSH session: on a host where you have a tab open, it works in that
+  tab. Press a key to take over, and let it continue when you are done. The switch under a tab keeps it
+  to yourself.
 - **Stop agent** refuses every request of every agent until you allow them again. Commands that
   already started keep running, and Pegasus offers to send them Ctrl+C.
 - The audit log has an entry for each command, input and file transfer of an agent, with the

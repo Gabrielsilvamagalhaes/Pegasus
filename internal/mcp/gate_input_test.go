@@ -97,7 +97,7 @@ func TestAnApprovalOfAScreenThatIsGoneCountsForNothing(t *testing.T) {
 		t.Fatalf("typed %q after %d approvals and %d questions, want it once, after the second", typed, passed, len(approver.Asked))
 	}
 	if first, second := approver.Asked[0].Text, approver.Asked[1].Text; !strings.HasPrefix(first, "first\n") || !strings.HasPrefix(second, "repeated\n") || !strings.HasSuffix(second, "Delete everything? ") {
-		t.Errorf("asked %q", approver.Asked)
+		t.Errorf("asked %+v", approver.Asked)
 	}
 }
 

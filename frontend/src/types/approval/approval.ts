@@ -39,6 +39,8 @@ export interface ApprovalRequest {
   reason: ApprovalReason
   /** Why "always allow" is not offered, or null when it is. */
   noAlways: CallFailure | null
+  /** Whether the user has the terminal, and an approval gives it back to the agent. */
+  returnsTerminal: boolean
 }
 
 /** How many characters of a denial reach the agent: MaxDenialMessage in Go. */

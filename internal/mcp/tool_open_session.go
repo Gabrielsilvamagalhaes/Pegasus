@@ -43,11 +43,20 @@ const (
 		"Pegasus accepts no new one on it for %.0f seconds. Ask the user before trying again."
 )
 
+// What the agent reads when it got the tab that the user has open.
+const (
+	userTabNotice = "This is the tab that the user has open on this host, and you work in it together: the shell is theirs, with " +
+		"its directory and variables. What it showed before now is not readable. The user can take control at any moment, " +
+		"and run_command then asks them. close_session only gives the tab back."
+	userTabBusyNotice = " They are in control of it now: the first run_command asks them to let you in."
+)
+
 // AgentSessionOpener opens sessions that belong to an agent client.
 // *session.AgentSessions implements it.
 //
 //	var sessions mcp.AgentSessionOpener = session.NewAgentSessions(hosts, hostSessions, registry)
 type AgentSessionOpener interface {
+	OwnedSessions
 	Open(ctx context.Context, owner session.OwnerID, id host.ID) (session.ID, error)
 }
 
@@ -65,18 +74,23 @@ func (OpenSessionInput) toolInput() {}
 //	mcp.OpenSessionOutput{SessionID: id}
 type OpenSessionOutput struct {
 	SessionID session.ID `json:"session_id" jsonschema:"identifies the session in other tools"`
+	Shared    bool       `json:"shared,omitempty" jsonschema:"set for the tab that the user has open, which you work in together"`
+	Notice    string     `json:"notice,omitempty" jsonschema:"what to know about this session"`
 }
 
 func (OpenSessionOutput) toolOutput() {}
 
-// NewOpenSessionTool returns the tool that opens a terminal tab for the agent.
+// NewOpenSessionTool returns the tool that gives the agent a terminal tab: the one the
+// user has open on the host, or else a new one.
 // The call lasts as long as the user takes to answer what Pegasus asks.
 //
 //	tools := []mcp.Tool{mcp.NewOpenSessionTool(agentSessions)}
 func NewOpenSessionTool(sessions AgentSessionOpener) Tool {
 	text := toolText{
 		name: OpenSessionName,
-		description: "Opens a terminal session of your own on an enabled host, in a tab the user can watch. " +
+		description: "Gives you a terminal session on an enabled host. It is the tab that the user has open there, so that " +
+			"you work in the same shell, unless they keep it to themselves. Otherwise, or when you call it again on the same " +
+			"host, it opens one of your own, in a tab the user can watch. " +
 			"Pegasus logs in and never tells you the credentials. The call can take minutes, " +
 			"because Pegasus may have to ask the user for a password or to confirm the host key. " + ownSessionsOnlyText,
 	}
@@ -86,8 +100,22 @@ func NewOpenSessionTool(sessions AgentSessionOpener) Tool {
 			slog.Warn("agent_session_not_opened", "client_id", client, "host_id", input.HostID, "error", err.Error())
 			return OpenSessionOutput{}, openSessionFailure(err)
 		}
-		return OpenSessionOutput{SessionID: opened}, nil
+		return describeOpened(ctx, sessions, client, opened), nil
 	})
+}
+
+// describeOpened leaves a session that was lost at once to the next tool, which says so.
+func describeOpened(ctx context.Context, sessions OwnedSessions, client ClientID, opened session.ID) OpenSessionOutput {
+	output := OpenSessionOutput{SessionID: opened}
+	found, err := sessions.Find(ctx, session.OwnerID(client), opened)
+	if err != nil || !found.Shared {
+		return output
+	}
+	output.Shared, output.Notice = true, userTabNotice
+	if found.Control == session.ControllerUser {
+		output.Notice += userTabBusyNotice
+	}
+	return output
 }
 
 // openSessionFailure chooses the text for the agent. An error that is not about

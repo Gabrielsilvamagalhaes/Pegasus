@@ -1,13 +1,18 @@
-import type { AgentClient } from '../../types/agentclients/agentClient'
-import type { AttachQuestion, OfferedTab } from '../../types/share/share'
+import type { TabAccess } from '../../types/share/share'
 import type { ShareService } from './shareService'
 
 /** The functions Wails generates for ShareService in internal/app. */
 export interface ShareBindings {
-  ListShareAgents(id: string): PromiseLike<AgentClient[] | null>
-  ShareTab(id: string, agent: string): PromiseLike<void>
-  StopSharingTab(id: string): PromiseLike<void>
-  OfferedTabs(anchor: string): PromiseLike<{ agent: AgentClient; tabs: OfferedTab[] | null }>
+  TabAccess(id: string): PromiseLike<string>
+  SetTabPrivate(id: string, isPrivate: boolean): PromiseLike<void>
+  NoteShownTab(id: string): PromiseLike<void>
+}
+
+const accesses: readonly TabAccess[] = ['open', 'private', 'out_of_reach']
+
+/** An unknown answer offers no switch, as it could say what is not so. */
+function toAccess(sent: string): TabAccess {
+  return accesses.find((known) => known === sent) ?? 'out_of_reach'
 }
 
 /**
@@ -17,12 +22,8 @@ export interface ShareBindings {
  */
 export function createWailsShareService(bindings: ShareBindings): ShareService {
   return {
-    listAgents: async (id) => (await bindings.ListShareAgents(id)) ?? [],
-    share: async (id, agent) => bindings.ShareTab(id, agent),
-    stop: async (id) => bindings.StopSharingTab(id),
-    offeredTabs: async (anchor): Promise<AttachQuestion> => {
-      const { agent, tabs } = await bindings.OfferedTabs(anchor)
-      return { agent, tabs: tabs ?? [] }
-    },
+    tabAccess: async (id) => toAccess(await bindings.TabAccess(id)),
+    setPrivate: async (id, isPrivate) => bindings.SetTabPrivate(id, isPrivate),
+    noteShownTab: async (id) => bindings.NoteShownTab(id ?? ''),
   }
 }

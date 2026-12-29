@@ -42,17 +42,6 @@ func (l *liveSession) checkShare() error {
 	return l.terminal.checkShare()
 }
 
-// isBusy tells whether a command runs, or is about to.
-func (l *liveSession) isBusy() bool {
-	if l.terminal == nil {
-		return false
-	}
-	l.terminal.mutex.Lock()
-	defer l.terminal.mutex.Unlock()
-	block := l.terminal.handBackBlock()
-	return block == BlockCommandRunning || block == BlockOtherPrompt || block == BlockLineWaiting
-}
-
 // share starts what the agent may read. What the terminal showed before stays out,
 // also what it draws again: a new size makes a shell repeat the line that the user
 // was typing, and a program its whole screen. So the agent sees nothing until the

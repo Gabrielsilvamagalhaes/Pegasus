@@ -122,7 +122,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(composeAgentClients(deps)),
-		application.NewService(NewShareService(deps.agentSessions, composeAgentClients(deps))),
+		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)),
 		application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),

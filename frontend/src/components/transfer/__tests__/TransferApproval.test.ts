@@ -14,6 +14,7 @@ function show(parts: ApprovalPart[]) {
     parts,
     reason: '',
     noAlways: null,
+    returnsTerminal: false,
   }
   return mount(TransferApproval, {
     props: { request, shown: true },

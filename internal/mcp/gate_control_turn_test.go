@@ -105,9 +105,6 @@ func TestTheTerminalStaysWithAUserWhoseLineIsNotDone(t *testing.T) {
 	if err := desk.sessions.HandBack(desk.id); !errors.Is(err, session.ErrPromptNotClean) {
 		t.Errorf("HandBack() error = %v, want ErrPromptNotClean", err)
 	}
-	expectUserInControl(t, answered[RunCommandOutput](t, receive(t, desk.start(t.Context(), "ls"))), "", userInControlNotice)
-	if len(desk.asked) != 0 {
-		t.Error("the user was asked about a command that cannot run")
-	}
+	expectUserInControl(t, desk.approved(t, "ls"), "", userInControlNotice)
 	desk.expectNothingTyped(t)
 }

@@ -21,10 +21,6 @@ class FakeApprovalBindings implements ApprovalBindings {
     this.answers.push(['once', id])
   }
 
-  async ApproveTab(id: string, tab: string): Promise<void> {
-    this.answers.push(['tab', id, tab])
-  }
-
   async AlwaysAllow(id: string): Promise<void> {
     this.answers.push(['always', id])
   }
@@ -58,7 +54,8 @@ class FakeApprovalEvents implements ApprovalEventSource {
 }
 
 const parts = [{ text: 'ls', escaped: false }]
-const sent = { id: 'r', kind: 'command', sessionId: 's', parts, reason: '', noAlways: null }
+const plain = { reason: '', noAlways: null, returnsTerminal: true }
+const sent = { id: 'r', kind: 'command', sessionId: 's', parts, ...plain }
 
 test('lists and answers requests', async () => {
   const bindings = new FakeApprovalBindings()
@@ -67,12 +64,10 @@ test('lists and answers requests', async () => {
   bindings.waiting = [sent, { ...sent, id: 'empty', parts: null }]
   expect(await service.listRequests()).toEqual([sent, { ...sent, id: 'empty', parts: [] }])
   await service.approveOnce('r')
-  await service.approveTab('r', 'mine')
   await service.alwaysAllow('r')
   await service.deny('r', 'not now')
   expect(bindings.answers).toEqual([
     ['once', 'r'],
-    ['tab', 'r', 'mine'],
     ['always', 'r'],
     ['deny', 'r', 'not now'],
   ])

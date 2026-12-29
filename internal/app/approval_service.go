@@ -35,6 +35,8 @@ type ApprovalAsked struct {
 	Parts     []session.CommandPart `json:"parts"`
 	// Reason is why the user is asked where they may not expect it, or empty.
 	Reason approval.Reason `json:"reason"`
+	// ReturnsTerminal is set when an approval also gives the terminal back to the agent.
+	ReturnsTerminal bool `json:"returnsTerminal"`
 	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
 	NoAlways *CodedError `json:"noAlways"`
 }
@@ -101,6 +103,7 @@ func askedEvent(pending approval.Pending) ApprovalAsked {
 	asked := ApprovalAsked{
 		ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID,
 		Parts: session.VisibleCommand(pending.Text), Reason: pending.Reason,
+		ReturnsTerminal: pending.ReturnsTerminal,
 	}
 	if pending.NoAlways != nil {
 		asked.NoAlways = codeError(pending.NoAlways, noAlwaysCode)
@@ -126,14 +129,6 @@ func (a *ApprovalService) ListApprovals() []ApprovalAsked {
 //	err := service.ApproveOnce(asked.ID)
 func (a *ApprovalService) ApproveOnce(id approval.ID) error {
 	return a.answer(id, approval.Decision{Verdict: approval.Approved})
-}
-
-// ApproveTab lets the agent have one of the tabs that its request is about, the one the
-// user sees selected. Nothing else keeps a choice. It fails as ApproveOnce does.
-//
-//	err := service.ApproveTab(asked.ID, chosen)
-func (a *ApprovalService) ApproveTab(id approval.ID, tab session.ID) error {
-	return a.answer(id, approval.Decision{Verdict: approval.Approved, Tab: tab})
 }
 
 // DenyRequest denies the request. The agent reads message, which may be empty

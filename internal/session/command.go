@@ -34,6 +34,25 @@ func (a *AgentSessions) CheckCommand(
 	return found, terminal.awaitPrompt(ctx)
 }
 
+// CheckReturn is CheckCommand while the user controls the terminal, for a command whose
+// approval gives it back, see ReturnTo. It does not look for a clean prompt: the user
+// may come to one before they answer.
+//
+//	found, err := agentSessions.CheckReturn(ctx, owner, id, "uptime")
+func (a *AgentSessions) CheckReturn(ctx context.Context, owner OwnerID, id ID, command string) (AgentSession, error) {
+	if err := validateCommand(command); err != nil {
+		return AgentSession{}, err
+	}
+	found, terminal, err := a.findTerminal(ctx, owner, id)
+	if err != nil {
+		return AgentSession{}, err
+	}
+	if _, phase := terminal.watch(); phase == phaseUnavailable {
+		return AgentSession{}, ErrNoShellIntegration
+	}
+	return found, nil
+}
+
 // SessionEnd is closed when a session ends, and already is for one that ended or
 // never existed. It tells nothing else, so it needs no owner.
 //

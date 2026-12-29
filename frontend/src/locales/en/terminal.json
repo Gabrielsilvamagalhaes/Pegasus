@@ -15,13 +15,14 @@
   },
   "session": {
     "target": "{user}{'@'}{address}:{port}",
+    "address": "{user}{'@'}{address}",
     "disconnect": "Disconnect",
     "closeTab": "Close tab",
     "fontSmaller": "Smaller font",
     "fontLarger": "Larger font",
     "fontSmallerSymbol": "A−",
     "fontLargerSymbol": "A+",
-    "connectedAs": "Connected as. Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V.",
+    "connectedAs": "Connected as {target}. Copy: Ctrl+Shift+C. Paste: Ctrl+Shift+V.",
     "directory": "Current directory"
   },
   "ended": {

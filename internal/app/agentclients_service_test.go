@@ -189,13 +189,12 @@ func TestAConnectionIsAnnouncedOnceItsHandshakeIsDone(t *testing.T) {
 	desk.expect(t, 0)
 }
 
-// The user chooses among the agents that the window lists, and the list has nothing of
-// their tabs but how many each agent got.
-func TestTheUserSharesWithTheAgentsThatTheScreenLists(t *testing.T) {
+// The list has nothing of the tabs of the user but how many each agent works in.
+func TestATabOfTheUserCountsForTheAgentThatWorksInIt(t *testing.T) {
 	desk := newComposedClients(t)
 	connectAgentTo(t, desk.socket)
 	desk.expect(t, 0)
-	share := NewShareService(desk.deps.agentSessions, desk.service)
+	share := NewShareService(desk.deps.agentSessions)
 	id, err := desk.deps.hostSessions.Open(t.Context(), desk.hostID, session.OpenerUser, ssh.WindowSize{Columns: 80, Rows: 24})
 	if err != nil {
 		t.Fatal(err)
@@ -206,15 +205,12 @@ func TestTheUserSharesWithTheAgentsThatTheScreenLists(t *testing.T) {
 	if listed := desk.service.ListAgentClients(); len(desk.shown) != 0 || listed[0].Sessions != 0 {
 		t.Errorf("listed %+v and told %d times about a tab of the user, want nothing of it", listed, len(desk.shown))
 	}
-	agents, err := share.ListShareAgents(t.Context(), id)
-	if err != nil || !slices.Equal(agents, desk.service.ListAgentClients()) {
-		t.Errorf("ListShareAgents() = %+v, %v; want the list of the screen", agents, err)
-	}
-	if err := share.ShareTab(t.Context(), id, session.OwnerID(agents[0].ID)); err != nil {
-		t.Fatal(err)
+	opened, err := desk.deps.agentSessions.Open(t.Context(), session.OwnerID(desk.service.ListAgentClients()[0].ID), desk.hostID)
+	if err != nil || opened != id {
+		t.Fatalf("Open() = %q, %v; want the tab %q", opened, err, id)
 	}
 	desk.expect(t, 1)
-	if err := share.StopSharingTab(id); err != nil {
+	if err := share.SetTabPrivate(id, true); err != nil {
 		t.Fatal(err)
 	}
 	desk.expect(t, 0)
