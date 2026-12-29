@@ -1,0 +1,110 @@
+import { expect, test } from 'vitest'
+import type { ChatChange, ChatMessage } from '../../../types/chat/chat'
+import {
+  type ChatBindings,
+  type ChatEventSource,
+  createWailsChatService,
+  type SentChatChange,
+  type SentChatSnapshot,
+} from '../wailsChatService'
+
+const sentChat: SentChatSnapshot = {
+  revision: 3,
+  id: 'c1',
+  title: 'Disk',
+  turn: 'working',
+  failure: null,
+  items: null,
+}
+
+class FakeChatBindings implements ChatBindings {
+  readonly calls: string[] = []
+  signIn = 'signed_out'
+
+  async CurrentChat() {
+    return sentChat
+  }
+
+  async ChatSignIn() {
+    return this.signIn
+  }
+
+  async SendChatMessage({ text, hostId, directory }: ChatMessage) {
+    this.calls.push(`send ${text} ${hostId} ${directory}`)
+  }
+
+  async StopChatAnswer() {
+    this.calls.push('stop')
+  }
+
+  async StartNewChat() {
+    return { ...sentChat, id: 'new' }
+  }
+
+  async EarlierChats() {
+    return null
+  }
+
+  async OpenEarlierChat(id: string) {
+    return { ...sentChat, id }
+  }
+
+  async DeleteChat(id: string) {
+    this.calls.push(`delete ${id}`)
+    return sentChat
+  }
+}
+
+class FakeChatEvents implements ChatEventSource {
+  listener: ((event: { data: SentChatChange }) => void) | null = null
+
+  On(_name: 'chat:changed', listener: (event: { data: SentChatChange }) => void) {
+    this.listener = listener
+    return () => {
+      this.listener = null
+    }
+  }
+}
+
+function setUp() {
+  const bindings = new FakeChatBindings()
+  const events = new FakeChatEvents()
+  return { bindings, events, service: createWailsChatService(bindings, events) }
+}
+
+test('passes every call to the backend', async () => {
+  const { bindings, service } = setUp()
+  await service.send({ text: 'hi', hostId: 'h1', directory: '/srv' })
+  await service.stop()
+  await service.remove('c9')
+  expect(bindings.calls).toEqual(['send hi h1 /srv', 'stop', 'delete c9'])
+  expect((await service.current()).items).toEqual([])
+  expect((await service.startNew()).id).toBe('new')
+  expect((await service.open('c2')).id).toBe('c2')
+  expect(await service.earlier()).toEqual([])
+})
+
+test('reads whether the user is signed in, and doubts what it does not know', async () => {
+  const { bindings, service } = setUp()
+  expect(await service.signIn()).toBe('signed_out')
+  bindings.signIn = 'galaxy'
+  expect(await service.signIn()).toBe('unknown')
+})
+
+test('reads the changes and what a later backend may add to them', () => {
+  const { events, service } = setUp()
+  const heard: ChatChange[] = []
+  const unsubscribe = service.onChanged((change) => heard.push(change))
+  const item = { position: 0, kind: 'song', state: 'odd', text: '', tool: '', sessionId: '' }
+  const failure = { kind: 'odd', detail: 'x' }
+  events.listener?.({ data: { ...sentChat, turn: 'odd', failure, items: [item], growth: null } })
+  expect(heard).toMatchObject([
+    {
+      turn: 'idle',
+      failure: { kind: 'other', detail: 'x' },
+      items: [{ kind: 'tool', state: 'unfinished', exitCode: null }],
+    },
+  ])
+  unsubscribe()
+  expect(events.listener).toBeNull()
+})
