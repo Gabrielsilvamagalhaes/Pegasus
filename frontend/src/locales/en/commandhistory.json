@@ -1,0 +1,9 @@
+{
+  "title": "Command suggestions",
+  "hint": "While you type, the terminal suggests the rest of a command you ran on this host before. The right arrow takes it. Commands are kept on this computer only, and ones that look like they hold a password, a token or a key are left out. Suggestions need shell integration.",
+  "kept": "No command kept | 1 command kept | {count} commands kept",
+  "forget": "Forget commands",
+  "errors": {
+    "storage": "The commands of this host could not be read or changed: {detail}"
+  }
+}

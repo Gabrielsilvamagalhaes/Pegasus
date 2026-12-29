@@ -2,6 +2,7 @@ import type { InjectionKey } from 'vue'
 import type { CommandMark } from '../../types/terminal/commandMark'
 import type { TerminalSize } from '../../types/terminal/terminal'
 import type { BlockSurroundings } from './blocks/drawCommandBlocks'
+import type { UsedCommands } from './suggestions/drawSuggestion'
 import type { TerminalShortcut } from './terminalShortcuts'
 
 /** A terminal emulator drawn inside an element, which it always fills. */
@@ -24,10 +25,16 @@ export interface TerminalScreen {
   dispose(): void
 }
 
-/** Draws a new terminal inside `container`, with blocks that need `blocks`. */
+/** What is drawn around the text of a terminal, and from what. */
+export interface TerminalSurroundings extends BlockSurroundings {
+  /** The commands to suggest. Without them the terminal suggests nothing. */
+  commands?: UsedCommands
+}
+
+/** Draws a new terminal inside `container`, with what `surroundings` has for it. */
 export type OpenTerminalScreen = (
   container: HTMLElement,
-  blocks: BlockSurroundings,
+  surroundings: TerminalSurroundings,
 ) => TerminalScreen
 
 /**

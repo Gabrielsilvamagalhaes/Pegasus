@@ -19,7 +19,7 @@ function mountPane() {
     return new FakeTerminalScreen()
   }
   const wrapper = mount(TerminalPane, {
-    props: { sessionId: terminal.sessionId, focused: false },
+    props: { sessionId: terminal.sessionId, hostId: '', focused: false },
     global: {
       plugins: [createTranslations()],
       provide: { ...provide, [terminalScreenKey as symbol]: openScreen },

@@ -21,7 +21,11 @@ const closeTab = useTabClosing(service)
   <div class="panel" :class="{ hidden: !active }" :inert="!active" :data-panel="tab.tabId">
     <EditorSection :tab="tab" :active="active" />
     <div class="terminal">
-      <TerminalPane :session-id="tab.sessionId" :focused="active && !store.covered" />
+      <TerminalPane
+        :session-id="tab.sessionId"
+        :host-id="tab.hostId"
+        :focused="active && !store.covered"
+      />
       <div class="overlays">
         <component :is="layer" v-for="(layer, index) in overlays" :key="index" :tab="tab" />
       </div>

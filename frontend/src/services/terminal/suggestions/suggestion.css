@@ -1,0 +1,6 @@
+/* Nothing hides the cursor of the terminal, which stands on the first character. */
+.cursor-layer.suggestion {
+  z-index: 6;
+  color: var(--text-muted);
+  opacity: 0.65;
+}

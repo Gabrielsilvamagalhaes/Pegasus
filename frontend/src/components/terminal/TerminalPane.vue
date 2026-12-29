@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { inject, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { useUsedCommands } from '../../composables/commandhistory/useUsedCommands'
 import { useBlockTexts } from '../../composables/terminal/useBlockTexts'
 import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
 import { type AttachedTerminal, useTerminalStream } from '../../composables/terminal/useTerminalStream'
+import { commandHistoryServiceKey } from '../../services/commandhistory/commandHistoryService'
 import { isFieldInUse } from '../../services/credentials/fieldInUse'
 import { injectRequired } from '../../services/injectRequired'
 import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
@@ -10,10 +12,11 @@ import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { terminalScreenKey } from '../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
+import type { HostId } from '../../types/hosts/host'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
-/** `focused` says the keyboard belongs to this terminal. */
-const props = defineProps<{ sessionId: TerminalSessionId; focused: boolean }>()
+/** `focused` says the keyboard belongs to this terminal. `hostId` may be empty. */
+const props = defineProps<{ sessionId: TerminalSessionId; hostId: HostId; focused: boolean }>()
 
 const container = useTemplateRef<HTMLElement>('container')
 const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
@@ -24,6 +27,8 @@ const stream = useTerminalStream(
   {
     clipboard: injectRequired(terminalClipboardKey),
     blockTexts: useBlockTexts(),
+    // Optional: a terminal without a history suggests nothing.
+    commands: useUsedCommands(inject(commandHistoryServiceKey, null), props.hostId),
     onFontShortcut: fontSize.apply,
     onDirectory: directories.note,
   },

@@ -24,6 +24,15 @@ const lineChange = /^[\x7f\t]+$/
 const terminalReply = /^\x1b\[(?:[?>]?[\d;]*[cRny]|[IO])$/
 
 /**
+ * Whether the terminal itself sent `text`, and not the user.
+ *
+ * @example isTerminalReply('\x1b[I') // true: the terminal got the focus
+ */
+export function isTerminalReply(text: string): boolean {
+  return terminalReply.test(text)
+}
+
+/**
  * Tells what the user typed at a prompt and the server did not echo yet, so that it can be
  * shown at once however far the server is. Only the marks of the shell integration say that
  * a prompt is there. From Enter to the next prompt it tells nothing, as a program may ask
@@ -38,6 +47,8 @@ export class TypedAhead {
   private times: number[] = []
   private echoed = 0
   private pausedUntil = 0
+  /** Until then a key may be on its way that nobody kept, because the line was changing. */
+  private unsureUntil = 0
   private delay = 0
 
   constructor(private readonly line: PromptLine) {}
@@ -47,16 +58,22 @@ export class TypedAhead {
     return this.delay < noticeableDelay ? '' : this.typed.slice(this.echoed)
   }
 
+  /** All that has no echo yet, or null when that is not known. */
+  pendingAt(now: number): string | null {
+    return this.isAtPrompt && now >= this.unsureUntil ? this.typed.slice(this.echoed) : null
+  }
+
   note(mark: CommandMark): void {
     this.forget()
     this.isAtPrompt = mark.kind === 'prompt'
   }
 
   type(text: string, now: number): void {
-    if (!this.isAtPrompt || terminalReply.test(text)) return
+    if (!this.isAtPrompt || isTerminalReply(text)) return
     if (lineChange.test(text)) this.pause(now)
     else if (!printable.test(text)) this.leavePrompt()
     else if (now >= this.pausedUntil) this.expect(text, now)
+    else this.unsureUntil = now + 2 * this.delay
   }
 
   /** Is for when the terminal took in more output. */
@@ -74,7 +91,10 @@ export class TypedAhead {
 
   private expect(text: string, now: number): void {
     if (!this.typed) {
-      if (!this.line.isCursorAtEnd()) return
+      if (!this.line.isCursorAtEnd()) {
+        this.unsureUntil = now + 2 * this.delay
+        return
+      }
       this.line.markCursor()
     }
     this.typed += text
@@ -89,6 +109,7 @@ export class TypedAhead {
   private pause(now: number): void {
     this.forget()
     this.pausedUntil = now + 2 * this.delay
+    this.unsureUntil = this.pausedUntil
   }
 
   private leavePrompt(): void {

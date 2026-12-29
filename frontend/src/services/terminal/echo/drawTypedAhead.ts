@@ -1,5 +1,6 @@
 import type { IMarker, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../../types/terminal/commandMark'
+import { cellOf, createCursorLayer } from './cursorLayer'
 import { type PromptLine, TypedAhead } from './typedAhead'
 import './typedAhead.css'
 
@@ -9,6 +10,8 @@ export interface DrawnTypedAhead {
   note(mark: CommandMark): void
   /** Is for when the terminal took in more output. */
   receive(): void
+  /** What was typed and not echoed, however fast the echo is, or null when nobody knows. */
+  pending(): string | null
   dispose(): void
 }
 
@@ -32,46 +35,16 @@ function promptLineOf(terminal: Terminal): PromptLine & { dispose(): void } {
       if (type === 'alternate' || marker?.line !== baseY + cursorY || cursorX < column) return null
       return cursorText(column, cursorX)
     },
-    isCursorAtEnd: () => buffer.active.type === 'normal' && !cursorText(buffer.active.cursorX),
+    isCursorAtEnd: () =>
+      buffer.active.type === 'normal' && !cursorText(buffer.active.cursorX).trim(),
     dispose: release,
   }
 }
 
-function cellOf(text: string, className: string, width: number): HTMLElement {
-  const cell = document.createElement('span')
-  cell.className = className
-  cell.textContent = text
-  cell.style.width = `${width}px`
-  return cell
-}
-
-/** Puts `text` where the cursor is, with a cursor of its own behind it. */
-function draw(layer: HTMLElement, terminal: Terminal, screen: HTMLElement, text: string): void {
-  const { cursorX, cursorY, baseY, viewportY } = terminal.buffer.active
-  const room = terminal.cols - cursorX - 1
-  // Scrolled up, the cursor is elsewhere. Text that does not fit waits for the shell.
-  layer.hidden = !text || baseY !== viewportY || text.length > room
-  if (layer.hidden) return
-  const box = screen.getBoundingClientRect()
-  const frame = layer.parentElement?.getBoundingClientRect() ?? box
-  const width = box.width / terminal.cols
-  const height = box.height / terminal.rows
-  layer.replaceChildren(
-    ...[...text].map((char) => cellOf(char, 'typed-char', width)),
-    cellOf(' ', 'typed-cursor', width),
-  )
-  layer.style.left = `${box.left - frame.left + cursorX * width}px`
-  layer.style.top = `${box.top - frame.top + cursorY * height}px`
-  layer.style.font = `${terminal.options.fontSize}px / ${height}px var(--font-terminal)`
-}
-
-function createLayer(container: HTMLElement): HTMLElement {
-  const layer = document.createElement('div')
-  layer.className = 'typed-ahead'
-  layer.hidden = true
-  layer.setAttribute('aria-hidden', 'true')
-  container.append(layer)
-  return layer
+/** The text with a cursor of its own behind it. What does not fit waits for the shell. */
+function typedCells(text: string, room: number): HTMLElement[] {
+  if (!text || text.length >= room) return []
+  return [...[...text].map((char) => cellOf(char, 'typed-char')), cellOf(' ', 'typed-cursor')]
 }
 
 /**
@@ -81,11 +54,10 @@ function createLayer(container: HTMLElement): HTMLElement {
  * @example const typedAhead = drawTypedAhead(terminal, container); typedAhead.receive()
  */
 export function drawTypedAhead(terminal: Terminal, container: HTMLElement): DrawnTypedAhead {
-  const screen = container.querySelector<HTMLElement>('.xterm-screen') ?? container
-  const layer = createLayer(container)
+  const layer = createCursorLayer(terminal, container, 'typed-ahead')
   const line = promptLineOf(terminal)
   const typing = new TypedAhead(line)
-  const redraw = () => draw(layer, terminal, screen, typing.unechoed)
+  const redraw = () => layer.show(typedCells(typing.unechoed, layer.room()))
   const listening = [
     terminal.onData((text) => {
       typing.type(text, performance.now())
@@ -103,9 +75,9 @@ export function drawTypedAhead(terminal: Terminal, container: HTMLElement): Draw
       typing.receive(performance.now())
       redraw()
     },
+    pending: () => typing.pendingAt(performance.now()),
     dispose: () => {
-      for (const part of [...listening, line]) part.dispose()
-      layer.remove()
+      for (const part of [...listening, line, layer]) part.dispose()
     },
   }
 }

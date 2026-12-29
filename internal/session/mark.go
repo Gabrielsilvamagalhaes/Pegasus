@@ -42,6 +42,9 @@ type Mark struct {
 	// Directory is for the user to read: what cannot be seen in its name is replaced.
 	// It is empty when it is not known, and in all marks but MarkPrompt.
 	Directory string `json:"directory"`
+	// MayHaveInput is of a MarkPrompt too: something was typed before the prompt, or
+	// the shell cannot tell. The prompt may then be drawn with it.
+	MayHaveInput bool `json:"mayHaveInput"`
 }
 
 // MarkObserver is an Observer that also hears of the marks in the output. Any
@@ -66,11 +69,14 @@ func showOutput(ctx context.Context, observer Observer, id ID, chunk []byte, mar
 	}
 }
 
+// cleanPrompt is what the integration says of a prompt that no input waits at.
+const cleanPrompt = 1
+
 // promptMark is for a prompt marker of the integration.
 func promptMark(marker osc133.Marker) Mark {
 	return Mark{
 		Kind: MarkPrompt, ExitCode: marker.ExitCode, HasExitCode: marker.HasExitCode,
-		Directory: readableDirectory(marker.Directory),
+		Directory: readableDirectory(marker.Directory), MayHaveInput: marker.Number != cleanPrompt,
 	}
 }
 

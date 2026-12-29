@@ -6,6 +6,7 @@ import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalha
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as chatBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
+import * as commandHistoryBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandhistoryservice'
 import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
 import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
@@ -36,6 +37,8 @@ import { chatServiceKey } from './chat/chatService'
 import { createWailsChatService } from './chat/wailsChatService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
+import { commandHistoryServiceKey } from './commandhistory/commandHistoryService'
+import { createWailsCommandHistoryService } from './commandhistory/wailsCommandHistoryService'
 import { commandStatusServiceKey } from './commandstatus/commandStatusService'
 import { createWailsCommandStatusService } from './commandstatus/wailsCommandStatusService'
 import { credentialServiceKey } from './credentials/credentialService'
@@ -108,6 +111,7 @@ export function provideServices(app: App): void {
   app.provide(agentClientsServiceKey, createWailsAgentClientsService(agentClientsBindings, Events))
   app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
   app.provide(approvalServiceKey, createWailsApprovalService(approvalBindings, Events))
+  app.provide(commandHistoryServiceKey, createWailsCommandHistoryService(commandHistoryBindings))
   app.provide(
     commandStatusServiceKey,
     createWailsCommandStatusService(commandStatusBindings, Events),

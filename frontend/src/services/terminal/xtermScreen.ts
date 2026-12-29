@@ -2,15 +2,12 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { type ITerminalOptions, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../types/terminal/commandMark'
-import {
-  type BlockSurroundings,
-  type DrawnCommandBlocks,
-  drawCommandBlocks,
-} from './blocks/drawCommandBlocks'
+import { type DrawnCommandBlocks, drawCommandBlocks } from './blocks/drawCommandBlocks'
 import { writeMarked } from './blocks/writeMarked'
 import { drawTypedAhead } from './echo/drawTypedAhead'
 import { defaultFontSize } from './fontSizeStorage'
-import type { TerminalScreen } from './terminalScreen'
+import { type DrawnSuggestion, drawSuggestion } from './suggestions/drawSuggestion'
+import type { TerminalScreen, TerminalSurroundings } from './terminalScreen'
 import { type TerminalShortcut, terminalShortcutOf } from './terminalShortcuts'
 import '@xterm/xterm/css/xterm.css'
 
@@ -61,8 +58,24 @@ function bytesOfBinaryString(binary: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0))
 }
 
-function takeShortcuts(terminal: Terminal, listener: (shortcut: TerminalShortcut) => void): void {
+/** The right arrow does nothing at the end of a line, where suggestions are. */
+function acceptsSuggestion(event: KeyboardEvent, suggestion?: DrawnSuggestion): boolean {
+  if (event.type !== 'keydown' || event.key !== 'ArrowRight') return false
+  const isAlone = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey
+  return isAlone && (suggestion?.accept() ?? false)
+}
+
+/** xterm.js asks one handler alone, so this takes all keys that are not for the shell. */
+function takeKeys(
+  terminal: Terminal,
+  suggestion: DrawnSuggestion | undefined,
+  listener: (shortcut: TerminalShortcut) => void,
+): void {
   terminal.attachCustomKeyEventHandler((event) => {
+    if (acceptsSuggestion(event, suggestion)) {
+      event.preventDefault()
+      return false
+    }
     const shortcut = terminalShortcutOf(event)
     if (!shortcut) return true
     if (event.type === 'keydown') {
@@ -111,36 +124,42 @@ function controlsOf(
 
 /**
  * Draws an xterm.js terminal inside `container`, the blocks of commands around it and what
- * was typed before a server far away echoes it.
+ * was typed before a server far away echoes it, with the rest of an earlier command.
  *
  * @example const screen = openXtermScreen(containerElement, { texts, onCopyOutput })
  */
 export function openXtermScreen(
   container: HTMLElement,
-  surroundings: BlockSurroundings,
+  surroundings: TerminalSurroundings,
 ): TerminalScreen {
   const terminal = new Terminal(terminalOptions)
   terminal.open(container)
   useWebglRenderer(terminal)
   const blocks = drawCommandBlocks(terminal, container, surroundings)
   const typedAhead = drawTypedAhead(terminal, container)
+  const { commands } = surroundings
+  // After typedAhead, which has to hear of each key first.
+  const suggestion = commands && drawSuggestion(terminal, container, { commands, typedAhead })
+  const layers = [blocks, typedAhead, ...(suggestion ? [suggestion] : [])]
   const fitting = fitToContainer(terminal, container)
   const onMark = (mark: CommandMark) => {
     blocks.note(mark)
     typedAhead.note(mark)
+    suggestion?.note(mark)
   }
   return {
     ...listenToTerminal(terminal),
-    ...controlsOf(terminal, fitting, [blocks, typedAhead]),
+    ...controlsOf(terminal, fitting, layers),
     write: (chunk, onParsed, marks = []) =>
       writeMarked(terminal, chunk, marks, {
         onMark,
         onParsed: () => {
           typedAhead.receive()
+          suggestion?.receive()
           onParsed()
         },
       }),
-    onShortcut: (listener) => takeShortcuts(terminal, listener),
+    onShortcut: (listener) => takeKeys(terminal, suggestion, listener),
     selection: () => terminal.getSelection(),
     paste: (text) => terminal.paste(text),
   }

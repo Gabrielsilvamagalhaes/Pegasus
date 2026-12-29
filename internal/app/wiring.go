@@ -10,6 +10,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/commandhistory"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -52,6 +53,8 @@ type dependencies struct {
 	updates         *UpdateService
 	chats           *chat.Conversations
 	files           *FilesService
+	// usedCommands is what the user ran on each host.
+	usedCommands *commandhistory.Repository
 }
 
 // composeDependencies builds the core objects, in dependency order. version is
@@ -60,7 +63,7 @@ func composeDependencies(wails *application.App, version string) dependencies {
 	deps := dependencies{notifier: NewDesktopNotifier(notifications.New())}
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := sqlitedb.New(sqlitedb.DefaultPath(),
-		host.Migrations(),
+		host.Migrations(), commandhistory.Migrations(),
 		forward.Migrations(), chat.Migrations(),
 		ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
 	)
@@ -85,6 +88,7 @@ func composeDependencies(wails *application.App, version string) dependencies {
 func composeCredentials(
 	deps *dependencies, dialer session.SSHDialer, database *sqlitedb.Database, emit func(string, ...any) bool,
 ) {
+	deps.usedCommands = commandhistory.NewRepository(database)
 	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), vault.NewKeyring())
 	deps.prompts = newCredentialPrompts(emit)
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
@@ -133,7 +137,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(NewCommandHistoryService(deps.usedCommands)),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(deps.notifier),

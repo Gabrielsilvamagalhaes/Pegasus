@@ -1,0 +1,18 @@
+/* Over the text of the terminal, in the row of its cursor. */
+.cursor-layer {
+  position: absolute;
+  z-index: 7;
+  color: var(--text);
+  white-space: pre;
+  pointer-events: none;
+}
+
+.cursor-layer[hidden] {
+  display: none;
+}
+
+.cursor-layer-cell {
+  display: inline-block;
+  width: var(--cell-width);
+  height: 100%;
+}
