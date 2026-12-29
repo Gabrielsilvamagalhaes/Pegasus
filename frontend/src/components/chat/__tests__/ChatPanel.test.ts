@@ -67,8 +67,9 @@ describe('the way to the first message', () => {
 describe('a chat', () => {
   it('sends the text with the host of the tab in front, and shows the answer', async () => {
     openTabs()
-    const { wrapper, field, write, chat } = await mountChat()
+    const { wrapper, field, write, chat, share } = await mountChat()
     await write('Is it **full**?')
+    expect(share.shown).toEqual(['s-web'])
     expect(chat.sent).toEqual([{ text: 'Is it **full**?', hostId: 'b', directory: '' }])
     expect(field().element.value).toBe('')
     expect(wrapper.text()).toContain('Working…')

@@ -43,6 +43,23 @@ describe('useChatPlace', () => {
     expect(place.current.value?.name).toBe('web-1')
   })
 
+  it('offers the chosen tab to the agent, and none when none is chosen', async () => {
+    const { web, db, tabs, choice, place } = setUp()
+    const share = new FakeShareService()
+    choice.value = { tabId: db }
+    tabs.activate(web)
+    await place.offer(share)
+    choice.value = 'none'
+    await place.offer(share)
+    expect(share.shown).toEqual(['s2'])
+  })
+
+  it('goes on when the tab cannot be offered', async () => {
+    const share = new FakeShareService()
+    share.error = new Error('gone')
+    await expect(setUp().place.offer(share)).resolves.toBeUndefined()
+  })
+
   it('can send the agent nowhere', () => {
     const { choice, place } = setUp()
     choice.value = 'none'
