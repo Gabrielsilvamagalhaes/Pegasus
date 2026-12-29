@@ -59,7 +59,7 @@ const (
 	waitLimit    = 30 * time.Second
 	pollInterval = 50 * time.Millisecond
 	buildLimit   = 5 * time.Minute
-	removeLimit  = 30 * time.Second
+	endLimit     = 30 * time.Second
 	commandLimit = time.Minute // a docker command whose context has no deadline
 	// containerLifetime is when a container ends on its own, for the runs that
 	// never reach cleanup: a signal or the panic of go test's timeout. It
@@ -100,8 +100,8 @@ type Server struct {
 }
 
 // Start builds the image, runs a container of its own for the test and returns
-// once sshd answers. The container is removed when the test ends, and removes
-// itself after ten minutes if the test process dies first.
+// once sshd answers. The container ends with the test, or after ten minutes if
+// the test process dies first, and Docker then removes it.
 //
 //	server := integration.Start(t.Context(), t)
 func Start(ctx context.Context, t testing.TB) *Server {
@@ -198,7 +198,11 @@ func (s *Server) StartTCPService(ctx context.Context, t testing.TB, port int) ss
 //
 //	err := integration.WaitFor(ctx, "the file", func(context.Context) error { return statFile() })
 func WaitFor(ctx context.Context, awaited string, attempt func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(ctx, waitLimit)
+	return waitAtMost(ctx, waitLimit, awaited, attempt)
+}
+
+func waitAtMost(ctx context.Context, limit time.Duration, awaited string, attempt func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	for {
 		failure := attempt(ctx)
@@ -251,11 +255,11 @@ func (s *Server) run(ctx context.Context, t testing.TB, image string) {
 		"--env", fmt.Sprintf("LIFETIME_SECONDS=%.0f", containerLifetime.Seconds()), image)
 	check(t, err)
 	s.container = container
-	t.Cleanup(func() { s.remove(t) })
+	t.Cleanup(func() { s.cleanUp(t) })
 	s.followLog(t)
 }
 
-// followLog outlives the test's context: remove ends it.
+// followLog outlives the test's context: cleanUp ends it.
 func (s *Server) followLog(t testing.TB) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -265,25 +269,55 @@ func (s *Server) followLog(t testing.TB) {
 	check(t, follower.Start())
 }
 
-// remove runs during cleanup, when the test's context has already ended.
-func (s *Server) remove(t testing.TB) {
-	ctx, cancel := context.WithTimeout(context.Background(), removeLimit)
+// cleanUp runs when the test's context has already ended.
+func (s *Server) cleanUp(t testing.TB) {
+	ctx, cancel := context.WithTimeout(context.Background(), endLimit)
 	defer cancel()
-	// A container past its lifetime may be removing itself already.
-	_, err := docker(ctx, "rm", "--force", "--volumes", s.container)
-	if err != nil && !strings.Contains(err.Error(), "already in progress") {
-		t.Errorf("remove test container: %v", err)
+	if err := s.end(ctx); err != nil {
+		t.Errorf("end test container: %v", err)
 	}
 	s.reportLog(t)
 }
 
-// reportLog waits for the follower, which ends with the container.
+// end ends sshd, and with it the container, and leaves the removal to the
+// daemon, which --rm makes its job whether or not this process still runs.
+//
+// "docker rm --force" waits for that removal, and so does a kill with SIGKILL.
+// The processes are gone in milliseconds, but the daemon then unmounts the root
+// file system, and to unmount an overlay the kernel writes all unwritten data
+// of the host's disk. After that it waits for a garbage collection of
+// containerd, which is one for all containers and builds of the machine. The
+// first took up to 47 seconds and the second up to two minutes on a busy
+// machine, so no limit is safe, and no test depends on either.
+//
+// No answer until ctx ends is no failure: the daemon also saves the state of
+// the container to that disk before it sends the signal, which it does even
+// when the docker command is gone. containerLifetime is there for the rest.
+func (s *Server) end(ctx context.Context) error {
+	_, err := docker(ctx, "kill", "--signal", "TERM", s.container)
+	if err == nil || ctx.Err() != nil || alreadyEnded(err) {
+		return nil
+	}
+	return err
+}
+
+// alreadyEnded reports whether a kill failed because the container is past its
+// lifetime. The docker command tells this in words only.
+func alreadyEnded(err error) bool {
+	return strings.Contains(err.Error(), "is not running") || strings.Contains(err.Error(), "No such container")
+}
+
+// reportLog shows the log of a failed test. Only then does it wait for the
+// follower, which ends with sshd, to have the last lines too.
 func (s *Server) reportLog(t testing.TB) {
 	if s.follower == nil {
 		return
 	}
 	defer s.stopFollow()
-	defer time.AfterFunc(removeLimit, s.stopFollow).Stop()
+	if !t.Failed() {
+		s.stopFollow()
+	}
+	defer time.AfterFunc(endLimit, s.stopFollow).Stop()
 	err := s.follower.Wait()
 	if t.Failed() {
 		t.Logf("sshd log (read error: %v):\n%s", err, s.log.String())
