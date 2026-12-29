@@ -9,6 +9,8 @@ import PlacedMenu from '../window/PlacedMenu.vue'
 const props = defineProps<{ row: EntryRow; x: number; y: number }>()
 const emit = defineEmits<{
   close: []
+  newFile: [folder: string]
+  newFolder: [folder: string]
   open: [row: EntryRow]
   goToFolder: [row: EntryRow]
   copyPath: [row: EntryRow]
@@ -22,10 +24,13 @@ const name = computed(() => shownText(props.row.entry.name))
 const items = computed(() => {
   const { row } = props
   const { kind } = row.entry
+  const isFolder = kind === 'folder'
   const all = [
+    { key: 'newFile', isOffered: isFolder, run: () => emit('newFile', row.path) },
+    { key: 'newFolder', isOffered: isFolder, run: () => emit('newFolder', row.path) },
     { key: 'open', isOffered: kind !== 'other', run: () => emit('open', row) },
     {
-      key: kind === 'folder' ? 'goToThis' : 'goToFolder',
+      key: isFolder ? 'goToThis' : 'goToFolder',
       isOffered: true,
       run: () => emit('goToFolder', row),
     },
@@ -40,6 +45,7 @@ const items = computed(() => {
       name: `entry-${key}`,
       text: t(`files.menu.${key}`),
       isDangerous: key === 'delete',
+      startsGroup: isFolder && key === 'open',
       run,
     }))
 })

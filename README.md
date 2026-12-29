@@ -23,7 +23,8 @@ As an SSH client:
   without a question, and a server that presents another key than that file has is blocked.
 - Forwards local ports, on `127.0.0.1`, while a session to the host is connected.
 - Shows the files of the server in the sidebar and opens text files of up to 2 MB in an editor over the
-  terminal. It works over the session you have, with the permissions of your login and without `sudo`.
+  terminal. A right-click on a folder creates files and folders in it. It works over the session you
+  have, with the permissions of your login and without `sudo`.
 - Shows the containers, images, volumes, networks and swarm of the server's Docker in a panel beside
   the terminal, over the same session and without `sudo`. There you start, stop, restart and remove
   containers, and open a shell or the logs of one in a tab. An agent cannot use such a tab until you

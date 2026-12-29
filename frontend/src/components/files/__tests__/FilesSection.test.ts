@@ -85,19 +85,6 @@ test('a folder cannot be downloaded', async () => {
   expect(service.calls.at(-1)).toBe('downloadFile a /srv/b.sh')
 })
 
-test('creates a file in the folder that is current', async () => {
-  const { wrapper, openRow, click, service, kit } = await mountFiles(contents)
-  await openRow('app')
-  await click('[name=files-newFile]')
-  expect(wrapper.text()).toContain('In /srv/app')
-  await wrapper.get('[name=entry-name]').setValue('new.conf')
-  await wrapper.get('dialog[open] form').trigger('submit')
-  await flushPromises()
-  expect(service.textOf('/srv/app/new.conf')).toBe('')
-  expect(kit.buffers.at(-1)?.path).toBe('/srv/app/new.conf')
-  expect(wrapper.find('dialog[open]').exists()).toBe(false)
-})
-
 test('renaming starts with the old name, and says when the new one is taken', async () => {
   const { wrapper, row, click } = await mountFiles(contents)
   await row('b.sh').get('[name=entry-menu]').trigger('click')

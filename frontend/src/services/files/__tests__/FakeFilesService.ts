@@ -177,6 +177,7 @@ export class FakeFilesService implements FilesService {
   private addNew(path: string, text = ''): string {
     const real = path.replace(/\/$/, '')
     if (this.nodes.has(real)) throw filesError('exists', { path: real })
+    // put() also adds the folders on the way, as the server does.
     this.put(path, text)
     return real
   }

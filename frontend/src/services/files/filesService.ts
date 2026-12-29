@@ -26,7 +26,10 @@ export interface FilesService {
   ): Promise<FileVersion>
   /** Rejects with `files.exists` when something has the path. */
   saveNewFile(id: TerminalSessionId, path: string, text: string): Promise<FileVersion>
-  /** The three that name an entry resolve to its path. */
+  /**
+   * The three that name an entry resolve to its path. A new one may have folders in its
+   * name, as "conf.d/a.conf" does, and those that are missing are created.
+   */
   createFile(id: TerminalSessionId, folder: string, name: string): Promise<string>
   createFolder(id: TerminalSessionId, folder: string, name: string): Promise<string>
   renameEntry(id: TerminalSessionId, path: string, name: string): Promise<string>

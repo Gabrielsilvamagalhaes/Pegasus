@@ -50,9 +50,23 @@ export interface EntryRow extends TreeRowPlace {
 /** A line that says something about the folder above it. */
 export interface NoteRow extends TreeRowPlace {
   kind: 'note'
+  /** The path of the folder it is about. */
+  path: string
   note: FolderNote
   folder: TreeFolder
 }
 
+/** A new file or folder that has no name yet, and the folder it comes to. */
+export interface NewEntry {
+  kind: 'file' | 'folder'
+  folder: string
+}
+
+/** The line that asks for the name of a new entry. */
+export interface NewRow extends TreeRowPlace {
+  kind: 'new'
+  entry: NewEntry
+}
+
 /** One line of the tree. */
-export type TreeRow = EntryRow | NoteRow
+export type TreeRow = EntryRow | NoteRow | NewRow

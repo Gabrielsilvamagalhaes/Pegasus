@@ -3,9 +3,11 @@ package files
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
@@ -13,9 +15,10 @@ import (
 )
 
 // CreateFile creates an empty file in folder and returns its path. It fails with
-// ErrExists when something has the name.
+// ErrExists when something has the name. A name with slashes creates the folders in it
+// that are missing.
 //
-//	created, err := browser.CreateFile(ctx, id, "/srv/app", ".env")
+//	created, err := browser.CreateFile(ctx, id, "/srv/app", "conf.d/gzip.conf")
 func (b *Browser) CreateFile(ctx context.Context, id session.ID, folder, name string) (string, error) {
 	return b.create(ctx, id, folder, name, func(server *sftpchannel.Client, target string) error {
 		return server.CreateEmpty(target)
@@ -23,7 +26,8 @@ func (b *Browser) CreateFile(ctx context.Context, id session.ID, folder, name st
 }
 
 // CreateFolder creates a folder in folder and returns its path. It fails with ErrExists
-// when something has the name.
+// when something has the name. A name with slashes creates the folders in it that are
+// missing.
 //
 //	created, err := browser.CreateFolder(ctx, id, "/srv/app", "logs")
 func (b *Browser) CreateFolder(ctx context.Context, id session.ID, folder, name string) (string, error) {
@@ -36,16 +40,59 @@ func (b *Browser) create(
 	ctx context.Context, id session.ID, folder, name string,
 	make func(server *sftpchannel.Client, target string) error,
 ) (string, error) {
-	if err := errors.Join(checkPath(folder), checkName(name)); err != nil {
+	if err := errors.Join(checkPath(folder), checkNames(name)); err != nil {
 		return "", err
 	}
 	target := path.Join(folder, name)
 	return target, b.work(ctx, id, lookLimit, target, func(_ context.Context, server *sftpchannel.Client) error {
-		if err := checkFree(server, target); err != nil {
+		if err := prepareFolders(server, folder, name); err != nil {
 			return err
 		}
 		return make(server, target)
 	})
+}
+
+// prepareFolders creates the folders of name that folder does not have. It creates none
+// when something already has the whole name.
+func prepareFolders(server *sftpchannel.Client, folder, name string) error {
+	missing, err := missingFolders(server, folder, path.Dir(name))
+	if err != nil {
+		return err
+	}
+	if err := checkFree(server, path.Join(folder, name)); err != nil {
+		return err
+	}
+	for _, above := range missing {
+		if err := server.Mkdir(above); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// missingFolders returns the folders of below, a relative path, that are not in folder
+// yet, from the top down.
+func missingFolders(server *sftpchannel.Client, folder, below string) ([]string, error) {
+	if below == "." {
+		return nil, nil
+	}
+	var missing []string
+	reached := folder
+	for _, name := range strings.Split(below, "/") {
+		reached = path.Join(reached, name)
+		info, err := server.Stat(reached)
+		if errors.Is(err, fs.ErrNotExist) {
+			missing = append(missing, reached)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			return nil, failed("not_a_folder", reached, fmt.Errorf("%q is %v: expected a folder", reached, info.Mode()))
+		}
+	}
+	return missing, nil
 }
 
 // Rename gives an entry another name in the same folder and returns its new path. It

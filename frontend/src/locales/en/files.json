@@ -47,6 +47,8 @@
   "menu": {
     "close": "Close the menu",
     "title": "Actions for {name}",
+    "newFile": "New file",
+    "newFolder": "New folder",
     "open": "Open",
     "goToFolder": "Go to its folder in the terminal",
     "goToThis": "Go to this folder in the terminal",
@@ -60,12 +62,18 @@
     "pathCopied": "Copied {path}"
   },
   "name": {
-    "file": { "title": "New file", "submit": "Create file" },
-    "folder": { "title": "New folder", "submit": "Create folder" },
-    "rename": { "title": "Rename {name}", "submit": "Rename" },
+    "title": "Rename {name}",
+    "submit": "Rename",
     "label": "Name",
     "in": "In {folder}",
     "cancel": "Cancel"
+  },
+  "newEntry": {
+    "file": "Name of the new file",
+    "folder": "Name of the new folder",
+    "taken": "{name} already exists in this folder.",
+    "invalid": "No file can have this name. Use / only between names, and not . or .. alone.",
+    "missing": "Also creates the folder {folders}. | Also creates the folders {folders}."
   },
   "delete": {
     "title": "Delete {name}?",

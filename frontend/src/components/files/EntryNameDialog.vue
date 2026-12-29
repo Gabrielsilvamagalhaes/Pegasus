@@ -7,7 +7,7 @@ import { nameOf } from '../../services/files/filePath'
 import { shownText } from '../../services/files/shownText'
 import WindowDialog from '../window/WindowDialog.vue'
 
-/** Asks for the name of a new entry, or for another name of one. */
+/** Asks for another name of an entry. */
 const props = defineProps<{ naming: EntryNaming }>()
 
 const { t } = useI18n()
@@ -18,13 +18,12 @@ const field = useTemplateRef<HTMLInputElement>('field')
 const name = ref('')
 
 const isOpen = computed({
-  get: () => question.value !== null,
+  get: () => question.value?.kind === 'rename',
   set: (open) => {
     if (!open) question.value = null
   },
 })
-const kind = computed(() => question.value?.kind ?? 'file')
-const oldName = computed(() => (question.value?.path ? nameOf(question.value.path) : ''))
+const oldName = computed(() => (isOpen.value ? nameOf(question.value?.path ?? '') : ''))
 
 /** Marks the name without its ending, which mostly stays. */
 async function markName(): Promise<void> {
@@ -36,8 +35,8 @@ async function markName(): Promise<void> {
 }
 watch(
   question,
-  (asked) => {
-    if (!asked) return
+  () => {
+    if (!isOpen.value) return
     name.value = oldName.value
     void markName()
   },
@@ -46,10 +45,7 @@ watch(
 </script>
 
 <template>
-  <WindowDialog
-    v-model:open="isOpen"
-    :title="t(`files.name.${kind}.title`, { name: shownText(oldName) })"
-  >
+  <WindowDialog v-model:open="isOpen" :title="t('files.name.title', { name: shownText(oldName) })">
     <form @submit.prevent="naming.answer(name)">
       <p class="folder">{{ t('files.name.in', { folder: shownText(question?.folder ?? '') }) }}</p>
       <label :for="fieldId">{{ t('files.name.label') }}</label>
@@ -68,7 +64,7 @@ watch(
           {{ t('files.name.cancel') }}
         </button>
         <button type="submit" class="primary" name="submit-entry-name" :disabled="!name || isBusy">
-          {{ t(`files.name.${kind}.submit`) }}
+          {{ t('files.name.submit') }}
         </button>
       </div>
     </form>
