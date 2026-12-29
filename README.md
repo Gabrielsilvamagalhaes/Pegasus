@@ -17,6 +17,8 @@ As an SSH client:
 - Asks you to confirm the host key of a server it does not know, and blocks the connection when a
   stored key changes.
 - Forwards local ports, on `127.0.0.1`, while a session to the host is connected.
+- Shows the files of the server in the sidebar and opens text files of up to 2 MB in an editor over the
+  terminal. It works over the session you have, with the permissions of your login and without `sudo`.
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
 
