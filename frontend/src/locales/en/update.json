@@ -12,8 +12,6 @@
     "title": "Update Pegasus",
     "current": "Running version",
     "available": "New version",
-    "automatic": "Check for updates automatically",
-    "automaticNote": "Once a day, Pegasus asks GitHub for the latest version. It sends nothing about you or your hosts.",
     "close": "Close"
   },
   "step": {
@@ -31,6 +29,23 @@
     "installed": "Pegasus {available} is installed. This window still runs {current}.",
     "restartSessions": "No session is open. | Restarting ends {count} open session. | Restarting ends {count} open sessions.",
     "restart": "Restart Pegasus"
+  },
+  "automatic": "Check for updates automatically",
+  "automaticNote": "Once a day, Pegasus asks GitHub for the latest version. It sends nothing about you or your hosts.",
+  "toast": {
+    "available": "Pegasus {version} is available",
+    "availableNote": "You have {current}. Your sessions stay open until you restart.",
+    "manualNote": "You have {current}. On this system it is installed with a command in a terminal.",
+    "downloading": "Downloading Pegasus {version}",
+    "installing": "Installing Pegasus {version}",
+    "installingNote": "Your system asks for the administrator password, which Pegasus does not see.",
+    "installed": "Pegasus {version} is installed",
+    "failed": "Pegasus was not updated",
+    "update": "Update",
+    "command": "Show the command",
+    "retry": "Try again",
+    "details": "Details",
+    "later": "Later"
   },
   "errors": {
     "check": "Pegasus could not learn what the latest version is. {detail}",

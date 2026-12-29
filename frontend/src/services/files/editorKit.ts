@@ -41,7 +41,11 @@ export type EditorPhrases = Record<string, string>
 export interface EditorKit {
   /** `path` decides the colours. */
   createBuffer(path: string, text: string): EditorBuffer
-  openScreen(host: HTMLElement, options: { onSave(): void }): EditorScreen
+  /** `isSaveKey` is asked at each press, so what the user changes counts at once. */
+  openScreen(
+    host: HTMLElement,
+    options: { isSaveKey(pressed: KeyboardEvent): boolean; onSave(): void },
+  ): EditorScreen
   /** Draws what differs between two texts, to be read alone. Returns how to remove it. */
   showDifference(host: HTMLElement, difference: TextDifference): () => void
 }

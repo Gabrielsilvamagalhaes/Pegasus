@@ -33,6 +33,9 @@ As an SSH client:
   the session you have.
 - Opens what waits for your approval and the audit log in tabs of their own, from the **Activity** menu.
 - Shows an icon for each saved host: the logo of its system, or a symbol or an image you choose.
+- **Settings**, at the end of the sidebar, has the connection to Claude Code, the font size and cursor
+  of the terminal, copying on selection, desktop notifications, updates, and the keyboard shortcuts,
+  which you can change by pressing the new keys. Ctrl+C and Ctrl+V stay with the terminal.
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
 
@@ -88,11 +91,12 @@ keyring for saved passwords and `pkexec` for updates. The package installs:
 ### Update
 
 Pegasus updates itself. Shortly after it starts, and then once a day, it asks GitHub for the latest
-release. When there is a newer one, the row at the end of the sidebar reads **Update to** and the
-version. Press it, then **Download and install**: Pegasus downloads the `.deb`, compares it with the
+release. When there is a newer one, a notice in the corner of the window says so. Press **Update**
+there, or **Later** to hide it until Pegasus opens again; the row at the end of the sidebar brings it
+back. Pegasus downloads the `.deb`, compares it with the
 SHA-256 digest that GitHub gives, and your system asks for the administrator password, which Pegasus
-does not see. Sessions stay open until you press **Restart Pegasus**. The same window has
-**Check now** and the switch that turns the automatic check off.
+does not see. Sessions stay open until you press **Restart Pegasus**. **Settings**, in
+**Preferences**, has **Check now** and the switch that turns the automatic check off.
 
 By hand, which releases `0.1.0-rc.1` and `0.1.0-rc.2` need once because they cannot update themselves:
 
@@ -111,8 +115,8 @@ from no apt repository. Release candidates are never offered.
 
 ### Register in Claude Code
 
-With the `claude` command installed, open Pegasus and press **Connect to Claude Code**.
-It registers the relay for every project of your user. To do the same by hand:
+With the `claude` command installed, open **Settings** in Pegasus and press **Connect to Claude Code** in
+**Agents**. It registers the relay for every project of your user. To do the same by hand:
 
 ```sh
 claude mcp add --scope user pegasus -- /usr/bin/pegasus-mcp

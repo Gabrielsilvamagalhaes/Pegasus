@@ -7,10 +7,10 @@ import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useHostStore } from '../../../stores/hosts/useHostStore'
+import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
-import { usePanelStore } from '../../../stores/window/usePanelStore'
 import SearchSection from '../SearchSection.vue'
 
 enableAutoUnmount(afterEach)
@@ -54,6 +54,8 @@ test('finds open tabs before saved hosts, then actions', async () => {
     'audit',
     'chat',
     'claude-code',
+    'preferences',
+    'shortcuts',
   ])
 })
 
@@ -77,7 +79,7 @@ test('actions open what they name', async () => {
   const { find, pickFirst } = await openSearch()
   await find('claude')
   await pickFirst()
-  expect(usePanelStore().isClaudeCodeOpen).toBe(true)
+  expect(useSettingsStore()).toMatchObject({ isOpen: true, tab: 'agents' })
 })
 
 test('approvals and the audit log open in a tab', async () => {

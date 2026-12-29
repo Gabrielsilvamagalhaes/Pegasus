@@ -22,6 +22,7 @@ const (
 	codeApprovalHostChanged    ErrorCode = "approval.host_changed"
 	codeApprovalAlwaysUnknown  ErrorCode = "approval.always_unknown"
 	codeApprovalTimeoutStorage ErrorCode = "approval.timeout_storage"
+	codeApprovalNoticeStorage  ErrorCode = "approval.notice_storage"
 )
 
 // ApprovalAsked is the payload of "approval:asked": the agent waits for an
@@ -178,6 +179,22 @@ func (a *ApprovalService) SetApprovalTimeout(ctx context.Context, minutes int) e
 		return codeError(err, func(error) ErrorCode { return codeApprovalTimeoutStorage })
 	}
 	slog.Info("approval_timeout_changed", "minutes", minutes)
+	return nil
+}
+
+// ApprovalNotices tells whether the desktop tells of a request that waits.
+//
+//	shown := service.ApprovalNotices()
+func (a *ApprovalService) ApprovalNotices() bool { return a.notices.setting.Enabled() }
+
+// SetApprovalNotices turns those notifications on or off.
+//
+//	err := service.SetApprovalNotices(ctx, false)
+func (a *ApprovalService) SetApprovalNotices(ctx context.Context, isEnabled bool) error {
+	if err := a.notices.setting.SetEnabled(ctx, isEnabled); err != nil {
+		return codeError(err, func(error) ErrorCode { return codeApprovalNoticeStorage })
+	}
+	slog.Info("approval_notices_changed", "enabled", isEnabled)
 	return nil
 }
 

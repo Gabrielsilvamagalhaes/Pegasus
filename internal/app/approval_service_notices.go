@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -59,13 +60,21 @@ func (w wailsFocusedWindow) onFocusChanged(listener func(hasFocus bool)) {
 	w.window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { listener(false) })
 }
 
+// approvalNoticeSetting is the part of approval.NoticeSetting this file uses.
+type approvalNoticeSetting interface {
+	Enabled() bool
+	SetEnabled(ctx context.Context, isEnabled bool) error
+}
+
 // approvalNotices tells a user who looks elsewhere that the agent waits: when it
 // asks, or when they leave the window with the question open. It tells once for
-// each request. A slow desktop holds neither the agent nor the queue up.
+// each request, and not at all when the user turned it off. A slow desktop holds
+// neither the agent nor the queue up.
 type approvalNotices struct {
 	notifier approval.Notifier
 	sessions sessionLister
 	focus    *windowFocus
+	setting  approvalNoticeSetting
 
 	mutex sync.Mutex
 	// untold holds the requests that wait and that no notification told of,
@@ -81,9 +90,10 @@ type approvalNotices struct {
 // newApprovalNotices follows the requests of queue until close.
 func newApprovalNotices(
 	queue *approval.Queue, notifier approval.Notifier, sessions sessionLister, focus *windowFocus,
+	setting approvalNoticeSetting,
 ) *approvalNotices {
 	notices := &approvalNotices{
-		notifier: notifier, sessions: sessions, focus: focus,
+		notifier: notifier, sessions: sessions, focus: focus, setting: setting,
 		wake: make(chan struct{}, 1), closed: make(chan struct{}),
 	}
 	focus.onLost = notices.wakeUp
@@ -127,11 +137,11 @@ func (a *approvalNotices) send() {
 }
 
 // next takes the oldest request to tell of, or none while the window has the
-// focus.
+// focus or the user wants no notification.
 func (a *approvalNotices) next() (pending approval.Pending, isAway bool) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	if a.focus.hasFocus.Load() || len(a.untold) == 0 {
+	if a.focus.hasFocus.Load() || !a.setting.Enabled() || len(a.untold) == 0 {
 		return approval.Pending{}, false
 	}
 	pending, a.untold = a.untold[0], a.untold[1:]

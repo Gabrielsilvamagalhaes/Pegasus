@@ -8,12 +8,13 @@ import './codeMirror.css'
 
 type ScreenOptions = Parameters<EditorKit['openScreen']>[1]
 
-/** One view for all texts. Ctrl+S is heard here and not in a text, which knows no screen. */
-function openScreen(host: HTMLElement, { onSave }: ScreenOptions): EditorScreen {
+/** One view for all texts. The key that saves is heard here and not in a text, which
+ * knows no screen. */
+function openScreen(host: HTMLElement, { isSaveKey, onSave }: ScreenOptions): EditorScreen {
   const view = new EditorView({ parent: host })
   let shown: CodeMirrorBuffer | null = null
   const onKeydown = (event: KeyboardEvent) => {
-    if (event.key.toLowerCase() !== 's' || !event.ctrlKey || event.altKey || event.shiftKey) return
+    if (!isSaveKey(event)) return
     event.preventDefault()
     onSave()
   }

@@ -1,0 +1,58 @@
+{
+  "find": "Find a shortcut",
+  "hint": "Press a shortcut to change it.",
+  "nothing": "No shortcut has this name or these keys.",
+  "restoreAll": "Restore all",
+  "restore": "Restore the default of: {name}",
+  "restoreTitle": "Restore the default",
+  "change": "{name}: {keys}. Change it",
+  "add": "Add a shortcut to: {name}",
+  "addTitle": "Add a shortcut",
+  "groups": {
+    "window": "Window",
+    "tabs": "Tabs",
+    "terminal": "Terminal",
+    "files": "Files"
+  },
+  "actions": {
+    "search": "Search hosts, tabs and actions",
+    "settings": "Open settings",
+    "sidebar": "Show or hide the sidebar",
+    "chat": "Show or hide the chat",
+    "docker": "Show or hide Docker",
+    "newConnection": "New connection",
+    "closeTab": "Close tab",
+    "nextTab": "Next tab",
+    "previousTab": "Previous tab",
+    "copy": "Copy",
+    "paste": "Paste",
+    "takeSuggestion": "Take the suggested command",
+    "fontLarger": "Larger font",
+    "fontSmaller": "Smaller font",
+    "fontReset": "Default font size",
+    "saveFile": "Save the open file"
+  },
+  "recorder": {
+    "now": "Now: {keys}",
+    "none": "No shortcut here yet",
+    "box": "Press the new keys",
+    "asleep": "Click here, then press the new keys",
+    "hint": "Hold Ctrl or Alt and press a key. Enter saves, Esc cancels.",
+    "oneMore": "Keep holding and press one more key.",
+    "remove": "Remove shortcut",
+    "cancel": "Cancel",
+    "save": "Save",
+    "useHere": "Use it here"
+  },
+  "verdict": {
+    "free": "These keys are free.",
+    "unchanged": "These are the keys it has now.",
+    "repeated": "This action already has these keys.",
+    "taken": "Now used by \"{owner}\", which keeps its other shortcut.",
+    "takenOnly": "Now used by \"{owner}\", which will be left without a shortcut.",
+    "forShell": "Programs in the terminal may use {keys}. They will no longer receive it.",
+    "stopsCommand": "Ctrl+C always stops the command in the terminal. Choose other keys.",
+    "ofTerminal": "Ctrl+V belongs to the terminal. Choose other keys.",
+    "forTyping": "You need this key to type. Hold Ctrl or Alt with it."
+  }
+}

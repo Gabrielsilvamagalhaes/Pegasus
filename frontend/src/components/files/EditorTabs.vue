@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { nameOf } from '../../services/files/filePath'
 import { shownText } from '../../services/files/shownText'
+import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import type { OpenFile } from '../../types/files/openFile'
 import WindowIcon from '../icons/WindowIcon.vue'
 
@@ -10,6 +12,11 @@ defineProps<{ files: readonly OpenFile[]; shown: OpenFile | null }>()
 const emit = defineEmits<{ show: [file: OpenFile]; close: [file: OpenFile]; save: [] }>()
 
 const { t } = useI18n()
+const shortcuts = useShortcutStore()
+const saveTitle = computed(() => {
+  const keys = shortcuts.bindings.saveFile[0]
+  return keys ? t('files.editor.saveKeys', { keys }) : t('files.editor.save')
+})
 const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
 </script>
 
@@ -60,7 +67,7 @@ const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
       class="primary small"
       name="save-file"
       :disabled="!shown?.isChanged || shown.isBusy"
-      :title="t('files.editor.saveKeys')"
+      :title="saveTitle"
       @click="emit('save')"
     >
       {{ t('files.editor.save') }}

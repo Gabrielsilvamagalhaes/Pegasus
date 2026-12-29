@@ -1,0 +1,30 @@
+{
+  "title": "Settings",
+  "close": "Close settings",
+  "tabs": {
+    "agents": "Agents",
+    "preferences": "Preferences",
+    "shortcuts": "Shortcuts"
+  },
+  "search": {
+    "preferences": "Preferences",
+    "shortcuts": "Keyboard shortcuts"
+  },
+  "notifications": "Notifications",
+  "updates": "Updates",
+  "terminal": {
+    "title": "Terminal",
+    "preview": "Preview of the terminal",
+    "fontSize": "Font size",
+    "pixels": "{size}px",
+    "cursor": "Cursor",
+    "shapes": {
+      "block": "Block",
+      "line": "Line",
+      "underline": "Underline"
+    },
+    "blink": "Blinking cursor",
+    "copySelection": "Copy text as soon as it is selected",
+    "copySelectionNote": "What you select with the mouse goes to the clipboard, without a shortcut."
+  }
+}

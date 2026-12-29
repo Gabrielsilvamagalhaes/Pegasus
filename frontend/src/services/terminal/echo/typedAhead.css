@@ -6,3 +6,14 @@
 .typed-cursor {
   background: var(--you);
 }
+
+/* The shapes that setCursor in xtermScreen.ts gives the cursor of the terminal. */
+[data-cursor="line"] .typed-cursor {
+  border-left: 1px solid var(--you);
+  background: transparent;
+}
+
+[data-cursor="underline"] .typed-cursor {
+  border-bottom: 1px solid var(--you);
+  background: transparent;
+}

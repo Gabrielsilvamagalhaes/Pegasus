@@ -22,13 +22,14 @@ export interface FakeAnswer {
 
 /**
  * Lets a test play the agent with `ask` and `drop`. An answered request settles
- * by itself. Set `error` to make every answer and the timeout reject with it, and
+ * by itself. Set `error` to make every answer and setting reject with it, and
  * `answering` to hold answers back until it resolves.
  */
 export class FakeApprovalService implements ApprovalService {
   error: Error | null = null
   answering: Promise<void> = Promise.resolve()
   timeout: ApprovalTimeout = { minutes: 5, min: 1, max: 60 }
+  hasNotices = true
   readonly answers: FakeAnswer[] = []
   private readonly askedListeners = new Set<(request: ApprovalRequest) => void>()
   private readonly settledListeners = new Set<(id: ApprovalId) => void>()
@@ -73,6 +74,15 @@ export class FakeApprovalService implements ApprovalService {
   async saveTimeout(minutes: number): Promise<void> {
     if (this.error) throw this.error
     this.timeout = { ...this.timeout, minutes }
+  }
+
+  async readNotices(): Promise<boolean> {
+    return this.hasNotices
+  }
+
+  async saveNotices(isEnabled: boolean): Promise<void> {
+    if (this.error) throw this.error
+    this.hasNotices = isEnabled
   }
 
   ask(request: ApprovalRequest): void {

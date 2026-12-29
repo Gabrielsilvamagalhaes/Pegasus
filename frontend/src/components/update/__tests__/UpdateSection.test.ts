@@ -1,16 +1,20 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, expect, test } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import {
   FakeUpdateService,
   updateState,
 } from '../../../services/update/__tests__/FakeUpdateService'
 import { updateServiceKey } from '../../../services/update/updateService'
+import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
 import type { UpdateState } from '../../../types/update/update'
 import UpdateDialog from '../UpdateDialog.vue'
 import UpdateSection from '../UpdateSection.vue'
+import UpdateToast from '../UpdateToast.vue'
 
 let unmount = () => {}
+beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => unmount())
 
 async function mountSection(changes: Partial<UpdateState> = {}) {
@@ -24,17 +28,20 @@ async function mountSection(changes: Partial<UpdateState> = {}) {
   })
   unmount = () => wrapper.unmount()
   await flushPromises()
-  // The dialog is teleported to the body: a wrapper finds it only as a component.
+  // Both are teleported to the body: a wrapper finds them only as components.
+  const toast = () => wrapper.findComponent(UpdateToast)
   const dialog = () => wrapper.findComponent(UpdateDialog)
   const press = async (name: string) => {
-    await (dialog().exists() ? dialog() : wrapper).get(`[name=${name}]`).trigger('click')
+    await (dialog().exists() ? dialog() : name.startsWith('toast-') ? toast() : wrapper)
+      .get(`[name=${name}]`)
+      .trigger('click')
     await flushPromises()
   }
   const change = async (changed: Partial<UpdateState>) => {
     service.become(changed)
     await flushPromises()
   }
-  return { service, wrapper, dialog, press, change }
+  return { service, wrapper, dialog, toast, press, change }
 }
 
 const offered: Partial<UpdateState> = { available: '0.2.0', sizeBytes: 10_600_000, checked: true }
@@ -108,16 +115,11 @@ test('closing the dialog changes nothing in the backend', async () => {
   expect(service.calls).toEqual([])
 })
 
-test('looks for a new version when asked', async () => {
-  const { service, dialog, press, change } = await mountSection()
+test('with nothing new the row leads to the preferences', async () => {
+  const { dialog, press } = await mountSection({ checked: true })
   await press('open-update')
-  expect(dialog().text()).toContain('has not looked for a new version yet')
-  await press('check-update')
-  await change({ phase: 'checking' })
-  expect(dialog().get('[name=check-update]').attributes('disabled')).toBeDefined()
-  await change({ phase: 'idle', checked: true })
-  expect(dialog().text()).toContain('There is no newer version.')
-  expect(service.calls).toEqual(['check'])
+  expect(dialog().exists()).toBe(false)
+  expect(useSettingsStore()).toMatchObject({ isOpen: true, tab: 'preferences' })
 })
 
 test('shows why a step failed, the lines of apt included', async () => {
@@ -149,19 +151,45 @@ test('without pkexec it shows the command in place of the button', async () => {
   expect(dialog().find('[name=install-update]').exists()).toBe(false)
 })
 
-test('the switch shows what is saved', async () => {
-  const { service, dialog, press } = await mountSection()
+test('the toast goes from the offer to the restart', async () => {
+  const { service, toast, press, change } = await mountSection()
+  expect(toast().find('section').exists()).toBe(false)
+  await change(offered)
+  expect(toast().get('[role=status]').text()).toBe('Pegasus 0.2.0 is available')
+  await press('toast-install')
+  await change({ phase: 'downloading', receivedBytes: 5_300_000 })
+  expect(toast().get('progress').attributes('value')).toBe('50')
+  await press('toast-cancel')
+  await change({ phase: 'installing' })
+  expect(toast().find('button').exists()).toBe(false)
+  await change({ phase: 'installed', activeSessions: 1 })
+  expect(toast().text()).toContain('Restarting ends 1 open session.')
+  await press('toast-restart')
+  expect(service.calls).toEqual(['install', 'cancelDownload', 'restart 1'])
+})
+
+test('Later puts the toast off, and the row brings it back', async () => {
+  const { toast, dialog, press, change } = await mountSection(offered)
+  await press('toast-later')
+  await change({ checked: true })
+  expect(toast().find('section').exists()).toBe(false)
   await press('open-update')
-  const box = dialog().get<HTMLInputElement>('[name=automatic-update-checks]')
-  expect(box.element.checked).toBe(true)
-  service.failures.setAutomatic = new Error('disk full')
-  await box.setValue(false)
-  await flushPromises()
-  expect(box.element.checked).toBe(true)
-  expect(dialog().find('[role=alert]').exists()).toBe(true)
-  service.failures = {}
-  await box.setValue(false)
-  await flushPromises()
-  expect(box.element.checked).toBe(false)
-  expect(service.calls).toEqual(['setAutomatic false', 'setAutomatic false'])
+  expect(toast().find('section').exists()).toBe(true)
+  expect(dialog().exists()).toBe(false)
+})
+
+test('the toast says why it failed and tries again', async () => {
+  const { service, toast, press, change } = await mountSection(offered)
+  await change({ failure: { code: 'update.apt_failed', detail: 'x', params: { output: 'E: a' } } })
+  expect(toast().get('section').attributes('data-kind')).toBe('failed')
+  expect(toast().text()).toContain('E: a')
+  await press('toast-retry')
+  expect(service.calls).toEqual(['install'])
+})
+
+test('the toast leads to the command where Pegasus cannot install, and gives way to it', async () => {
+  const { toast, dialog, press } = await mountSection({ ...offered, manualCommand: 'curl x' })
+  await press('toast-command')
+  expect(dialog().get('code').text()).toBe('curl x')
+  expect(toast().find('section').exists()).toBe(false)
 })

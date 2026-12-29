@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { isFieldInUse } from '../../services/credentials/fieldInUse'
 import type { EditorBuffer, EditorKit, EditorScreen } from '../../services/files/editorKit'
+import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 
 /** The text of the file in front. One editor is on screen, whatever file it shows. */
 const props = defineProps<{
@@ -12,6 +13,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ save: [] }>()
 
+const shortcuts = useShortcutStore()
 const host = useTemplateRef<HTMLElement>('host')
 let screen: EditorScreen | null = null
 let isGone = false
@@ -25,7 +27,10 @@ function show(): void {
 onMounted(async () => {
   const kit = await props.loadKit()
   if (isGone || !host.value) return
-  screen = kit.openScreen(host.value, { onSave: () => emit('save') })
+  screen = kit.openScreen(host.value, {
+    isSaveKey: (pressed) => shortcuts.actionOf(pressed) === 'saveFile',
+    onSave: () => emit('save'),
+  })
   show()
 })
 watch(() => props.buffer, show)

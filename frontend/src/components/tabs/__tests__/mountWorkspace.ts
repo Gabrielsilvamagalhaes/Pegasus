@@ -6,10 +6,12 @@ import { FakeWindowCloseService } from '../../../services/tabs/__tests__/FakeWin
 import { windowCloseServiceKey } from '../../../services/tabs/windowCloseService'
 import { FakeFontSizeStorage } from '../../../services/terminal/__tests__/FakeFontSizeStorage'
 import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
+import { FakeTerminalPreferencesStorage } from '../../../services/terminal/__tests__/FakeTerminalPreferencesStorage'
 import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { fontSizeStorageKey } from '../../../services/terminal/fontSizeStorage'
 import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
+import { terminalPreferencesStorageKey } from '../../../services/terminal/terminalPreferencesStorage'
 import { terminalScreenKey } from '../../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
@@ -29,6 +31,7 @@ export function terminalFakes() {
   const terminal = new FakeTerminalService()
   const clipboard = new FakeTerminalClipboard()
   const fontSizes = new FakeFontSizeStorage()
+  const preferences = new FakeTerminalPreferencesStorage()
   const closing = new FakeWindowCloseService()
   const screens: FakeTerminalScreen[] = []
   const openScreen = () => {
@@ -42,9 +45,10 @@ export function terminalFakes() {
     [terminalScreenKey as symbol]: openScreen,
     [terminalClipboardKey as symbol]: clipboard,
     [fontSizeStorageKey as symbol]: fontSizes,
+    [terminalPreferencesStorageKey as symbol]: preferences,
     [windowCloseServiceKey as symbol]: closing,
   }
-  return { terminal, clipboard, fontSizes, closing, screens, provide }
+  return { terminal, clipboard, fontSizes, preferences, closing, screens, provide }
 }
 
 /** Mounts the tab bar above the workspace, as the window does, over fakes. */

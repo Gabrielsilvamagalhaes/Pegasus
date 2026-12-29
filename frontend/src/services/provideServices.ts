@@ -80,6 +80,7 @@ import { shareServiceKey } from './share/shareService'
 import { createWailsShareService } from './share/wailsShareService'
 import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
 import { createWailsShellIntegrationService } from './shellintegration/wailsShellIntegrationService'
+import { createLocalShortcutStorage, shortcutStorageKey } from './shortcuts/shortcutStorage'
 import { sudoServiceKey } from './sudo/sudoService'
 import { createWailsSudoService } from './sudo/wailsSudoService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
@@ -87,6 +88,10 @@ import { takeoverServiceKey } from './takeover/takeoverService'
 import { createWailsTakeoverService } from './takeover/wailsTakeoverService'
 import { createLocalFontSizeStorage, fontSizeStorageKey } from './terminal/fontSizeStorage'
 import { createWailsTerminalClipboard, terminalClipboardKey } from './terminal/terminalClipboard'
+import {
+  createLocalTerminalPreferencesStorage,
+  terminalPreferencesStorageKey,
+} from './terminal/terminalPreferencesStorage'
 import { terminalScreenKey } from './terminal/terminalScreen'
 import { terminalServiceKey } from './terminal/terminalService'
 import { createWailsTerminalService } from './terminal/wailsTerminalService'
@@ -117,6 +122,11 @@ export function provideServices(app: App): void {
   app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
+  app.provide(
+    terminalPreferencesStorageKey,
+    createLocalTerminalPreferencesStorage(window.localStorage),
+  )
+  app.provide(shortcutStorageKey, createLocalShortcutStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
   app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))
   app.provide(linkOpenerKey, createWailsLinkOpener(Browser))

@@ -2,6 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { type ITerminalOptions, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../types/terminal/commandMark'
+import type { CursorShape } from '../../types/terminal/terminalPreferences'
 import { type DrawnCommandBlocks, drawCommandBlocks } from './blocks/drawCommandBlocks'
 import { writeMarked } from './blocks/writeMarked'
 import { drawTypedAhead } from './echo/drawTypedAhead'
@@ -9,7 +10,7 @@ import { defaultFontSize } from './fontSizeStorage'
 import { type DrawnSuggestion, drawSuggestion } from './suggestions/drawSuggestion'
 import { usesSuggestionKey } from './suggestions/suggestionKeys'
 import type { TerminalScreen, TerminalSurroundings } from './terminalScreen'
-import { type TerminalShortcut, terminalShortcutOf } from './terminalShortcuts'
+import { type ReadShortcut, type TerminalShortcut, terminalShortcutOf } from './terminalShortcuts'
 import '@xterm/xterm/css/xterm.css'
 
 const scrollbackLines = 10_000
@@ -63,14 +64,16 @@ function bytesOfBinaryString(binary: string): Uint8Array {
 function takeKeys(
   terminal: Terminal,
   suggestion: DrawnSuggestion | undefined,
+  actionOf: ReadShortcut,
   listener: (shortcut: TerminalShortcut) => void,
 ): void {
   terminal.attachCustomKeyEventHandler((event) => {
-    if (suggestion && usesSuggestionKey(event, suggestion)) {
+    // Without a suggestion its keys are those of the shell.
+    if (suggestion && usesSuggestionKey(event, suggestion, actionOf)) {
       event.preventDefault()
       return false
     }
-    const shortcut = terminalShortcutOf(event)
+    const shortcut = terminalShortcutOf(actionOf(event))
     if (!shortcut) return true
     if (event.type === 'keydown') {
       // Otherwise the webview would also paste, or zoom the page.
@@ -79,6 +82,33 @@ function takeKeys(
     }
     return false
   })
+}
+
+/**
+ * Dragging changes the selection many times. It is finished when the button of the mouse
+ * goes up, which can be anywhere in the window.
+ */
+function followSelection(terminal: Terminal) {
+  let isChanged = false
+  let listener: (text: string) => void = () => {}
+  const listening = terminal.onSelectionChange(() => {
+    isChanged = true
+  })
+  function onMouseUp(): void {
+    const text = isChanged ? terminal.getSelection() : ''
+    isChanged = false
+    if (text) listener(text)
+  }
+  window.addEventListener('mouseup', onMouseUp)
+  return {
+    onSelected: (next: typeof listener) => {
+      listener = next
+    },
+    dispose: () => {
+      listening.dispose()
+      window.removeEventListener('mouseup', onMouseUp)
+    },
+  }
 }
 
 function listenToTerminal(terminal: Terminal): Pick<TerminalScreen, 'onInput' | 'onResize'> {
@@ -95,10 +125,17 @@ function listenToTerminal(terminal: Terminal): Pick<TerminalScreen, 'onInput' | 
   }
 }
 
-type Appearance = Pick<TerminalScreen, 'setFontSize' | 'focus' | 'dispose'>
+const cursorStyles = {
+  block: 'block',
+  line: 'bar',
+  underline: 'underline',
+} as const satisfies Record<CursorShape, ITerminalOptions['cursorStyle']>
+
+type Appearance = Pick<TerminalScreen, 'setFontSize' | 'setCursor' | 'focus' | 'dispose'>
 
 function controlsOf(
   terminal: Terminal,
+  container: HTMLElement,
   fitting: ReturnType<typeof fitToContainer>,
   layers: readonly Pick<DrawnCommandBlocks, 'dispose'>[],
 ): Appearance {
@@ -106,6 +143,12 @@ function controlsOf(
     setFontSize: (pixels) => {
       terminal.options.fontSize = pixels
       fitting.refit()
+    },
+    setCursor: (shape, isBlinking) => {
+      terminal.options.cursorStyle = cursorStyles[shape]
+      terminal.options.cursorBlink = isBlinking
+      // For the cursor behind what was typed ahead: see echo/typedAhead.css.
+      container.dataset.cursor = shape
     },
     focus: () => terminal.focus(),
     dispose: () => {
@@ -134,7 +177,8 @@ export function openXtermScreen(
   const { commands } = surroundings
   // After typedAhead, which has to hear of each key first.
   const suggestion = commands && drawSuggestion(terminal, container, { commands, typedAhead })
-  const layers = [blocks, typedAhead, ...(suggestion ? [suggestion] : [])]
+  const selecting = followSelection(terminal)
+  const layers = [blocks, typedAhead, selecting, ...(suggestion ? [suggestion] : [])]
   const fitting = fitToContainer(terminal, container)
   const onMark = (mark: CommandMark) => {
     blocks.note(mark)
@@ -143,7 +187,7 @@ export function openXtermScreen(
   }
   return {
     ...listenToTerminal(terminal),
-    ...controlsOf(terminal, fitting, layers),
+    ...controlsOf(terminal, container, fitting, layers),
     write: (chunk, onParsed, marks = []) =>
       writeMarked(terminal, chunk, marks, {
         onMark,
@@ -153,7 +197,8 @@ export function openXtermScreen(
           onParsed()
         },
       }),
-    onShortcut: (listener) => takeKeys(terminal, suggestion, listener),
+    onShortcut: (actionOf, listener) => takeKeys(terminal, suggestion, actionOf, listener),
+    onSelected: selecting.onSelected,
     selection: () => terminal.getSelection(),
     paste: (text) => terminal.paste(text),
   }

@@ -4,6 +4,7 @@ import { useHostLayerCover } from '../../composables/hosts/useHostLayerCover'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
 import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
+import { useSettingsStore } from '../../stores/settings/useSettingsStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import HostEditor from './HostEditor.vue'
 import HostSession from './HostSession.vue'
@@ -11,19 +12,21 @@ import HostSession from './HostSession.vue'
 const store = useHostStore()
 const credentials = useCredentialStore()
 const entries = useSecretEntryStore()
+const settings = useSettingsStore()
 const tabs = useTabStore()
 const isHostInFront = useHostLayerCover()
 
-// A terminal under the editor, a prompt or a view must not take the keyboard.
+// A terminal under the editor, the settings, a prompt or a view must not take the keyboard.
 watchEffect(() => {
   tabs.covered = isHostInFront.value || tabs.activeViewId !== null
 })
 </script>
 
 <template>
-  <HostSession :inert="store.editing !== null || credentials.current !== null || entries.covers" />
+  <HostSession :inert="settings.isOpen || store.editing !== null || credentials.current !== null || entries.covers" />
   <HostEditor
     v-if="store.editing"
+    :inert="settings.isOpen"
     :key="store.editing.host?.id ?? JSON.stringify(store.editing.draft ?? 'new')"
     :host="store.editing.host"
     :draft="store.editing.draft"

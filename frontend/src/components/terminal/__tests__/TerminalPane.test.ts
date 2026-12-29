@@ -1,22 +1,25 @@
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
+import { nextTick } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
 import type { BlockSurroundings } from '../../../services/terminal/blocks/drawCommandBlocks'
 import { terminalScreenKey } from '../../../services/terminal/terminalScreen'
 import { useSessionDirectoryStore } from '../../../stores/terminal/useSessionDirectoryStore'
+import { useTerminalPreferencesStore } from '../../../stores/terminal/useTerminalPreferencesStore'
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TerminalPane from '../TerminalPane.vue'
 
 beforeEach(() => setActivePinia(createPinia()))
 
 function mountPane() {
-  const { terminal, provide } = terminalFakes()
+  const { terminal, preferences, provide } = terminalFakes()
   const surroundings: BlockSurroundings[] = []
+  const screen = new FakeTerminalScreen()
   const openScreen = (_: HTMLElement, blocks: BlockSurroundings) => {
     surroundings.push(blocks)
-    return new FakeTerminalScreen()
+    return screen
   }
   const wrapper = mount(TerminalPane, {
     props: { sessionId: terminal.sessionId, hostId: '', focused: false },
@@ -25,7 +28,7 @@ function mountPane() {
       provide: { ...provide, [terminalScreenKey as symbol]: openScreen },
     },
   })
-  return { terminal, surroundings, wrapper }
+  return { terminal, preferences, surroundings, screen, wrapper }
 }
 
 test('knows the directory of the session while its terminal is there', () => {
@@ -37,6 +40,15 @@ test('knows the directory of the session while its terminal is there', () => {
   expect(directories.directoryOf(terminal.sessionId)).toBe('/srv/app')
   wrapper.unmount()
   expect(directories.directoryOf(terminal.sessionId)).toBe('')
+})
+
+test('a change of the cursor reaches the terminal that is open', async () => {
+  const { preferences, screen } = mountPane()
+  expect(screen.cursor).toBe('block, blinking')
+  const change = { cursorShape: 'underline', isCursorBlinking: false } as const
+  useTerminalPreferencesStore().change(preferences, change)
+  await nextTick()
+  expect(screen.cursor).toBe('underline')
 })
 
 test('gives the blocks their texts', () => {

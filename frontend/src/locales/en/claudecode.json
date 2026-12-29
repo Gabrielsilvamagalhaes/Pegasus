@@ -16,7 +16,6 @@
   "unknown": "Could not tell whether Pegasus is registered. The answer of {command} is below.",
   "manual": "To register by hand, run:",
   "agentConnected": "Agent connected",
-  "noAgent": "No agent connected",
   "cliMissing": "The claude command was not found. Run this in a terminal where Claude Code is installed:",
   "relayMissing": "The pegasus-mcp relay was not found. Searched: {searched}",
   "copy": "Copy command",
@@ -40,11 +39,12 @@
     "unknown": "Claude Code could not be reached: {detail}"
   },
   "title": "Claude Code",
-  "row": {
-    "connected": "Claude Code connected",
-    "noAgent": "Claude Code ready",
-    "connecting": "Connecting…",
-    "setUp": "Connect Claude Code",
-    "attention": "Claude Code needs attention"
+  "about": "Claude Code works on your servers through Pegasus. It never sees a password or a key.",
+  "cliMissingStatus": "Claude Code was not found",
+  "mark": {
+    "connected": "Connected",
+    "ready": "Ready",
+    "notSetUp": "Not set up",
+    "attention": "Needs attention"
   }
 }

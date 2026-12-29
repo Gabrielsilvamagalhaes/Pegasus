@@ -45,6 +45,9 @@
     "minutes": "{minutes} minute | {minutes} minutes",
     "hint": "A change counts from the next request on. The agent is told that you did not answer."
   },
+  "notices": {
+    "label": "Notify me on the desktop when the agent waits for my approval"
+  },
   "errors": {
     "not_pending": "The agent is no longer waiting for this answer.",
     "unknown": "The answer could not be delivered: {detail}",
@@ -55,6 +58,7 @@
     "host_changed": "The address, port or user of the host was changed after this session was opened.",
     "always_unknown": "The allowlist of the host could not be read: {detail}",
     "invalid_timeout": "Invalid time of {value} minutes: expected {min} to {max}.",
-    "timeout_storage": "The time could not be read or saved: {detail}"
+    "timeout_storage": "The time could not be read or saved: {detail}",
+    "notice_storage": "The choice was not saved: {detail}"
   }
 }

@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { ShortcutAction } from '../../../../types/shortcuts/shortcut'
 import type { CommandMark } from '../../../../types/terminal/commandMark'
+import { defaultShortcuts, shortcutActions } from '../../../shortcuts/defaultShortcuts'
+import { combinationOf, type PressedKeys } from '../../../shortcuts/keyCombination'
 import { FakeBlockSurroundings } from '../../blocks/__tests__/FakeBlockSurroundings'
 import { openXtermScreen } from '../../xtermScreen'
 import type { UsedCommands } from '../drawSuggestion'
@@ -31,6 +34,12 @@ function promptMark(more: Partial<CommandMark & { kind: 'prompt' }> = {}): Comma
   return { offset: 0, kind: 'prompt', exitCode: 0, directory: '/', ...more }
 }
 
+/** Reads the shortcuts that Pegasus comes with. */
+function readKeys(pressed: PressedKeys): ShortcutAction | null {
+  const combination = combinationOf(pressed) ?? ''
+  return shortcutActions.find((action) => defaultShortcuts[action].includes(combination)) ?? null
+}
+
 function openScreen(known: readonly string[]) {
   const container = document.createElement('div')
   document.body.append(container)
@@ -39,7 +48,7 @@ function openScreen(known: readonly string[]) {
   const screen = openXtermScreen(container, surroundings)
   const sent: string[] = []
   screen.onInput((typed) => sent.push(new TextDecoder().decode(typed)))
-  screen.onShortcut(() => {})
+  screen.onShortcut(readKeys, () => {})
   return { container, commands, screen, sent }
 }
 

@@ -21,6 +21,9 @@ export interface ApprovalService {
   readTimeout(): Promise<ApprovalTimeout>
   /** Counts from the next request on. */
   saveTimeout(minutes: number): Promise<void>
+  /** Whether the desktop tells of a request while the window does not have the focus. */
+  readNotices(): Promise<boolean>
+  saveNotices(isEnabled: boolean): Promise<void>
 }
 
 /**

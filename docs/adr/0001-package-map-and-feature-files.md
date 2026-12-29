@@ -880,7 +880,8 @@ user saves or opens the file again.
 ### What an update of Pegasus guarantees
 
 `internal/update` replaces an installed release by the latest final one. Nothing of an agent reaches
-it, and it opens no window: the row in the sidebar changes its text.
+it, and it never takes the focus: a notice in the corner and the row in the sidebar tell of it. The
+notice can be put off until Pegasus opens again.
 
 - Only a build with a version (`-X main.version`, from `PEGASUS_VERSION`) that runs from
   `/usr/bin/pegasus` looks for updates: ten seconds after the start and once a day, unless the user
@@ -897,6 +898,21 @@ it, and it opens no window: the row in the sidebar changes its text.
   session of its own, so it finishes even if Pegasus quits: `Updater.Close` waits two seconds at most.
 - The running process stays the old version until the restart, which ends no more sessions than the user
   was told. `app.Run` gives up the claim to be the only Pegasus, and only then replaces the process.
+
+### Settings and keyboard shortcuts
+
+The settings lie over the terminal like the host editor, and nothing in them has to be saved: a change
+counts at once.
+
+- What only the window needs is kept in the local storage of the webview, as the font size already was:
+  the shortcuts and the cursor. What the backend acts on is kept in SQLite: the notices of approvals
+  (`approval.NoticeSetting`) and the check for updates. A notice setting that cannot be read counts as on.
+- `useShortcutStore` is the one place that knows which keys do what. The window, the terminal and the
+  editor each ask it at a key press and carry out only their own actions, so keys do one thing: giving
+  them to an action takes them from the one that had them.
+- Only what differs from the defaults is kept, so a new default reaches whoever did not change that action.
+- Ctrl+C and Ctrl+V cannot be chosen, because they belong to the programs in the terminal, nor can a key
+  that is needed to type. Other keys that a shell uses can be chosen after a warning.
 
 ### Errors and events that cross to the frontend
 

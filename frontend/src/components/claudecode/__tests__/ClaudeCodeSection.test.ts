@@ -6,7 +6,6 @@ import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/Fa
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
 import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
 import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
-import { usePanelStore } from '../../../stores/window/usePanelStore'
 import ClaudeCodeSection from '../ClaudeCodeSection.vue'
 
 async function mountSection(service: FakeClaudeCodeService) {
@@ -35,41 +34,16 @@ test('one button connects and then disconnects', async () => {
   expect(toggle().text()).toBe('Connect to Claude Code')
   await click('claude-code-toggle')
   expect(toggle().text()).toBe('Disconnect from Claude Code')
-  expect(wrapper.get('[data-status=registration]').text()).toBe('Registered in Claude Code')
+  expect(wrapper.get('[role=status]').text()).toBe('Registered in Claude Code')
   await click('claude-code-toggle')
   expect(toggle().text()).toBe('Connect to Claude Code')
-})
-
-test('the row in the sidebar connects with one click', async () => {
-  const service = new FakeClaudeCodeService()
-  const { wrapper, click } = await mountSection(service)
-  const row = () => wrapper.get('[name=open-claude-code]').text()
-  expect(row()).toBe('Connect Claude Code')
-  await wrapper.get('[name=open-claude-code]').trigger('click')
-  expect(row()).toBe('Connecting…')
-  await flushPromises()
-  expect([row(), service.calls, usePanelStore().isClaudeCodeOpen]).toEqual([
-    'Claude Code ready',
-    ['register'],
-    false,
-  ])
-  await click('open-claude-code')
-  expect([service.calls, usePanelStore().isClaudeCodeOpen]).toEqual([['register'], true])
-})
-
-test('the row explains what it cannot do by itself, without changing anything', async () => {
-  const service = new FakeClaudeCodeService({ cliFound: false })
-  const { wrapper, click } = await mountSection(service)
-  await click('open-claude-code')
-  expect([service.calls, usePanelStore().isClaudeCodeOpen]).toEqual([[], true])
-  expect(wrapper.get('[data-command]').text()).toBe(service.state.manualCommand)
 })
 
 test('shows whether an agent is connected now', async () => {
   const service = new FakeClaudeCodeService()
   const { wrapper } = await mountSection(service)
-  const agent = () => wrapper.get('[data-status=agent]').text()
-  expect(agent()).toBe('No agent connected')
+  const agent = () => wrapper.get('[role=status]').text()
+  expect(agent()).toBe('Not registered in Claude Code')
   service.connect(true)
   await flushPromises()
   expect(agent()).toBe('Agent connected')
@@ -77,8 +51,9 @@ test('shows whether an agent is connected now', async () => {
 
 test('without claude shows the command and copies it', async () => {
   const service = new FakeClaudeCodeService({ cliFound: false })
-  const { wrapper, clipboard, click, toggle } = await mountSection(service)
-  expect(toggle().element.disabled).toBe(true)
+  const { wrapper, clipboard, click } = await mountSection(service)
+  expect(wrapper.find('[name=claude-code-toggle]').exists()).toBe(false)
+  expect(wrapper.get('[role=status]').text()).toBe('Claude Code was not found')
   expect(wrapper.get('[data-command]').text()).toBe(service.state.manualCommand)
   await click('claude-code-copy')
   expect(await clipboard.read()).toBe(service.state.manualCommand)
