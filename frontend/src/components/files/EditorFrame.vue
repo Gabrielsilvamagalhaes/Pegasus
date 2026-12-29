@@ -61,11 +61,12 @@ function onHandleDoubleClick(): void {
 </template>
 
 <style scoped>
-/* The terminal and the bar under it keep their least height. */
+/* The terminal and the bar under it keep their least height. It shrinks for a question
+   of the agent, which asks for more: see ApprovalPrompt.vue. */
 .frame {
   position: relative;
   display: flex;
-  flex: 0 0 var(--share);
+  flex: 0 1 var(--share);
   flex-direction: column;
   min-height: 0;
   max-height: calc(100% - 140px);
