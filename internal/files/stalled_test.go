@@ -1,12 +1,15 @@
 package files_test
 
 import (
+	"context"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/files"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel/sftpchanneltest"
 )
 
@@ -32,6 +35,31 @@ func TestAServerThatStopsAnsweringHoldsNobodyUp(t *testing.T) {
 		expectCode(t, err, "no_answer")
 		if took := time.Since(start); took > time.Minute {
 			t.Errorf("List() took %v, want an end within a minute", took)
+		}
+	})
+}
+
+// FakeSilentChannels never gets an answer to its request for SFTP.
+type FakeSilentChannels struct{}
+
+func (FakeSilentChannels) Open(ctx context.Context, _ session.ID) (*sftpchannel.Client, error) {
+	<-ctx.Done()
+	return nil, context.Cause(ctx)
+}
+
+func TestCloseWaitsForNoServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		browser := files.NewBrowser(FakeSilentChannels{})
+		listed := make(chan error)
+		go func() {
+			_, err := browser.List(t.Context(), sessionID, "/srv")
+			listed <- err
+		}()
+		synctest.Wait()
+		start := time.Now()
+		browser.Close()
+		if err, took := <-listed, time.Since(start); err == nil || took > 0 {
+			t.Errorf("List() error = %v, %v after Close(), want it ended at once", err, took)
 		}
 	})
 }

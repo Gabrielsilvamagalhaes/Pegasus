@@ -38,15 +38,20 @@ type Channels interface {
 //	listing, err := browser.List(ctx, id, "/etc")
 type Browser struct {
 	channels Channels
-	mutex    sync.Mutex
-	lanes    map[session.ID]*lane
+	// life ends with Close, and with it every call under way.
+	life context.Context
+	end  context.CancelFunc
+
+	mutex sync.Mutex
+	lanes map[session.ID]*lane
 }
 
 // NewBrowser returns a Browser over channels.
 //
 //	browser := files.NewBrowser(sftpchannel.NewSessions(registry))
 func NewBrowser(channels Channels) *Browser {
-	return &Browser{channels: channels, lanes: map[session.ID]*lane{}}
+	life, end := context.WithCancel(context.Background())
+	return &Browser{channels: channels, life: life, end: end, lanes: map[session.ID]*lane{}}
 }
 
 // lane is the channel of one session.
@@ -114,6 +119,7 @@ func (b *Browser) work(
 ) error {
 	ctx, cancel := context.WithTimeoutCause(ctx, limit, errNoAnswer)
 	defer cancel()
+	defer context.AfterFunc(b.life, cancel)()
 	client, err := b.connect(ctx, id)
 	if err != nil {
 		return explainChannel(err)
@@ -126,10 +132,12 @@ func (b *Browser) work(
 	return nil
 }
 
-// Close ends the channels of all sessions.
+// Close ends the channels of all sessions, and the calls under way. It waits for no
+// server: one that does not answer would hold up the end of the application.
 //
 //	defer browser.Close()
 func (b *Browser) Close() {
+	b.end()
 	b.mutex.Lock()
 	defer b.mutex.Unlock()
 	for id, open := range b.lanes {
