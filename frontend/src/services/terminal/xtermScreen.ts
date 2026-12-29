@@ -1,12 +1,14 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { type ITerminalOptions, Terminal } from '@xterm/xterm'
+import type { CommandMark } from '../../types/terminal/commandMark'
 import {
   type BlockSurroundings,
   type DrawnCommandBlocks,
   drawCommandBlocks,
 } from './blocks/drawCommandBlocks'
 import { writeMarked } from './blocks/writeMarked'
+import { drawTypedAhead } from './echo/drawTypedAhead'
 import { defaultFontSize } from './fontSizeStorage'
 import type { TerminalScreen } from './terminalScreen'
 import { type TerminalShortcut, terminalShortcutOf } from './terminalShortcuts'
@@ -91,7 +93,7 @@ type Appearance = Pick<TerminalScreen, 'setFontSize' | 'focus' | 'dispose'>
 function controlsOf(
   terminal: Terminal,
   fitting: ReturnType<typeof fitToContainer>,
-  blocks: DrawnCommandBlocks,
+  layers: readonly Pick<DrawnCommandBlocks, 'dispose'>[],
 ): Appearance {
   return {
     setFontSize: (pixels) => {
@@ -101,14 +103,15 @@ function controlsOf(
     focus: () => terminal.focus(),
     dispose: () => {
       fitting.stop()
-      blocks.dispose()
+      for (const layer of layers) layer.dispose()
       terminal.dispose()
     },
   }
 }
 
 /**
- * Draws an xterm.js terminal inside `container`, and the blocks of commands around it.
+ * Draws an xterm.js terminal inside `container`, the blocks of commands around it and what
+ * was typed before a server far away echoes it.
  *
  * @example const screen = openXtermScreen(containerElement, { texts, onCopyOutput })
  */
@@ -120,12 +123,23 @@ export function openXtermScreen(
   terminal.open(container)
   useWebglRenderer(terminal)
   const blocks = drawCommandBlocks(terminal, container, surroundings)
+  const typedAhead = drawTypedAhead(terminal, container)
   const fitting = fitToContainer(terminal, container)
+  const onMark = (mark: CommandMark) => {
+    blocks.note(mark)
+    typedAhead.note(mark)
+  }
   return {
     ...listenToTerminal(terminal),
-    ...controlsOf(terminal, fitting, blocks),
+    ...controlsOf(terminal, fitting, [blocks, typedAhead]),
     write: (chunk, onParsed, marks = []) =>
-      writeMarked(terminal, chunk, marks, { onMark: blocks.note, onParsed }),
+      writeMarked(terminal, chunk, marks, {
+        onMark,
+        onParsed: () => {
+          typedAhead.receive()
+          onParsed()
+        },
+      }),
     onShortcut: (listener) => takeShortcuts(terminal, listener),
     selection: () => terminal.getSelection(),
     paste: (text) => terminal.paste(text),

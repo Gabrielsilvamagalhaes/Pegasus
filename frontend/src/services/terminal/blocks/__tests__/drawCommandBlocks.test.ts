@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { CommandMark } from '../../../../types/terminal/commandMark'
 import { openXtermScreen } from '../../xtermScreen'
 import { FakeBlockSurroundings } from './FakeBlockSurroundings'
@@ -113,4 +113,17 @@ test('a prompt on the alternate screen makes no block', async () => {
   await play(['prompt', 0], '$ less x\r\n', ['line_started'], '\x1b[?1049h', ['prompt', 0], '$ ')
   await play(['line_started'], 'x\r\n', '\x1b[?1049l')
   expect(grounds()).toEqual([])
+})
+
+// Every measure between two moves costs a layout of the page, and a scroll moves them all.
+test('measures the labels of a block once, however often it moves', async () => {
+  const { play } = openFixture()
+  const measured = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+  const isLabels = (element: unknown) => (element as HTMLElement).className.includes('block-labels')
+  await play(['prompt', 0], '$ a\r\n', ['line_started'], 'a\r\n', ['prompt', 0], '$ ')
+  const first = measured.mock.contexts.filter(isLabels).length
+  await play('x')
+  await play('y')
+  expect(measured.mock.contexts.filter(isLabels).length).toBe(first)
+  measured.mockRestore()
 })
