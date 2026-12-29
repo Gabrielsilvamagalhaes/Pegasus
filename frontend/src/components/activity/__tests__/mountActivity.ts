@@ -1,0 +1,54 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h } from 'vue'
+import { createTranslations } from '../../../locales/createTranslations'
+import {
+  approvalRequest,
+  FakeApprovalService,
+} from '../../../services/approval/__tests__/FakeApprovalService'
+import { approvalServiceKey } from '../../../services/approval/approvalService'
+import { auditEntry, FakeAuditService } from '../../../services/audit/__tests__/FakeAuditService'
+import { auditServiceKey } from '../../../services/audit/auditService'
+import { FakeMonitoringService } from '../../../services/monitoring/__tests__/FakeMonitoringService'
+import { monitoringServiceKey } from '../../../services/monitoring/monitoringService'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useTabStore } from '../../../stores/tabs/useTabStore'
+import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
+import TabBar from '../../tabs/TabBar.vue'
+import ViewLayer from '../../tabs/ViewLayer.vue'
+import ActivityMenu from '../ActivityMenu.vue'
+
+/** The menu, the tabs and the views, over a tab of the user and two of the agent. */
+export async function mountActivity() {
+  const approvals = new FakeApprovalService([approvalRequest('ls', { sessionId: 'a' })])
+  const audit = new FakeAuditService([auditEntry()])
+  const monitoring = new FakeMonitoringService()
+  const { terminal, provide } = terminalFakes()
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const services = {
+    ...provide,
+    [approvalServiceKey as symbol]: approvals,
+    [auditServiceKey as symbol]: audit,
+    [monitoringServiceKey as symbol]: monitoring,
+  }
+  const window = defineComponent(() => () => [h(ActivityMenu), h(TabBar), h(ViewLayer)])
+  const wrapper = mount(window, {
+    global: { plugins: [pinia, createTranslations()], provide: services },
+    attachTo: document.body,
+  })
+  const tabs = useTabStore()
+  tabs.activate(tabs.adopt(terminal, liveSession('mine', { label: 'web-1' })))
+  tabs.adopt(terminal, liveSession('a', { opener: 'agent', label: 'web-1' }))
+  tabs.adopt(terminal, liveSession('b', { opener: 'agent', label: 'db-1', address: '10.0.0.2' }))
+  await flushPromises()
+  const click = async (selector: string) => {
+    await wrapper.get(selector).trigger('click')
+    await flushPromises()
+  }
+  const open = async (item: string) => {
+    await click('[name=toggle-activity]')
+    await click(`[role=menuitem][name="${item}"]`)
+  }
+  return { wrapper, approvals, audit, monitoring, terminal, tabs, click, open }
+}

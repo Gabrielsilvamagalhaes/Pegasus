@@ -1,0 +1,54 @@
+{
+  "system": "{name}, kernel {kernel}, {architecture}.",
+  "uptime": {
+    "days": "Up {count} day. | Up {count} days.",
+    "hours": "Up {count} hour. | Up {count} hours.",
+    "minutes": "Up {count} minute. | Up {count} minutes."
+  },
+  "pace": "Updates every {seconds} seconds",
+  "reading": "Reading the server…",
+  "percent": "{percent}%",
+  "partOf": "{used} of {total}",
+  "chart": {
+    "label": "{name} over the last 5 minutes",
+    "start": "5 minutes ago",
+    "end": "Now",
+    "point": "{percent}% at {time}"
+  },
+  "cpu": {
+    "title": "CPU",
+    "ofCores": "of {count} core | of {count} cores",
+    "model": "Model",
+    "load": "Load over 1, 5 and 15 minutes"
+  },
+  "memory": {
+    "title": "Memory",
+    "total": "Total",
+    "available": "Available",
+    "swap": "Swap",
+    "noSwap": "None"
+  },
+  "storage": {
+    "title": "Storage",
+    "mountedOn": "Mounted on",
+    "device": "Device",
+    "type": "Type",
+    "used": "Used",
+    "free": "Free",
+    "almostFull": "{percent}%, almost full",
+    "failed": "Storage could not be read. The server answered: {said}"
+  },
+  "ended": {
+    "title": "Not connected to {name}",
+    "stopped": "The numbers stopped at {time}. They go on when a tab of this server is connected again.",
+    "never": "They show once a tab of this server is connected again.",
+    "show": "Show the terminal"
+  },
+  "failed": "This server cannot be monitored",
+  "errors": {
+    "not_linux": "Pegasus reads CPU, memory and storage from Linux servers only. This one runs {said}.",
+    "unreadable": "The server did not tell what it uses: {said} could not be read.",
+    "session_ended": "The connection to the server ended.",
+    "unknown": "The server could not be read: {detail}"
+  }
+}

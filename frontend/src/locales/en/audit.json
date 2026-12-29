@@ -1,7 +1,5 @@
 {
   "title": "Audit log",
-  "open": "Audit log",
-  "close": "Close audit log",
   "host": "Host",
   "everyHost": "Every host",
   "reload": "Refresh",
@@ -32,5 +30,13 @@
   },
   "errors": {
     "storage": "The audit log could not be read: {detail}"
+  },
+  "subtitle": "What agents asked for, newest first",
+  "columns": {
+    "time": "Time",
+    "host": "Host",
+    "command": "Command",
+    "decision": "Decision",
+    "outcome": "Result"
   }
 }

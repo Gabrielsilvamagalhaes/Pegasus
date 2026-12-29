@@ -36,10 +36,9 @@
     "dismiss": "Dismiss"
   },
   "overview": {
-    "title": "Approvals",
-    "empty": "The agent is not waiting for you.",
-    "show": "Show {name}",
-    "waiting": "{count} waiting"
+    "empty": "The agent is not waiting for you. What it asks for shows here and in the terminal of its tab.",
+    "show": "Show in the terminal",
+    "showNamed": "Show {name} in the terminal"
   },
   "timeout": {
     "label": "Deny a request I do not answer after",

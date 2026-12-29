@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import type { TerminalService, Unsubscribe } from '../../services/terminal/terminalService'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
+import type { ViewId } from '../../types/tabs/viewTab'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
 
 /** Which tab is on screen. No active tab means the connection form is. */
@@ -11,8 +12,14 @@ export interface TabSelectionState {
   selections: Ref<number>
   /** Whether another layer hides the terminals, which then take no input. */
   covered: Ref<boolean>
+  /** The view in front of the terminals, null for none: see useViewTabStore.ts. */
+  activeViewId: Ref<ViewId | null>
   activate(tabId: TabId): void
   showNewConnection(): void
+  /** Shows a view over the terminal, which stays the active tab under it. */
+  showView(viewId: ViewId): void
+  /** Uncovers what is under the view. */
+  leaveView(): void
 }
 
 /** The open tabs and what changes them. */
@@ -53,9 +60,11 @@ function useEndWatchers(tabs: Tabs) {
 
 function useTabSelection(): TabSelectionState {
   const activeTabId = ref<TabId | null>(null)
+  const activeViewId = ref<ViewId | null>(null)
   const selections = ref(0)
   function show(tabId: TabId | null): void {
     activeTabId.value = tabId
+    activeViewId.value = null
     selections.value++
   }
   return {
@@ -63,7 +72,15 @@ function useTabSelection(): TabSelectionState {
     selections,
     covered: ref(false),
     activate: show,
+    activeViewId,
     showNewConnection: () => show(null),
+    showView: (viewId) => {
+      activeViewId.value = viewId
+      selections.value++
+    },
+    leaveView: () => {
+      activeViewId.value = null
+    },
   }
 }
 

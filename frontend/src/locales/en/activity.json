@@ -1,0 +1,18 @@
+{
+  "title": "Activity",
+  "closeMenu": "Close the Activity menu",
+  "waiting": "Activity, {count} approval waiting | Activity, {count} approvals waiting",
+  "approvals": {
+    "title": "Approvals",
+    "detail": "Nothing is waiting | {count} waiting for you | {count} waiting for you"
+  },
+  "audit": {
+    "title": "Audit log",
+    "detail": "What agents ran on your hosts"
+  },
+  "monitoring": {
+    "title": "Monitoring",
+    "detail": "CPU, memory and storage",
+    "empty": "Connect to a server first."
+  }
+}

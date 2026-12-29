@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue'
+import type { IconName } from '../icons/iconShapes'
+import WindowIcon from '../icons/WindowIcon.vue'
 
 /** One action of a menu. */
 export interface PlacedMenuItem {
@@ -9,6 +11,11 @@ export interface PlacedMenuItem {
   isDangerous?: boolean
   /** Has a line above it, which sets it apart from the items before. */
   startsGroup?: boolean
+  icon?: IconName
+  /** A second line, under the text. */
+  detail?: string
+  /** Starts a group with this name. */
+  heading?: string
   run(): void
 }
 
@@ -94,20 +101,30 @@ function onMenuKey(event: KeyboardEvent): void {
     :style="{ left: `${place.left}px`, top: `${place.top}px` }"
     @keydown="onMenuKey"
   >
-    <template v-for="{ name, text, isDangerous, startsGroup, run } in items" :key="name">
+    <template
+      v-for="{ name, text, isDangerous, startsGroup, icon, detail, heading, run } in items"
+      :key="name"
+    >
       <hr v-if="startsGroup">
+      <p v-if="heading" class="heading">{{ heading }}</p>
       <button
         type="button"
         class="quiet"
-        :class="{ delete: isDangerous }"
+        :class="{ delete: isDangerous, tall: detail }"
         role="menuitem"
         tabindex="-1"
         :name="name"
         @click="onItemClick(run)"
       >
-        {{ text }}
+        <WindowIcon v-if="icon" class="symbol" :name="icon" :size="18" />
+        <span v-if="detail" class="lines">
+          <strong>{{ text }}</strong>
+          <span>{{ detail }}</span>
+        </span>
+        <template v-else>{{ text }}</template>
       </button>
     </template>
+    <slot />
   </div>
 </template>
 
@@ -150,6 +167,33 @@ function onMenuKey(event: KeyboardEvent): void {
   padding: 0 10px;
   border-radius: 6px;
   font-weight: 400;
+}
+
+.menu .tall {
+  gap: 12px;
+  min-height: 44px;
+  text-align: left;
+}
+
+.symbol {
+  color: var(--text-muted);
+}
+
+.lines {
+  display: grid;
+}
+
+.lines span,
+.heading {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.heading {
+  margin-top: 4px;
+  padding: 8px 10px 2px;
+  border-top: 1px solid var(--border);
+  font-weight: 600;
 }
 
 .menu button:focus-visible {

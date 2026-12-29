@@ -86,7 +86,6 @@ const workspace = contentOf('workspace')
   border: 1px solid color-mix(in srgb, var(--border) 60%, var(--surface-raised));
 }
 
-/* What opens from a button of the header takes a row of its own under it. */
 header {
   display: flex;
   flex: none;
@@ -187,19 +186,5 @@ main {
     border-width: 1px 0 0;
     border-radius: 0;
   }
-}
-</style>
-
-<!-- Not scoped: the panels belong to the features whose buttons are in the header. -->
-<style>
-.header-panel {
-  flex: 1 0 100%;
-  order: 1;
-  min-width: 0;
-  max-height: 45vh;
-  padding: 12px 14px;
-  overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: 10px;
 }
 </style>

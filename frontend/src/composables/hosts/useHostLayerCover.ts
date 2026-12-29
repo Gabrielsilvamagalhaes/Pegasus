@@ -1,0 +1,23 @@
+import { type ComputedRef, computed } from 'vue'
+import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
+import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
+import { useHostStore } from '../../stores/hosts/useHostStore'
+
+/**
+ * Whether the editor of a host, a connection being made or a question for a secret lies
+ * over the workspace. What is under it must not take the keyboard.
+ *
+ * @example const isHostInFront = useHostLayerCover()
+ */
+export function useHostLayerCover(): ComputedRef<boolean> {
+  const hosts = useHostStore()
+  const credentials = useCredentialStore()
+  const entries = useSecretEntryStore()
+  return computed(
+    () =>
+      hosts.editing !== null ||
+      hosts.requested !== null ||
+      credentials.current !== null ||
+      entries.covers,
+  )
+}

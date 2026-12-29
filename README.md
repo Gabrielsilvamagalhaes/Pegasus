@@ -29,6 +29,9 @@ As an SSH client:
   the terminal, over the same session and without `sudo`. There you start, stop, restart and remove
   containers, and open a shell or the logs of one in a tab. An agent cannot use such a tab until you
   share it.
+- Shows the CPU, memory and storage of a connected Linux server in a tab, updated every 5 seconds over
+  the session you have.
+- Opens what waits for your approval and the audit log in tabs of their own, from the **Activity** menu.
 - Shows an icon for each saved host: the logo of its system, or a symbol or an image you choose.
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):

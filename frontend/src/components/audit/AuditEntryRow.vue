@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AuditEntry } from '../../types/audit/audit'
+import WindowIcon from '../icons/WindowIcon.vue'
 import AuditCommand from './AuditCommand.vue'
+import AuditEntryDetails from './AuditEntryDetails.vue'
 
 const props = defineProps<{ entry: AuditEntry }>()
 
 const { t } = useI18n()
+const isOpen = ref(false)
 const time = computed(() => new Date(props.entry.at))
-const hasExitCode = computed(() => props.entry.exitCode !== null)
+const timeText = computed(() => {
+  const isToday = time.value.toDateString() === new Date().toDateString()
+  return isToday ? time.value.toLocaleTimeString() : time.value.toLocaleString()
+})
 /** An input is typed and not run, and only Ctrl+C is without asking (issue #21). */
 const decisionKey = computed(() => {
   const { isInput, decision } = props.entry
@@ -19,54 +25,100 @@ const outcomeKey = computed(() => {
   const feature = props.entry.isInput ? 'inputapproval.audit' : 'audit'
   return `${feature}.outcome.${props.entry.outcome}`
 })
-/** Recorded in place of an ID the agent made up: InvalidSessionID in Go. */
-const isInvalidSession = computed(
-  () => props.entry.session.map((part) => part.text).join('') === 'invalid',
-)
 </script>
 
 <template>
-  <li :data-entry="entry.id">
-    <p>
-      <time :datetime="time.toISOString()">{{ time.toLocaleString() }}</time>
-      <strong>{{ entry.hostName || t('audit.noHost') }}</strong>
-      <span data-field="decision">{{ t(decisionKey) }}</span>
+  <tr :data-entry="entry.id">
+    <td class="time"><time :datetime="time.toISOString()">{{ timeText }}</time></td>
+    <td class="host">{{ entry.hostName || t('audit.noHost') }}</td>
+    <td class="command">
+      <p v-if="entry.invalidInput">{{ t('audit.invalidInput') }}</p>
+      <p v-else-if="entry.isInput" data-field="input">{{ t('inputapproval.audit.into') }}</p>
+      <button
+        type="button"
+        class="quiet"
+        name="toggle-entry"
+        :aria-expanded="isOpen"
+        @click="isOpen = !isOpen"
+      >
+        <WindowIcon :name="isOpen ? 'chevronDown' : 'chevronRight'" :size="14" />
+        <AuditCommand :parts="entry.parts" line />
+      </button>
+      <AuditEntryDetails v-if="isOpen" :entry="entry" />
+    </td>
+    <td class="decision" data-field="decision">{{ t(decisionKey) }}</td>
+    <td class="outcome">
       <span data-field="outcome">{{ t(outcomeKey) }}</span>
-      <span v-if="hasExitCode" data-field="exit-code">
+      <span
+        v-if="entry.exitCode !== null"
+        data-field="exit-code"
+        :class="{ failed: entry.exitCode !== 0 }"
+      >
         {{ t('audit.exitCode', { code: entry.exitCode }) }}
       </span>
-    </p>
-    <p v-if="entry.invalidInput">{{ t('audit.invalidInput') }}</p>
-    <p v-else-if="entry.isInput" data-field="input">{{ t('inputapproval.audit.into') }}</p>
-    <AuditCommand :parts="entry.parts" />
-    <p v-if="entry.cut">{{ t('audit.cut') }}</p>
-    <p v-if="entry.shared" data-field="shared">{{ t('audit.shared') }}</p>
-    <p class="origin">{{ t('audit.origin', { client: entry.clientId }) }}</p>
-    <p v-if="isInvalidSession" class="origin" data-field="session">{{ t('audit.invalidSession') }}</p>
-    <div v-else-if="entry.session.length" data-field="session">
-      <AuditCommand :parts="entry.session" />
-    </div>
-  </li>
+    </td>
+  </tr>
 </template>
 
 <style scoped>
-li {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-p {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-time,
-.origin {
-  color: var(--text-muted);
+td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--surface-selected);
   overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.time,
+p {
+  color: var(--text-muted);
+}
+
+button {
+  gap: 6px;
+  justify-content: start;
+  width: 100%;
+  min-width: 0;
+  min-height: 20px;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.outcome span {
+  display: block;
+}
+
+.failed {
+  color: var(--danger);
+}
+
+/* The width of narrowWindow in useSidebarStore.ts: each entry is two lines. */
+@media (max-width: 760px) {
+  tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--surface-selected);
+  }
+
+  td {
+    padding: 0;
+    border: 0;
+  }
+
+  .host {
+    font-weight: 600;
+  }
+
+  .command {
+    flex: 1 0 100%;
+    order: 1;
+    min-width: 0;
+  }
+
+  .outcome {
+    display: flex;
+    gap: 10px;
+  }
 }
 </style>
