@@ -54,3 +54,10 @@ test('goes with the terminal', async () => {
   screen.dispose()
   expect(layer()).toBeNull()
 })
+
+test('goes on after the shell wrote a space over a deleted character', async () => {
+  const { screen, print, shown } = await slowServerFixture()
+  await print('\b \b')
+  screen.paste('x')
+  expect(shown()).toBe('x')
+})

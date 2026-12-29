@@ -1,5 +1,6 @@
 import type { Component } from 'vue'
 import type { Host } from '../../types/hosts/host'
+import CommandHistorySection from '../commandhistory/CommandHistorySection.vue'
 import ForwardSettingsSection from '../forward/ForwardSettingsSection.vue'
 import HostKeySettings from '../hostkey/HostKeySettings.vue'
 import ShellIntegrationSection from '../shellintegration/ShellIntegrationSection.vue'
@@ -19,4 +20,5 @@ export const hostSettingsSections: readonly Component[] = [
   ForwardSettingsSection,
   HostKeySettings,
   ShellIntegrationSection,
+  CommandHistorySection,
 ]

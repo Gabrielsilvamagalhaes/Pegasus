@@ -17,6 +17,8 @@ interface PromptMark {
   kind: 'prompt'
   exitCode: number | null
   directory: string
+  /** Something was typed before the prompt, or nobody knows. It is then drawn with that. */
+  mayHaveInput?: boolean
 }
 
 /**

@@ -108,7 +108,7 @@ test('delivers the marks of a chunk, without the ones it does not know', () => {
     chunk: 'aGk=',
     marks: [
       { ...plain, kind: 'prompt', exitCode: 3, hasExitCode: true, directory: '/srv' },
-      { ...plain, kind: 'prompt' },
+      { ...plain, kind: 'prompt', mayHaveInput: true },
       { ...plain, kind: 'line_started' },
       { ...plain, kind: 'command_started' },
       { ...plain, kind: 'command_ended', exitCode: 1, hasExitCode: true },
@@ -117,8 +117,8 @@ test('delivers the marks of a chunk, without the ones it does not know', () => {
   })
   events.emit('terminal:output', { sessionId: 'one', chunk: 'aGk=', marks: null })
   const marks: CommandMark[] = [
-    { offset: 2, kind: 'prompt', exitCode: 3, directory: '/srv' },
-    { offset: 2, kind: 'prompt', exitCode: null, directory: '' },
+    { offset: 2, kind: 'prompt', exitCode: 3, directory: '/srv', mayHaveInput: false },
+    { offset: 2, kind: 'prompt', exitCode: null, directory: '', mayHaveInput: true },
     { offset: 2, kind: 'line_started' },
     { offset: 2, kind: 'command_started' },
     { offset: 2, kind: 'command_ended', exitCode: 1 },

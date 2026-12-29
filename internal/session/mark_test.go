@@ -149,3 +149,14 @@ func TestReadableDirectory(t *testing.T) {
 		}
 	}
 }
+
+// A prompt is only clean where the shell says so: 0 has input waiting, 2 cannot tell.
+func TestMarkOfAPromptTellsOfInputBeforeIt(t *testing.T) {
+	for state, want := range map[string]bool{"0": true, "1": false, "2": true} {
+		terminal, _ := agentTerminal(phaseIdle)
+		output := terminal.receiveMarked([]byte(markerText("A;"+state+";exit=0;dir=/", terminal.key)))
+		if len(output.marks) != 1 || output.marks[0].MayHaveInput != want {
+			t.Errorf("state %s: marks = %+v, want MayHaveInput %t", state, output.marks, want)
+		}
+	}
+}

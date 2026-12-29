@@ -1,5 +1,6 @@
 import type { BlockTexts } from '../../services/terminal/blocks/blockLayers'
 import { createCoalescedSender } from '../../services/terminal/coalescedSender'
+import type { UsedCommands } from '../../services/terminal/suggestions/drawSuggestion'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { OpenTerminalScreen, TerminalScreen } from '../../services/terminal/terminalScreen'
 import type { TerminalService } from '../../services/terminal/terminalService'
@@ -32,6 +33,8 @@ export interface TerminalStream {
 export interface TerminalComforts {
   clipboard: TerminalClipboard
   blockTexts: BlockTexts
+  /** Left out for a server without a history. */
+  commands?: UsedCommands
   onFontShortcut(shortcut: FontShortcut): void
   /** Told where the shell of a session is, at each prompt. Empty when that is not known. */
   onDirectory(id: TerminalSessionId, directory: string): void
@@ -130,10 +133,11 @@ export function useTerminalStream(
   comforts: TerminalComforts,
 ): TerminalStream {
   function attach(container: HTMLElement, id: TerminalSessionId): AttachedTerminal {
-    const { clipboard, blockTexts } = comforts
+    const { clipboard, blockTexts, commands } = comforts
     const screen = openScreen(container, {
       texts: blockTexts,
       onCopyOutput: (output) => copyText(output, clipboard),
+      commands,
     })
     sendUserActions(screen, service, id)
     handleShortcuts(screen, comforts)

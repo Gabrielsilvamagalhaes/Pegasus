@@ -18,6 +18,7 @@ export interface BackendMark {
   exitCode: number
   hasExitCode: boolean
   directory: string
+  mayHaveInput?: boolean
 }
 
 /** The functions Wails generates for TerminalService in internal/app. */
@@ -59,7 +60,7 @@ function toCommandMark(sent: BackendMark): CommandMark | null {
   const exitCode = sent.hasExitCode ? sent.exitCode : null
   switch (kind) {
     case 'prompt':
-      return { offset, kind, exitCode, directory }
+      return { offset, kind, exitCode, directory, mayHaveInput: sent.mayHaveInput ?? false }
     case 'command_ended':
       return { offset, kind, exitCode }
     case 'line_started':
