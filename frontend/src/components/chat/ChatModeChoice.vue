@@ -14,7 +14,7 @@ const props = defineProps<{ service: PolicyService; hostId: HostId; hostName: st
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { mode, canBeAutomatic, isSaving, failure, change } = useHostAgentMode(
+const { mode, isSaving, failure, change } = useHostAgentMode(
   props.service,
   toRef(props, 'hostId'),
 )
@@ -29,13 +29,6 @@ const isAsking = computed({
 })
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 
-function isUnavailable(option: AgentMode): boolean {
-  return option === 'automatic' && !canBeAutomatic.value
-}
-function noteOf(option: AgentMode): string {
-  const key = isUnavailable(option) ? 'unavailable' : `${option}.note`
-  return t(`chat.mode.${key}`, { host: props.hostName })
-}
 function onModePick(picked: AgentMode, close: () => void): void {
   close()
   if (picked === mode.value || isSaving.value) return
@@ -62,9 +55,8 @@ function onRisksAccept(): void {
         v-for="option in modes"
         :key="option"
         :title="t(`chat.mode.${option}.name`)"
-        :note="noteOf(option)"
+        :note="t(`chat.mode.${option}.note`, { host: hostName })"
         :checked="option === mode"
-        :unavailable="isUnavailable(option)"
         @pick="onModePick(option, close)"
       />
     </ChatChipMenu>

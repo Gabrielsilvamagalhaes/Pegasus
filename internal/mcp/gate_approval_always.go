@@ -43,7 +43,7 @@ func (a allowlistAnswers) Check(ctx context.Context, request approval.Request) e
 	if err != nil {
 		return err
 	}
-	_, err = chosen.WithLine(login.User, request.Text)
+	_, err = chosen.WithLine(request.Text)
 	return err
 }
 

@@ -12,14 +12,14 @@ import (
 
 // newTransferGate builds the gate of upload_file and download_file (issue #24).
 // The frontend calls nothing of it: the user answers through the approvals.
-func newTransferGate(deps dependencies) mcp.Gate {
+func newTransferGate(deps dependencies, approver mcp.Approver) mcp.Gate {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = ""
 	}
 	rules := transfer.NewPathRules(home, ownDirectories()...)
 	return mcp.NewTransferGate(deps.agentSessions, transfer.NewSessionRemotes(deps.registry),
-		transfer.NewLocalDisk(rules), deps.approvals)
+		transfer.NewLocalDisk(rules), approver)
 }
 
 // ownDirectories are what Pegasus keeps on this computer: the database, the

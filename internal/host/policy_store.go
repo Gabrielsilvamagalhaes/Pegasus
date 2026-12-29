@@ -14,7 +14,7 @@ import (
 
 const (
 	selectPolicy = `SELECT policy_level, policy_allowlist, address, port, user FROM hosts WHERE id = ?`
-	// updatePolicy only takes automatic for the user it was checked for, so a
+	// updatePolicy only takes automatic for the user it was chosen for, so a
 	// host that gets another one at this moment cannot slip through.
 	updatePolicy = `UPDATE hosts SET policy_level = ?1, policy_allowlist = ?2
 		WHERE id = ?3 AND (?1 <> 'automatic' OR user = ?4)`
@@ -30,32 +30,20 @@ const entrySeparator = "\n"
 //	if errors.Is(err, host.ErrLoginChanged) { askTheUser() }
 var ErrLoginChanged = errors.New("the host has another login by now")
 
-// AgentPolicy is the policy of a host as its settings show it.
-//
-//	shown, err := hosts.AgentPolicy(ctx, saved.ID)
-type AgentPolicy struct {
-	policy.Policy
-	// CanBeAutomatic is what policy.CanBeAutomatic says about the login user.
-	CanBeAutomatic bool `json:"canBeAutomatic"`
-}
-
 // AgentPolicy returns the policy as it is stored, which may not be valid when
 // something else wrote to the file. It fails with ErrNotFound when the host is
 // gone.
 //
 //	shown, err := hosts.AgentPolicy(ctx, saved.ID)
-func (r *Repository) AgentPolicy(ctx context.Context, id ID) (AgentPolicy, error) {
-	stored, login, err := r.readPolicy(ctx, id)
-	if err != nil {
-		return AgentPolicy{}, err
-	}
-	return AgentPolicy{Policy: stored, CanBeAutomatic: policy.CanBeAutomatic(login.User)}, nil
+func (r *Repository) AgentPolicy(ctx context.Context, id ID) (policy.Policy, error) {
+	stored, _, err := r.readPolicy(ctx, id)
+	return stored, err
 }
 
 // SessionPolicy returns the policy for a session that logged in to login. It
 // fails with ErrNotFound when the host is gone and with ErrLoginChanged when it
-// has another login by now: a root session must not run under the level its
-// host got as another user. No error holds the login.
+// has another login by now: what the user chose for one account on one server is
+// not for another. No error holds the login.
 //
 //	chosen, err := hosts.SessionPolicy(ctx, entry.HostID, login)
 func (r *Repository) SessionPolicy(ctx context.Context, id ID, login ssh.Target) (policy.Policy, error) {
@@ -70,8 +58,7 @@ func (r *Repository) SessionPolicy(ctx context.Context, id ID, login ssh.Target)
 }
 
 // SetAgentPolicy saves the policy, which counts from the next command on. It
-// fails with ErrNotFound, or with a *policy.Refusal for one that is not valid
-// or not possible for the login user.
+// fails with ErrNotFound, or with a *policy.Refusal for one that is not valid.
 //
 //	err := hosts.SetAgentPolicy(ctx, saved.ID, policy.Policy{Level: policy.ApproveAll})
 func (r *Repository) SetAgentPolicy(ctx context.Context, id ID, chosen policy.Policy) error {
@@ -80,7 +67,7 @@ func (r *Repository) SetAgentPolicy(ctx context.Context, id ID, chosen policy.Po
 	if err != nil {
 		return err
 	}
-	if err := chosen.ValidateFor(login.User); err != nil {
+	if err := chosen.Validate(); err != nil {
 		return err
 	}
 	return r.writePolicy(ctx, id, chosen, login.User)

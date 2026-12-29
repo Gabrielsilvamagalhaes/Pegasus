@@ -9,7 +9,7 @@ import (
 func ExamplePolicy_Allows() {
 	chosen := policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"ls", "wc", "docker ps"}}
 	for _, command := range []string{"ls -l /srv | wc -l", "docker ps", "docker rm web", "ls > files"} {
-		fmt.Println(command, chosen.Allows("deploy", command))
+		fmt.Println(command, chosen.Allows(command))
 	}
 	// Output:
 	// ls -l /srv | wc -l true
@@ -19,9 +19,9 @@ func ExamplePolicy_Allows() {
 }
 
 func ExamplePolicy_WithLine() {
-	extended, err := policy.Policy{Level: policy.Allowlist}.WithLine("deploy", "docker ps")
+	extended, err := policy.Policy{Level: policy.Allowlist}.WithLine("docker ps")
 	fmt.Println(extended.Allowlist, err)
-	fmt.Println(extended.Allows("deploy", "docker ps"), extended.Allows("deploy", "docker ps -a"))
+	fmt.Println(extended.Allows("docker ps"), extended.Allows("docker ps -a"))
 	// Output:
 	// [docker ps] <nil>
 	// true false

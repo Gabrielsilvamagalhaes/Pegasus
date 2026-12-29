@@ -118,7 +118,7 @@ func TestApprovalServiceShowsARequestAndAnswersIt(t *testing.T) {
 }
 
 func TestApprovalServiceTellsWhyAnAnswerCannotBeKept(t *testing.T) {
-	_, refusal := policy.Policy{Level: policy.ApproveAll}.WithLine("deploy", "make")
+	_, refusal := policy.Policy{Level: policy.ApproveAll}.WithLine("make")
 	for _, tc := range []struct {
 		cause       error
 		shown, sent ErrorCode

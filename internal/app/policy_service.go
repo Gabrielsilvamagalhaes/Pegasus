@@ -15,7 +15,7 @@ const codePolicyStorage ErrorCode = "policy.storage"
 
 // hostPolicies is the part of host.Repository this service uses.
 type hostPolicies interface {
-	AgentPolicy(ctx context.Context, id host.ID) (host.AgentPolicy, error)
+	AgentPolicy(ctx context.Context, id host.ID) (policy.Policy, error)
 	SetAgentPolicy(ctx context.Context, id host.ID, chosen policy.Policy) error
 }
 
@@ -37,10 +37,10 @@ func NewPolicyService(hosts hostPolicies) *PolicyService {
 // HostPolicy returns the policy of a host.
 //
 //	shown, err := service.HostPolicy(ctx, id)
-func (p *PolicyService) HostPolicy(ctx context.Context, id host.ID) (host.AgentPolicy, error) {
+func (p *PolicyService) HostPolicy(ctx context.Context, id host.ID) (policy.Policy, error) {
 	shown, err := p.hosts.AgentPolicy(ctx, id)
 	if err != nil {
-		return host.AgentPolicy{}, codeError(err, policyFailureCode)
+		return policy.Policy{}, codeError(err, policyFailureCode)
 	}
 	return shown, nil
 }
@@ -49,9 +49,9 @@ func (p *PolicyService) HostPolicy(ctx context.Context, id host.ID) (host.AgentP
 // returns it as stored.
 //
 //	saved, err := service.SetHostPolicy(ctx, id, policy.Policy{Level: policy.ApproveAll})
-func (p *PolicyService) SetHostPolicy(ctx context.Context, id host.ID, chosen policy.Policy) (host.AgentPolicy, error) {
+func (p *PolicyService) SetHostPolicy(ctx context.Context, id host.ID, chosen policy.Policy) (policy.Policy, error) {
 	if err := p.hosts.SetAgentPolicy(ctx, id, chosen); err != nil {
-		return host.AgentPolicy{}, codeError(err, policyFailureCode)
+		return policy.Policy{}, codeError(err, policyFailureCode)
 	}
 	slog.Info("host_policy_changed", "host_id", id, "level", chosen.Level, "entries", len(chosen.Allowlist))
 	return p.HostPolicy(ctx, id)

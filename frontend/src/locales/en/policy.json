@@ -12,17 +12,24 @@
     },
     "automatic": {
       "name": "All of them (auto mode)",
-      "hint": "The agent can change and delete anything this user can, and you are not asked, except about sudo and programs like it, and about a line that can build a command Pegasus does not see. A script can still run sudo without a question where that needs no password. Pegasus cannot tell an account that has the rights of root (uid 0) under another name."
+      "hint": "You are asked about nothing on this host: not about sudo, input or file transfers either. Changing the address, port or user of the host turns it off."
     }
   },
-  "automaticUnavailable": "Not available for this login user: it is root, or not a common account name of letters, digits, \"_\", \".\" and \"-\". A server can take a name such as \"root:x\" for root.",
   "autoMode": {
     "title": "Turn on auto mode for {host}?",
-    "meaning": "The agent will run commands on this host without waiting for you to approve them.",
+    "meaning": "The agent will do everything on this host without waiting for your approval, sudo and file transfers included.",
     "risks": {
       "changes": {
         "name": "It can break or delete things.",
         "text": "Anything this login can change, the agent can change at once, and Pegasus cannot undo it."
+      },
+      "root": {
+        "name": "It can act as root.",
+        "text": "It can use sudo, and Pegasus types the sudo password you saved for this host. One mistake can take down the whole server."
+      },
+      "files": {
+        "name": "It can copy files of this computer.",
+        "text": "It can upload files from here to the server and replace files here with others. Hidden files, keys and credentials stay off limits."
       },
       "misled": {
         "name": "It can be misled.",
@@ -31,13 +38,9 @@
       "secrets": {
         "name": "It can read secrets.",
         "text": "Keys, tokens and data that this login can read can end up in the conversation with the agent, or be sent elsewhere by a command."
-      },
-      "root": {
-        "name": "It can get further than this login.",
-        "text": "A script can run sudo without a question where that needs no password, and this login can have the rights of root under another name."
       }
     },
-    "stillAsks": "You are still asked about sudo and programs like it, lines that can hide a command, text typed into a running command, file transfers, and every command while you have the terminal.",
+    "stillYours": "You still type passwords that Pegasus cannot type, and the agent still asks before it works in a terminal you took over.",
     "stopping": "Stop agent refuses everything the agent asks for from then on, but a command that already started keeps running.",
     "starts": {
       "now": "Auto mode starts with the next command, for every agent on this host.",
@@ -55,7 +58,6 @@
     "invalid_level": "Invalid level \"{value}\": expected approve everything, allowlist or automatic.",
     "invalid_entry": "Invalid entry \"{value}\": expected a command name without a path, or a whole command, without quotes, variables, wildcards, pipes or other shell syntax.",
     "too_many_entries": "The allowlist has {value} entries: expected at most 100.",
-    "automatic_unavailable": "The agent cannot run everything without asking on this host: its login user is root, or not a common account name.",
     "line_without_effect": "This host asks about every command, so an entry in its allowlist would change nothing.",
     "line_not_plain": "An allowlist entry cannot stand for this command: it has quotes, a path as its name, variables, pipes, line ends or other shell syntax.",
     "line_runs_other_text": "It can run other commands, such as earlier ones, change what the next ones mean, or run as another user. The same line could do something else later.",

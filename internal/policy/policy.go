@@ -16,9 +16,7 @@
 package policy
 
 import (
-	"regexp"
 	"slices"
-	"strings"
 )
 
 // Level is how much an agent may do on a host without asking.
@@ -33,8 +31,8 @@ const (
 	// Allowlist asks about every command that is not on the list. It is the
 	// default.
 	Allowlist Level = "allowlist"
-	// Automatic asks about nothing but what MayHideCommand holds for. Only a login
-	// that CanBeAutomatic has it.
+	// Automatic is auto mode, where the user is asked about nothing. Allows still tells
+	// what MayHideCommand holds for apart: whoever answers for the user decides that.
 	Automatic Level = "automatic"
 )
 
@@ -43,37 +41,37 @@ const (
 //	chosen := policy.Policy{Level: policy.Allowlist, Allowlist: policy.DefaultAllowlist()}
 type Policy struct {
 	Level Level `json:"level"`
-	// Allowlist is kept at every level, and also counts for a login that is found
-	// with the level Automatic and cannot have it.
+	// Allowlist is kept at every level.
 	Allowlist []Entry `json:"allowlist"`
 }
 
-// Allows reports whether the command may run in a session of loginUser without
-// asking the user. It is about this exact text. A policy that is not valid
-// allows nothing.
+// Allows reports whether the command may run without asking the user. It is about this
+// exact text. A policy that is not valid allows nothing.
 //
-//	if chosen.Allows("deploy", "ls -la") { call.Decide(mcp.AllowedByPolicy) }
-func (p Policy) Allows(loginUser, command string) bool {
+//	if chosen.Allows("ls -la") { call.Decide(mcp.AllowedByPolicy) }
+func (p Policy) Allows(command string) bool {
 	switch {
 	case p.Validate() != nil || p.Level == ApproveAll:
 		return false
-	case p.isAutomaticFor(loginUser) && !MayHideCommand(command):
+	case p.IsAutomatic() && !MayHideCommand(command):
 		return true
 	default:
 		return p.lists(command)
 	}
 }
 
-func (p Policy) isAutomaticFor(loginUser string) bool {
-	return p.Level == Automatic && CanBeAutomatic(loginUser)
-}
+// IsAutomatic reports whether the user wants to be asked about nothing. A policy that is
+// not valid is not automatic.
+//
+//	if chosen.IsAutomatic() { answerForTheUser() }
+func (p Policy) IsAutomatic() bool { return p.Level == Automatic && p.Validate() == nil }
 
 // AsksForHidden reports whether the user is asked about a command although the host
 // is automatic, because of MayHideCommand. They should read why.
 //
-//	if chosen.AsksForHidden("deploy", "$x id") { explainWhy() }
-func (p Policy) AsksForHidden(loginUser, command string) bool {
-	return p.isAutomaticFor(loginUser) && MayHideCommand(command) && !p.Allows(loginUser, command)
+//	if chosen.AsksForHidden("$x id") { explainWhy() }
+func (p Policy) AsksForHidden(command string) bool {
+	return p.IsAutomatic() && MayHideCommand(command) && !p.Allows(command)
 }
 
 // lists reports whether the command is a line of the list, or whether every
@@ -93,20 +91,4 @@ func (p Policy) lists(command string) bool {
 		}
 	}
 	return true
-}
-
-// accountName is the form of a common account. SQLite repeats it in
-// 0014_policy.sql.
-var accountName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]*$`)
-
-// CanBeAutomatic reports whether a login may have the level Automatic: a common
-// account name other than root. It takes no other form, because sshd cuts
-// "root:x" at the colon and Debian's also "root/x" at the slash, and both log
-// in as root. An account with the rights of root and another name (uid 0)
-// cannot be told from here.
-//
-//	policy.CanBeAutomatic("deploy") // true
-//	policy.CanBeAutomatic("root:x") // false
-func CanBeAutomatic(loginUser string) bool {
-	return accountName.MatchString(loginUser) && !strings.EqualFold(loginUser, "root")
 }

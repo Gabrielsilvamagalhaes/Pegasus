@@ -50,14 +50,6 @@ test('follows the host, and knows nothing without one', async () => {
   expect(mode.value).toBeNull()
 })
 
-test('a level that the login cannot have counts as asking', async () => {
-  const service = new FakePolicyService()
-  service.canBeAutomatic = false
-  service.policies.a = { level: 'automatic', allowlist: [] }
-  const { mode, canBeAutomatic } = await modeOf(service)
-  expect([mode.value, canBeAutomatic.value]).toEqual(['asking', false])
-})
-
 test('reads the mode again when the editor of the hosts closes', async () => {
   const service = new FakePolicyService()
   const { mode } = await modeOf(service)
