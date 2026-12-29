@@ -20,6 +20,8 @@ const props = defineProps<{
   failureText: string
 }>()
 const emit = defineEmits<{ send: []; stop: [] }>()
+/** What else is chosen for the next message, beside its tab. */
+defineSlots<{ default?(): unknown }>()
 const draft = defineModel<string>('draft', { required: true })
 const choice = defineModel<ChatPlaceChoice>('choice', { required: true })
 
@@ -73,7 +75,13 @@ const roundButton = computed(() =>
         @keydown.enter="onFieldEnter"
       />
       <div class="under">
-        <ChatTabChoice v-model="choice" :options="options" :current="current" />
+        <ChatTabChoice
+          v-model="choice"
+          class="tab"
+          :options="options"
+          :current="current"
+        />
+        <slot />
         <!-- One button in one place: it keeps the focus when its meaning changes. -->
         <button
           type="button"
@@ -134,9 +142,15 @@ textarea {
 
 .under {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
   padding: 4px 6px 6px;
+}
+
+/* It gives way to the mode: a name can be cut, whether the agent asks cannot. */
+.tab {
+  flex: 1 1 0;
 }
 
 .round {

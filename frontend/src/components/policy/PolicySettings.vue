@@ -42,7 +42,12 @@ watch(() => JSON.stringify([props.host.user, props.host.address, props.host.port
         :disabled="!ready"
         @restore="restoreAllowlist"
       />
-      <AutoModeDialog v-model:open="isAsking" :host-name="host.name" @accept="accept" />
+      <AutoModeDialog
+        v-model:open="isAsking"
+        starts="onSave"
+        :host-name="host.name"
+        @accept="accept"
+      />
     </template>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
   </section>
