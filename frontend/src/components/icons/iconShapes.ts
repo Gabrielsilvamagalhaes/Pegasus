@@ -25,10 +25,13 @@ export const iconShapes = {
   leave: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9.5',
   link: 'M9 15 16.5 7.500M10.5 7.500h6v6',
   log: 'M5 6h14M5 12h14M5 18h8',
+  maximise: 'M6 6h12v12H6z',
+  minimise: 'M6 12h12',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   plus: 'M12 5v14M5 12h14',
   promptLine: 'm6 8 4 4-4 4M12.5 16H18',
   refresh: 'M19 12a7 7 0 1 1-2.100-5M19 4v4h-4',
+  restore: 'M5 9h10v10H5zM9 9V5h10v10h-4',
   search: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM16 16l4.5 4.5',
   send: 'M12 19V5M6 11l6-6 6 6',
   server:

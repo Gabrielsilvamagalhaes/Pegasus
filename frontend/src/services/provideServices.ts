@@ -1,4 +1,4 @@
-import { Browser, Clipboard, Events } from '@wailsio/runtime'
+import { Browser, Clipboard, Events, Window } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
 import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
@@ -80,6 +80,7 @@ import { createWailsUpdateService } from './update/wailsUpdateService'
 import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
 import { createLocalEditorShareStorage, editorShareStorageKey } from './window/editorShareStorage'
 import { createWailsLinkOpener, linkOpenerKey } from './window/linkOpener'
+import { createWailsWindowFrame, windowFrameKey } from './window/windowFrame'
 
 /**
  * Provides every service to the components. This is the only module that
@@ -99,6 +100,7 @@ export function provideServices(app: App): void {
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
+  app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))
   app.provide(linkOpenerKey, createWailsLinkOpener(Browser))
   app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))

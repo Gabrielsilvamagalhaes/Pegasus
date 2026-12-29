@@ -3,6 +3,10 @@
   "sidebar": "Show or hide the sidebar",
   "closeDialog": "Close",
   "uncover": "Hide the sidebar",
+  "minimise": "Minimise",
+  "maximise": "Maximise",
+  "restore": "Restore",
+  "close": "Close Pegasus",
   "views": {
     "title": "What the sidebar shows",
     "sessions": "Sessions",

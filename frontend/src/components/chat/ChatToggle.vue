@@ -39,7 +39,7 @@ watch(
 
 <style scoped>
 button {
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 10px;
 }
 

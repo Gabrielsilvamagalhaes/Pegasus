@@ -20,3 +20,11 @@ func TestPackageInstallsTheDesktopFileOfTheApplicationID(t *testing.T) {
 		t.Errorf("the package installs no %s, the .desktop file of application ID %q", want, id)
 	}
 }
+
+// The header of the interface is the title bar. With the one of the system over it,
+// the window had two.
+func TestMainWindowHasNoTitleBarOfTheSystem(t *testing.T) {
+	if options := mainWindowOptions(); !options.Frameless || options.Title != "Pegasus" {
+		t.Errorf("frameless = %t, title = %q; want a frameless window named Pegasus", options.Frameless, options.Title)
+	}
+}

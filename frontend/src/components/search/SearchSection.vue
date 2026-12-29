@@ -30,9 +30,10 @@ button {
   gap: 10px;
   justify-content: flex-start;
   min-width: 0;
-  min-height: 32px;
+  min-height: 28px;
   margin-right: auto;
   padding: 0 10px 0 13px;
+  border-color: transparent;
   background: var(--surface);
   color: var(--text-muted);
   font-weight: 400;
