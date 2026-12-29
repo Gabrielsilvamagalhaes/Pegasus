@@ -13,7 +13,7 @@ As an SSH client:
   and shows its exit code, those of the agent have a gold edge, and a button copies the output. For
   that it adds invisible marks to the prompt,
   which each saved host can turn off.
-- Logs in with a password or a private key file. Passwords and passphrases are saved in the system
+- Logs in with a password or a private key file, which you choose in the file dialog or type. Passwords and passphrases are saved in the system
   keyring or asked for on each connection, never written to a file. The key file is not copied.
 - Imports hosts from `~/.ssh/config`: name, address, port, user and key file. It follows `Include` and
   the defaults of `Host *`, and leaves out what stands under a `Match` other than `Match all`. It cannot
@@ -24,6 +24,11 @@ As an SSH client:
 - Forwards local ports, on `127.0.0.1`, while a session to the host is connected.
 - Shows the files of the server in the sidebar and opens text files of up to 2 MB in an editor over the
   terminal. It works over the session you have, with the permissions of your login and without `sudo`.
+- Shows the containers, images, volumes, networks and swarm of the server's Docker in a panel beside
+  the terminal, over the same session and without `sudo`. There you start, stop, restart and remove
+  containers, and open a shell or the logs of one in a tab. An agent cannot use such a tab until you
+  share it.
+- Shows an icon for each saved host: the logo of its system, or a symbol or an image you choose.
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
 

@@ -3,7 +3,7 @@ import { onMounted, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { HostFields } from '../../composables/hosts/useHostForm'
 
-/** `fields` is the form's reactive object, edited in place. */
+/** `fields` is the form's reactive object, edited in place. The icon goes before the name. */
 const props = defineProps<{ fields: HostFields }>()
 
 const { t } = useI18n()
@@ -14,10 +14,13 @@ onMounted(() => firstInput.value?.focus())
 </script>
 
 <template>
-  <label>
-    {{ t('hosts.form.name') }}
-    <input ref="firstInput" v-model="inputs.name" name="host-name" spellcheck="false" />
-  </label>
+  <div class="identity">
+    <slot name="icon" />
+    <label>
+      {{ t('hosts.form.name') }}
+      <input ref="firstInput" v-model="inputs.name" name="host-name" spellcheck="false" />
+    </label>
+  </div>
   <div class="endpoint">
   <label>
     {{ t('hosts.form.address') }}
@@ -43,6 +46,17 @@ label {
   display: grid;
   gap: 6px;
   color: var(--text-muted);
+}
+
+.identity {
+  position: relative;
+  display: flex;
+  gap: 12px;
+}
+
+.identity label {
+  flex: 1;
+  min-width: 0;
 }
 
 .endpoint {

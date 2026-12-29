@@ -29,6 +29,10 @@ type Connection interface {
 	// is starting closes the whole connection, and so does a server that takes
 	// too long, which is reported as ErrShellTimeout.
 	OpenShell(ctx context.Context, size WindowSize) (Shell, error)
+	// OpenProgram starts command on a new PTY beside the shell. Closing the program
+	// kills it and leaves this connection open, which ends it too. Unlike OpenShell,
+	// it leaves the connection open when ctx ends (pull request #84).
+	OpenProgram(ctx context.Context, command string, size WindowSize) (Program, error)
 	// DialTCP asks the server to open a TCP connection to remote and carries it
 	// over this connection. It returns when ctx ends, and the returned
 	// connection ends with this one (issue #25).
@@ -70,7 +74,7 @@ func (c *clientConnection) startShell(size WindowSize) (Shell, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open session channel: %w", err)
 	}
-	shell, err := startShell(channel, size)
+	shell, err := startShell(channel, size, channel.Shell)
 	if err != nil {
 		_ = channel.Close()
 		return nil, err

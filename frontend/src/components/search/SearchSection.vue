@@ -31,6 +31,7 @@ button {
   justify-content: flex-start;
   min-width: 0;
   min-height: 28px;
+  overflow: hidden;
   margin-right: auto;
   padding: 0 10px 0 13px;
   border-color: transparent;
@@ -49,6 +50,12 @@ span {
 
 kbd {
   font: 400 12px / 1.4 var(--font-terminal);
+}
+
+@media (max-width: 1000px) {
+  kbd {
+    display: none;
+  }
 }
 
 /* The width of narrowWindow in useSidebarStore.ts. */

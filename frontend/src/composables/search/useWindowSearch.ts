@@ -58,8 +58,8 @@ function useTabResults(): () => SearchResult[] {
     store.tabs.map((tab) => ({
       key: tab.tabId,
       icon: 'terminal',
-      title: tab.label || targetText(tab),
-      detail: tab.label ? targetText(tab) : '',
+      title: tab.program?.name || tab.label || targetText(tab),
+      detail: tab.label || tab.program ? targetText(tab) : '',
       notes: [t('search.openTab')],
       run: () => store.activate(tab.tabId),
     }))

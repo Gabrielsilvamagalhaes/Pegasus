@@ -56,6 +56,8 @@ type dependencies struct {
 	updates         *UpdateService
 	chats           *chat.Conversations
 	files           *FilesService
+	keyDialog       keyFileDialog
+	hostIcons       *HostIconService
 	// usedCommands is what the user ran on each host.
 	usedCommands *commandhistory.Repository
 }
@@ -63,13 +65,9 @@ type dependencies struct {
 // composeDependencies builds the core objects, in dependency order. version is
 // the one of this build, empty in a development build.
 func composeDependencies(wails *application.App, version string) dependencies {
-	deps := dependencies{notifier: NewDesktopNotifier(notifications.New())}
+	deps := dependencies{notifier: NewDesktopNotifier(notifications.New()), keyDialog: wailsKeyFileDialog{wails}}
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
-	database := sqlitedb.New(sqlitedb.DefaultPath(),
-		host.Migrations(), commandhistory.Migrations(),
-		forward.Migrations(), chat.Migrations(),
-		ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
-	)
+	database := newDatabase()
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
 	deps.hostKeyPrompt = newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
@@ -77,12 +75,22 @@ func composeDependencies(wails *application.App, version string) dependencies {
 	deps.registry = session.NewRegistry(dialer, deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
+	deps.hostIcons = composeHostIcons(wails, deps.registry, deps.hosts)
 	deps.closeGuard, deps.files = guardWindowClose(wails, deps.registry), composeWailsFiles(wails, deps.registry)
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
 	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
 	return deps
+}
+
+// newDatabase returns the database of the user with the tables of every package.
+func newDatabase() *sqlitedb.Database {
+	return sqlitedb.New(sqlitedb.DefaultPath(),
+		host.Migrations(), commandhistory.Migrations(),
+		forward.Migrations(), chat.Migrations(),
+		ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
+	)
 }
 
 // composeCredentials builds where the credentials of saved hosts come from:
@@ -126,15 +134,14 @@ func composeAgentBridge(
 // boundServices lists every service the frontend can call.
 func boundServices(deps dependencies) []application.Service {
 	return []application.Service{
-		application.NewService(composeTerminalService(deps)),
-		application.NewService(deps.closeGuard),
+		application.NewService(composeTerminalService(deps)), application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
 		application.NewService(NewHostImportService(userSSHConfig(), deps.hosts)),
-		application.NewService(composeBridgeService(deps)), application.NewService(deps.forwards), application.NewService(deps.files),
+		application.NewService(composeBridgeService(deps)), application.NewService(deps.forwards), application.NewService(deps.files), application.NewService(deps.hostIcons),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
-		application.NewService(NewKeyAuthService(deps.hosts)), application.NewService(NewHostTrialService(deps.hostTrials)),
+		application.NewService(NewKeyAuthService(deps.hosts, session.NewDiskKeyFiles(), deps.keyDialog)), application.NewService(NewHostTrialService(deps.hostTrials)),
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
 		application.NewService(NewControlService(deps.agentSessions)),
 		application.NewService(composeAgentClients(deps)),
@@ -143,7 +150,8 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(NewCommandHistoryService(deps.usedCommands)),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)), application.NewService(deps.updates),
-		application.NewService(deps.sudo), application.NewService(deps.notifier),
+		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry}, deps.registry, deps.agentSessions)),
+		application.NewService(deps.notifier),
 	}
 }
 
@@ -180,10 +188,16 @@ func registerEvents() {
 	application.RegisterEvent[session.ControlState]("session:control-changed")
 	application.RegisterEvent[session.CommandWaiting]("session:command-waiting")
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
-	application.RegisterEvent[application.Void]("agentclients:changed")
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
-	application.RegisterEvent[application.Void](updateChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
+	registerNews()
+}
+
+// registerNews declares the events that carry nothing: something is to be read again.
+func registerNews() {
+	application.RegisterEvent[application.Void]("agentclients:changed")
+	application.RegisterEvent[application.Void](updateChanged)
+	application.RegisterEvent[application.Void](hostIconsChanged)
 }
 
 // userKnownHosts holds the keys the user confirmed with ssh (issue #31).

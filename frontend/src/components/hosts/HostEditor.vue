@@ -10,6 +10,7 @@ import { hostTrialServiceKey } from '../../services/hosttrial/hostTrialService'
 import { injectRequired } from '../../services/injectRequired'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import type { Host, HostDetails } from '../../types/hosts/host'
+import HostIconField from '../hosticons/HostIconField.vue'
 import HostEditorHeader from './HostEditorHeader.vue'
 import HostFieldInputs from './HostFieldInputs.vue'
 import { hostAccessSections, hostFormSections, hostPolicySections } from './hostFormSections'
@@ -35,6 +36,7 @@ const { fields, saved, saving, failure, section, submit, candidate } = useHostFo
   props.host,
   (id, details) => store.save(service, id, details),
   props.draft,
+  onFormInput,
 )
 provide(hostFormSectionKey, section)
 const trial = useHostTrial(injectRequired(hostTrialServiceKey), candidate)
@@ -75,7 +77,9 @@ async function onHostSubmit(): Promise<void> {
           <!-- novalidate: the backend names the received value, the browser would not. -->
           <form :id="formId" novalidate @submit.prevent="onHostSubmit">
             <h2>{{ t('hosts.form.connection') }}</h2>
-            <HostFieldInputs :fields="fields" />
+            <HostFieldInputs :fields="fields">
+              <template #icon><HostIconField :host="saved" /></template>
+            </HostFieldInputs>
             <component :is="extra" v-for="(extra, index) in formSections" :key="index" :host="saved" />
           </form>
           <!-- What is typed here is not of this form. -->

@@ -50,3 +50,16 @@ test('the bar of the session has the whole path', async () => {
   await nextTick()
   expect(wrapper.find('.directory').text()).toBe('/srv/app/current')
 })
+
+test('a tab of a container says what runs there and why it ended', () => {
+  const program = { kind: 'docker-logs', name: 'redis' } as const
+  const live = mount(TabDetail, { props: { tab: { ...tab, program } }, ...plugins() })
+  expect(live.text()).toBe('Logs on web-1')
+  const ended = mount(SessionBar, {
+    props: { tab: { ...tab, program, endReason: 'exited' }, actions: [] },
+    shallow: true,
+    ...plugins(),
+  })
+  expect(ended.text()).toContain('redis')
+  expect(ended.get('.ended').text()).toBe('The logs ended.')
+})

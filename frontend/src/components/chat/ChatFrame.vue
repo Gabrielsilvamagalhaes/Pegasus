@@ -30,10 +30,10 @@ function onHandleDoubleClick(): void {
 <template>
   <aside
     ref="frame"
-    class="chat"
+    class="side-panel"
     :class="{ dragging: isDragging }"
     :aria-label="t('chat.title')"
-    :style="{ '--chat-width': `${chat.width}px` }"
+    :style="{ '--side-width': `${chat.width}px` }"
   >
     <!-- A drag marks no text: the selection would begin with mousedown. -->
     <!-- biome-ignore lint/a11y/useSemanticElements: an hr cannot be moved -->
@@ -59,25 +59,8 @@ function onHandleDoubleClick(): void {
   </aside>
 </template>
 
+<style scoped src="../window/sidePanel.css"></style>
 <style scoped>
-/* The terminal keeps its least width: see .main in WindowShell.vue. */
-.chat {
-  position: relative;
-  flex: 0 1 var(--chat-width);
-  min-width: 0;
-  margin: 0 8px 8px 0;
-}
-
-.content {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
 /* In the gap between the terminal and the chat, and a little over both. */
 .handle {
   position: absolute;
@@ -105,31 +88,8 @@ function onHandleDoubleClick(): void {
   outline: none;
 }
 
-/* Over the terminal, which would get too narrow beside it. */
-@media (max-width: 1000px) {
-  .chat {
-    position: absolute;
-    z-index: 40;
-    inset: 0 0 0 auto;
-    width: var(--chat-width);
-    max-width: calc(100% - 48px);
-    box-shadow: -8px 0 24px rgb(18 22 31 / 60%);
-  }
-}
-
 /* The width of narrowWindow in useSidebarStore.ts. */
 @media (max-width: 760px) {
-  .chat {
-    width: 100%;
-    max-width: none;
-    margin: 0;
-  }
-
-  .content {
-    border-width: 1px 0 0;
-    border-radius: 0;
-  }
-
   .handle {
     display: none;
   }

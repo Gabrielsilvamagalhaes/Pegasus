@@ -12,6 +12,7 @@ async function readPolicy(service = new FakePolicyService()) {
     onSaved: (hook: HostSavedHook) => hooks.push(hook),
     beforeSave: () => {},
     describeLogin: () => {},
+    noteChange: () => {},
   }
   const policy = useHostPolicy(service, form, 'a')
   expect(policy.ready.value).toBe(false)

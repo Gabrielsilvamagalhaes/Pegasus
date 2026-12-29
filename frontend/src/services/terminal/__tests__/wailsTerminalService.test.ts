@@ -17,6 +17,7 @@ const backendSession: BackendSession = {
   port: 22,
   user: 'root',
   opener: 'agent',
+  program: { kind: '', name: '' },
 }
 
 class FakeTerminalBindings implements TerminalBindings {
@@ -141,5 +142,16 @@ test('lists sessions and reports the ones opened', async () => {
   service.onOpened((session) => opened.push(`${session.sessionId} ${session.opener}`))
   events.emit('session:opened', backendSession)
   expect(opened).toEqual(['one agent'])
-  expect(await service.listSessions()).toEqual([backendSession])
+  const { program, ...own } = backendSession
+  expect(await service.listSessions()).toEqual([own])
+  expect(program.kind).toBe('')
+})
+
+test('tells what a session runs in place of a login shell', async () => {
+  const { events, service } = createFixture()
+  const program = { kind: 'docker-shell', name: 'redis' }
+  const opened: unknown[] = []
+  service.onOpened((session) => opened.push(session.program))
+  events.emit('session:opened', { ...backendSession, program })
+  expect(opened).toEqual([program])
 })

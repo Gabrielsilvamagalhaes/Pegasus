@@ -1,0 +1,100 @@
+/** What matters of the state of a container. */
+export type ContainerCondition = 'running' | 'stopped' | 'failing'
+
+/** One container of a server. */
+export interface Container {
+  id: string
+  name: string
+  image: string
+  condition: ContainerCondition
+  /** Whether it has a process, also a failing one. */
+  isUp: boolean
+  /** What Docker says, such as "Up 6 days". */
+  status: string
+  /** The ones open on the server, such as "127.0.0.1:8080 → 80/tcp". */
+  ports: string[]
+  networks: string[]
+  /** Names of volumes and folders of the server. */
+  volumes: string[]
+  /** The one of Docker Compose, empty for none, and where it is. */
+  project: string
+  folder: string
+}
+
+/** The versions, where `compose` is empty without Docker Compose, and the containers. */
+export interface DockerOverview {
+  engine: string
+  compose: string
+  containers: Container[]
+}
+
+/** One image. `usedBy` counts containers. */
+export interface DockerImage {
+  id: string
+  repository: string
+  tag: string
+  size: string
+  usedBy: number
+}
+
+/** The images and what they take, empty when Docker took too long to say. */
+export interface DockerImages {
+  images: DockerImage[]
+  size: string
+}
+
+/** One volume and the names of the containers with it. */
+export interface DockerVolume {
+  name: string
+  driver: string
+  folder: string
+  usedBy: string[]
+}
+
+/** One network. `usedBy` counts containers. */
+export interface DockerNetwork {
+  name: string
+  driver: string
+  subnets: string[]
+  /** Docker made it for itself. */
+  isBuiltIn: boolean
+  usedBy: number
+}
+
+/** One server of a swarm. `managerStatus` is empty for a worker. */
+export interface SwarmNode {
+  name: string
+  address: string
+  state: string
+  availability: string
+  managerStatus: string
+}
+
+/** One service of a swarm and how many of its tasks run. */
+export interface SwarmService {
+  name: string
+  image: string
+  /** Runs once on each node. */
+  isGlobal: boolean
+  running: string
+  wanted: string
+  ports: string[]
+}
+
+/** What a server knows of its swarm. Only a manager knows the nodes and the services. */
+export interface DockerSwarm {
+  role: 'none' | 'worker' | 'manager'
+  nodes: SwarmNode[]
+  services: SwarmService[]
+  managers: string[]
+}
+
+/** What the user does to containers. */
+export type ContainerAction = 'start' | 'stop' | 'restart' | 'remove'
+
+/** What opens in a tab of its own. */
+export type ContainerProgram = 'shell' | 'logs'
+
+/** The parts of the panel. */
+export const dockerViews = ['containers', 'images', 'volumes', 'networks', 'swarm'] as const
+export type DockerView = (typeof dockerViews)[number]

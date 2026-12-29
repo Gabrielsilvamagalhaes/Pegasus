@@ -2,6 +2,7 @@ import type { CommandMark } from '../../types/terminal/commandMark'
 import type {
   LiveSession,
   PasswordLogin,
+  TabProgram,
   TerminalEndReason,
   TerminalSize,
 } from '../../types/terminal/terminal'
@@ -9,7 +10,11 @@ import { decodeBase64, encodeBase64 } from './base64'
 import type { TerminalService } from './terminalService'
 
 /** A registered session as the backend sends it: session.Entry in Go. */
-export type BackendSession = Omit<LiveSession, 'opener'> & { opener: string }
+export type BackendSession = Omit<LiveSession, 'opener' | 'program'> & {
+  opener: string
+  /** With an empty kind for a login shell. */
+  program: { kind: string; name: string }
+}
 
 /** A mark as the backend sends it: session.Mark in Go. */
 export interface BackendMark {
@@ -50,8 +55,14 @@ export interface TerminalEventSource {
   ): () => void
 }
 
-function toLiveSession(sent: BackendSession): LiveSession {
-  return { ...sent, opener: sent.opener === 'agent' ? 'agent' : 'user' }
+function toTabProgram({ kind, name }: BackendSession['program']): TabProgram | undefined {
+  return kind === 'docker-shell' || kind === 'docker-logs' ? { kind, name } : undefined
+}
+
+function toLiveSession({ program, ...sent }: BackendSession): LiveSession {
+  const session: LiveSession = { ...sent, opener: sent.opener === 'agent' ? 'agent' : 'user' }
+  const runs = toTabProgram(program)
+  return runs ? { ...session, program: runs } : session
 }
 
 /** Leaves out a mark it does not know: the output it came with must get through. */

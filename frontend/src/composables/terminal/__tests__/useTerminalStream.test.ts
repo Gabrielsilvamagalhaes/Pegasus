@@ -6,6 +6,7 @@ import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTe
 import { fakeBlockTexts } from '../../../services/terminal/blocks/__tests__/FakeBlockSurroundings'
 import type { BlockSurroundings } from '../../../services/terminal/blocks/drawCommandBlocks'
 import type { CommandMark } from '../../../types/terminal/commandMark'
+import type { TerminalSize } from '../../../types/terminal/terminal'
 import { type FontShortcut, outputWindowBytes, useTerminalStream } from '../useTerminalStream'
 
 function attachFixture() {
@@ -15,6 +16,7 @@ function attachFixture() {
   const fontShortcuts: FontShortcut[] = []
   const onFontShortcut = (shortcut: FontShortcut) => fontShortcuts.push(shortcut)
   const directories: string[] = []
+  const sizes: TerminalSize[] = []
   const surroundings: BlockSurroundings[] = []
   const openScreen = (_: HTMLElement, blocks: BlockSurroundings) => {
     surroundings.push(blocks)
@@ -25,9 +27,10 @@ function attachFixture() {
     blockTexts: fakeBlockTexts,
     onFontShortcut,
     onDirectory: (id, directory) => directories.push(`${id} ${directory}`),
+    onSize: (size) => sizes.push(size),
   })
   const attached = stream.attach(document.createElement('div'), service.sessionId)
-  return { service, screen, clipboard, fontShortcuts, directories, surroundings, attached }
+  return { service, screen, clipboard, fontShortcuts, directories, sizes, surroundings, attached }
 }
 
 test('grants a window up front and then what the screen consumed', async () => {
@@ -61,13 +64,14 @@ test('copies the output of a block, and never an empty one', async () => {
 })
 
 test('sends typed text and new sizes to the session', () => {
-  const { service, screen, attached } = attachFixture()
+  const { service, screen, sizes, attached } = attachFixture()
   screen.type('ls\r')
   screen.resizeTo({ columns: 120, rows: 40 })
   attached.focus()
   attached.setFontSize(18)
   expect(service.typed).toEqual(['ls\r'])
   expect(service.sizes).toEqual([{ columns: 120, rows: 40 }])
+  expect(sizes).toEqual(service.sizes)
   expect([screen.focused, screen.fontSize]).toEqual([true, 18])
 })
 

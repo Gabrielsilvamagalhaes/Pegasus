@@ -9,8 +9,10 @@ import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagal
 import * as commandHistoryBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandhistoryservice'
 import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
+import * as dockerBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/dockerservice'
 import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
+import * as hostIconBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hosticonservice'
 import * as hostImportBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostimportservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
@@ -44,12 +46,17 @@ import { commandStatusServiceKey } from './commandstatus/commandStatusService'
 import { createWailsCommandStatusService } from './commandstatus/wailsCommandStatusService'
 import { credentialServiceKey } from './credentials/credentialService'
 import { createWailsCredentialService } from './credentials/wailsCredentialService'
+import { dockerServiceKey } from './docker/dockerService'
+import { createWailsDockerService } from './docker/wailsDockerService'
 import { loadCodeMirrorKit } from './files/codemirror/loadCodeMirrorKit'
 import { editorKitKey } from './files/editorKit'
 import { filesServiceKey } from './files/filesService'
 import { createWailsFilesService } from './files/wailsFilesService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
+import { drawIconImage } from './hosticons/drawIconImage'
+import { hostIconServiceKey } from './hosticons/hostIconService'
+import { createWailsHostIconService } from './hosticons/wailsHostIconService'
 import { hostImportServiceKey } from './hostimport/hostImportService'
 import { createWailsHostImportService } from './hostimport/wailsHostImportService'
 import { hostKeyServiceKey } from './hostkey/hostKeyService'
@@ -99,6 +106,7 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(dockerServiceKey, createWailsDockerService(dockerBindings))
   app.provide(hostImportServiceKey, createWailsHostImportService(hostImportBindings))
   app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))
   app.provide(editorKitKey, loadCodeMirrorKit)
@@ -130,6 +138,10 @@ export function provideServices(app: App): void {
   app.provide(policyServiceKey, createWailsPolicyService(policyBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
+  app.provide(
+    hostIconServiceKey,
+    createWailsHostIconService(hostIconBindings, Events, drawIconImage),
+  )
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
   app.provide(hostTrialServiceKey, createWailsHostTrialService(hostTrialBindings))
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))

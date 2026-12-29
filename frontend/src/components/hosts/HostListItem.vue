@@ -2,11 +2,18 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { targetText } from '../../composables/hosts/hostSearch'
+import type { ShownHostIcon } from '../../types/hosticons/hostIcon'
 import type { Host } from '../../types/hosts/host'
 import AllowedHostMark from '../agentaccess/AllowedHostMark.vue'
+import HostIconMark from '../hosticons/HostIconMark.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 
-const props = defineProps<{ host: Host; agentAllowed: boolean; current: boolean }>()
+const props = defineProps<{
+  host: Host
+  icon: ShownHostIcon
+  agentAllowed: boolean
+  current: boolean
+}>()
 const emit = defineEmits<{ connect: []; edit: []; delete: [] }>()
 
 const { t } = useI18n()
@@ -36,6 +43,7 @@ function onConfirmDeleteClick(): void {
       :title="t('hosts.list.connect', { target: targetText(host) })"
       @click="emit('connect')"
     >
+      <HostIconMark :shown="icon" />
       <strong>{{ host.name }}</strong>
       <span class="tags">{{ host.tags.join(', ') }}</span>
       <AllowedHostMark v-if="agentAllowed" />
@@ -84,6 +92,7 @@ li:hover {
 .connect {
   display: flex;
   gap: 10px;
+  align-items: center;
   width: 100%;
   min-height: 32px;
   padding: 0 12px;

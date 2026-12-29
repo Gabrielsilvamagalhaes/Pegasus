@@ -1,0 +1,56 @@
+{
+  "field": "Icon",
+  "choose": "Choose the icon",
+  "automatic": "Automatic",
+  "readFrom": "{system}, read from the server",
+  "notReadYet": "Read from the server when you connect",
+  "systemsTitle": "Systems",
+  "symbolsTitle": "Symbols",
+  "tint": "Color of the symbols",
+  "image": "Choose an image…",
+  "imageHint": "PNG or SVG, up to 1 MB",
+  "systems": {
+    "ubuntu": "Ubuntu",
+    "debian": "Debian",
+    "alpine": "Alpine Linux",
+    "arch": "Arch Linux",
+    "fedora": "Fedora",
+    "redhat": "Red Hat",
+    "rocky": "Rocky Linux",
+    "almalinux": "AlmaLinux",
+    "opensuse": "openSUSE",
+    "nixos": "NixOS",
+    "raspberrypi": "Raspberry Pi",
+    "proxmox": "Proxmox",
+    "freebsd": "FreeBSD",
+    "linux": "Linux",
+    "docker": "Docker",
+    "kubernetes": "Kubernetes"
+  },
+  "symbols": {
+    "server": "Server",
+    "database": "Database",
+    "globe": "Web",
+    "shield": "Gateway",
+    "box": "Container",
+    "cloud": "Cloud",
+    "chip": "Device",
+    "home": "Home"
+  },
+  "tints": {
+    "white": "White",
+    "teal": "Teal",
+    "green": "Green",
+    "violet": "Violet",
+    "pink": "Pink",
+    "sand": "Sand"
+  },
+  "errors": {
+    "invalid": "This icon cannot be saved. Choose another one.",
+    "storage": "The icons of the hosts could not be read or saved: {detail}",
+    "dialog": "The window to choose a file did not open: {detail}",
+    "not_image": "This file is not a PNG or SVG image.",
+    "large_file": "This image is larger than 1 MB. Choose a smaller one.",
+    "read_file": "The image could not be read: {detail}"
+  }
+}

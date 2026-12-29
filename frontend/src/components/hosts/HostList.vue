@@ -2,10 +2,13 @@
 import { computed, inject, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAllowedHosts } from '../../composables/agentaccess/useAllowedHosts'
+import { useHostIcons } from '../../composables/hosticons/useHostIcons'
 import { useFailureText } from '../../composables/useFailureText'
 import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
+import { hostIconServiceKey } from '../../services/hosticons/hostIconService'
 import { hostServiceKey } from '../../services/hosts/hostService'
 import { injectRequired } from '../../services/injectRequired'
+import { useHostIconStore } from '../../stores/hosticons/useHostIconStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import type { HostId } from '../../types/hosts/host'
 import HostImportDialog from '../hostimport/HostImportDialog.vue'
@@ -17,6 +20,8 @@ const { t } = useI18n()
 const textOf = useFailureText()
 const service = injectRequired(hostServiceKey)
 const store = useHostStore()
+const icons = useHostIconStore()
+useHostIcons(injectRequired(hostIconServiceKey))
 // Optional, as in AgentAccessSection.vue: without it no host is marked.
 const access = inject(agentAccessServiceKey, null)
 const allowed = access ? useAllowedHosts(access) : shallowRef<ReadonlySet<HostId>>(new Set())
@@ -64,6 +69,7 @@ onMounted(() => store.load(service))
         v-for="host in store.visibleHosts"
         :key="host.id"
         :host="host"
+        :icon="icons.iconOf(host.id)"
         :agent-allowed="allowed.has(host.id)"
         :current="store.editing?.host?.id === host.id"
         @connect="store.requestConnect(host)"

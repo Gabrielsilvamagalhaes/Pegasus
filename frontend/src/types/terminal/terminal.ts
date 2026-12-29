@@ -30,12 +30,20 @@ export interface PasswordLogin extends TerminalTarget {
 /** Who asked for a session. */
 export type SessionOpener = 'user' | 'agent'
 
+/** What a tab runs in place of the login shell, and the title it has because of that. */
+export interface TabProgram {
+  kind: 'docker-shell' | 'docker-logs'
+  name: string
+}
+
 /** A session the backend has registered. `hostId` and `label` may be empty. */
 export interface LiveSession extends TerminalTarget {
   sessionId: TerminalSessionId
   hostId: string
   label: string
   opener: SessionOpener
+  /** Left out for a login shell. */
+  program?: TabProgram
 }
 
 /** Why a session ended. Each value has a message under `terminal.ended`. */

@@ -38,6 +38,8 @@ export interface TerminalComforts {
   onFontShortcut(shortcut: FontShortcut): void
   /** Told where the shell of a session is, at each prompt. Empty when that is not known. */
   onDirectory(id: TerminalSessionId, directory: string): void
+  /** Told each size that a terminal takes. */
+  onSize(size: TerminalSize): void
 }
 
 function concatBytes(first: Uint8Array, second: Uint8Array): Uint8Array {
@@ -56,6 +58,7 @@ function sendUserActions(
   screen: TerminalScreen,
   service: TerminalService,
   id: TerminalSessionId,
+  onSize: TerminalComforts['onSize'],
 ): void {
   screen.onInput(
     createCoalescedSender<Uint8Array>({
@@ -64,13 +67,15 @@ function sendUserActions(
       onFailure: logCallFailure,
     }),
   )
-  screen.onResize(
-    createCoalescedSender<TerminalSize>({
-      merge: (_, latest) => latest,
-      send: (size) => service.resize(id, size),
-      onFailure: logCallFailure,
-    }),
-  )
+  const sendSize = createCoalescedSender<TerminalSize>({
+    merge: (_, latest) => latest,
+    send: (size) => service.resize(id, size),
+    onFailure: logCallFailure,
+  })
+  screen.onResize((size) => {
+    onSize(size)
+    sendSize(size)
+  })
 }
 
 function copyText(text: string, clipboard: TerminalClipboard): void {
@@ -139,7 +144,7 @@ export function useTerminalStream(
       onCopyOutput: (output) => copyText(output, clipboard),
       commands,
     })
-    sendUserActions(screen, service, id)
+    sendUserActions(screen, service, id, comforts.onSize)
     handleShortcuts(screen, comforts)
     return attachedTerminal(screen, receiveOutput(screen, service, id, comforts))
   }

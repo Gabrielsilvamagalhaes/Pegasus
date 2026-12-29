@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
+import SystemLogo from '../icons/SystemLogo.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import { type TabExtension, tabActionEntries } from '../tabs/tabExtensions'
 import FontSizeButtons from './FontSizeButtons.vue'
@@ -22,10 +23,19 @@ const directories = useSessionDirectoryStore()
 const directory = computed(() =>
   props.tab.endReason ? '' : directories.directoryOf(props.tab.sessionId),
 )
+const endedText = computed(() => {
+  const { program, endReason } = props.tab
+  if (program && endReason === 'exited') return t(`docker.tab.ended.${program.kind}`)
+  return endReason ? t(`terminal.ended.${endReason}`) : ''
+})
 </script>
 
 <template>
   <div class="bar">
+    <span v-if="tab.program" class="fact program" :title="t('docker.tab.container')">
+      <SystemLogo name="docker" :size="14" />
+      <span class="value">{{ tab.program.name }}</span>
+    </span>
     <span class="fact" :title="t('terminal.session.connectedAs', { target })">
       <WindowIcon name="user" :size="14" />
       <span class="value">{{ address }}</span>
@@ -34,9 +44,7 @@ const directory = computed(() =>
       <WindowIcon name="folder" :size="14" />
       <span class="value">{{ directory }}</span>
     </span>
-    <span v-if="tab.endReason" class="ended" role="status">
-      {{ t(`terminal.ended.${tab.endReason}`) }}
-    </span>
+    <span v-if="endedText" class="ended" role="status">{{ endedText }}</span>
     <span class="space" />
     <component :is="action" v-for="(action, index) in actions" :key="index" :tab="tab" />
     <FontSizeButtons />
@@ -86,6 +94,11 @@ const directory = computed(() =>
   padding: 0 10px;
   border-radius: 7px;
   background: var(--surface-selected);
+}
+
+/* Who is connected gives way before what runs here. */
+.program {
+  flex-shrink: 0.2;
 }
 
 .leave {

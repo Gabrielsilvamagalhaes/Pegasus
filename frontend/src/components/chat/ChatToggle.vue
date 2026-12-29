@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { nextTick, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 const { t } = useI18n()
 const chat = useChatPanelStore()
+const docker = useDockerPanelStore()
 const button = useTemplateRef<HTMLButtonElement>('button')
 
 // The focus comes back to what opened the chat, after a terminal that was brought to the
@@ -13,7 +15,8 @@ const button = useTemplateRef<HTMLButtonElement>('button')
 watch(
   () => chat.isOpen,
   async (isOpen) => {
-    if (isOpen) return
+    // The Docker panel takes the place of the chat, and has the focus on its own button.
+    if (isOpen || docker.isOpen) return
     await nextTick()
     button.value?.focus()
   },
@@ -47,8 +50,8 @@ button[aria-expanded="true"] {
   background: var(--surface-selected);
 }
 
-/* The width of narrowWindow in useSidebarStore.ts. */
-@media (max-width: 760px) {
+/* As in DockerToggle.vue. */
+@media (max-width: 1000px) {
   button {
     width: 32px;
     padding: 0;

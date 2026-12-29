@@ -44,6 +44,8 @@ type Entry struct {
 	Port      int     `json:"port"`
 	User      string  `json:"user"`
 	Opener    Opener  `json:"opener"`
+	// Program is what runs in place of the login shell, empty for that shell.
+	Program Program `json:"program"`
 	// Shared is set by List for a session of the user that an agent has. The
 	// interface hears of it as a ControlState.
 	Shared bool `json:"-"`

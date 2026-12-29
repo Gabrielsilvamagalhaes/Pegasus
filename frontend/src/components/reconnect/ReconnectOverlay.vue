@@ -21,7 +21,8 @@ watch(
 </script>
 
 <template>
-  <div v-if="tab.endReason" class="disconnected" :class="{ aside: isAside }">
+  <!-- A new connection would open the login shell, which is not what this tab had. -->
+  <div v-if="tab.endReason && !tab.program" class="disconnected" :class="{ aside: isAside }">
     <div class="reconnect">
       <DisconnectedPlug v-if="!isAside" />
       <h2>{{ t('reconnect.overlay.title') }}</h2>

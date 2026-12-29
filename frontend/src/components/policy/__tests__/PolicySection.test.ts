@@ -17,6 +17,7 @@ async function mountSection(service: FakePolicyService | null, shown: Host | nul
     onSaved: (hook: HostSavedHook) => hooks.push(hook),
     beforeSave: () => {},
     describeLogin: () => {},
+    noteChange: () => {},
   }
   const wrapper = mount(PolicySection, {
     props: { host: shown },
