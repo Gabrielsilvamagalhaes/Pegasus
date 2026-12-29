@@ -15,9 +15,10 @@ import (
 )
 
 const (
-	windowWidth     = 1100
-	windowHeight    = 700
-	windowMinWidth  = 480
+	windowWidth  = 1100
+	windowHeight = 700
+	// The buttons of the window still fit in the one row of the header.
+	windowMinWidth  = 520
 	windowMinHeight = 320
 )
 
@@ -76,7 +77,9 @@ func applicationOptions(assets fs.FS, raiser *mainWindowRaiser) application.Opti
 
 func mainWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Title:     "Pegasus",
+		Title: "Pegasus",
+		// The header of the interface is the title bar: see WindowShell.vue.
+		Frameless: true,
 		Width:     windowWidth,
 		Height:    windowHeight,
 		MinWidth:  windowMinWidth,

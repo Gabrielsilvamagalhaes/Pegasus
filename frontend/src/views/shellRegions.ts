@@ -18,6 +18,7 @@ import TabBar from '../components/tabs/TabBar.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
 import UpdateSection from '../components/update/UpdateSection.vue'
 import SidebarViews from '../components/window/SidebarViews.vue'
+import WindowControls from '../components/window/WindowControls.vue'
 import WindowStart from '../components/window/WindowStart.vue'
 import type { SidebarView } from '../stores/window/useSidebarStore'
 
@@ -49,6 +50,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'header', content: AuditSection },
   { region: 'header', content: ChatToggle },
   { region: 'header', content: PanicControl },
+  { region: 'header', content: WindowControls },
   { region: 'sidebar', content: SidebarViews },
   { region: 'sidebar', content: TabBar, view: 'sessions' },
   { region: 'sidebar', content: HostList, view: 'sessions' },

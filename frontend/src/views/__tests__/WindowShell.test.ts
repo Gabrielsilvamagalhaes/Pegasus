@@ -3,6 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { createTranslations } from '../../locales/createTranslations'
+import { FakeWindowFrame } from '../../services/window/__tests__/FakeWindowFrame'
+import { windowFrameKey } from '../../services/window/windowFrame'
 import { useSidebarStore } from '../../stores/window/useSidebarStore'
 import type { ShellRegionEntry } from '../shellRegions'
 import WindowShell from '../WindowShell.vue'
@@ -58,4 +60,17 @@ test('what is beside the terminal stays out of its region', () => {
 test('leaves out regions nobody uses', () => {
   const wrapper = mountShell([entry('workspace', 'terminal')])
   expect(wrapper.find('[data-region=sidebar]').exists()).toBe(false)
+})
+
+test('a double click on the header maximises the window, but not one on a button', async () => {
+  const frame = new FakeWindowFrame()
+  const content = defineComponent(() => () => h('button', 'search'))
+  const wrapper = mount(WindowShell, {
+    props: { entries: [{ region: 'header', content }] },
+    global: { plugins: [createTranslations()], provide: { [windowFrameKey as symbol]: frame } },
+  })
+  await wrapper.get('header button').trigger('dblclick')
+  expect(frame.maximised).toBe(false)
+  await wrapper.get('header').trigger('dblclick')
+  expect(frame.maximised).toBe(true)
 })

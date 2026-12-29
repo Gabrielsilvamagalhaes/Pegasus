@@ -106,12 +106,13 @@ function onAllowConfirm(): void {
   display: flex;
   flex: none;
   justify-content: flex-end;
+  /* panicWidth in headerPlaces.ts. */
   min-width: 116px;
 }
 
 .stop,
 .stopped {
-  min-height: 32px;
+  min-height: 28px;
   padding: 0 11px;
 }
 

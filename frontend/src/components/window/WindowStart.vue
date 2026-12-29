@@ -16,7 +16,7 @@ function onSidebarClick(): void {
 
 <template>
   <div class="start">
-  <PegasusMark class="mark" :size="24" :label="t('window.name')" />
+  <PegasusMark class="mark" :size="20" :label="t('window.name')" />
   <!-- A click leaves the focus where it is, as in the terminal. -->
   <button
     type="button"

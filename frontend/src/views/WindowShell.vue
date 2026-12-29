@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { type Component, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { windowFrameKey } from '../services/window/windowFrame'
 import { useSidebarStore } from '../stores/window/useSidebarStore'
 import type { ShellRegion, ShellRegionEntry } from './shellRegions'
 
@@ -8,6 +9,14 @@ const props = defineProps<{ entries: readonly ShellRegionEntry[] }>()
 
 const { t } = useI18n()
 const sidebarState = useSidebarStore()
+const frame = inject(windowFrameKey, null)
+
+/** As on the title bar of the system. What is in the header keeps its own double click. */
+function onHeaderDoubleClick({ target }: MouseEvent): void {
+  if (target instanceof Element && !target.closest('button, section, dialog')) {
+    void frame?.toggleMaximise()
+  }
+}
 
 function contentOf(region: ShellRegion): Component[] {
   return props.entries.filter((entry) => entry.region === region).map((entry) => entry.content)
@@ -22,7 +31,8 @@ const workspace = contentOf('workspace')
 
 <template>
   <div class="shell">
-    <header v-if="header.length" data-region="header">
+    <!-- biome-ignore lint/a11y/noStaticElementInteractions: a title bar, whose button does the same -->
+    <header v-if="header.length" data-region="header" @dblclick="onHeaderDoubleClick">
       <component :is="content" v-for="(content, index) in header" :key="index" />
     </header>
     <div class="body">
@@ -72,6 +82,8 @@ const workspace = contentOf('workspace')
 
 .shell {
   height: 100%;
+  /* The system draws no edge around a window without its title bar. */
+  border: 1px solid color-mix(in srgb, var(--border) 60%, var(--surface-raised));
 }
 
 /* What opens from a button of the header takes a row of its own under it. */
@@ -79,10 +91,22 @@ header {
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 8px 6px;
+  gap: 6px;
   align-items: center;
-  min-height: 48px;
-  padding: 8px;
+  min-height: 36px;
+  /* headerEdge in headerPlaces.ts. */
+  padding: 4px 6px;
+  /* It is the title bar too: Wails moves the window by what has this property. */
+  --wails-draggable: drag;
+}
+
+header :deep(:is(button, section, dialog)) {
+  --wails-draggable: no-drag;
+}
+
+header :deep(button.icon) {
+  width: 28px;
+  min-height: 28px;
 }
 
 /* min-* 0 lets the terminal shrink with the window instead of overflowing. */
