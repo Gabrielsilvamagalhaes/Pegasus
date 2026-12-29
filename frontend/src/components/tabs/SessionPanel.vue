@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { useTabClosing } from '../../composables/files/useTabClosing'
 import { injectRequired } from '../../services/injectRequired'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
+import EditorSection from '../files/EditorSection.vue'
 import SessionBar from '../terminal/SessionBar.vue'
 import TerminalPane from '../terminal/TerminalPane.vue'
 import type { TabExtension } from './tabExtensions'
@@ -11,11 +13,13 @@ defineProps<{ tab: SessionTab; active: boolean; overlays: readonly TabExtension[
 
 const service = injectRequired(terminalServiceKey)
 const store = useTabStore()
+const closeTab = useTabClosing(service)
 </script>
 
 <template>
   <!-- Hidden, never removed: the terminal keeps its scrollback and its size. -->
   <div class="panel" :class="{ hidden: !active }" :inert="!active" :data-panel="tab.tabId">
+    <EditorSection :tab="tab" :active="active" />
     <div class="terminal">
       <TerminalPane :session-id="tab.sessionId" :focused="active && !store.covered" />
       <div class="overlays">
@@ -25,7 +29,7 @@ const store = useTabStore()
     <SessionBar
       :tab="tab"
       @disconnect="service.close(tab.sessionId)"
-      @close-tab="store.close(service, tab.tabId)"
+      @close-tab="closeTab(tab.tabId)"
     />
   </div>
 </template>

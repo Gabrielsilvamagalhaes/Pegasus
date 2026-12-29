@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+import { nameOf } from '../../services/files/filePath'
+import { shownText } from '../../services/files/shownText'
+import type { OpenFile } from '../../types/files/openFile'
+import WindowIcon from '../icons/WindowIcon.vue'
+
+/** A tab for each open file, and the button that saves the one in front. */
+defineProps<{ files: readonly OpenFile[]; shown: OpenFile | null }>()
+const emit = defineEmits<{ show: [file: OpenFile]; close: [file: OpenFile]; save: [] }>()
+
+const { t } = useI18n()
+const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
+</script>
+
+<template>
+  <div class="strip">
+    <div class="list" role="tablist" :aria-label="t('files.editor.tabs')">
+      <div
+        v-for="file in files"
+        :key="file.id"
+        class="tab"
+        :class="{ shown: file === shown }"
+        @auxclick.middle.prevent="emit('close', file)"
+      >
+        <button
+          type="button"
+          class="open"
+          role="tab"
+          name="show-file"
+          :aria-selected="file === shown"
+          :title="shownText(file.path)"
+          @click="emit('show', file)"
+        >
+          <WindowIcon name="file" :size="15" />
+          <span class="title">{{ titleOf(file) }}</span>
+          <span
+            v-if="file.isChanged"
+            class="dot"
+            role="img"
+            :aria-label="t('files.editor.unsaved')"
+            :title="t('files.editor.unsaved')"
+          />
+        </button>
+        <button
+          v-if="file === shown"
+          type="button"
+          class="icon close"
+          name="close-file"
+          :aria-label="t('files.editor.close', { name: titleOf(file) })"
+          :title="t('files.editor.close', { name: titleOf(file) })"
+          @click="emit('close', file)"
+        >
+          <WindowIcon name="close" :size="17" />
+        </button>
+      </div>
+    </div>
+    <button
+      type="button"
+      class="primary small"
+      name="save-file"
+      :disabled="!shown?.isChanged || shown.isBusy"
+      :title="t('files.editor.saveKeys')"
+      @click="emit('save')"
+    >
+      {{ t('files.editor.save') }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.strip {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  height: 38px;
+  padding-right: 8px;
+  background: var(--surface-raised);
+}
+
+.list {
+  display: flex;
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  max-width: 240px;
+  color: var(--text-muted);
+}
+
+.shown {
+  padding-right: 4px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.open {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  font-weight: 400;
+}
+
+.open:focus-visible {
+  outline-offset: -2px;
+}
+
+.shown .open {
+  padding-right: 6px;
+  font-weight: 600;
+}
+
+.open svg {
+  color: var(--text-muted);
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--you);
+}
+
+.close {
+  width: 28px;
+  min-height: 28px;
+  color: var(--text);
+}
+
+.primary {
+  padding: 0 12px;
+  font-size: 13px;
+}
+</style>

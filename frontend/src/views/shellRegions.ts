@@ -6,6 +6,8 @@ import ChatToggle from '../components/chat/ChatToggle.vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
+import FilesSection from '../components/files/FilesSection.vue'
+import UnsavedTabDialog from '../components/files/UnsavedTabDialog.vue'
 import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
@@ -15,6 +17,7 @@ import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
 import TabBar from '../components/tabs/TabBar.vue'
 import TerminalWorkspace from '../components/terminal/TerminalWorkspace.vue'
 import UpdateSection from '../components/update/UpdateSection.vue'
+import SidebarViews from '../components/window/SidebarViews.vue'
 import WindowStart from '../components/window/WindowStart.vue'
 import type { SidebarView } from '../stores/window/useSidebarStore'
 
@@ -46,11 +49,14 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'header', content: AuditSection },
   { region: 'header', content: ChatToggle },
   { region: 'header', content: PanicControl },
+  { region: 'sidebar', content: SidebarViews },
   { region: 'sidebar', content: TabBar, view: 'sessions' },
   { region: 'sidebar', content: HostList, view: 'sessions' },
+  { region: 'sidebar', content: FilesSection, view: 'files' },
   { region: 'sidebar', content: ClaudeCodeSection },
   { region: 'sidebar', content: UpdateSection },
   { region: 'side', content: ChatSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: CredentialNotice },
+  { region: 'notices', content: UnsavedTabDialog },
 ]

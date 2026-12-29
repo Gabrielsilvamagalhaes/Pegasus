@@ -8,6 +8,7 @@ import * as chatBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/P
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
+import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
@@ -38,6 +39,10 @@ import { commandStatusServiceKey } from './commandstatus/commandStatusService'
 import { createWailsCommandStatusService } from './commandstatus/wailsCommandStatusService'
 import { credentialServiceKey } from './credentials/credentialService'
 import { createWailsCredentialService } from './credentials/wailsCredentialService'
+import { loadCodeMirrorKit } from './files/codemirror/loadCodeMirrorKit'
+import { editorKitKey } from './files/editorKit'
+import { filesServiceKey } from './files/filesService'
+import { createWailsFilesService } from './files/wailsFilesService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
 import { hostKeyServiceKey } from './hostkey/hostKeyService'
@@ -70,6 +75,7 @@ import { openXtermScreen } from './terminal/xtermScreen'
 import { updateServiceKey } from './update/updateService'
 import { createWailsUpdateService } from './update/wailsUpdateService'
 import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
+import { createLocalEditorShareStorage, editorShareStorageKey } from './window/editorShareStorage'
 import { createWailsLinkOpener, linkOpenerKey } from './window/linkOpener'
 
 /**
@@ -83,6 +89,9 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))
+  app.provide(editorKitKey, loadCodeMirrorKit)
+  app.provide(editorShareStorageKey, createLocalEditorShareStorage(window.localStorage))
   app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
