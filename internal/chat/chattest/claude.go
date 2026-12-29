@@ -1,0 +1,165 @@
+// Package chattest holds the fakes of package chat. The most important one is a
+// `claude` that speaks the recorded format, so that no test spends the plan of
+// anybody.
+package chattest
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
+)
+
+const (
+	switchName  = "PEGASUS_FAKE_CLAUDE"
+	recordName  = "PEGASUS_FAKE_CLAUDE_RECORD"
+	recordLimit = 0o600
+)
+
+// What the user can write to the fake. Any other text is answered with "You said: "
+// and the text, after the block that Pegasus put before it.
+const (
+	// AskCommand runs `hostname` in the session "s1", which ends with exit code 1.
+	AskCommand = "run a command"
+	// AskSlow writes a piece of an answer and waits for a request to stop.
+	AskSlow = "answer slowly"
+	// AskDeaf is AskSlow for one that hears a signal alone.
+	AskDeaf = "answer and hear nothing"
+	// AskStone is AskSlow for one that must be killed.
+	AskStone = "answer for ever"
+	// AskLimit fails because the plan is used up.
+	AskLimit = "spend the plan"
+	// AskCrash ends the process in the middle.
+	AskCrash = "crash"
+	// AskForeign lists a tool that is not of Pegasus.
+	AskForeign = "show another tool"
+)
+
+// Main runs the tests, or the fake when this process was started as one. Call it
+// from TestMain of each package that uses Programs.
+//
+//	func TestMain(m *testing.M) { chattest.Main(m) }
+func Main(m *testing.M) {
+	if os.Getenv(switchName) == "" {
+		os.Exit(m.Run())
+	}
+	os.Exit(runClaude(os.Args[1:]))
+}
+
+// FakePrograms finds the fake `claude`, or fails with Err.
+//
+//	chats := chat.NewConversations(chattest.NewPrograms(t), store, t.TempDir())
+type FakePrograms struct {
+	Err    error
+	found  claudecode.Programs
+	record string
+}
+
+// NewPrograms makes the running test binary the `claude` to start.
+//
+//	programs := chattest.NewPrograms(t)
+func NewPrograms(t *testing.T) *FakePrograms {
+	t.Helper()
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatalf("find the test binary: %v", err)
+	}
+	record := filepath.Join(t.TempDir(), "started")
+	t.Setenv(switchName, "1")
+	t.Setenv(recordName, record)
+	return &FakePrograms{found: claudecode.Programs{CLI: path, Relay: "/opt/pegasus/pegasus-mcp"}, record: record}
+}
+
+// Programs implements chat.ProgramFinder.
+//
+//	found, err := programs.Programs()
+func (f *FakePrograms) Programs() (claudecode.Programs, error) { return f.found, f.Err }
+
+// Started returns the arguments of each process that was started.
+//
+//	first := programs.Started(t)[0]
+func (f *FakePrograms) Started(t *testing.T) [][]string {
+	t.Helper()
+	written, err := os.ReadFile(f.record)
+	if err != nil {
+		return nil
+	}
+	var started [][]string
+	for _, line := range strings.Split(strings.TrimSpace(string(written)), "\n") {
+		var args []string
+		if err := json.Unmarshal([]byte(line), &args); err != nil {
+			t.Fatalf("read the record of the fake claude: %v", err)
+		}
+		started = append(started, args)
+	}
+	return started
+}
+
+// fakeClaude is one run of the fake.
+type fakeClaude struct {
+	session string
+	lines   chan string
+	signals chan os.Signal
+}
+
+func runClaude(args []string) int {
+	recordStart(args)
+	claude := &fakeClaude{lines: make(chan string), signals: make(chan os.Signal, 1)}
+	if problem := claude.openSession(args); problem != "" {
+		_, _ = fmt.Fprintln(os.Stderr, problem)
+		return 1
+	}
+	signal.Notify(claude.signals, syscall.SIGINT)
+	go claude.readLines()
+	for line := range claude.lines {
+		if code := claude.answer(line); code != 0 {
+			return code
+		}
+	}
+	return 0
+}
+
+func recordStart(args []string) {
+	record, err := os.OpenFile(os.Getenv(recordName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, recordLimit)
+	if err != nil {
+		return
+	}
+	defer func() { _ = record.Close() }()
+	encoded, _ := json.Marshal(args)
+	_, _ = record.Write(append(encoded, '\n'))
+}
+
+// openSession keeps a file for each session in the working directory, as the real
+// one keeps them by project.
+func (c *fakeClaude) openSession(args []string) string {
+	at := slices.IndexFunc(args, func(arg string) bool { return arg == "--session-id" || arg == "--resume" })
+	if at < 0 || at+1 >= len(args) {
+		return "error: no session was given"
+	}
+	id := args[at+1]
+	c.session = id + ".session"
+	_, err := os.Stat(c.session)
+	switch isKept := err == nil; {
+	case args[at] == "--resume" && !isKept:
+		return "No conversation found with session ID: " + id
+	case args[at] == "--session-id" && isKept:
+		return "Error: Session ID " + id + " is already in use."
+	default:
+		return ""
+	}
+}
+
+func (c *fakeClaude) readLines() {
+	defer close(c.lines)
+	for scanner := bufio.NewScanner(os.Stdin); scanner.Scan(); {
+		c.lines <- scanner.Text()
+	}
+}

@@ -1,0 +1,169 @@
+// Package chat is the conversation with the agent inside the window. It runs the
+// `claude` of the user as a process that can do nothing but call the tools of
+// Pegasus, reads what it prints and keeps earlier conversations. It never sees the
+// account the user signed in with, and logs nothing of what is said.
+package chat
+
+import (
+	"errors"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// ID identifies a chat. It is a UUID and also the session ID of Claude Code, by
+// which an earlier chat goes on.
+//
+//	snapshot, err := chats.Open(ctx, chat.ID("550e8400-e29b-41d4-a716-446655440000"))
+type ID string
+
+// ItemKind is what a line of a chat is.
+//
+//	if item.Kind == chat.KindCommand { showInTheTerminal(item.SessionID) }
+type ItemKind string
+
+// The kinds of items.
+const (
+	KindUser ItemKind = "user"
+	// KindAgent is a text of the agent, in Markdown.
+	KindAgent ItemKind = "agent"
+	// KindCommand is a command the agent asked for with run_command.
+	KindCommand ItemKind = "command"
+	// KindTool is a call of any other tool of Pegasus.
+	KindTool ItemKind = "tool"
+)
+
+// ItemState is how far an item is.
+//
+//	if item.State == chat.StateDenied { sayThatItDidNotRun() }
+type ItemState string
+
+// The states of an item. Texts have the first two alone.
+const (
+	// StateRunning: the text is being written, or the call has no answer yet.
+	StateRunning ItemState = "running"
+	StateDone    ItemState = "done"
+	// StateStillRunning: the command outlasted its call and goes on in the terminal.
+	StateStillRunning ItemState = "still_running"
+	// StateDenied: the user said no.
+	StateDenied ItemState = "denied"
+	// StateUnanswered: the user did not answer the request in time.
+	StateUnanswered ItemState = "unanswered"
+	// StateTakenOver: the user took control of the terminal.
+	StateTakenOver ItemState = "taken_over"
+	// StateFailed: Pegasus refused the call or could not carry it out.
+	StateFailed ItemState = "failed"
+	// StateUnfinished: the answer ended before the end of the call was known.
+	StateUnfinished ItemState = "unfinished"
+)
+
+// Item is one line of a chat, in the order of Position.
+//
+//	chat.Item{Kind: chat.KindCommand, Text: "df -h /var", SessionID: id, State: chat.StateRunning}
+type Item struct {
+	// Position counts from 0 and identifies the item in its chat.
+	Position int       `json:"position"`
+	Kind     ItemKind  `json:"kind"`
+	State    ItemState `json:"state"`
+	// Text is what was said, the command with nothing hidden in it, or the file of a
+	// transfer.
+	Text string `json:"text"`
+	// Tool is the name of the tool, without the one of the server.
+	Tool string `json:"tool"`
+	// SessionID is the terminal the call was for, or empty.
+	SessionID session.ID `json:"sessionId"`
+	// ExitCode is nil until the command completed.
+	ExitCode *int `json:"exitCode"`
+}
+
+// Turn is whose turn it is, and what the agent does with its own.
+//
+//	if snapshot.Turn == chat.TurnIdle { letTheUserSend() }
+type Turn string
+
+// The turns.
+const (
+	// TurnIdle: the user can send.
+	TurnIdle Turn = "idle"
+	// TurnWorking: the agent answers.
+	TurnWorking Turn = "working"
+	// TurnRetrying: the model did not answer, and Claude Code asks it again.
+	TurnRetrying Turn = "retrying"
+	// TurnStopping: the user stopped the answer, which has not ended yet.
+	TurnStopping Turn = "stopping"
+)
+
+// Place is where the agent should work: the tab the user chose. The server chooses
+// the directory, so it is data and nothing to trust.
+//
+//	chat.Place{HostID: saved.ID, HostName: saved.Name, Directory: "/srv/app"}
+type Place struct {
+	HostID    host.ID
+	HostName  string
+	Directory string
+}
+
+// Message is what the user sends. Place is empty when no tab was chosen.
+//
+//	err := chats.Send(ctx, chat.Message{Text: "The disk is full.", Place: place})
+type Message struct {
+	Text  string
+	Place Place
+}
+
+// Summary is a chat in the list of earlier ones.
+//
+//	chat.Summary{ID: id, Title: "The disk is full.", UpdatedAt: 1767000000000}
+type Summary struct {
+	ID    ID     `json:"id"`
+	Title string `json:"title"`
+	// UpdatedAt is when the user last wrote in it, in milliseconds since 1970.
+	UpdatedAt int64 `json:"updatedAt"`
+}
+
+// Snapshot is all there is to show of the open chat.
+//
+//	snapshot := chats.Current()
+type Snapshot struct {
+	// Revision grows with every change, so that one that was on its way when this was
+	// read is told from a newer one.
+	Revision int64    `json:"revision"`
+	ID       ID       `json:"id"`
+	Title    string   `json:"title"`
+	Turn     Turn     `json:"turn"`
+	Failure  *Failure `json:"failure"`
+	Items    []Item   `json:"items"`
+}
+
+// Growth is a piece of text to add to the item at Position.
+//
+//	chat.Growth{Position: 3, Text: " is full"}
+type Growth struct {
+	Position int    `json:"position"`
+	Text     string `json:"text"`
+}
+
+// Change is what is new in the open chat. Items has only those that changed.
+//
+//	chats.OnChanged(func(change chat.Change) { emit("chat:changed", change) })
+type Change struct {
+	Snapshot
+	Growth *Growth `json:"growth"`
+}
+
+// What Send refuses. Nothing of the message was sent then.
+var (
+	// ErrAnswering means that the agent has not finished its answer.
+	ErrAnswering = errors.New("the agent still answers: expected the end of its turn")
+	// ErrEmptyMessage means that there is nothing to send.
+	ErrEmptyMessage = errors.New("empty message: expected text")
+	// ErrMessageTooLong means more than MaxMessageBytes.
+	ErrMessageTooLong = errors.New("message too long")
+	// ErrUnknownChat means that no chat has the ID.
+	ErrUnknownChat = errors.New("no such chat")
+	// ErrNotStarted means that `claude` could not be started, or ended right away.
+	ErrNotStarted = errors.New("claude did not start")
+)
+
+// MaxMessageBytes is the longest message that can be sent.
+const MaxMessageBytes = 100 * 1024
