@@ -94,6 +94,7 @@ import { openXtermScreen } from './terminal/xtermScreen'
 import { updateServiceKey } from './update/updateService'
 import { createWailsUpdateService } from './update/wailsUpdateService'
 import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
+import { createLocalDockerWidthStorage, dockerWidthStorageKey } from './window/dockerWidthStorage'
 import { createLocalEditorShareStorage, editorShareStorageKey } from './window/editorShareStorage'
 import { createWailsLinkOpener, linkOpenerKey } from './window/linkOpener'
 import { createWailsWindowFrame, windowFrameKey } from './window/windowFrame'
@@ -118,6 +119,7 @@ export function provideServices(app: App): void {
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
+  app.provide(dockerWidthStorageKey, createLocalDockerWidthStorage(window.localStorage))
   app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))
   app.provide(linkOpenerKey, createWailsLinkOpener(Browser))
   app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))

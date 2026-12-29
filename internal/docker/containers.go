@@ -48,7 +48,10 @@ type Overview struct {
 	// Engine is the version of the engine.
 	Engine string `json:"engine"`
 	// Compose is the version of Docker Compose, empty without it.
-	Compose    string      `json:"compose"`
+	Compose string `json:"compose"`
+	// User is who Docker runs as, empty for the one that is logged in. ReadOverview leaves
+	// it to who chose the server.
+	User       User        `json:"user"`
 	Containers []Container `json:"containers"`
 }
 

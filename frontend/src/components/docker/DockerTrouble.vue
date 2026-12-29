@@ -7,23 +7,39 @@ import type { TerminalClipboard } from '../../services/terminal/terminalClipboar
 import WindowIcon from '../icons/WindowIcon.vue'
 import DockerNote from './DockerNote.vue'
 
-/** Why Docker cannot be shown, and the command that helps where there is one. */
-const props = defineProps<{ failure: CallFailure; user: string; clipboard: TerminalClipboard }>()
-const emit = defineEmits<{ retry: [] }>()
+/**
+ * Why Docker cannot be shown, and what helps where something does: a command, or `offered`,
+ * another user that Docker can run as. `refusal` is why that choice was not kept.
+ */
+const props = defineProps<{
+  failure: CallFailure
+  user: string
+  offered: string
+  refusal: CallFailure | null
+  clipboard: TerminalClipboard
+}>()
+const emit = defineEmits<{ retry: []; use: [user: string] }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const known = ['not_found', 'no_permission', 'not_running'] as const
-const kind = computed(() => known.find((name) => props.failure.code === `docker.${name}`))
+const known = ['not_found', 'no_permission', 'not_running', 'user_refused'] as const
+const kind = computed(() => {
+  const found = known.find((name) => props.failure.code === `docker.${name}`)
+  return found === 'no_permission' && props.offered ? 'other_user' : found
+})
+/** Who Docker can run as, or could until now. */
+const other = computed(() => props.offered || (props.failure.params.message ?? ''))
 const command = computed(() => {
   if (kind.value === 'no_permission') return `sudo usermod -aG docker ${props.user}`
   return kind.value === 'not_running' ? 'sudo systemctl start docker' : ''
 })
 const title = computed(() =>
-  t(`docker.trouble.${kind.value ?? 'other'}.title`, { user: props.user }),
+  t(`docker.trouble.${kind.value ?? 'other'}.title`, { user: props.user, other: other.value }),
 )
 const text = computed(() =>
-  kind.value ? t(`docker.trouble.${kind.value}.text`, { user: props.user }) : textOf(props.failure),
+  kind.value
+    ? t(`docker.trouble.${kind.value}.text`, { user: props.user, other: other.value })
+    : textOf(props.failure),
 )
 </script>
 
@@ -44,14 +60,49 @@ const text = computed(() =>
           <WindowIcon name="copy" />
         </button>
       </div>
-      <button type="button" name="retry-docker" @click="emit('retry')">
-        {{ t('docker.trouble.retry') }}
-      </button>
+      <div class="choices">
+        <button
+          v-if="kind === 'other_user'"
+          type="button"
+          class="primary"
+          name="use-docker-user"
+          @click="emit('use', other)"
+        >
+          {{ t('docker.user.use', { user: other }) }}
+        </button>
+        <button type="button" name="retry-docker" @click="emit('retry')">
+          {{ t('docker.trouble.retry') }}
+        </button>
+        <button
+          v-if="kind === 'user_refused'"
+          type="button"
+          name="stop-docker-user"
+          @click="emit('use', '')"
+        >
+          {{ t('docker.user.stop', { user: other }) }}
+        </button>
+      </div>
+      <p v-if="kind === 'other_user'">{{ t('docker.user.effect', { user: other }) }}</p>
+      <p v-if="refusal" role="alert">{{ textOf(refusal) }}</p>
     </template>
   </DockerNote>
 </template>
 
 <style scoped>
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+p {
+  color: var(--text-muted);
+}
+
+[role="alert"] {
+  color: var(--danger);
+}
+
 .command {
   display: flex;
   gap: 6px;

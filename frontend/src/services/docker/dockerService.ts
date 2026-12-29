@@ -21,6 +21,13 @@ export interface DockerService {
   volumes(id: TerminalSessionId): Promise<DockerVolume[]>
   networks(id: TerminalSessionId): Promise<DockerNetwork[]>
   swarm(id: TerminalSessionId): Promise<DockerSwarm>
+  /**
+   * Who may use Docker there and may be acted as with sudo, empty for nobody. It runs nothing
+   * as that user.
+   */
+  otherUser(id: TerminalSessionId): Promise<string>
+  /** Runs Docker as `user` on this host from now on, or as the one logged in when empty. */
+  useUser(id: TerminalSessionId, user: string): Promise<void>
   /** Settles once Docker did it. */
   change(
     id: TerminalSessionId,

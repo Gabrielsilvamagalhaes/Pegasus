@@ -7,7 +7,7 @@ import { useContainerTab } from '../../composables/docker/useContainerTab'
 import type { DockerService } from '../../services/docker/dockerService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { TerminalService } from '../../services/terminal/terminalService'
-import type { Container } from '../../types/docker/docker'
+import type { Container, ContainerSearch } from '../../types/docker/docker'
 import type { SessionTab } from '../../types/tabs/tab'
 import ContainerFailure from './ContainerFailure.vue'
 import ContainerFilter from './ContainerFilter.vue'
@@ -25,18 +25,14 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const filter = ref('')
-const groups = computed(() => groupContainers(props.containers, filter.value))
+const search = ref<ContainerSearch>({ text: '', condition: null })
+const groups = computed(() => groupContainers(props.containers, search.value))
 const shut = reactive(new Set<string>())
 const { working, failed, change, open } = useContainerActions(props.service, {
   sessionId: () => props.tab.sessionId,
   refresh: () => props.refresh(),
   openTab: useContainerTab(props.service, props.terminal, () => props.tab),
 })
-const counts = computed(() => ({
-  up: props.containers.filter(({ isUp }) => isUp).length,
-  all: props.containers.length,
-}))
 const emptyText = computed(() => {
   if (groups.value.length) return ''
   return t(props.containers.length ? 'docker.containers.noMatch' : 'docker.containers.empty')
@@ -49,7 +45,7 @@ function onGroupToggle(project: string): void {
 
 <template>
   <div class="list">
-    <ContainerFilter v-if="containers.length" v-model="filter" :counts="counts" />
+    <ContainerFilter v-if="containers.length" v-model="search" :containers="containers" />
     <ContainerFailure v-if="failed" :failed="failed" @dismiss="failed = null" />
     <p v-if="emptyText">{{ emptyText }}</p>
     <ContainerGroup

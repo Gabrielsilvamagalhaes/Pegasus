@@ -22,12 +22,12 @@ test('shows the containers by project with their state', async () => {
   const { wrapper, row, inRow } = await mountDocker(containers())
   expect(wrapper.get('h2').text()).toBe('Docker on web-1')
   expect(wrapper.text()).toContain('Engine 27.5.1, Compose 2.32.4')
-  expect(wrapper.get('.filter [role=status]').text()).toBe('2 of 3 running')
   expect(wrapper.findAll('.title strong').map((name) => name.text())).toEqual([
     'shop',
     'Not in a project',
   ])
   expect(wrapper.text()).toContain('/srv/shop')
+  expect(wrapper.get('.title').text()).toContain('1 of 2 running')
   expect(row('web-api').get('.line').text()).toBe('0.0.0.0:8080 → 80/tcp')
   expect(row('redis').get('.line').text()).toBe('Exited (0) 3 hours ago')
   expect(row('worker').get('[role=img]').attributes('aria-label')).toBe('Failing')
@@ -45,6 +45,26 @@ test('the filter and the fold hide rows', async () => {
   await wrapper.get('[name=container-filter]').setValue('')
   await click('[name=toggle-project]')
   expect(names()).toHaveLength(1)
+})
+
+test('a state shows only its containers, and says how many there are', async () => {
+  const { wrapper, click } = await mountDocker(containers())
+  const names = () =>
+    wrapper.findAll('[data-container]').map((item) => item.attributes('data-container'))
+  const states = wrapper.findAll('[name^=show-]')
+  expect(states.map((state) => state.text())).toEqual([
+    'All 3',
+    'Running 1',
+    'Stopped 1',
+    'Failing 1',
+  ])
+  await click('[name=show-stopped]')
+  expect(names()).toEqual(['redis'])
+  expect(wrapper.get('[name=show-stopped]').attributes('aria-pressed')).toBe('true')
+  await wrapper.get('[name=container-filter]').setValue('web')
+  expect(wrapper.text()).toContain('No container matches the filter.')
+  await click('[name=show-all]')
+  expect(names()).toEqual(['web-api'])
 })
 
 test('stop asks first, says what goes on, and shows how it ended', async () => {

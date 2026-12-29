@@ -60,6 +60,10 @@ export class FakeDockerService implements DockerService {
   readonly opened: [ContainerProgram, string][] = []
   /** The size of the last program. */
   openedSize: TerminalSize | null = null
+  /** Who sudo lets the user act as, who Docker runs as, and why that cannot be kept. */
+  allowedUser = ''
+  user = ''
+  userError: Error | null = null
   private held: Promise<void> = Promise.resolve()
 
   hold(): () => void {
@@ -76,7 +80,12 @@ export class FakeDockerService implements DockerService {
   }
 
   overview(id: TerminalSessionId): Promise<DockerOverview> {
-    return this.answer(id, { engine: '27.5.1', compose: '2.32.4', containers: this.containers })
+    return this.answer(id, {
+      engine: '27.5.1',
+      compose: '2.32.4',
+      user: this.user,
+      containers: this.containers,
+    })
   }
 
   images(id: TerminalSessionId): Promise<DockerImages> {
@@ -93,6 +102,17 @@ export class FakeDockerService implements DockerService {
 
   swarm(id: TerminalSessionId): Promise<DockerSwarm> {
     return this.answer(id, this.swarmFound)
+  }
+
+  async otherUser(): Promise<string> {
+    return this.allowedUser
+  }
+
+  /** Docker then answers, as it does for a user in its group. */
+  async useUser(_: TerminalSessionId, user: string): Promise<void> {
+    if (this.userError) throw this.userError
+    this.user = user
+    this.error = user ? null : dockerError('no_permission')
   }
 
   async change(

@@ -7,7 +7,7 @@ import {
   FakeDockerService,
 } from '../../../services/docker/__tests__/FakeDockerService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
-import { useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
+import { dockerWidths, useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
 import { mountDocker } from './mountDocker'
 
 enableAutoUnmount(afterEach)
@@ -98,4 +98,50 @@ test('without a session it says so, and closes', async () => {
   await click('[name=close-docker]')
   expect(useDockerPanelStore().isOpen).toBe(false)
   expect(wrapper.find('aside').exists()).toBe(false)
+})
+
+test('offers a user that may use Docker, runs it as that one, and goes back', async () => {
+  const docker = failing('no_permission')
+  docker.allowedUser = 'ops'
+  docker.containers = [container('api')]
+  const { wrapper, click } = await mountDocker([container('api')], docker)
+  expect(wrapper.text()).toContain('deploy may act as ops on this server')
+  expect(wrapper.find('.command').exists()).toBe(false)
+  expect(docker.user).toBe('')
+  await click('[name=use-docker-user]')
+  expect(docker.user).toBe('ops')
+  expect(wrapper.text()).toContain('Docker runs as ops here, with sudo.')
+  expect(wrapper.find('[data-container=api]').exists()).toBe(true)
+  await click('[name=stop-docker-user]')
+  expect(wrapper.get('h3').text()).toBe('deploy cannot use Docker')
+})
+
+test('says that the other user was refused, and stops using it', async () => {
+  const { wrapper, docker, click } = await mountDocker(
+    [],
+    failing('user_refused', { message: 'ops' }),
+  )
+  expect(wrapper.get('.heading').text()).toContain('No permission')
+  expect(wrapper.get('h3').text()).toBe('deploy cannot act as ops')
+  await click('[name=stop-docker-user]')
+  expect(docker.user).toBe('')
+  expect(wrapper.get('h3').text()).toBe('deploy cannot use Docker')
+})
+
+test('says why the choice of a user was not kept', async () => {
+  const docker = failing('no_permission')
+  docker.allowedUser = 'ops'
+  docker.userError = dockerError('unknown')
+  const { wrapper, click } = await mountDocker([], docker)
+  await click('[name=use-docker-user]')
+  expect(wrapper.get('[role=alert]').text()).toBe('The server did not run the command: unknown')
+})
+
+test('the edge changes the width, which is remembered', async () => {
+  const { wrapper, width } = await mountDocker()
+  const handle = wrapper.get('[role=separator]')
+  expect(handle.attributes('aria-valuenow')).toBe(String(dockerWidths.usual))
+  await handle.trigger('keydown', { key: 'ArrowLeft' })
+  expect(width.saved).toBeGreaterThan(dockerWidths.usual)
+  expect(handle.attributes('aria-valuenow')).toBe(String(width.saved))
 })

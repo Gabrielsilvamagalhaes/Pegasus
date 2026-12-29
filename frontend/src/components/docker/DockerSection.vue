@@ -5,7 +5,9 @@ import { useDockerTab } from '../../composables/docker/useDockerTab'
 import { dockerServiceKey } from '../../services/docker/dockerService'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
-import { useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
+import { dockerWidthStorageKey } from '../../services/window/dockerWidthStorage'
+import { dockerWidths, useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
+import SideFrame from '../window/SideFrame.vue'
 import DockerPanel from './DockerPanel.vue'
 import DockerPlace from './DockerPlace.vue'
 
@@ -15,6 +17,7 @@ import DockerPlace from './DockerPlace.vue'
 const service = inject(dockerServiceKey, null)
 const terminal = inject(terminalServiceKey, null)
 const clipboard = inject(terminalClipboardKey, null)
+const storage = inject(dockerWidthStorageKey, null)
 
 const { t } = useI18n()
 const panel = useDockerPanelStore()
@@ -27,29 +30,23 @@ const server = computed(
 
 <template>
   <!-- Built when it is looked at: until then no server is asked for its containers. -->
-  <aside
+  <SideFrame
     v-if="panel.isOpen && service && terminal && clipboard"
-    class="side-panel docker"
-    :aria-label="t('docker.title')"
+    :title="t('docker.title')"
+    :width-label="t('docker.width')"
+    :panel="panel"
+    :widths="dockerWidths"
+    :storage="storage"
   >
-    <div class="content">
-      <DockerPanel
-        v-if="tab && server"
-        :key="server"
-        :tab="tab"
-        :service="service"
-        :terminal="terminal"
-        :clipboard="clipboard"
-        @close="panel.close()"
-      />
-      <DockerPlace v-else @close="panel.close()" />
-    </div>
-  </aside>
+    <DockerPanel
+      v-if="tab && server"
+      :key="server"
+      :tab="tab"
+      :service="service"
+      :terminal="terminal"
+      :clipboard="clipboard"
+      @close="panel.close()"
+    />
+    <DockerPlace v-else @close="panel.close()" />
+  </SideFrame>
 </template>
-
-<style scoped src="../window/sidePanel.css"></style>
-<style scoped>
-.docker {
-  --side-width: 400px;
-}
-</style>

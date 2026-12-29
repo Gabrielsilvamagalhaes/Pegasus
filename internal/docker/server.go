@@ -1,5 +1,6 @@
 // Package docker reads and controls the Docker engine of a server with the docker
-// command there, as the user that is logged in and never with sudo.
+// command there, as the user that is logged in. It uses sudo only for a server that As
+// returned, which the user has to ask for.
 //
 //	overview, err := docker.ReadOverview(ctx, tunnel)
 package docker

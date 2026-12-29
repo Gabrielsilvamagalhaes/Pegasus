@@ -3,7 +3,7 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
-/** Below this the chat lies over the terminal: the width in ChatFrame.vue. */
+/** Below this the chat lies over the terminal: the width in sidePanel.css. */
 export const coveringChat = '(max-width: 1000px)'
 
 /** What leads from the chat to the terminal a line is about. */
