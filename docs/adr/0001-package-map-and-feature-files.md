@@ -166,7 +166,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | --- | --- | --- |
 | Audit | #16 | Records `call.Input`, calls `next`, then records `call.Decision()` and the outcome. How a command ends it hears from the session, see `session.CommandObserver` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
-| Takeover | #19 | Answers `run_command` with the status `user_in_control`, while the user has the terminal, and `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
+| Takeover | #19 | Has the user asked about every `run_command` while they have the terminal, and answers `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
 | Transfer | #24 | Opens both ends of `upload_file` and `download_file`, asks the user every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
@@ -235,8 +235,9 @@ the agent reads it in `user_message`, a field in the output schema of every tool
 `needsDecision`. It is in no log and not in the audit.
 
 `Queue.FollowControl` withdraws the request of a terminal that the user takes, without a pause, and
-the agent reads `user_in_control`. No request is shown for a terminal the user controls, but for one
-of the kind `attach`, which is about a terminal the agent does not have yet.
+the agent reads `user_in_control`. A command that the agent asks for while the user has the terminal is
+another matter: its request says `ReturnsTerminal`, stays when the user types, and its approval gives the
+terminal back.
 
 `session.VisibleCommand` turns the text into parts that hide nothing: line ends, controls, escape
 sequences, bidirectional marks and invisible letters are escaped and highlighted. The prompt never
@@ -252,7 +253,7 @@ leaves the window with the question open, with the name of the host and nothing 
 
 A session opened with `OpenRequest.ShellIntegration` has a `commandTerminal` between the shell and
 the observer. `HostSessions` and `AgentSessions` set it from the switch of the host, for sessions of
-the user too, since the user can share them with an agent. A session without it cannot be shared. A
+the user too, since an agent can work in them. An agent never gets one without it. A
 server typed in the form gets it as well, for the blocks (see "Command blocks"); it has no switch, and
 saving it as a host gives it one.
 
@@ -365,9 +366,11 @@ What a program prints makes no block, and the ID never gets to the interface.
 ### Who controls a terminal
 
 A session has a `terminalControl`. In one that an agent opened it starts with the agent. The first key
-of the user takes it, and only `AgentSessions.HandBack` returns it, which the interface calls and no
-tool reaches. An agent that disconnects leaves its terminals to the user for good. How one of the user
-gets an agent is in "Sharing a tab of the user".
+of the user takes it. Only the user returns it, in one of three ways: with the button over the terminal
+(`HandBack`), with the approval of a command that the agent asks for meanwhile (`ReturnTo`), or by leaving
+a tab of theirs at a clean prompt when an agent opens a session on its host. An agent that disconnects
+leaves its terminals to the user for good. How one of the user gets an agent is in "One session for the
+user and the agent".
 
 - What decides is `commandTerminal`, not the gate. Control changes, and a command starts, under one
   mutex. The keys of the user also wait for what is being typed at that moment, so everything decided
@@ -384,6 +387,10 @@ gets an agent is in "Sharing a tab of the user".
   then on is kept apart, and readable as `Screen` only once the user handed the terminal back. It is
   never dropped before the agent got it: the result of the next command brings it otherwise.
   `read_screen` has it too from the hand-back on, and does not count as having brought it.
+- While the user has the terminal, they are asked about every command, whatever the policy of the host
+  says, and nothing can be approved before the prompt is clean. If it is not clean anymore at the moment
+  of the approval, nothing is typed and the agent reads `user_in_control`. An input and a file transfer are
+  refused with that status, and nobody is asked.
 - A call of `run_command` made before a hand-back does not run after it, whatever was approved. It
   returns `handed_back` with that screen. The gate notes when the call was made, and
   `commandTerminal` compares.
@@ -431,8 +438,8 @@ gets an agent is in "Sharing a tab of the user".
   otherwise, so that connections which say nothing cannot hold the 32 seats (`client_registry_arrival.go`).
   After the handshake there is no limit: a conversation can be idle for hours, and an agent does not start
   its relay again. Whoever may open the socket is the user, so 32 real handshakes still fill it.
-- A session belongs to the client that opened it, and a tab of the user to the one they share it with, for
-  as long as they do. `AgentSessions.Find` is the only way from a tool to a session, and `mayUse`
+- A session belongs to the client that opened it, and a tab of the user to the one that works in it, for
+  as long as the user lets it. `AgentSessions.Find` is the only way from a tool to a session, and `mayUse`
   (`session/owner.go`) its only rule. A gate looks for the session with it before it says anything else
   about the call. For a session of another client, one that ended and a tab that is not shared anymore the
   agent reads the same text as for an ID that nobody has: whose sessions it can use, and not whether this
@@ -449,7 +456,7 @@ gets an agent is in "Sharing a tab of the user".
   one request that waits, so at most six of those eight. This keeps a greedy agent from leaving nothing to
   the others. It does not stop one that connects many times or reconnects: every connection is a client.
   Only the limits of all clients together hold for that, and sessions without an owner count for them. A tab
-  that the user shares counts for its client in both limits, and is refused when one is reached.
+  of the user in which an agent works counts for its client in both limits, and is refused when one is reached.
 - After a login on a host was refused, or a question about it was not answered, agents can open nothing on
   that host for 60 seconds. This holds for all clients, so one of them can pause a host for the others. That
   is on purpose: the pause protects the account of the user on the server from being locked, and their
@@ -457,7 +464,7 @@ gets an agent is in "Sharing a tab of the user".
   connect again to get around it.
 - The panic button and the switch of a host are for all clients at once.
 - The window shows how many agents are connected, and for each the start of the ID in the audit log, the
-  time it connected and how many sessions it has. Of the tabs of the user only those shared with an agent
+  time it connected and how many sessions it has. Of the tabs of the user only those with an agent
   count there, and nothing tells which they are. The name that an agent gives itself is not shown, as it
   proves nothing. `agentclients:changed` has no data: the frontend asks for the list again.
 
@@ -471,7 +478,7 @@ gets an agent is in "Sharing a tab of the user".
   the rename, and nothing is put in place when it changed. A swap in the last instant cannot be ruled
   out, and the request says so.
 - A copy ends with the panic button, a cancelled call, the "allow agent" switch, a takeover, the end
-  of the session, when the user stops sharing its tab, and after an hour. The partial file is removed, or
+  of the session, when the user keeps its tab to themself, and after an hour. The partial file is removed, or
   the agent is told that one may be left, as when the connection is gone. The end of the session and of
   sharing stop it at once, as events. A small copy is over before anybody looks at the rest, so
   `Plan.Confirm` looks at the session once more right before the file is put in place. What the user does
@@ -543,7 +550,7 @@ of the policy, with `approval.InputKind`. No answer is kept.
   this warning.
 - After an input no saved sudo password is typed for that command anymore: a shell in it could have started
   another sudo.
-- In a tab that the user shares, all of this holds for the client that has it, and only while the agent has
+- In a tab of the user, all of this holds for the client that works in it, and only while the agent has
   the terminal. Before the hand-over, after a takeover and once sharing stopped, nothing is asked or typed,
   also not Ctrl+C. The end of sharing withdraws the request that waits.
 - While sudo may be unlocked (`approval.SudoTicketLeft`) every input comes with the warning above, and Ctrl+C
@@ -601,7 +608,7 @@ the password if all of this holds:
 1. The user approved this exact command as sudo in the call that still waits for it. A call that was
    blocked, cancelled or returned is over.
 2. The prompt is the very end of the output of that command, and nothing came after it.
-3. The agent has the terminal, in a session that it opened or in a tab that the user shares with it.
+3. The agent has the terminal, in a session that it opened or in a tab of the user.
 4. A second channel shows, twice with 0.2 seconds in between, the same sudo that still asks: it leads the
    foreground group of the terminal of the session, its effective user is root, it has no child process,
    its command line has none of `-S`, `-A`, `-n` and `-e` or their long forms, and the echo is off. A sudo
@@ -658,7 +665,7 @@ sudo asks for nothing for some minutes after a password. That ticket must not ou
 script of the next command runs as root unseen. So `sudo_prompt_ticket.go` runs `sudo -K` on the second
 channel when a command approved as sudo ends, also after a takeover, the panic button, a cancelled call
 or a call that returned before the end, and before the first one of a session. It also does whenever the
-user hands a terminal over, in a session of the agent or a tab they share: they may have used sudo in it
+user hands a terminal over, in a session of the agent or a tab of theirs: they may have used sudo in it
 (issue #22). The next command of the agent waits for that, five seconds at most. An answer that comes
 after the user had the terminal once more does not count, and sudo is asked again. The first time comes before the command and not before the password: a sudo
 that already asks writes its ticket to the file that `sudo -K` removes, and a second sudo of the line
@@ -689,49 +696,46 @@ What is left: the account is the boundary.
 
 The host form says so where the password is saved.
 
-### Sharing a tab of the user
+### One session for the user and the agent
 
-A tab of the user is out of reach of every agent until they share it. They do that in the tab, or by
-approving the request of an agent (`attach_session`). `AgentSessions.Share` is the only way, and no
-tool calls it but through `TabOffer.Accept`, after the approval.
+The user and the agent work in the same SSH session. When an agent calls `open_session` for a host on
+which the user has a tab, it gets that tab (`AgentSessions.openInTabOfUser`), and a session of its own
+only when there is none it can get. No tool names a tab, so there is no ID to guess.
 
-- A shared session belongs to one client, in `AgentSessions.owners`, as one that the client opened. So
-  `Find` finds it, and every tool and gate treats it alike. It counts for `MaxAgentSessions` and for
-  `MaxAgentSessionsPerClient`. The
-  audit marks its commands, inputs and file transfers (`shared`), and `list_sessions` marks it too. The user
-  shares without a call, so the audit gate asks `AgentSessions.IsSharedWith` whose tab it is. From the
-  moment sharing stops its ID is recorded as `invalid`, as any that is no session of the client.
-- It can be shared when it is of a saved host with the "allow agent" switch on, has shell integration
-  and showed its first prompt. `ShareRefusal` lists the reasons against it.
-- With one agent connected the user shares with that one. With more they choose from the list that the
-  window shows of the connected agents (`AgentClientsService`), by the same ID, time and number of sessions.
-- An agent asks for "a tab on this host", never for a tab: there is no ID to guess, and no answer says
-  which tabs there are. The one thing it learns without the user is whether there is any that could be
-  shared. The question is shown in the tab opened last, and the user chooses among all of the host.
-  The question tells which client asks, as the choice above does, and for each tab whether a command runs
-  in it, which the interface looks at again every two seconds. The approval carries the ID of the tab the
-  user sees selected (`Decision.Tab`), in the same call, and `TabOffer.Accept` shares that one only if it
-  was offered. Nothing keeps a choice between two calls. It is asked whatever the
-  policy says, never kept for good, and waits as any other request. After a refusal or no answer nobody
-  can ask for a tab on that host for a minute, in whichever tab the question would be shown.
-- The user starts in control, so nothing is typed for the agent before `HandBack`, under the same rule
-  of the clean prompt. Sharing also takes back what an earlier agent of the tab still had on its way. No
-  sudo that the user unlocked is handed over, see "The sudo password".
-- The agent reads what the terminal shows from the share on, and only after the hand-over. When a
-  program ran or a line was not finished, it starts at the next clean prompt instead: a new size of the
-  window makes shells and programs draw again what was there before. A command that it runs then can
-  still show the history, the variables and the files of the user, under the policy of the host.
+- Of the tabs on the host it gets the one on screen, which the frontend tells with `NoteShownTab`, and
+  otherwise the one opened last. An agent gets one tab of the user for each host. A second `open_session`
+  for the host opens a session of its own, so that an agent can still work in two at once.
+- Every tab on a host with the "allow agent" switch on is open to agents. The switch in the bar under the
+  tab keeps one to the user (`SetTabPrivate`), at once also from the agent that works in it. A private
+  tab is out of reach until the user switches it back. No tool reaches the switch, and `open_session`
+  does not tell the agent that there is a private tab.
+- `AgentSessions.Share` gives the tab to its one client, in `AgentSessions.owners`, as if the client had
+  opened it. So `Find` finds it, and every tool and gate treats it alike. It counts for
+  `MaxAgentSessions` and for `MaxAgentSessionsPerClient`. The audit marks its commands, inputs and file
+  transfers (`shared`), and `list_sessions` marks it too. The user can take it back without a call, so the
+  audit gate asks `AgentSessions.IsSharedWith` whose tab it is, and from that moment its ID is recorded as
+  `invalid`, as any that is no session of the client.
+- An agent can get a tab that is of a saved host, has shell integration and showed its first prompt.
+  `ShareRefusal` lists the reasons against it, and `TabAccess` tells the frontend whether there is
+  something to choose.
+- `open_session` hands the terminal over at once when it is at a clean prompt, under the rule in "Who
+  controls a terminal". Otherwise the user stays in control, and the result tells the agent so. No sudo
+  that the user unlocked is handed over, see "The sudo password".
+- The agent reads what the terminal shows from the share on, never what it showed before. When a program
+  ran or a line was not finished, it starts at the next clean prompt instead: a new size of the window
+  makes shells and programs draw again what was there before. A command that it runs then can still show
+  the history, the variables and the files of the user, under the policy of the host.
 - `StopSharing` takes the owner away first, so every tool answers as for a session that never was. Then
   the terminal goes to the user as from an agent that disconnected: the call in progress returns, the
   requests that wait are withdrawn, and what was not typed yet never is. A command that runs goes on in
   the tab, and the audit still hears how it ends. `close_session` does the same and leaves the tab open,
-  and so do the end of the client, the switch of the host and its deletion. Switching the host on again
-  shares nothing. None of that waits for a server: a tab whose server hangs would keep the agent in the
-  others. A command whose bytes left Pegasus before may still arrive there.
+  and so do the end of the client, the switch of the host and its deletion. None of that waits for a
+  server: a tab whose server hangs would keep the agent in the others. A command whose bytes left Pegasus
+  before may still arrive there.
 - A password of sudo can be on its way when sharing stops. What the terminal shows meanwhile is kept back,
   and is then dropped for the next agent. That the shell got the password is still noticed, for the user.
-- A session that the user stopped to share is in the state of one whose agent left. The frontend shows a
-  tab of the user as shared while it has an agent in `ControlState`, so there is no second event.
+- A tab that the agent left is in the state of one whose agent disconnected. The frontend knows that an
+  agent works in a tab of the user from `ControlState`, so there is no second event.
 
 ### What an update of Pegasus guarantees
 

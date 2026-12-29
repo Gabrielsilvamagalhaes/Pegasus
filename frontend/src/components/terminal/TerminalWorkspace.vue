@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useTemplateRef, watch } from 'vue'
+import { useShownTab } from '../../composables/share/useShownTab'
 import { useOpenSessionTab } from '../../composables/tabs/useOpenSessionTab'
 import { useSessionSync } from '../../composables/tabs/useSessionSync'
 import { useTerminalConnection } from '../../composables/terminal/useTerminalConnection'
 import { isFieldInUse } from '../../services/credentials/fieldInUse'
 import { injectRequired } from '../../services/injectRequired'
+import { shareServiceKey } from '../../services/share/shareService'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import SessionPanel from '../tabs/SessionPanel.vue'
@@ -19,6 +21,7 @@ const service = injectRequired(terminalServiceKey)
 const store = useTabStore()
 const { connecting, failure, connect } = useTerminalConnection(useOpenSessionTab(service))
 useSessionSync(service)
+useShownTab(injectRequired(shareServiceKey))
 
 const form = useTemplateRef<InstanceType<typeof ConnectForm>>('form')
 // Only when the user asked for this screen. It also takes the place of a tab that the

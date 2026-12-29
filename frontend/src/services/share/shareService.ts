@@ -1,26 +1,24 @@
 import type { InjectionKey } from 'vue'
-import type { AgentClient, AgentClientId } from '../../types/agentclients/agentClient'
-import type { AttachQuestion } from '../../types/share/share'
+import type { TabAccess } from '../../types/share/share'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
 /**
- * How the user shares their own tabs with an agent. Which tabs are shared comes
- * from the `TakeoverService`, see `useSharedTab`. Only a gesture of the user may
- * cause a call that changes something. Calls reject with an error `readCallFailure`
+ * Which tabs of the user the agent can use. In which of them it works comes from the
+ * `TakeoverService`, see `useSharedTab`. Calls reject with an error `readCallFailure`
  * understands.
  */
 export interface ShareService {
-  /** The connected agents. Rejects with the reason when the tab cannot be shared. */
-  listAgents(id: TerminalSessionId): Promise<AgentClient[]>
-  /** The user stays in control of the terminal. */
-  share(id: TerminalSessionId, agent: AgentClientId): Promise<void>
-  /** Takes the tab from its agent at once, and leaves it open. */
-  stop(id: TerminalSessionId): Promise<void>
+  tabAccess(id: TerminalSessionId): Promise<TabAccess>
   /**
-   * What the request of an agent that is shown in `anchor` is about. The approval then
-   * names the tab: `ApprovalService.approveTab`.
+   * Keeps the tab from every agent, at once also from the one that works in it, or opens
+   * it to them again. Only a gesture of the user may cause the call.
    */
-  offeredTabs(anchor: TerminalSessionId): Promise<AttachQuestion>
+  setPrivate(id: TerminalSessionId, isPrivate: boolean): Promise<void>
+  /**
+   * Says which session is on screen, or null for none. An agent that opens a session on
+   * its host gets that one.
+   */
+  noteShownTab(id: TerminalSessionId | null): Promise<void>
 }
 
 /**

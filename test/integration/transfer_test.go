@@ -249,7 +249,7 @@ func TestTransferIsNotDivertedWhileAsked(t *testing.T) {
 // The connection is the one the user opened (issue #22).
 func TestTransferInASharedTabFollowsWhoControlsIt(t *testing.T) {
 	desk := newTransferDesk(t, Start(t.Context(), t))
-	tab := &attachDesk{panicDesk: desk.panicDesk, hostID: desk.hostID}
+	tab := &sharedTabDesk{panicDesk: desk.panicDesk, hostID: desk.hostID}
 	tab.openTab(t, PasswordUser)
 	check(t, desk.agents.Share(t.Context(), session.OwnerID(receiveWithin(t, desk.arrived)), desk.id))
 	input := desk.upload(desk.write(t, "a.txt", "mine"), remoteHome+"/a.txt")

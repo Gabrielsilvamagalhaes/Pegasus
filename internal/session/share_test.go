@@ -35,9 +35,13 @@ func (d *commandDesk) openTab(t *testing.T) session.ID {
 	return id
 }
 
-// crowd opens sessions of other agents, none of which has its share full.
+// crowd opens sessions of other agents, none of which has its share full or the tab.
 func (d *commandDesk) crowd(t *testing.T, sessions int) {
 	t.Helper()
+	if d.CheckShare(t.Context(), d.id) == nil {
+		d.setPrivate(t, d.id, true)
+		defer d.setPrivate(t, d.id, false)
+	}
 	for number := range sessions {
 		owner := []session.OwnerID{"crowd-1", "crowd-2"}[number%2]
 		d.Connect(owner)
@@ -187,6 +191,10 @@ func TestATabThatCannotBeSharedSaysWhy(t *testing.T) {
 			d.share(t, otherOwner)
 			return commandOwner, d.id
 		},
+		session.ShareTabPrivate: func(t *testing.T, d *commandDesk) (session.OwnerID, session.ID) {
+			d.setPrivate(t, d.id, true)
+			return commandOwner, d.id
+		},
 		session.ShareSessionOver: func(t *testing.T, d *commandDesk) (session.OwnerID, session.ID) {
 			if err := d.registry.Sessions().Close(d.id); err != nil {
 				t.Fatal(err)
@@ -194,6 +202,7 @@ func TestATabThatCannotBeSharedSaysWhy(t *testing.T) {
 			return commandOwner, d.id
 		},
 		session.ShareOfAgent: func(t *testing.T, d *commandDesk) (session.OwnerID, session.ID) {
+			d.setPrivate(t, d.id, true)
 			return commandOwner, d.open(t).id
 		},
 		session.ShareNoIntegration: func(t *testing.T, d *commandDesk) (session.OwnerID, session.ID) {

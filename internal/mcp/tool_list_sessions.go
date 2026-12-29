@@ -35,7 +35,7 @@ type ListedSession struct {
 	HostID    host.ID            `json:"host_id"`
 	HostName  string             `json:"host_name"`
 	Control   session.Controller `json:"control" jsonschema:"who types in the terminal: agent or user"`
-	Shared    bool               `json:"shared,omitempty" jsonschema:"set for a tab the user opened and shares with you"`
+	Shared    bool               `json:"shared,omitempty" jsonschema:"set for a tab the user opened, which you work in together"`
 }
 
 // ListSessionsOutput is the answer of list_sessions, oldest session first.

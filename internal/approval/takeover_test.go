@@ -79,16 +79,20 @@ func TestNothingIsAskedInATerminalOfTheUser(t *testing.T) {
 	}
 }
 
-// The user always controls the tab an agent asks for. Once they shared it by
-// themselves there is nothing left to answer.
-func TestARequestForATabWaitsInATerminalOfTheUserUntilTheyShareIt(t *testing.T) {
+// The user has the terminal, and their approval gives it back. Only without an agent in
+// the session is there nothing left to answer.
+func TestARequestThatReturnsTheTerminalStaysWhileTheUserTypes(t *testing.T) {
 	d, terminals := newDesk(t), &FakeControlledTerminals{}
 	d.FollowControl(terminals)
 	terminals.change(session.ControllerUser)
-	waiting := d.ask(t.Context(), approval.Request{Kind: approval.AttachKind, SessionID: "a", HostID: "h", Text: "web-1"})
-	if asked := receive(t, d.asked); asked.Kind != approval.AttachKind || asked.NoAlways == nil {
-		t.Errorf("asked %+v, want the request for the tab and never for good", asked)
-	}
+	request := command("a", "make")
+	request.ReturnsTerminal = true
+	waiting := d.ask(t.Context(), request)
+	receive(t, d.asked)
 	terminals.change(session.ControllerUser)
+	if len(d.Pending()) != 1 || len(waiting) != 0 {
+		t.Error("the request was withdrawn because the user typed")
+	}
+	terminals.listener(session.ControlState{SessionID: "a", Controller: session.ControllerUser, AgentGone: true})
 	expect(t, receive(t, waiting), approval.Withdrawn, nil)
 }

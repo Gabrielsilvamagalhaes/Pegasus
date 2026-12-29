@@ -65,6 +65,9 @@ type Request struct {
 	// Reason follows from the rest and from the policy of the host. It is empty as a
 	// rule.
 	Reason Reason
+	// ReturnsTerminal is set when the user controls the terminal, and their approval gives
+	// it back to the agent. Such a request stays when they type.
+	ReturnsTerminal bool
 }
 
 // ID identifies one request. It is random.
@@ -105,9 +108,6 @@ type Decision struct {
 	// Message is what the user tells the agent with a denial, in at most
 	// MaxDenialMessage characters without controls. It belongs in no log.
 	Message string
-	// Tab is the session the user chose, with the approval of an AttachKind request. It
-	// is the one they saw selected when they approved.
-	Tab session.ID
 	// standing is set by AnswerAlways, see Conclude.
 	standing *standingAnswer
 }

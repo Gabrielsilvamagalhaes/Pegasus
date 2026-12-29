@@ -1,53 +1,13 @@
 {
-  "offer": "Share",
-  "offerHint": "Share this tab with an agent",
-  "mark": "Shared",
-  "explanation": "You share this terminal with an agent",
-  "title": "Share {name} with an agent?",
-  "terms": {
-    "control": "You stay in control. The agent types nothing before you hand the terminal over, in the bar above it.",
-    "reads": "The agent does not get what the terminal shows now. Once you hand it over, it can read everything the terminal shows from now on, with what you type. If a program runs or a line is not finished, that starts at the next empty prompt.",
-    "shell": "Its commands then run in this same shell, with your login, directory, variables and history, under the rules of the host.",
-    "sudo": "Each time you hand the terminal over, Pegasus runs \"sudo -K\", so that the agent cannot use a sudo you unlocked. sudo then asks for your password again, in all your terminals on this host.",
-    "stop": "You can stop sharing at any time. The tab stays open and yours."
-  },
-  "agents": {
-    "none": "No agent is connected. Start Claude Code with Pegasus registered, and try again.",
-    "choose": "More than one agent is connected. Which one gets the tab?",
-    "agent": "Agent {id}, connected at {time}, {count} sessions | Agent {id}, connected at {time}, {count} session | Agent {id}, connected at {time}, {count} sessions",
-    "unsure": "If you cannot tell them apart, do not share. The audit log shows what each one did, by the start of this ID."
-  },
-  "confirm": "Share this tab",
-  "cancel": "Do not share",
-  "stop": "Stop sharing",
-  "banner": {
-    "user": "You share it with an agent, which types nothing here before you hand it over. Then the agent can read everything the terminal showed since you shared it or last took control, with what you typed, and sudo asks for your password again. Wait for the new prompt first: if you type a line right behind a key that enters one by itself, such as a macro, Pegasus can miss yours, and the agent would type into what it starts.",
-    "agent": "You share it. Press any key in it to take control. The key goes to the terminal as usual.",
-    "handOver": "Hand over to the agent"
-  },
-  "attach": {
-    "title": "The agent asks you to share one of your tabs",
-    "from": "Who asks: {agent}",
-    "one": "It would get this tab, on {host}:",
-    "many": "You have more than one tab on {host}. Choose the one it gets:",
-    "tab": "{name} ({target}), tab {position} in the tab bar.",
-    "here": "{name} ({target}), tab {position} in the tab bar (this one).",
-    "busy": "A command runs in it now.",
-    "free": "No command runs in it now.",
-    "gone": "None of the tabs it could get is open anymore. You can only deny it.",
-    "unread": "Choose a tab and scroll to the end to approve it."
+  "access": "Agent can use this tab",
+  "openHint": "When the agent opens this host, it works here with you. Switch it off to keep the tab to yourself.",
+  "privateHint": "The agent cannot use this tab. Switch it on to work in it together.",
+  "private": {
+    "title": "Only you use this tab.",
+    "detail": "The agent cannot read it or type in it."
   },
   "errors": {
     "session_over": "This terminal has already ended.",
-    "opened_by_agent": "The agent opened this terminal itself.",
-    "no_saved_host": "This connection belongs to no saved host, so it cannot be shared. Save the host, allow the agent on it, and connect from the list.",
-    "host_not_enabled": "The agent is not allowed on this host. Allow it in the settings of the host first.",
-    "no_integration": "Pegasus cannot follow this terminal, so it cannot tell when the agent may type. Shell integration is switched off for the host, the login shell is not bash or zsh, or you typed before its first prompt. In the last case, another tab on this host works.",
-    "not_ready": "The shell is still starting. Try again at its first prompt.",
-    "already_shared": "This tab is already shared.",
-    "agent_gone": "That agent has disconnected.",
-    "too_many": "Agents already have as many sessions as they may. Close one of theirs or stop sharing another tab.",
-    "agent_full": "That agent already has as many sessions as one agent may. Close one of its sessions, stop sharing another tab with it, or share this one with another agent.",
-    "unknown": "The tab could not be shared: {detail}"
+    "unknown": "Who can use this tab could not be changed: {detail}"
   }
 }

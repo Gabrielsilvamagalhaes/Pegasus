@@ -118,7 +118,7 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 			"takes longer than a minute returns the status running, and one that falls silent before it ends returns " +
 			"running_or_waiting_for_input. Both keep running in the terminal: follow them with run_command_output, which tells " +
 			"the exit code. Avoid commands that wait for input, such as editors: every answer through send_input needs the user. " +
-			"The user can take control of the terminal at any time: the status is then user_in_control until they hand it back.",
+			"The user can take control of the terminal at any time. While they have it, every command needs their approval, which lets you back in.",
 		needsDecision: true,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input RunCommandInput) (RunCommandOutput, error) {

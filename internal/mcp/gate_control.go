@@ -14,10 +14,10 @@ const StatusUserInControl CommandStatus = "user_in_control"
 
 // What the agent reads when the user is in control.
 const (
-	userInControlNotice = "The command did not run and nothing was typed: the user is in control of this terminal. Only they " +
-		"can hand it back, in its tab, once nothing of theirs runs there. Tell them what you need and wait. Do not open another session to work around it. " +
-		"list_sessions tells who is in control. After they hand it back, use run_command_output to read what the terminal " +
-		"showed meanwhile, before you run another command."
+	userInControlNotice = "The command did not run and nothing was typed: the user is in control of this terminal. Call run_command " +
+		"again to ask them: their approval lets you back in, once nothing of theirs runs there. They can also let you " +
+		"continue by themselves. Do not open another session to work around it. list_sessions tells who is in control. " +
+		"Once you are back in, use run_command_output to read what the terminal showed meanwhile."
 	handedBackNotice = "The command did not run and nothing was typed: after this call was made, the user took control of the " +
 		"terminal, and has handed it back since. screen holds what it showed meanwhile. The directory, the variables and the " +
 		"files may have changed. Decide again whether to run the command: an approval of this call does not count for another."
@@ -52,8 +52,9 @@ type SessionFinder interface {
 
 type controlGate struct{ sessions SessionFinder }
 
-// NewControlGate returns the gate that answers for the user while they control
-// a terminal: a command is not run, nor asked about. It belongs before every gate
+// NewControlGate returns the gate that has the user asked about every command while
+// they control the terminal, whatever the policy of the host: their approval gives the
+// terminal back for it. It belongs before every gate
 // that decides about commands, because it also notes how often the terminal was
 // handed back when the call was made: a call from before a hand-back does not run
 // after it. The gate proves nothing, as the user can take over after it looked.
@@ -71,9 +72,11 @@ func (g controlGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) 
 	// A session that cannot be found is left to the tool, which explains it.
 	found, err := g.sessions.Find(ctx, session.OwnerID(call.Client), input.SessionID)
 	if err == nil && found.Control == session.ControllerUser {
-		return refusedForUser(), nil
+		ctx = withReturn(ctx)
+	} else {
+		ctx = session.WithHandBacks(ctx, found.HandBacks)
 	}
-	output, err := next(session.WithHandBacks(ctx, found.HandBacks), call)
+	output, err := next(ctx, call)
 	switch {
 	case errors.Is(err, errUserInControl):
 		return refusedForUser(), g.lossOf(ctx, call.Client, input.SessionID)
@@ -83,6 +86,16 @@ func (g controlGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) 
 		return output, err
 	}
 }
+
+type returnKey struct{}
+
+// withReturn tells the other gates that the user has the terminal, so that only their
+// approval of the call lets it run.
+func withReturn(ctx context.Context) context.Context {
+	return context.WithValue(ctx, returnKey{}, true)
+}
+
+func needsReturn(ctx context.Context) bool { return ctx.Value(returnKey{}) != nil }
 
 // lossOf tells the agent that the user did more than take the terminal: they stopped
 // sharing it, which is not something to wait for. It returns nil for a session that
@@ -107,7 +120,7 @@ func (g controlGate) refusedForChange(ctx context.Context, client ClientID, id s
 // controlFailure is for the tool and the gates that commandFailure serves.
 func controlFailure(err error) error {
 	switch {
-	case errors.Is(err, session.ErrUserInControl):
+	case errors.Is(err, session.ErrUserInControl), errors.Is(err, session.ErrPromptNotClean):
 		return errUserInControl
 	case errors.Is(err, session.ErrHandedBack):
 		return errHandedBack

@@ -26,7 +26,14 @@ async function ask(...lines: (string | ApprovalPart)[]) {
 
 async function showRequest(fields: Partial<ApprovalRequest>) {
   const request = approvalRequest('x', { kind: 'input', noAlways, ...fields })
-  const props = { request, hostName: 'web-1', shown: true, answering: false, failure: null }
+  const props = {
+    request,
+    hostName: 'web-1',
+    shown: true,
+    answering: false,
+    failure: null,
+    blocked: '' as const,
+  }
   const wrapper = mount(ApprovalPrompt, { props, global: { plugins: [createTranslations()] } })
   await flushPromises()
   return wrapper

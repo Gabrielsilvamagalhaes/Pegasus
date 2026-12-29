@@ -3,7 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { expect, test } from 'vitest'
 import { type Component, defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
+import { FakeShareService } from '../../../services/share/__tests__/FakeShareService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useTabAccessStore } from '../../../stores/share/useTabAccessStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import type { SessionOpener, TerminalEndReason } from '../../../types/terminal/terminal'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
@@ -40,6 +42,7 @@ test('tabExtensionFakes has the services of every extension of a tab', async () 
   const pinia = createPinia()
   setActivePinia(pinia)
   openEveryKindOfTab(terminal)
+  await useTabAccessStore().setPrivate(new FakeShareService(), 'user-a-null', true)
   const window = defineComponent(() => () => [h(TabBar), h(TerminalWorkspace)])
   const wrapper = mount(window, { global: { plugins: [pinia, createTranslations()], provide } })
   await flushPromises()

@@ -11,6 +11,11 @@ import {
 import { approvalServiceKey } from '../../../services/approval/approvalService'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
+import {
+  FakeTakeoverService,
+  userControl,
+} from '../../../services/takeover/__tests__/FakeTakeoverService'
+import { takeoverServiceKey } from '../../../services/takeover/takeoverService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import CredentialLayer from '../../credentials/CredentialLayer.vue'
@@ -46,7 +51,10 @@ afterEach(() => vi.useRealTimers())
 afterEach(() => vi.restoreAllMocks())
 
 /** The window with a tab of the user and, on screen, one of the agent. */
-async function mountWindow(waiting = [approvalRequest('ls')]) {
+async function mountWindow(
+  waiting = [approvalRequest('ls')],
+  takeover = new FakeTakeoverService(),
+) {
   const { terminal, screens, provide } = terminalFakes()
   const approvals = new FakeApprovalService(waiting)
   const credentials = new FakeCredentialService()
@@ -57,6 +65,7 @@ async function mountWindow(waiting = [approvalRequest('ls')]) {
     ...provide,
     [approvalServiceKey as symbol]: approvals,
     [credentialServiceKey as symbol]: credentials,
+    [takeoverServiceKey as symbol]: takeover,
   }
   const wrapper = mount(
     defineComponent(() => () => parts.map((part) => h(part))),
@@ -508,4 +517,27 @@ test('an answer that did not arrive is explained', async () => {
   expect(wrapper.get('.approval .failure').text()).toBe(
     'The agent is no longer waiting for this answer.',
   )
+})
+
+test('while the user has the terminal, says that an approval lets the agent back in', async () => {
+  const asked = approvalRequest('ls', { returnsTerminal: true })
+  const takeover = new FakeTakeoverService([userControl({ blocked: 'command_running' })])
+  const { wrapper, click, approvals } = await mountWindow([asked], takeover)
+  await wait(1000)
+  await flushPromises()
+  const isOff = () => wrapper.get<HTMLButtonElement>(approve).element.disabled
+  expect(wrapper.get('.approval .return').text()).toContain('A command still runs')
+  expect(isOff()).toBe(true)
+  expect(wrapper.get<HTMLButtonElement>(deny).element.disabled).toBe(false)
+  takeover.change(userControl())
+  await flushPromises()
+  expect(wrapper.get('.approval .return').text()).toContain('the agent goes on in it')
+  expect(isOff()).toBe(false)
+  await click(approve)
+  expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'once' }])
+})
+
+test('says nothing of the terminal while the agent has it', async () => {
+  const { wrapper } = await mountWindow()
+  expect(wrapper.find('.approval .return').exists()).toBe(false)
 })

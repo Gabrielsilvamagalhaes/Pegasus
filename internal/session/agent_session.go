@@ -177,7 +177,9 @@ func (a *AgentSessions) OnClosed(listener func(ClosedByAgent)) {
 	a.listeners = append(a.listeners, listener)
 }
 
-// Open opens a session that belongs to owner on an enabled host. It waits for
+// Open returns a session on an enabled host that owner may work in: the tab that the
+// user has open there, unless they keep it to themselves, or else a new one that belongs
+// to owner. See openInTabOfUser. For a new one it waits for
 // what the user is asked: a missing credential, an unknown host key. The switch
 // of the host is read on every call and again after each wait, so that a host
 // disabled meanwhile gets no session. It always opens as OpenerAgent, because
@@ -188,6 +190,9 @@ func (a *AgentSessions) OnClosed(listener func(ClosedByAgent)) {
 func (a *AgentSessions) Open(ctx context.Context, owner OwnerID, id host.ID) (ID, error) {
 	if err := a.requireEnabled(ctx, id); err != nil {
 		return "", err
+	}
+	if opened, isOpened := a.openInTabOfUser(ctx, owner, id); isOpened {
+		return opened, nil
 	}
 	if err := a.reserve(owner, id); err != nil {
 		return "", err

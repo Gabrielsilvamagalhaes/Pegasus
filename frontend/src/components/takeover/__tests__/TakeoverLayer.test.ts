@@ -14,9 +14,10 @@ import { pressDown, typeKeys } from '../../secretentry/__tests__/windowKeyboard'
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TabBar from '../../tabs/TabBar.vue'
 import TerminalWorkspace from '../../terminal/TerminalWorkspace.vue'
-import bannerSource from '../TakeoverBanner.vue?raw'
+import bannerSource from '../TerminalBanner.vue?raw'
 
 const button = '[name=hand-back]'
+const details = '[name=takeover-details]'
 
 /** The window with a tab of the user and, on screen, one of the agent. */
 async function mountWindow(takeover = new FakeTakeoverService()) {
@@ -54,53 +55,61 @@ function useTerminal({ wrapper, screens, takeover }: Mounted): HTMLTextAreaEleme
 }
 
 function bannerText({ wrapper }: Mounted): string {
-  return wrapper.get('.takeover').text()
+  return wrapper.get('.terminal-banner').text()
 }
 
 test('says who controls the terminal of the agent, and nothing in the others', async () => {
   const mounted = await mountWindow()
   const panels = mounted.wrapper.findAll('[data-panel]')
-  expect(panels.map((panel) => panel.find('.takeover').exists())).toEqual([false, true])
-  expect(bannerText(mounted)).toContain('The agent controls this terminal.')
+  expect(panels.map((panel) => panel.find('.terminal-banner').exists())).toEqual([false, true])
+  expect(bannerText(mounted)).toContain('The agent types here.')
   expect(mounted.wrapper.find(button).exists()).toBe(false)
   mounted.takeover.change(userControl())
   await flushPromises()
-  expect(bannerText(mounted)).toContain('You control this terminal.')
+  expect(bannerText(mounted)).toContain('You type here.')
 })
 
 test('tells what the agent will read before the terminal goes back', async () => {
   const mounted = await mountWindow(new FakeTakeoverService([userControl()]))
+  expect(bannerText(mounted)).toContain('You type here. The agent waits.')
+  await mounted.wrapper.get(details).trigger('click')
   expect(bannerText(mounted)).toContain(
-    'the agent can read everything the terminal showed since that key, with what you typed',
+    'it can read everything the terminal showed since that key, with what you typed',
   )
   // What Pegasus cannot tell is said where the button works.
   expect(bannerText(mounted)).toContain('behind a key that enters one by itself, such as a macro')
   await mounted.wrapper.get(button).trigger('click')
   await flushPromises()
   expect(mounted.takeover.handedBack).toEqual(['agents'])
-  expect(bannerText(mounted)).toContain('The agent controls this terminal.')
+  expect(bannerText(mounted)).toContain('The agent types here.')
 })
 
 test.each([
-  ['command_running', 'or lost its prompt hook, only another session helps.'],
-  ['line_waiting', 'If nothing runs, press Ctrl+C'],
-  ['other_prompt', 'only another session helps: close this tab and ask the agent to open one.'],
-  ['prompt_unknown', 'Press Enter at an empty prompt'],
-  ['prompt_outdated', 'any key can start a program. Press Ctrl+C'],
-] as const)('without a clean prompt (%s) the button is off and says why', async (blocked, why) => {
-  const mounted = await mountWindow(new FakeTakeoverService([userControl({ blocked })]))
-  const { wrapper, takeover } = mounted
-  expect(bannerText(mounted)).toContain('You control this terminal.')
-  expect(bannerText(mounted)).toContain(why)
-  expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
-  await wrapper.get(button).trigger('click')
-  expect(takeover.handedBack).toEqual([])
-  takeover.change(userControl())
-  await flushPromises()
-  expect(bannerText(mounted)).toContain('the agent can read everything the terminal showed')
-  expect(bannerText(mounted)).toContain('sudo asks for your password again')
-  expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(false)
-})
+  ['command_running', 'until the command', 'or lost its prompt hook, only another session helps.'],
+  ['line_waiting', 'press Ctrl+C.', 'let it continue at the new prompt'],
+  ['other_prompt', 'leave the program', 'close this tab and ask the agent to open one.'],
+  ['prompt_unknown', 'at an empty prompt to let', 'If this stays, only another session helps'],
+  ['prompt_outdated', 'Press Ctrl+C to let', 'any key can start a program. Press Ctrl+C'],
+] as const)(
+  'without a clean prompt (%s) the button is off and says why',
+  async (blocked, short, why) => {
+    const mounted = await mountWindow(new FakeTakeoverService([userControl({ blocked })]))
+    const { wrapper, takeover } = mounted
+    expect(bannerText(mounted)).toContain('You type here.')
+    expect(bannerText(mounted)).toContain(short)
+    expect(bannerText(mounted)).not.toContain(why)
+    await wrapper.get(details).trigger('click')
+    expect(bannerText(mounted)).toContain(why)
+    expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(true)
+    await wrapper.get(button).trigger('click')
+    expect(takeover.handedBack).toEqual([])
+    takeover.change(userControl())
+    await flushPromises()
+    expect(bannerText(mounted)).toContain('it can read everything the terminal showed')
+    expect(bannerText(mounted)).toContain('sudo asks for your password again')
+    expect(wrapper.get<HTMLButtonElement>(button).element.disabled).toBe(false)
+  },
+)
 
 test('the reason in force replaces the failure of an earlier try', async () => {
   const takeover = new FakeTakeoverService([userControl()])
@@ -108,10 +117,10 @@ test('the reason in force replaces the failure of an earlier try', async () => {
   const mounted = await mountWindow(takeover)
   await mounted.wrapper.get(button).trigger('click')
   await flushPromises()
-  expect(bannerText(mounted)).toContain('was still on its way')
+  expect(bannerText(mounted)).toContain('was on its way to the shell')
   takeover.change(userControl({ blocked: 'command_running' }))
   await flushPromises()
-  expect(bannerText(mounted)).toContain('A command still runs')
+  expect(bannerText(mounted)).toContain('until the command that runs here ends')
 })
 
 test('the banner never takes the focus, and no key of the terminal hands it back', async () => {
@@ -123,7 +132,7 @@ test('the banner never takes the focus, and no key of the terminal hands it back
   await typeKeys(' \n')
   expect(mounted.terminal.typed.join('')).toBe('sudo x\ry \r \r')
   expect(mounted.takeover.handedBack).toEqual([])
-  expect(mounted.wrapper.find('.takeover [autofocus]').exists()).toBe(false)
+  expect(mounted.wrapper.find('.terminal-banner [autofocus]').exists()).toBe(false)
 })
 
 test('keys pressed with nothing focused hand nothing back', async () => {
@@ -154,13 +163,13 @@ test('leaves with the session, and does not come back with a reconnection', asyn
   takeover.change(userControl())
   terminal.end('connection_lost', 'agents')
   await flushPromises()
-  expect(wrapper.find('.takeover').exists()).toBe(false)
+  expect(wrapper.find('.terminal-banner').exists()).toBe(false)
   tabs.replaceSession(terminal, agents, liveSession('again'))
   await flushPromises()
-  expect(wrapper.find('.takeover').exists()).toBe(false)
+  expect(wrapper.find('.terminal-banner').exists()).toBe(false)
   tabs.replaceSession(terminal, agents, liveSession('other', { opener: 'agent' }))
   await flushPromises()
-  expect(wrapper.get('.takeover').text()).toContain('The agent controls this terminal.')
+  expect(wrapper.get('.terminal-banner').text()).toContain('The agent types here.')
 })
 
 test('a hand-back that failed is explained and leaves the terminal with the user', async () => {
@@ -175,8 +184,8 @@ test('a hand-back that failed is explained and leaves the terminal with the user
 
 // happy-dom does not lay anything out, so this reads the rules.
 test('the terminal makes as much room as the banner takes', () => {
-  expect(/\.takeover \{[^}]*\bheight: (\w+);/.exec(bannerSource)?.[1]).toBe('56px')
+  expect(/\.terminal-banner \{[^}]*\bheight: (\w+);/.exec(bannerSource)?.[1]).toBe('40px')
   expect(
-    /:has\(> \.overlays > \.takeover\)\) \{\s*padding-top: (\w+);/.exec(bannerSource)?.[1],
-  ).toBe('56px')
+    /:has\(> \.overlays > \.terminal-banner\)\) \{\s*padding-top: (\w+);/.exec(bannerSource)?.[1],
+  ).toBe('40px')
 })

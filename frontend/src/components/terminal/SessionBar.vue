@@ -13,6 +13,11 @@ const props = withDefaults(defineProps<{ tab: SessionTab; actions?: readonly Tab
 const emit = defineEmits<{ disconnect: []; closeTab: [] }>()
 
 const { t } = useI18n()
+const target = computed(() => t('terminal.session.target', { ...props.tab }))
+// Another port than the usual one can be another server, so it is said.
+const address = computed(() =>
+  props.tab.port === 22 ? t('terminal.session.address', { ...props.tab }) : target.value,
+)
 const directories = useSessionDirectoryStore()
 const directory = computed(() =>
   props.tab.endReason ? '' : directories.directoryOf(props.tab.sessionId),
@@ -21,9 +26,9 @@ const directory = computed(() =>
 
 <template>
   <div class="bar">
-    <span class="fact" :title="t('terminal.session.connectedAs')">
-      <WindowIcon name="server" :size="14" />
-      <span class="value">{{ t('terminal.session.target', { ...tab }) }}</span>
+    <span class="fact" :title="t('terminal.session.connectedAs', { target })">
+      <WindowIcon name="user" :size="14" />
+      <span class="value">{{ address }}</span>
     </span>
     <span v-if="directory" class="fact directory" :title="t('terminal.session.directory')">
       <WindowIcon name="folder" :size="14" />
@@ -44,9 +49,16 @@ const directory = computed(() =>
     >
       {{ t('terminal.session.closeTab') }}
     </button>
-    <button v-else type="button" class="quiet small" name="disconnect" @click="emit('disconnect')">
-      <WindowIcon name="leave" :size="15" />
-      {{ t('terminal.session.disconnect') }}
+    <button
+      v-else
+      type="button"
+      class="icon leave"
+      name="disconnect"
+      :aria-label="t('terminal.session.disconnect')"
+      :title="t('terminal.session.disconnect')"
+      @click="emit('disconnect')"
+    >
+      <WindowIcon name="leave" :size="17" />
     </button>
   </div>
 </template>
@@ -67,17 +79,18 @@ const directory = computed(() =>
   display: flex;
   gap: 7px;
   align-items: center;
-  flex: none;
-  max-width: 55%;
+  flex: 0 1 auto;
+  min-width: 58px;
   height: 28px;
   padding: 0 10px;
   border-radius: 7px;
   background: var(--surface-selected);
 }
 
-.directory {
-  flex: 0 1 auto;
-  min-width: 0;
+.leave {
+  flex: none;
+  width: 28px;
+  min-height: 28px;
 }
 
 .value {

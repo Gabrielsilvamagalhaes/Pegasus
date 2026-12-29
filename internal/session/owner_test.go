@@ -155,9 +155,6 @@ func TestASharedTabCountsInTheShareOfItsClient(t *testing.T) {
 	if err := desk.Share(t.Context(), commandOwner, desk.id); !errors.As(err, &refused) || refused.Refusal != session.ShareAgentFull {
 		t.Errorf("Share() past the share error = %v, want %q", err, session.ShareAgentFull)
 	}
-	if _, err := desk.OfferTabs(t.Context(), commandOwner, savedHostID); !errors.Is(err, session.ErrTooManyClientSessions) {
-		t.Errorf("OfferTabs() past the share error = %v, want ErrTooManyClientSessions", err)
-	}
 	desk.share(t, otherOwner)
 	if err := errors.Join(desk.StopSharing(desk.id), desk.StopSharing(shared)); err != nil {
 		t.Fatal(err)

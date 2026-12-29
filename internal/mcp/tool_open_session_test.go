@@ -253,6 +253,10 @@ func TestOpenSessionExplainsAFailureWithoutItsDetails(t *testing.T) {
 // FakeBrokenOpener fails for a reason that is not about the host or the user.
 type FakeBrokenOpener struct{}
 
+func (FakeBrokenOpener) Find(context.Context, session.OwnerID, session.ID) (session.AgentSession, error) {
+	return session.AgentSession{}, session.ErrUnknownSession
+}
+
 func (FakeBrokenOpener) Open(context.Context, session.OwnerID, host.ID) (session.ID, error) {
 	return "", errors.New("open /home/someone/pegasus.db: disk full")
 }

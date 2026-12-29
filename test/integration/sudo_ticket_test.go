@@ -239,10 +239,10 @@ func (d *panicDesk) usesSudo(t *testing.T, round int) {
 func TestTheSudoOfTheUserEndsWhenTheyHandTheTerminalOver(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		server.Exec(t.Context(), t, "sh", "-c", "echo 'sudo -n true' > /tmp/hidden.sh; chmod a+r /tmp/hidden.sh")
-		shared := newAttachDesk(t, server, user)
+		shared := newSharedTabDesk(t, server, user)
 		opened := newSudoDesk(t, server, user, "")
 		shared.usesSudo(t, 0)
-		shared.attached(t)
+		shared.getsTab(t)
 		for name, desk := range map[string]*panicDesk{"shared": shared.panicDesk, "of the agent": opened.panicDesk} {
 			for round := range 2 {
 				desk.usesSudo(t, round+1)

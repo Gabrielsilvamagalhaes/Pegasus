@@ -13,64 +13,44 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
-// FakeAgentList lists Connected.
-type FakeAgentList struct{ Connected []AgentClient }
-
-func (f FakeAgentList) ListAgentClients() []AgentClient { return f.Connected }
-
-// FakeSharedSessions records what the user does with their tabs, and fails with Err.
-type FakeSharedSessions struct {
-	Question session.TabQuestion
-	Err      error
-	Calls    []string
+// FakeTabAccess records what the user does with the switch, and fails with Err.
+type FakeTabAccess struct {
+	Err   error
+	Calls []string
 }
 
-func (f *FakeSharedSessions) CheckShare(context.Context, session.ID) error { return f.Err }
+func (f *FakeTabAccess) TabAccess(_ context.Context, id session.ID) session.TabAccess {
+	f.Calls = append(f.Calls, fmt.Sprintf("read %s", id))
+	return session.TabPrivate
+}
 
-func (f *FakeSharedSessions) Share(_ context.Context, owner session.OwnerID, id session.ID) error {
-	f.Calls = append(f.Calls, fmt.Sprintf("share %s with %s", id, owner))
+func (f *FakeTabAccess) SetTabPrivate(id session.ID, isPrivate bool) error {
+	f.Calls = append(f.Calls, fmt.Sprintf("private %s %t", id, isPrivate))
 	return f.Err
 }
 
-func (f *FakeSharedSessions) StopSharing(id session.ID) error {
-	f.Calls = append(f.Calls, fmt.Sprintf("stop %s", id))
-	return f.Err
+func (f *FakeTabAccess) NoteShownTab(id session.ID) {
+	f.Calls = append(f.Calls, fmt.Sprintf("shown %s", id))
 }
-
-func (f *FakeSharedSessions) OfferedTabs(session.ID) session.TabQuestion { return f.Question }
 
 func TestShareServiceCarriesOutWhatTheUserDoes(t *testing.T) {
-	sessions := &FakeSharedSessions{
-		Question: session.TabQuestion{Client: "two", Tabs: []session.OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}},
+	sessions := &FakeTabAccess{}
+	service := NewShareService(sessions)
+	if got := service.TabAccess(t.Context(), "a"); got != session.TabPrivate {
+		t.Errorf("TabAccess() = %q, want %q", got, session.TabPrivate)
 	}
-	connected := []AgentClient{{ID: "one", ConnectedAt: 1000, Sessions: 2}, {ID: "two", ConnectedAt: 2000}}
-	service := NewShareService(sessions, FakeAgentList{Connected: connected})
-	agents, err := service.ListShareAgents(t.Context(), "a")
-	if err != nil || !slices.Equal(agents, connected) {
-		t.Errorf("ListShareAgents() = %+v, %v; want %+v", agents, err, connected)
-	}
-	got := service.OfferedTabs("a")
-	if got.Agent != connected[1] || !slices.Equal(got.Tabs, []OfferedTab{{ID: "a"}, {ID: "b", IsBusy: true}}) {
-		t.Errorf("OfferedTabs() = %+v, want %+v", got, sessions.Question)
-	}
-	sessions.Question.Client = "left"
-	if got := service.OfferedTabs("a").Agent; got != (AgentClient{ID: "left"}) {
-		t.Errorf("OfferedTabs() is of %+v, want the ID of the one that left", got)
-	}
-	failed := errors.Join(service.ShareTab(t.Context(), "a", "one"), service.StopSharingTab("a"))
-	if want := []string{"share a with one", "stop a"}; failed != nil || !slices.Equal(sessions.Calls, want) {
-		t.Errorf("calls = %q, %v; want %q", sessions.Calls, failed, want)
+	err := service.SetTabPrivate("a", true)
+	service.NoteShownTab("b")
+	if want := []string{"read a", "private a true", "shown b"}; err != nil || !slices.Equal(sessions.Calls, want) {
+		t.Errorf("calls = %q, %v; want %q", sessions.Calls, err, want)
 	}
 }
 
 func TestShareServiceExplainsEveryFailure(t *testing.T) {
-	refused := &session.ShareError{Refusal: session.ShareNoSavedHost}
-	for err, want := range map[error]ErrorCode{refused: "share.no_saved_host", errors.New("disk full"): codeShareFailure} {
-		service := NewShareService(&FakeSharedSessions{Err: fmt.Errorf("wrapped: %w", err)}, FakeAgentList{})
-		_, listed := service.ListShareAgents(t.Context(), "a")
-		for _, failure := range []error{listed, service.ShareTab(t.Context(), "a", "one"), service.StopSharingTab("a")} {
-			assertCode(t, failure, want)
-		}
+	refused := &session.ShareError{Refusal: session.ShareSessionOver}
+	for err, want := range map[error]ErrorCode{refused: "share.session_over", errors.New("disk full"): codeShareFailure} {
+		service := NewShareService(&FakeTabAccess{Err: fmt.Errorf("wrapped: %w", err)})
+		assertCode(t, service.SetTabPrivate("a", true), want)
 	}
 }
 

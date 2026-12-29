@@ -1,5 +1,4 @@
 import type { ApprovalId, ApprovalRequest, ApprovalTimeout } from '../../../types/approval/approval'
-import type { TerminalSessionId } from '../../../types/terminal/terminal'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ApprovalService } from '../approvalService'
 
@@ -10,7 +9,8 @@ export function approvalRequest(
 ): ApprovalRequest {
   const parts = [{ text, escaped: false }]
   const id = `request-${text}`
-  return { id, kind: 'command', sessionId: 'agents', parts, reason: '', noAlways: null, ...over }
+  const plain = { reason: '', noAlways: null, returnsTerminal: false } as const
+  return { id, kind: 'command', sessionId: 'agents', parts, ...plain, ...over }
 }
 
 /** An answer as the user gave it, for one request. */
@@ -18,8 +18,6 @@ export interface FakeAnswer {
   id: ApprovalId
   choice: 'once' | 'always' | 'deny'
   message?: string
-  /** The tab the user approved, for a request for one. */
-  tab?: TerminalSessionId
 }
 
 /**
@@ -58,10 +56,6 @@ export class FakeApprovalService implements ApprovalService {
 
   approveOnce(id: ApprovalId): Promise<void> {
     return this.take({ id, choice: 'once' })
-  }
-
-  approveTab(id: ApprovalId, tab: TerminalSessionId): Promise<void> {
-    return this.take({ id, choice: 'once', tab })
   }
 
   alwaysAllow(id: ApprovalId): Promise<void> {

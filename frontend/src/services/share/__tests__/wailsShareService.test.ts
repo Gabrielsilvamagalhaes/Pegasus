@@ -1,48 +1,36 @@
 import { expect, test } from 'vitest'
-import type { AgentClient } from '../../../types/agentclients/agentClient'
-import type { OfferedTab } from '../../../types/share/share'
 import { createWailsShareService, type ShareBindings } from '../wailsShareService'
-import { shareAgent } from './FakeShareService'
 
 class FakeShareBindings implements ShareBindings {
-  agents: AgentClient[] | null = null
-  tabs: OfferedTab[] | null = null
-  readonly calls: string[][] = []
+  readonly calls: string[] = []
 
-  async ListShareAgents(id: string): Promise<AgentClient[] | null> {
-    this.calls.push(['list', id])
-    return this.agents
+  constructor(private readonly access = 'open') {}
+
+  async TabAccess(id: string): Promise<string> {
+    this.calls.push(`access ${id}`)
+    return this.access
   }
 
-  async ShareTab(id: string, agent: string): Promise<void> {
-    this.calls.push(['share', id, agent])
+  async SetTabPrivate(id: string, isPrivate: boolean): Promise<void> {
+    this.calls.push(`private ${id} ${isPrivate}`)
   }
 
-  async StopSharingTab(id: string): Promise<void> {
-    this.calls.push(['stop', id])
-  }
-
-  async OfferedTabs(): Promise<{ agent: AgentClient; tabs: OfferedTab[] | null }> {
-    return { agent: shareAgent('a'), tabs: this.tabs }
+  async NoteShownTab(id: string): Promise<void> {
+    this.calls.push(`shown "${id}"`)
   }
 }
 
-test('passes every call on, and an empty answer is a list', async () => {
-  const bindings = new FakeShareBindings()
+test('passes each call on, and no tab on screen as an empty ID', async () => {
+  const bindings = new FakeShareBindings('private')
   const service = createWailsShareService(bindings)
-  expect(await service.listAgents('s')).toEqual([])
-  expect(await service.offeredTabs('s')).toEqual({ agent: shareAgent('a'), tabs: [] })
-  bindings.agents = [shareAgent('a')]
-  bindings.tabs = [{ id: 's', isBusy: true }]
-  expect(await service.listAgents('s')).toEqual([shareAgent('a')])
-  expect(await service.offeredTabs('s')).toEqual({
-    agent: shareAgent('a'),
-    tabs: [{ id: 's', isBusy: true }],
-  })
-  await service.share('s', 'a')
-  await service.stop('s')
-  expect(bindings.calls.slice(2)).toEqual([
-    ['share', 's', 'a'],
-    ['stop', 's'],
-  ])
+  expect(await service.tabAccess('mine')).toBe('private')
+  await service.setPrivate('mine', true)
+  await service.noteShownTab('mine')
+  await service.noteShownTab(null)
+  expect(bindings.calls).toEqual(['access mine', 'private mine true', 'shown "mine"', 'shown ""'])
+})
+
+test('an access this window does not know offers nothing', async () => {
+  const service = createWailsShareService(new FakeShareBindings('sometimes'))
+  expect(await service.tabAccess('mine')).toBe('out_of_reach')
 })

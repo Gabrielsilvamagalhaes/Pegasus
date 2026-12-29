@@ -16,41 +16,48 @@ type ControlledTerminals interface {
 }
 
 // FollowControl withdraws the request of a terminal when the user takes it: the
-// command would not run anymore, whatever they answered. That is also so when they
-// share the terminal by themselves while an agent asks for it. Call it before the
-// first Ask.
+// command would not run anymore, whatever they answered. One that was made while they
+// already had it stays, see Request.ReturnsTerminal, unless they keep the agent out of
+// the session. Call it before the first Ask.
 //
 //	queue.FollowControl(agentSessions)
 func (q *Queue) FollowControl(terminals ControlledTerminals) {
 	q.terminals = terminals
 	terminals.OnControlChanged(func(changed session.ControlState) {
 		if changed.Controller == session.ControllerUser {
-			q.withdraw(changed.SessionID)
+			q.withdraw(changed)
 		}
 	})
 }
 
 // withdraw ends the requests of a session without a pause: it was the user who
 // took the terminal, not the agent who gave up.
-func (q *Queue) withdraw(id session.ID) {
+func (q *Queue) withdraw(taken session.ControlState) {
 	for _, pending := range q.Pending() {
-		if pending.SessionID == id {
+		if pending.SessionID == taken.SessionID && pending.isMootFor(taken) {
 			_ = q.settle(pending.ID, Decision{Verdict: Withdrawn})
 		}
 	}
 }
 
+// isMootFor tells whether an approval would change nothing for the agent.
+func (r Request) isMootFor(taken session.ControlState) bool {
+	return !r.ReturnsTerminal || taken.AgentGone
+}
+
 // withdrawIfTaken is for a request that was just added. A terminal taken before
 // that shows here, and one taken later reaches the listener.
 func (q *Queue) withdrawIfTaken(request Request) (isTaken bool) {
-	if q.terminals == nil || !request.Kind.needsAgentTerminal() {
+	if q.terminals == nil {
 		return false
 	}
-	isTaken = slices.ContainsFunc(q.terminals.Controls(), func(state session.ControlState) bool {
+	controls := q.terminals.Controls()
+	index := slices.IndexFunc(controls, func(state session.ControlState) bool {
 		return state.SessionID == request.SessionID && state.Controller == session.ControllerUser
 	})
-	if isTaken {
-		q.withdraw(request.SessionID)
+	if index < 0 || !request.isMootFor(controls[index]) {
+		return false
 	}
-	return isTaken
+	q.withdraw(controls[index])
+	return true
 }

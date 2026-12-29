@@ -54,7 +54,6 @@ func TestATabSharedWithOneClientIsOutOfReachOfTheOthers(t *testing.T) {
 	desk.handBack(t)
 	desk.run(t, "secret of the owner")
 	desk.expectOutOfReach(t, other)
-	expectRefusal(t, call(t, other, AttachSessionName, AttachSessionInput{HostID: desk.hostID}), noTabToShareText)
 	listed := answered[ListSessionsOutput](t, call(t, desk.agent, ListSessionsName, ListSessionsInput{}))
 	if len(listed.Sessions) != 1 || listed.Sessions[0].SessionID != desk.id || listed.Sessions[0].Control != session.ControllerAgent {
 		t.Errorf("list_sessions of the owner = %+v, want the tab still theirs", listed.Sessions)
@@ -113,14 +112,11 @@ func TestASharedTabCountsInTheShareOfItsClient(t *testing.T) {
 		answered[OpenSessionOutput](t, call(t, full, OpenSessionName, OpenSessionInput{HostID: desk.hostID}))
 	}
 	expectLimit(t, call(t, full, OpenSessionName, OpenSessionInput{HostID: desk.hostID}), "you have 6 sessions open")
-	desk.openTab(t)
-	expectLimit(t, receive(t, desk.attach(t.Context())), "you have 6 sessions, which is the limit for one agent")
+	desk.id = desk.openTab(t)
+	expectLimit(t, call(t, full, OpenSessionName, OpenSessionInput{HostID: desk.hostID}), "you have 6 sessions open")
 	desk.agent, _, _ = desk.joined(t)
-	results := desk.attach(t.Context())
-	pending := receive(t, desk.asked) // for the other client alone
-	desk.decide(t, pending.ID, approval.Decision{Verdict: approval.Approved, Tab: pending.SessionID})
-	answered[AttachSessionOutput](t, receive(t, results))
-	expectLimit(t, call(t, full, CloseSessionName, CloseSessionInput{SessionID: pending.SessionID}), unknownSessionText)
+	desk.openTabOfUser(t, userTabNotice) // for the other client alone
+	expectLimit(t, call(t, full, CloseSessionName, CloseSessionInput{SessionID: desk.id}), unknownSessionText)
 }
 
 // f95: the panic button lets the call go, and with it the client, while Open still
@@ -128,6 +124,9 @@ func TestASharedTabCountsInTheShareOfItsClient(t *testing.T) {
 func TestASessionThatOpensAfterItsClientLeftIsTheUsers(t *testing.T) {
 	desk := newSharingDesk(t, repeating)
 	receive(t, desk.observer.Connected)
+	if err := desk.sessions.SetTabPrivate(desk.id, true); err != nil { // so that Open opens one
+		t.Fatal(err)
+	}
 	shown, goOn := make(chan session.ID, 1), make(chan struct{})
 	desk.registry.OnOpened(func(entry session.Entry) { shown <- entry.SessionID; <-goOn })
 	agent, connection, _ := desk.joined(t)

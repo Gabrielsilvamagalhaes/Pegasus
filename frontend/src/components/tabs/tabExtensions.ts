@@ -6,8 +6,8 @@ import ApprovalMark from '../approval/ApprovalMark.vue'
 import CommandStatusMark from '../commandstatus/CommandStatusMark.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
-import ShareMark from '../share/ShareMark.vue'
-import ShareOffer from '../share/ShareOffer.vue'
+import PrivateTabNote from '../share/PrivateTabNote.vue'
+import TabAccessSwitch from '../share/TabAccessSwitch.vue'
 import SudoPromptLayer from '../sudo/SudoPromptLayer.vue'
 import TakeoverLayer from '../takeover/TakeoverLayer.vue'
 
@@ -23,7 +23,6 @@ export type TabExtension = Component<{ tab: SessionTab }>
 export const tabDecorationEntries: readonly TabExtension[] = [
   DisconnectedMark,
   AgentTabMark,
-  ShareMark,
   ApprovalMark,
   CommandStatusMark,
 ]
@@ -38,6 +37,7 @@ export const tabDecorationEntries: readonly TabExtension[] = [
 export const tabOverlayEntries: readonly TabExtension[] = [
   ReconnectOverlay,
   TakeoverLayer,
+  PrivateTabNote,
   SudoPromptLayer,
   ApprovalLayer,
 ]
@@ -45,6 +45,6 @@ export const tabOverlayEntries: readonly TabExtension[] = [
 /**
  * Actions in the bar under the terminal of a tab. A feature adds one line here.
  *
- * @example ShareOffer,
+ * @example TabAccessSwitch,
  */
-export const tabActionEntries: readonly TabExtension[] = [ShareOffer]
+export const tabActionEntries: readonly TabExtension[] = [TabAccessSwitch]

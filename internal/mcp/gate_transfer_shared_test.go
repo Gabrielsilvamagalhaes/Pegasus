@@ -75,12 +75,11 @@ func TestATransferInASharedTabWaitsForTheHandOverAndAsksNobody(t *testing.T) {
 			t.Errorf("%s = %+v, want the user in control", tool, answer)
 		}
 	}
-	desk.run(t, "ls")
 	if len(desk.asked) != 0 {
 		t.Errorf("the user was asked %d times, want never", len(desk.asked))
 	}
 	desk.transfers.expectNothingCopied(t)
-	desk.expectAttempts(t, 3, desk.id, true)
+	desk.expectAttempts(t, 2, desk.id, true)
 }
 
 // The audit keeps an ID only while it names a session of the client (issue #24).

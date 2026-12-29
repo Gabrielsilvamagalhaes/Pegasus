@@ -52,6 +52,16 @@ func (f *FakePolicedSessions) CheckCommand(
 	return f.Find(ctx, owner, id)
 }
 
+func (f *FakePolicedSessions) CheckReturn(
+	ctx context.Context, owner session.OwnerID, id session.ID, _ string,
+) (session.AgentSession, error) {
+	return f.Find(ctx, owner, id)
+}
+
+func (f *FakePolicedSessions) ReturnTo(ctx context.Context, _ session.OwnerID, _ session.ID) (context.Context, error) {
+	return ctx, f.Err
+}
+
 func (f *FakePolicedSessions) KeepsSudoTicket(context.Context, session.OwnerID, session.ID) bool {
 	return false
 }

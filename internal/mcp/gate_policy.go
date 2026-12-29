@@ -57,7 +57,7 @@ type policyGate struct {
 // agent run alone on the host. It reads the policy for every call. It refuses
 // nothing: a command it does not allow, or cannot judge, is left to the
 // approval gate, which belongs after it. It allows none while sudo may be unlocked in
-// the session, whatever the policy says.
+// the session, whatever the policy says, and none while the user controls the terminal.
 //
 //	gates := []mcp.Gate{mcp.NewPolicyGate(agentSessions, registry, hosts), approvalGate}
 func NewPolicyGate(sessions PolicedSessions, logins SessionLogins, policies SessionPolicies) Gate {
@@ -75,7 +75,7 @@ func (g policyGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (
 	}
 	chosen, user, isKnown := g.policyFor(ctx, call.Client, input.SessionID)
 	switch {
-	case !isKnown:
+	case !isKnown, needsReturn(ctx):
 	case chosen.Allows(user, input.Command):
 		call.Decide(AllowedByPolicy)
 	case chosen.AsksForHidden(user, input.Command):

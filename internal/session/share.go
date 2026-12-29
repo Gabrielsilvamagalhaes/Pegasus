@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 )
@@ -14,18 +13,21 @@ import (
 // a shared session is not in it: that is in AgentSessions.owners, as for any other.
 // The mutex of AgentSessions guards it.
 type shareBook struct {
-	// offers are the questions of agents for a tab, by TabOffer.Anchor.
-	offers map[ID]*TabOffer
-	// quietUntil holds the hosts whose tabs no agent may ask for again yet.
-	quietUntil map[host.ID]time.Time
+	// private are the tabs that the user keeps from every agent.
+	private map[ID]struct{}
+	// shown is the session on screen, see NoteShownTab.
+	shown ID
 }
 
-func newShareBook() shareBook {
-	return shareBook{offers: map[ID]*TabOffer{}, quietUntil: map[host.ID]time.Time{}}
+func newShareBook() shareBook { return shareBook{private: map[ID]struct{}{}} }
+
+func (b *shareBook) isPrivate(id ID) bool {
+	_, isPrivate := b.private[id]
+	return isPrivate
 }
 
-// CheckShare tells why the user cannot share a session now, with a *ShareError, or
-// returns nil. It says nothing about a client.
+// CheckShare tells why a client cannot get a session of the user now, with a
+// *ShareError, or returns nil. It says nothing about a client.
 //
 //	err := agentSessions.CheckShare(ctx, id)
 func (a *AgentSessions) CheckShare(ctx context.Context, id ID) error {
@@ -33,18 +35,25 @@ func (a *AgentSessions) CheckShare(ctx context.Context, id ID) error {
 	if err != nil {
 		return err
 	}
-	if a.isOwned(id) {
-		return &ShareError{ShareAlreadyShared}
-	}
 	if err := a.requireShareable(ctx, entry); err != nil {
 		return err
 	}
-	return live.checkShare()
+	a.mutex.Lock()
+	_, isShared := a.owners[id]
+	isPrivate := a.sharing.isPrivate(id)
+	a.mutex.Unlock()
+	switch {
+	case isShared:
+		return &ShareError{ShareAlreadyShared}
+	case isPrivate:
+		return &ShareError{ShareTabPrivate}
+	default:
+		return live.checkShare()
+	}
 }
 
-// Share gives a session that the user opened to one connected client. It is for
-// the user alone: for a gesture of theirs on the tab, or their answer to a request
-// of the agent, which TabOffer.Accept carries out. No tool may reach it.
+// Share gives a session that the user opened to one connected client. A tool reaches
+// it through Open alone, for a tab that the user did not make private.
 //
 // The user stays in control, so nothing is typed for the agent before HandBack. The
 // agent reads nothing of what the terminal showed before: what it can read once the
@@ -166,6 +175,8 @@ func (a *AgentSessions) claimTab(owner OwnerID, id ID) error {
 		return &ShareError{ShareAgentGone}
 	case isShared:
 		return &ShareError{ShareAlreadyShared}
+	case a.sharing.isPrivate(id):
+		return &ShareError{ShareTabPrivate}
 	case a.sessionsOfAgents() >= MaxAgentSessions:
 		return &ShareError{ShareTooMany}
 	case a.isClientFull(owner):

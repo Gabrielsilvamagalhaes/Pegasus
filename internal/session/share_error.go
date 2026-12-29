@@ -26,6 +26,8 @@ const (
 	ShareNotReady ShareRefusal = "not_ready"
 	// ShareAlreadyShared means that a client has the session already.
 	ShareAlreadyShared ShareRefusal = "already_shared"
+	// ShareTabPrivate means that the user keeps the tab to themselves.
+	ShareTabPrivate ShareRefusal = "tab_private"
 	// ShareAgentGone means that the client is not connected.
 	ShareAgentGone ShareRefusal = "agent_gone"
 	// ShareTooMany means that MaxAgentSessions was reached.

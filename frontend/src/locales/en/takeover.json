@@ -1,30 +1,39 @@
 {
   "agent": {
-    "title": "The agent controls this terminal.",
-    "detail": "Press any key in it to take control. The key goes to the terminal as usual."
+    "title": "The agent types here.",
+    "summary": "Press any key to take over."
   },
   "user": {
-    "title": "You control this terminal.",
-    "detail": "The agent types nothing here and reads nothing from your first key on. Once you hand it back, the agent can read everything the terminal showed since that key, with what you typed, and sudo asks for your password again. Wait for the new prompt first: if you type a line right behind a key that enters one by itself, such as a macro, Pegasus can miss yours, and the agent would type into what it starts."
+    "title": "You type here.",
+    "summary": "The agent waits.",
+    "detail": "It types nothing here and reads nothing from your first key on. Once you let it continue, it can read everything the terminal showed since that key, with what you typed, and sudo asks for your password again. Wait for the new prompt first: if you type a line right behind a key that enters one by itself, such as a macro, Pegasus can miss yours, and the agent would type into what it starts."
   },
   "gone": {
-    "title": "You control this terminal.",
-    "detail": "The agent that opened it has disconnected."
+    "title": "You type here.",
+    "summary": "The agent that opened this terminal has disconnected."
+  },
+  "waiting": {
+    "command_running": "The agent waits until the command that runs here ends.",
+    "other_prompt": "The agent waits until you leave the program that runs here.",
+    "line_waiting": "The agent waits for the line you typed. If nothing runs, press Ctrl+C.",
+    "prompt_unknown": "Press Enter at an empty prompt to let the agent continue.",
+    "prompt_outdated": "Press Ctrl+C to let the agent continue."
   },
   "blocked": {
-    "command_running": "A command still runs in this terminal, or a line is not finished. You can hand it back once that ends, or once you stop it with Ctrl+C. If the shell itself was replaced or lost its prompt hook, only another session helps.",
-    "other_prompt": "Something else than the shell of this session reads here: a program or another shell. Leave it to hand the terminal back. If it replaced the shell, as exec does, or the prompt hook of the shell is gone, only another session helps: close this tab and ask the agent to open one.",
-    "line_waiting": "Something you typed was waiting when the shell showed its prompt. If it was a line, you can hand the terminal back once that line has run. If nothing runs, press Ctrl+C and hand the terminal back at the new prompt.",
-    "prompt_unknown": "The shell does not tell whether it is free. Press Enter at an empty prompt, and then hand the terminal back. If this stays, only another session helps.",
-    "prompt_outdated": "This prompt may be older than the last key you typed, and any key can start a program. Press Ctrl+C, more than once if needed, and hand the terminal back at the new prompt."
+    "command_running": "A command still runs in this terminal, or a line is not finished. You can let the agent continue once that ends, or once you stop it with Ctrl+C. If the shell itself was replaced or lost its prompt hook, only another session helps.",
+    "other_prompt": "Something else than the shell of this session reads here: a program or another shell. Leave it to let the agent continue. If it replaced the shell, as exec does, or the prompt hook of the shell is gone, only another session helps: close this tab and ask the agent to open one.",
+    "line_waiting": "Something you typed was waiting when the shell showed its prompt. If it was a line, the agent can continue once that line has run. If nothing runs, press Ctrl+C and let it continue at the new prompt.",
+    "prompt_unknown": "The shell does not tell whether it is free. Press Enter at an empty prompt, and then let the agent continue. If this stays, only another session helps.",
+    "prompt_outdated": "This prompt may be older than the last key you typed, and any key can start a program. Press Ctrl+C, more than once if needed, and let the agent continue at the new prompt."
   },
-  "handBack": "Hand back to the agent",
+  "approval": "You type in this terminal. If you approve, the agent goes on in it: it can read everything the terminal showed since you took over, with what you typed, and sudo asks for your password again.",
+  "handBack": "Let it continue",
   "errors": {
     "session_over": "This terminal has already ended.",
     "no_agent": "The agent that opened this terminal has disconnected.",
-    "not_clean": "The terminal was not handed back: something you typed was still on its way to the shell.",
-    "unknown": "The terminal could not be handed back: {detail}"
+    "not_clean": "The agent still waits: something you typed was on its way to the shell.",
+    "unknown": "The agent could not continue: {detail}"
   },
-  "showMore": "Show all",
+  "showMore": "Show more",
   "showLess": "Show less"
 }

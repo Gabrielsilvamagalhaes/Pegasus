@@ -76,15 +76,22 @@ func expectUserInControl(t *testing.T, output RunCommandOutput, printed, notice 
 	}
 }
 
-func TestACommandIsNotEvenAskedAboutWhileTheUserIsInControl(t *testing.T) {
+func TestACommandIsAskedAboutWhileTheUserIsInControl(t *testing.T) {
 	desk := newCommandDesk(t, repeating).openReady(t)
 	if desk.controller(t) != session.ControllerAgent {
 		t.Error("the user is in control of a new session, want the agent")
 	}
 	desk.press(t, "k")
-	expectUserInControl(t, answered[RunCommandOutput](t, receive(t, desk.start(t.Context(), "ls"))), "", userInControlNotice)
-	if len(desk.asked) != 0 || desk.controller(t) != session.ControllerUser {
-		t.Errorf("%d questions, %s in control; want none and the user", len(desk.asked), desk.controller(t))
+	results := desk.start(t.Context(), "ls")
+	asked := receive(t, desk.asked)
+	if !asked.ReturnsTerminal || desk.controller(t) != session.ControllerUser {
+		t.Errorf("asked %+v with %s in control; want it to return the terminal of the user", asked, desk.controller(t))
+	}
+	if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Denied, Message: "not yet"}); err != nil {
+		t.Fatal(err)
+	}
+	if output := answered[RunCommandOutput](t, receive(t, results)); output.Status != StatusDenied {
+		t.Errorf("run_command = %+v, want it denied", output)
 	}
 	if typed := desk.ssh.Shell(0).Typed(); !strings.HasSuffix(typed, "k") {
 		t.Errorf("typed %q, want the key to reach the terminal", typed)
