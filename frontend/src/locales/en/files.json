@@ -1,0 +1,221 @@
+{
+  "panel": {
+    "newFile": "New file",
+    "newFolder": "New folder",
+    "upload": "Upload files",
+    "refresh": "Refresh",
+    "path": "Path of the folder",
+    "root": "Root folder",
+    "goToTerminal": "Go to the folder of the terminal",
+    "dismiss": "Dismiss"
+  },
+  "place": {
+    "none": {
+      "title": "No session in front",
+      "text": "Open a session, and the files of its server show here."
+    },
+    "connecting": {
+      "title": "Connecting to {host}",
+      "text": "The files show here once the session is open."
+    },
+    "ended": {
+      "title": "The session with {host} ended",
+      "text": "Reconnect in its tab, and the files show here again. Text that you did not save is still in the editor."
+    },
+    "noSftp": {
+      "title": "{host} does not share its files",
+      "text": "Its SSH server has SFTP switched off, which Pegasus needs to show files. The terminal works without it."
+    },
+    "failed": { "title": "The files of {host} did not open" },
+    "showSessions": "Show sessions",
+    "retry": "Try again",
+    "home": "Open the home folder"
+  },
+  "tree": {
+    "title": "Files on {host}",
+    "folder": "Folder",
+    "link": "Link",
+    "here": "The terminal is in this folder",
+    "more": "Actions for {name}",
+    "note": {
+      "reading": "Reading the folder…",
+      "empty": "This folder is empty",
+      "cut": "Only the first {count} entries show",
+      "unlisted": "{count} name cannot be shown | {count} names cannot be shown"
+    }
+  },
+  "menu": {
+    "close": "Close the menu",
+    "title": "Actions for {name}",
+    "open": "Open",
+    "goToFolder": "Go to its folder in the terminal",
+    "goToThis": "Go to this folder in the terminal",
+    "copyPath": "Copy path",
+    "download": "Download",
+    "rename": "Rename",
+    "delete": "Delete"
+  },
+  "notice": {
+    "commandCopied": "The terminal is not at an empty prompt of yours, so nothing was typed. This command is on the clipboard: {command}",
+    "pathCopied": "Copied {path}"
+  },
+  "name": {
+    "file": { "title": "New file", "submit": "Create file" },
+    "folder": { "title": "New folder", "submit": "Create folder" },
+    "rename": { "title": "Rename {name}", "submit": "Rename" },
+    "label": "Name",
+    "in": "In {folder}",
+    "cancel": "Cancel"
+  },
+  "delete": {
+    "title": "Delete {name}?",
+    "file": "This deletes the file on the server. It cannot be undone.",
+    "folder": "This deletes the folder on the server. It cannot be undone.",
+    "link": "This deletes the link and not what it leads to. It cannot be undone.",
+    "notEmpty": "The folder is not empty.",
+    "withContent": "Delete everything in it too",
+    "deleting": "Deleting…",
+    "keep": "Keep it",
+    "stop": "Stop",
+    "confirm": "Delete"
+  },
+  "upload": {
+    "title": "Replace files?",
+    "question": "{folder} already has a file with this name: | {folder} already has files with these {count} names:",
+    "more": "and {count} more",
+    "replace": "Replace it | Replace them",
+    "skip": "Upload the other one | Upload the other {count}",
+    "cancel": "Upload nothing"
+  },
+  "copy": {
+    "title": "Uploads and downloads",
+    "upload": "Uploading {name}",
+    "download": "Downloading {name}",
+    "uploaded": "Uploaded {name} | Uploaded {name} | Uploaded {count} files",
+    "downloaded": "Downloaded {name}",
+    "uploadFailed": "{name} was not uploaded",
+    "downloadFailed": "{name} was not downloaded",
+    "uploadCancelled": "Upload stopped",
+    "downloadCancelled": "Download stopped",
+    "ofFiles": "File {number} of {total}",
+    "ofBytes": "{done} of {size}",
+    "cancel": "Stop copying {name}",
+    "dismiss": "Dismiss"
+  },
+  "editor": {
+    "tabs": "Open files",
+    "text": "Text of {name}",
+    "unsaved": "Not saved",
+    "close": "Close {name}",
+    "save": "Save",
+    "saveKeys": "Save (Ctrl+S)",
+    "reading": "Opening the file…",
+    "height": "Change the height of the editor",
+    "phrases": {
+      "find": "Find",
+      "replaceWith": "Replace with",
+      "next": "Next",
+      "previous": "Previous",
+      "all": "Select all",
+      "matchCase": "Match case",
+      "regexp": "Regular expression",
+      "byWord": "Whole words",
+      "replace": "Replace",
+      "replaceAll": "Replace all",
+      "close": "Close",
+      "goToLine": "Go to line",
+      "go": "Go",
+      "controlCharacter": "Control character",
+      "unchangedLines": "$ lines without a change"
+    }
+  },
+  "trouble": {
+    "changed": {
+      "title": "{name} changed on the server",
+      "text": "Someone saved it after you opened it. Your text is still here."
+    },
+    "deleted": {
+      "title": "{name} is not on the server any more",
+      "text": "Someone deleted or moved it after you opened it. Your text is still here."
+    },
+    "notWritable": {
+      "title": "You cannot write {name}",
+      "root": "It belongs to root. Pegasus does not use sudo for files. Your text is still here.",
+      "other": "It belongs to user number {owner}. Pegasus does not use sudo for files. Your text is still here.",
+      "unknown": "It belongs to another user. Pegasus does not use sudo for files. Your text is still here."
+    },
+    "notText": {
+      "title": "{name} is not text",
+      "text": "{size}. Pegasus opens text files up to 2 MB."
+    },
+    "tooLarge": {
+      "title": "{name} is too large to open",
+      "text": "{size}. Pegasus opens text files up to 2 MB."
+    },
+    "notOpened": { "title": "{name} did not open" },
+    "notRead": { "title": "{name} was not read again" },
+    "notSaved": { "title": "{name} is not saved", "text": "{reason} Your text is still here." },
+    "difference": "See the difference",
+    "theirs": "Load theirs",
+    "mine": "Save mine over it",
+    "again": "Save it again",
+    "copyElsewhere": "Save a copy elsewhere",
+    "copyText": "Copy the text",
+    "download": "Download",
+    "retry": "Try again",
+    "retrySave": "Save again"
+  },
+  "difference": {
+    "title": "What changed in {name}",
+    "theirs": "On the server",
+    "mine": "Your text",
+    "same": "The two texts are the same."
+  },
+  "saveCopy": {
+    "title": "Save a copy of {name}",
+    "label": "Path on the server",
+    "hint": "The editor goes on with the copy.",
+    "invalid": "Enter a path that starts with / and names the file.",
+    "submit": "Save copy",
+    "cancel": "Cancel"
+  },
+  "unsaved": {
+    "fileTitle": "{name} is not saved",
+    "fileText": "Closing it loses what you changed.",
+    "tabTitle": "Close {host} without saving?",
+    "tabText": "This file is not saved: | These {count} files are not saved:",
+    "keep": "Keep it open",
+    "discard": "Close without saving",
+    "save": "Save and close"
+  },
+  "errors": {
+    "session_over": "The session ended. Reconnect and try again.",
+    "no_sftp": "The SSH server has SFTP switched off, which Pegasus needs for files.",
+    "no_channel": "The server did not open another channel for files. Close something that uses this connection and try again.",
+    "no_answer": "The server did not answer in time.",
+    "connection_lost": "The connection was lost.",
+    "not_found": "{path} is not on the server.",
+    "no_permission": "You have no permission for {path}.",
+    "refused": "The server refused this for {path}: {detail}",
+    "exists": "{path} already exists.",
+    "invalid_name": "No file can have this name. Leave out / and do not use . or .. alone.",
+    "not_a_folder": "{path} is not a folder.",
+    "not_a_file": "{path} is not a file with content.",
+    "not_text": "{path} is not text.",
+    "too_large": "The text has {size}. Pegasus saves up to 2 MB.",
+    "changed": "{path} changed on the server.",
+    "not_writable": "You have no permission to write {path}.",
+    "part_left": "This stopped before {path} was replaced, and a file with a name that starts with .pegasus- is left beside it.",
+    "uncertain": "The connection was lost at the last step, so {path} may have the new content or the old one.",
+    "half_written": "Writing stopped in the middle, so {path} on the server may have only a part of the text.",
+    "not_empty": "{path} is not empty.",
+    "partly_deleted": "Deleting stopped after {count} entries. The rest of {path} is still there.",
+    "changed_meanwhile": "{path} changed while it was copied. Try again.",
+    "local": "This computer could not read or write {path}: {reason}",
+    "dialog": "The window to choose a file did not open: {detail}",
+    "not_at_prompt": "The terminal is not at an empty prompt of yours.",
+    "no_command": "This path has characters that do not show, so no command is typed for it.",
+    "no_offer": "This choice of files is no longer there. Choose them again.",
+    "unknown": "The files service failed: {detail}"
+  }
+}

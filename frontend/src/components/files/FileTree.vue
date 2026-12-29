@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, useId, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRowWindow } from '../../composables/files/useRowWindow'
+import { useTreeKeys } from '../../composables/files/useTreeKeys'
+import { treeRows } from '../../services/files/treeRows'
+import type { EntryRow, FolderTree } from '../../types/files/folderTree'
+import TreeEntry from './TreeEntry.vue'
+import TreeNote from './TreeNote.vue'
+
+/** The files of a server. The focus stays on the tree, and `current` says where it is. */
+const props = defineProps<{ tree: FolderTree; host: string; terminalFolder: string }>()
+const emit = defineEmits<{
+  select: [path: string]
+  open: [row: EntryRow]
+  toggle: [path: string]
+  rename: [row: EntryRow]
+  remove: [row: EntryRow]
+  menu: [row: EntryRow, x: number, y: number]
+}>()
+
+/** The same height is in the style of the rows. */
+const rowHeight = 26
+
+const { t } = useI18n()
+const id = useId()
+const list = useTemplateRef<HTMLElement>('list')
+const rows = computed(() => treeRows(props.tree))
+const { first, end, onScroll, scrollToRow } = useRowWindow(list, () => rows.value.length, rowHeight)
+const drawn = computed(() => rows.value.slice(first.value, end.value))
+const currentIndex = computed(() => rows.value.findIndex((row) => row.key === props.tree.current))
+
+function showCurrent(): void {
+  if (currentIndex.value >= 0) scrollToRow(currentIndex.value)
+}
+watch(() => props.tree.current, () => nextTick(showCurrent))
+onMounted(showCurrent)
+
+function openMenu(row: EntryRow, x: number, y: number): void {
+  emit('select', row.path)
+  emit('menu', row, x, y)
+}
+
+function openMenuBelow(row: EntryRow): void {
+  const box = list.value?.querySelector('.current')?.getBoundingClientRect()
+  openMenu(row, (box?.left ?? 0) + 40, box?.bottom ?? 0)
+}
+
+const onTreeKey = useTreeKeys({
+  rows: () => rows.value,
+  current: () => props.tree.current,
+  select: (path) => emit('select', path),
+  toggle: (path) => emit('toggle', path),
+  open: (row) => emit('open', row),
+  rename: (row) => emit('rename', row),
+  remove: (row) => emit('remove', row),
+  showMenu: openMenuBelow,
+})
+</script>
+
+<template>
+  <div
+    ref="list"
+    class="tree"
+    role="tree"
+    tabindex="0"
+    :aria-label="t('files.tree.title', { host })"
+    :aria-activedescendant="currentIndex < 0 ? undefined : `${id}-${currentIndex}`"
+    @keydown="onTreeKey"
+    @scroll.passive="onScroll"
+  >
+    <div :style="{ height: `${rows.length * rowHeight}px`, paddingTop: `${first * rowHeight}px` }">
+      <template v-for="(row, index) in drawn" :key="row.key">
+        <TreeEntry
+          v-if="row.kind === 'entry'"
+          :id="`${id}-${first + index}`"
+          :row="row"
+          :current="row.path === tree.current"
+          :here="row.path === terminalFolder"
+          @open="emit('open', row)"
+          @menu="(x, y) => openMenu(row, x, y)"
+        />
+        <TreeNote v-else :row="row" />
+      </template>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.tree {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 4px;
+  overflow: hidden auto;
+}
+
+.tree:focus-visible {
+  outline: none;
+}
+
+.tree:focus-visible :deep(.current) {
+  outline: 2px solid var(--you);
+  outline-offset: -2px;
+}
+</style>
