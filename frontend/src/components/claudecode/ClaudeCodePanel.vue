@@ -2,10 +2,10 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useClaudeCodeRecoveries } from '../../composables/claudecode/useClaudeCodeRecoveries'
-import { useClaudeCodeRegistration } from '../../composables/claudecode/useClaudeCodeRegistration'
 import { useFailureText } from '../../composables/useFailureText'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
+import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
 import { usePanelStore } from '../../stores/window/usePanelStore'
 import AgentClientsSection from '../agentclients/AgentClientsSection.vue'
 import WindowDialog from '../window/WindowDialog.vue'
@@ -18,7 +18,7 @@ const props = defineProps<{ service: ClaudeCodeService; clipboard: TerminalClipb
 const { t } = useI18n()
 const textOf = useFailureText()
 const panels = usePanelStore()
-const claudeCode = useClaudeCodeRegistration(props.service)
+const claudeCode = useClaudeCodeStore().registrationOf(props.service)
 const { registration, agentConnected, busy, failure, lostEntries } = claudeCode
 const { toggle, replace, refresh, dismiss } = claudeCode
 const confirming = ref(false)
