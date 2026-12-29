@@ -2,6 +2,7 @@ import { type ComputedRef, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
+import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../stores/window/usePanelStore'
 import type { PickerOption } from '../../types/picker/pickerOption'
@@ -18,6 +19,7 @@ function useSearchActions(): () => SearchResult[] {
   const tabs = useTabStore()
   const hosts = useHostStore()
   const panels = usePanelStore()
+  const views = useViewTabStore()
   const chat = useChatPanelStore()
   return () => [
     { key: 'new-tab', icon: 'plus', title: t('tabs.bar.new'), run: tabs.showNewConnection },
@@ -30,14 +32,14 @@ function useSearchActions(): () => SearchResult[] {
     {
       key: 'approvals',
       icon: 'check',
-      title: t('approval.overview.title'),
-      run: () => panels.showHeaderPanel('approvals'),
+      title: t('activity.approvals.title'),
+      run: () => views.open({ kind: 'approvals' }),
     },
     {
       key: 'audit',
       icon: 'log',
-      title: t('audit.title'),
-      run: () => panels.showHeaderPanel('audit'),
+      title: t('activity.audit.title'),
+      run: () => views.open({ kind: 'audit' }),
     },
     { key: 'chat', icon: 'chat', title: t('chat.title'), run: chat.show },
     {

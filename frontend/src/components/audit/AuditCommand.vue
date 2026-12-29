@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { ApprovalPart } from '../../types/approval/approval'
 
-defineProps<{ parts: ApprovalPart[] }>()
+/** What an agent sent. `line` cuts it to one line, beside a way to see all of it. */
+defineProps<{ parts: ApprovalPart[]; line?: boolean }>()
 </script>
 
 <template>
   <!-- biome-ignore format: a line end between the parts would be part of the command -->
-  <pre><template v-for="(part, index) in parts" :key="index"><mark v-if="part.escaped">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></pre>
+  <component :is="line ? 'code' : 'pre'"><template v-for="(part, index) in parts" :key="index"><mark v-if="part.escaped">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></component>
 </template>
 
 <style scoped>
@@ -19,12 +20,23 @@ pre {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
-  direction: ltr;
-  font-family: var(--font-terminal);
   overflow-wrap: anywhere;
-  unicode-bidi: bidi-override;
   user-select: text;
   white-space: pre-wrap;
+}
+
+pre,
+code {
+  direction: ltr;
+  font: 400 12px / 1.5 var(--font-terminal);
+  unicode-bidi: bidi-override;
+}
+
+code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 mark {

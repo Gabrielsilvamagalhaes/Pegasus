@@ -20,6 +20,8 @@
   --you: #8fb6ff;
   --agent: #f2b552;
   --danger: #ff9a91;
+  /* How much of a server is in use, which is of nobody. */
+  --measure: #7fd0c4;
   /* On --you, --agent, --danger and --text. */
   --text-on-color: #12161f;
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;

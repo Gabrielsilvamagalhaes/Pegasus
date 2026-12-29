@@ -42,6 +42,7 @@ export const iconShapes = {
   play: 'M8 5.500v13l10.500-6.500z',
   plus: 'M12 5v14M5 12h14',
   promptLine: 'm6 8 4 4-4 4M12.5 16H18',
+  pulse: 'M3.500 12.500h4l2.500-6.500 4 12 2.500-5.500h4',
   refresh: 'M19 12a7 7 0 1 1-2.100-5M19 4v4h-4',
   restore: 'M5 9h10v10H5zM9 9V5h10v10h-4',
   search: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM16 16l4.5 4.5',

@@ -8,6 +8,7 @@ import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTe
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useHostStore } from '../../../stores/hosts/useHostStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
+import { useViewTabStore } from '../../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../../stores/window/usePanelStore'
 import SearchSection from '../SearchSection.vue'
@@ -77,6 +78,14 @@ test('actions open what they name', async () => {
   await find('claude')
   await pickFirst()
   expect(usePanelStore().isClaudeCodeOpen).toBe(true)
+})
+
+test('approvals and the audit log open in a tab', async () => {
+  const { find, pickFirst } = await openSearch()
+  await find('audit')
+  await pickFirst()
+  expect(useViewTabStore().views).toEqual([{ kind: 'audit', viewId: 'audit' }])
+  expect(useTabStore().activeViewId).toBe('audit')
 })
 
 test('the chat opens from the search, ready to write in', async () => {

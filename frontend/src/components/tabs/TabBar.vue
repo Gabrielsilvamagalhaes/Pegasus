@@ -4,9 +4,11 @@ import { useTabClosing } from '../../composables/files/useTabClosing'
 import { injectRequired } from '../../services/injectRequired'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
+import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import WindowIcon from '../icons/WindowIcon.vue'
 import TabItem from './TabItem.vue'
 import { type TabExtension, tabDecorationEntries } from './tabExtensions'
+import ViewTabItem from './ViewTabItem.vue'
 
 withDefaults(defineProps<{ decorations?: readonly TabExtension[] }>(), {
   decorations: () => tabDecorationEntries,
@@ -15,6 +17,7 @@ withDefaults(defineProps<{ decorations?: readonly TabExtension[] }>(), {
 const { t } = useI18n()
 const service = injectRequired(terminalServiceKey)
 const store = useTabStore()
+const viewTabs = useViewTabStore()
 const closeTab = useTabClosing(service)
 </script>
 
@@ -33,16 +36,24 @@ const closeTab = useTabClosing(service)
         <WindowIcon name="plus" :size="17" />
       </button>
     </div>
-    <p v-if="!store.tabs.length">{{ t('tabs.bar.empty') }}</p>
+    <p v-if="!store.tabs.length && !viewTabs.views.length">{{ t('tabs.bar.empty') }}</p>
     <div v-else class="list" role="tablist" aria-orientation="vertical" :aria-label="t('tabs.bar.title')">
       <TabItem
         v-for="tab in store.tabs"
         :key="tab.tabId"
         :tab="tab"
-        :active="tab.tabId === store.activeTabId"
+        :active="tab.tabId === store.activeTabId && !store.activeViewId"
         :decorations="decorations"
         @activate="store.activate(tab.tabId)"
         @close="closeTab(tab.tabId)"
+      />
+      <ViewTabItem
+        v-for="view in viewTabs.views"
+        :key="view.viewId"
+        :view="view"
+        :active="view.viewId === store.activeViewId"
+        @activate="store.showView(view.viewId)"
+        @close="viewTabs.close(view.viewId)"
       />
     </div>
   </section>

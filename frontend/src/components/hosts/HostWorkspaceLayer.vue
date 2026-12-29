@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { watchEffect } from 'vue'
+import { useHostLayerCover } from '../../composables/hosts/useHostLayerCover'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
 import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
@@ -11,11 +12,11 @@ const store = useHostStore()
 const credentials = useCredentialStore()
 const entries = useSecretEntryStore()
 const tabs = useTabStore()
+const isHostInFront = useHostLayerCover()
 
-// A terminal under the editor or a prompt must not take the keyboard.
+// A terminal under the editor, a prompt or a view must not take the keyboard.
 watchEffect(() => {
-  const coveredByHost = store.editing !== null || store.requested !== null
-  tabs.covered = coveredByHost || credentials.current !== null || entries.covers
+  tabs.covered = isHostInFront.value || tabs.activeViewId !== null
 })
 </script>
 

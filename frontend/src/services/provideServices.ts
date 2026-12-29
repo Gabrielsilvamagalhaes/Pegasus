@@ -18,6 +18,7 @@ import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhae
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as hostTrialBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hosttrialservice'
 import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
+import * as monitoringBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/monitoringservice'
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
 import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shareservice'
@@ -67,6 +68,8 @@ import { hostTrialServiceKey } from './hosttrial/hostTrialService'
 import { createWailsHostTrialService } from './hosttrial/wailsHostTrialService'
 import { keyAuthServiceKey } from './keyauth/keyAuthService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
+import { monitoringServiceKey } from './monitoring/monitoringService'
+import { createWailsMonitoringService } from './monitoring/wailsMonitoringService'
 import { panicServiceKey } from './panic/panicService'
 import { createWailsPanicService } from './panic/wailsPanicService'
 import { policyServiceKey } from './policy/policyService'
@@ -134,6 +137,7 @@ export function provideServices(app: App): void {
     shellIntegrationServiceKey,
     createWailsShellIntegrationService(shellIntegrationBindings),
   )
+  app.provide(monitoringServiceKey, createWailsMonitoringService(monitoringBindings))
   app.provide(panicServiceKey, createWailsPanicService(panicBindings))
   app.provide(policyServiceKey, createWailsPolicyService(policyBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))

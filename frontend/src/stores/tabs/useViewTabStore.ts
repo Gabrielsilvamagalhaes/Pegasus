@@ -1,0 +1,44 @@
+import { defineStore } from 'pinia'
+import { type ShallowRef, shallowRef } from 'vue'
+import type { ViewId, ViewTab, WindowView } from '../../types/tabs/viewTab'
+import { useTabStore } from './useTabStore'
+
+/** The tabs that show something other than a session. */
+export interface ViewTabStore {
+  /** In the order they were opened. */
+  views: ShallowRef<ViewTab[]>
+  /** Shows the view, in the tab it has or in a new one. */
+  open(view: WindowView): void
+  /** Removes the tab. What was under it comes back if it was in front. */
+  close(viewId: ViewId): void
+}
+
+function idOf(view: WindowView): ViewId {
+  if (view.kind !== 'monitoring') return view.kind
+  const { user, address, port } = view.server
+  return `monitoring ${user}@${address}:${port}`
+}
+
+/**
+ * Approvals, the audit log and the monitoring of servers, each in a tab of its own.
+ *
+ * @example useViewTabStore().open({ kind: 'audit' })
+ */
+export const useViewTabStore = defineStore('viewTabs', (): ViewTabStore => {
+  const views = shallowRef<ViewTab[]>([])
+  const tabs = useTabStore()
+  return {
+    views,
+    open: (view) => {
+      const viewId = idOf(view)
+      if (!views.value.some((known) => known.viewId === viewId)) {
+        views.value = [...views.value, { ...view, viewId }]
+      }
+      tabs.showView(viewId)
+    },
+    close: (viewId) => {
+      views.value = views.value.filter((view) => view.viewId !== viewId)
+      if (tabs.activeViewId === viewId) tabs.leaveView()
+    },
+  }
+})

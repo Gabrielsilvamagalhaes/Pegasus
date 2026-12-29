@@ -4,19 +4,22 @@ import { createTranslations } from '../../../locales/createTranslations'
 import { auditEntry } from '../../../services/audit/__tests__/FakeAuditService'
 import AuditEntryRow from '../AuditEntryRow.vue'
 
-function show(text: string, escaped: boolean) {
-  return mount(AuditEntryRow, {
+/** An entry with this session, with its details open. */
+async function show(text: string, escaped: boolean) {
+  const wrapper = mount(AuditEntryRow, {
     props: { entry: auditEntry({ session: [{ text, escaped }] }) },
     global: { plugins: [createTranslations()] },
   })
+  await wrapper.get('[name=toggle-entry]').trigger('click')
+  return wrapper
 }
 
-test('shows a session ID as it shows a command, with what hides in it marked', () => {
-  expect(show('\\u202e', true).get('[data-field=session] mark').text()).toBe('\\u202e')
+test('shows a session ID as it shows a command, with what hides in it marked', async () => {
+  expect((await show('\\u202e', true)).get('[data-field=session] mark').text()).toBe('\\u202e')
 })
 
-test('says when the agent sent no session of its own', () => {
-  expect(show('invalid', false).get('[data-field=session]').text()).toBe(
+test('says when the agent sent no session of its own', async () => {
+  expect((await show('invalid', false)).get('[data-field=session]').text()).toBe(
     'Not a session of this client',
   )
 })
@@ -36,8 +39,24 @@ test.each([
   expect(wrapper.get('[data-field=outcome]').text()).toBe(what)
 })
 
-test('says of a command that it ran', () => {
-  const wrapper = show('session-a', false)
+test('says of a command that it ran', async () => {
+  const wrapper = await show('session-a', false)
   expect(wrapper.find('[data-field=input]').exists()).toBe(false)
   expect(wrapper.get('[data-field=outcome]').text()).toBe('Completed')
+})
+
+test('the command is whole only when its row is open', async () => {
+  const wrapper = await show('session-a', false)
+  expect(wrapper.get('pre').text()).toBe('ls')
+  await wrapper.get('[name=toggle-entry]').trigger('click')
+  expect(wrapper.find('pre').exists()).toBe(false)
+  expect(wrapper.get('[name=toggle-entry]').attributes('aria-expanded')).toBe('false')
+})
+
+test('an exit code tells a failure by its color', () => {
+  const wrapper = mount(AuditEntryRow, {
+    props: { entry: auditEntry({ exitCode: 3 }) },
+    global: { plugins: [createTranslations()] },
+  })
+  expect(wrapper.get('[data-field=exit-code]').classes()).toContain('failed')
 })

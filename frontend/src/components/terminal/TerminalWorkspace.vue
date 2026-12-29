@@ -29,7 +29,7 @@ const form = useTemplateRef<InstanceType<typeof ConnectForm>>('form')
 watch(
   () => store.selections,
   () => {
-    if (!store.activeTab && !isFieldInUse()) form.value?.focus()
+    if (!store.activeTab && !store.activeViewId && !isFieldInUse()) form.value?.focus()
   },
   { flush: 'post' },
 )
