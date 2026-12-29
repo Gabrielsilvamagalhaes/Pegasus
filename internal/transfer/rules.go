@@ -37,6 +37,8 @@ var credentialPatterns = []string{
 //	rules := transfer.NewPathRules(home, filepath.Dir(sqlitedb.DefaultPath()))
 type PathRules struct {
 	protected []string
+	// isUsersChoice allows any path that is plain.
+	isUsersChoice bool
 }
 
 // NewPathRules returns the rules that also keep the directories in protected.
@@ -53,6 +55,12 @@ func NewPathRules(home string, protected ...string) PathRules {
 	return PathRules{protected: kept}
 }
 
+// ChosenByUser returns the rules for paths that the user picked in a dialog of the
+// system. They keep nothing back, so no path of an agent may be checked with them.
+//
+//	local := transfer.NewLocalDisk(transfer.ChosenByUser())
+func ChosenByUser() PathRules { return PathRules{isUsersChoice: true} }
+
 // Check fails with ErrInvalidPath or ErrProtected. It only reads the path: give
 // it what was asked for, and again where the file that was opened is.
 //
@@ -60,6 +68,9 @@ func NewPathRules(home string, protected ...string) PathRules {
 func (r PathRules) Check(path string) error {
 	if err := checkPlain(path); err != nil {
 		return err
+	}
+	if r.isUsersChoice {
+		return nil
 	}
 	if hasHiddenElement(path) || isCredentialName(filepath.Base(path)) || r.isKept(path) {
 		return fmt.Errorf("%w: %q", ErrProtected, path)

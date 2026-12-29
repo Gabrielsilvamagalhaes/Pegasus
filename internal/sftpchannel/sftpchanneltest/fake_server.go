@@ -205,6 +205,9 @@ func refusal(id []byte, reason error) []byte {
 
 func resolved(id []byte, path string) []byte {
 	real, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		real, err = filepath.Abs(real)
+	}
 	if err != nil {
 		return refusal(id, err)
 	}
