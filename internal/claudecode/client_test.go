@@ -45,7 +45,12 @@ func TestRegistrationReadsWhatClaudeAnswers(t *testing.T) {
 		state          claudecode.State
 		command, scope string
 	}{
-		"current relay":  {userEntry(beside), claudecode.StateRegistered, "", ""},
+		"current relay": {userEntry(beside), claudecode.StateRegistered, "", ""},
+		// 2.1.358 leaves out the lines that would be empty.
+		"no arguments": {
+			claudecodetest.Reply{Output: "pegasus:\n  Scope: User config\n  Type: stdio\n  Command: " + beside + "\n" + hint},
+			claudecode.StateRegistered, "", "",
+		},
 		"other path":     {userEntry("/old/pegasus-mcp"), claudecode.StateOtherCommand, "/old/pegasus-mcp", ""},
 		"extra argument": {entry("User config", beside, "--x"), claudecode.StateOtherCommand, beside + " --x", ""},
 		"web server": {

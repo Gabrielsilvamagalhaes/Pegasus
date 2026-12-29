@@ -50,7 +50,8 @@ type Registration struct {
 }
 
 // classify reads the answer of `claude mcp get`. Its format is not documented,
-// so anything missing or new is StateUnknown and never StateRegistered.
+// so anything missing or new is StateUnknown and never StateRegistered. Only the
+// arguments may be missing: without any, Claude Code 2.1.358 prints no line for them.
 func classify(found Registration, output string) Registration {
 	fields := readFields(output)
 	scope := fields["Scope"]
@@ -67,9 +68,8 @@ func classify(found Registration, output string) Registration {
 
 func classifyUserEntry(found Registration, fields map[string]string) Registration {
 	command, args, url := fields["Command"], fields["Args"], fields["URL"]
-	_, hasArgs := fields["Args"]
 	switch {
-	case fields["Type"] == "stdio" && command != "" && hasArgs:
+	case fields["Type"] == "stdio" && command != "":
 		found.State, found.FoundCommand = StateOtherCommand, strings.TrimSpace(command+" "+args)
 		if command == found.RelayPath && args == "" {
 			found.State, found.FoundCommand = StateRegistered, ""
