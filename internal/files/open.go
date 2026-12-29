@@ -1,7 +1,6 @@
 package files
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -9,8 +8,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"unicode/utf8"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
 )
@@ -40,7 +39,7 @@ func versionOf(content []byte) Version {
 
 // versionOfLarge is for what is not read whole.
 func versionOfLarge(info fs.FileInfo) Version {
-	return Version(fmt.Sprintf("%d@%d", info.Size(), info.ModTime().Unix()))
+	return VersionOfLarge(info.Size(), info.ModTime())
 }
 
 // OpenedFile is the text of a file exactly as it is on the server, with its byte order
@@ -80,7 +79,7 @@ func readText(ctx context.Context, server *sftpchannel.Client, target string, in
 	if err != nil {
 		return nil, err
 	}
-	if !utf8.Valid(content) || bytes.IndexByte(content, 0) >= 0 {
+	if !linediff.IsText(content) {
 		return nil, failed("not_text", target, ErrNotText).with("size", fmt.Sprint(len(content)))
 	}
 	return content, nil

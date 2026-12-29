@@ -32,7 +32,7 @@ func transferFailure(ctx context.Context, plan *transfer.Plan, read int64, err e
 		return &AgentError{Message: fmt.Sprintf(transferUnknownFormat, reason, read, size)}
 	}
 	receiver, remains := "", partRemoved
-	if plan.Direction == transfer.Upload {
+	if plan.Direction.ToServer() {
 		receiver = hostMayHaveThem
 	}
 	if errors.Is(err, transfer.ErrPartLeft) {
@@ -56,6 +56,8 @@ func failureReason(ctx context.Context, err error) string {
 		return "the call was cancelled"
 	case errors.Is(err, transfer.ErrChanged):
 		return "the source or the destination changed after the user was asked"
+	case errors.Is(err, errVersionNotKept):
+		return errVersionNotKept.Error()
 	case errors.Is(err, transfer.ErrOwner):
 		return "the file there belongs to another user or group, and the login cannot give the new one the same owner"
 	default:
@@ -78,7 +80,7 @@ func transferErrorKind(err error) string {
 	for _, kind := range []error{
 		transfer.ErrInvalidPath, transfer.ErrProtected, transfer.ErrSymlink, transfer.ErrDirectory,
 		transfer.ErrTooLarge, transfer.ErrCommit, transfer.ErrPartLeft, transfer.ErrChanged, transfer.ErrOwner,
-		transfer.ErrUnusable, errTransferTaken, errTransferCutOff, errTransferSlow, context.Canceled,
+		transfer.ErrUnusable, errVersionNotKept, errTransferTaken, errTransferCutOff, errTransferSlow, context.Canceled,
 	} {
 		if errors.Is(err, kind) {
 			return kind.Error()

@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentchange"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
@@ -60,6 +61,9 @@ type dependencies struct {
 	hostIcons       *HostIconService
 	// usedCommands is what the user ran on each host.
 	usedCommands *commandhistory.Repository
+	// agentHistory is what agents changed in files, and agentChanges shows and undoes it.
+	agentHistory *agentchange.History
+	agentChanges *AgentChangesService
 }
 
 // composeDependencies builds the core objects, in dependency order. version is
@@ -89,7 +93,7 @@ func newDatabase() *sqlitedb.Database {
 	return sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(), commandhistory.Migrations(),
 		forward.Migrations(), chat.Migrations(),
-		ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
+		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
 	)
 }
 
@@ -100,7 +104,9 @@ func composeCredentials(
 	deps *dependencies, dialer session.SSHDialer, database *sqlitedb.Database, emit func(string, ...any) bool,
 ) {
 	deps.usedCommands = commandhistory.NewRepository(database)
-	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), vault.NewKeyring())
+	keyring := vault.NewKeyring()
+	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), keyring)
+	composeAgentChanges(deps, database, keyring, emit)
 	deps.prompts = newCredentialPrompts(emit)
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
 	files := session.NewDiskKeyFiles()
@@ -149,7 +155,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(NewCommandHistoryService(deps.usedCommands)),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
 		application.NewService(NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
@@ -199,6 +205,7 @@ func registerEvents() {
 func registerNews() {
 	application.RegisterEvent[application.Void]("agentclients:changed")
 	application.RegisterEvent[application.Void](updateChanged)
+	application.RegisterEvent[application.Void](agentChangesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)
 }
 

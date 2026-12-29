@@ -37,6 +37,7 @@ func transferTools(id session.ID) map[ToolName]any {
 	return map[ToolName]any{
 		UploadFileName:   UploadFileInput{SessionID: id, LocalPath: "/home/u/a", RemotePath: "/srv/c"},
 		DownloadFileName: DownloadFileInput{SessionID: id, LocalPath: "/home/u/c", RemotePath: "/srv/b"},
+		EditFileName:     EditFileInput{SessionID: id, RemotePath: "/srv/b", OldText: "remote", NewText: "x"},
 	}
 }
 

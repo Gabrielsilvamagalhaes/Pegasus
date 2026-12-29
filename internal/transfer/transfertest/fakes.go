@@ -28,6 +28,8 @@ type FakeFiles struct {
 	LeadsTo map[string]string
 	// Grows is appended to a source after its size was taken.
 	Grows string
+	// Unreadable has the snapshots of destinations tell no content.
+	Unreadable bool
 	// OnRead, when set, runs before every read of a source, which it can hold.
 	// The first read is number 1 and takes the whole content.
 	OnRead func(number int)
@@ -53,6 +55,18 @@ func (f *FakeFiles) Content(path string) (string, bool) {
 	return content, exists
 }
 
+// Put changes the file at path, as somebody else on that side would.
+//
+//	files.Put("/tmp/b", "changed meanwhile")
+func (f *FakeFiles) Put(path, content string) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	if f.content == nil {
+		f.content = map[string]string{}
+	}
+	f.content[path] = content
+}
+
 // Source implements transfer.Files.
 func (f *FakeFiles) Source(_ context.Context, path string) (transfer.Source, error) {
 	if f.SourceErr != nil {
@@ -63,7 +77,7 @@ func (f *FakeFiles) Source(_ context.Context, path string) (transfer.Source, err
 		return nil, transfer.ErrUnusable
 	}
 	reader := io.Reader(bytes.NewBufferString(content + f.Grows))
-	return &fakeSource{files: f, reader: reader, path: f.real(path), size: int64(len(content))}, nil
+	return &fakeSource{files: f, content: content, reader: reader, path: f.real(path), size: int64(len(content))}, nil
 }
 
 // Destination implements transfer.Files.
@@ -86,11 +100,25 @@ func (f *FakeFiles) real(path string) string {
 func (f *FakeFiles) Close() error { return nil }
 
 type fakeSource struct {
-	files  *FakeFiles
-	reader io.Reader
-	path   string
-	size   int64
-	reads  int
+	files   *FakeFiles
+	content string
+	reader  io.Reader
+	path    string
+	size    int64
+	reads   int
+}
+
+// Snapshot is not a read of OnRead.
+func (s *fakeSource) Snapshot(_ context.Context, limit int64) (transfer.Snapshot, error) {
+	return snapshotOf(s.content, limit), nil
+}
+
+func snapshotOf(content string, limit int64) transfer.Snapshot {
+	seen := transfer.Snapshot{Exists: true, Size: int64(len(content)), Mode: 0o644}
+	if seen.Size <= limit {
+		seen.Content = []byte(content)
+	}
+	return seen
 }
 
 func (s *fakeSource) Read(buffer []byte) (int, error) {
@@ -119,6 +147,21 @@ func (d *fakeDestination) Exists() bool              { return d.exists }
 func (d *fakeDestination) Prepare(fs.FileMode) error { return d.files.PrepareErr }
 func (d *fakeDestination) Close() error              { return d.files.CloseErr }
 
+func (d *fakeDestination) Snapshot(_ context.Context, limit int64) (transfer.Snapshot, error) {
+	content, exists := d.files.Content(d.path)
+	if !exists {
+		return transfer.Snapshot{}, nil
+	}
+	if d.files.Unreadable {
+		return transfer.Snapshot{Exists: true, Size: int64(len(content)), IsUnreadable: true}, nil
+	}
+	return snapshotOf(content, limit), nil
+}
+
+func (d *fakeDestination) Written() (transfer.Snapshot, error) {
+	return transfer.Snapshot{Exists: true, Size: int64(d.Len()), Mode: 0o644}, nil
+}
+
 func (d *fakeDestination) Write(data []byte) (int, error) {
 	if d.files.WriteErr != nil {
 		return 0, d.files.WriteErr
@@ -130,12 +173,7 @@ func (d *fakeDestination) Commit() error {
 	if d.files.CommitErr != nil {
 		return d.files.CommitErr
 	}
-	d.files.mutex.Lock()
-	defer d.files.mutex.Unlock()
-	if d.files.content == nil {
-		d.files.content = map[string]string{}
-	}
-	d.files.content[d.path] = d.String()
+	d.files.Put(d.path, d.String())
 	return nil
 }
 

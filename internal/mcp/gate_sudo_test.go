@@ -76,6 +76,7 @@ func TestTheSudoGateLeavesOtherCommandsToThePolicy(t *testing.T) {
 func TestTheSudoGateLetsEveryOtherToolPass(t *testing.T) {
 	for _, input := range []ToolInput{
 		UploadFileInput{LocalPath: "/sudo", RemotePath: "/usr/bin/sudo"}, DownloadFileInput{RemotePath: "/etc/sudoers"},
+		EditFileInput{RemotePath: "/etc/sudoers", NewText: "sudo"},
 		ReadScreenInput{}, ReadCommandInput{}, RefusedInput{},
 	} {
 		approver, sessions := &FakeSudoApprover{}, &FakePolicedSessions{Login: "deploy"}

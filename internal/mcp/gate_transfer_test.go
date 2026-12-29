@@ -24,6 +24,7 @@ type transferDesk struct {
 	local, remote *transfertest.FakeFiles
 	remotes       *transfertest.FakeRemotes
 	gate          *transferGate
+	history       *FakeChangeHistory
 }
 
 func newTransferDesk(t *testing.T, outer ...Gate) *transferDesk {
@@ -52,10 +53,12 @@ func newTransferDeskWith(t *testing.T, journal AuditJournal, outer ...Gate) *tra
 	desk.sessions = sessions
 	desk.approvals = approval.NewQueue()
 	desk.approvals.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
-	desk.gate = NewTransferGate(sessions, desk.remotes, desk.local, desk.approvals).(*transferGate)
+	desk.history = &FakeChangeHistory{}
+	kept := TransferHistory{Changes: desk.history, Logins: desk.registry}
+	desk.gate = NewTransferGate(sessions, desk.remotes, desk.local, desk.approvals, kept).(*transferGate)
 	desk.gate.limits.watch = time.Millisecond
 	desk.runningServer = serve(t, Setup{
-		Tools: []Tool{NewOpenSessionTool(sessions), NewUploadFileTool(), NewDownloadFileTool()},
+		Tools: []Tool{NewOpenSessionTool(sessions), NewUploadFileTool(), NewDownloadFileTool(), NewEditFileTool()},
 		Gates: append(append([]Gate{NewAuditGate(journal, desk.registry, sessions)}, outer...),
 			desk.gate,
 			NewApprovalGate(sessions, desk.approvals)),

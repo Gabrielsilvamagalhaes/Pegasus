@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentchange"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
@@ -35,6 +36,7 @@ type transferGate struct {
 	remotes  TransferRemotes
 	local    transfer.Files
 	approver Approver
+	history  TransferHistory
 
 	limits transferTimes
 
@@ -43,20 +45,25 @@ type transferGate struct {
 	busy map[session.ID]bool
 }
 
-// transferCall is what the two tools have in common.
+// transferCall is what the tools have in common.
 type transferCall struct {
 	sessionID session.ID
 	request   transfer.Request
+	// edit is the input of edit_file, which has no file on this computer.
+	edit *EditFileInput
 }
 
 // NewTransferGate returns the gate that asks the user about every transfer,
 // whatever the policy of the host; in auto mode, NewAutoModeApprover answers for them. It opens both ends first, so that what is
-// shown is what gets copied. It belongs right before the approval gate.
+// shown is what gets copied. What a transfer changes on a server goes to history before it
+// is done (issue #91). It belongs right before the approval gate.
 //
-//	gates := []mcp.Gate{mcp.NewTransferGate(agentSessions, remotes, local, approvals)}
-func NewTransferGate(sessions TransferSessions, remotes TransferRemotes, local transfer.Files, approver Approver) Gate {
+//	gates := []mcp.Gate{mcp.NewTransferGate(agentSessions, remotes, local, approvals, history)}
+func NewTransferGate(
+	sessions TransferSessions, remotes TransferRemotes, local transfer.Files, approver Approver, history TransferHistory,
+) Gate {
 	return &transferGate{
-		sessions: sessions, remotes: remotes, local: local, approver: approver,
+		sessions: sessions, remotes: remotes, local: local, approver: approver, history: history,
 		limits: defaultTransferTimes, busy: map[session.ID]bool{},
 	}
 }
@@ -71,6 +78,10 @@ func transferCallOf(input ToolInput) (transferCall, bool) {
 		return transferCall{sessionID: asked.SessionID, request: transfer.Request{
 			Direction: transfer.Download, LocalPath: asked.LocalPath, RemotePath: asked.RemotePath,
 		}}, true
+	case EditFileInput:
+		return transferCall{sessionID: asked.SessionID, edit: &asked, request: transfer.Request{
+			Direction: transfer.Edit, RemotePath: asked.RemotePath,
+		}}, true
 	default:
 		return transferCall{}, false
 	}
@@ -82,7 +93,7 @@ func (g *transferGate) Pass(ctx context.Context, call ToolCall, next ToolHandler
 	if !isTransfer {
 		return next(ctx, call)
 	}
-	attempt := &transferAttempt{gate: g, call: call, next: next, request: asked.request}
+	attempt := &transferAttempt{gate: g, call: call, next: next, request: asked.request, edit: asked.edit}
 	if refusal, err := attempt.find(ctx, asked.sessionID); refusal != nil || err != nil {
 		return refusal, err
 	}
@@ -105,8 +116,11 @@ type transferAttempt struct {
 	call    ToolCall
 	next    ToolHandler
 	request transfer.Request
-	found   session.AgentSession
-	stop    context.CancelCauseFunc
+	edit    *EditFileInput
+	// change is what happens to a file of the server, nil for a download.
+	change *fileChange
+	found  session.AgentSession
+	stop   context.CancelCauseFunc
 	// lost is closed when the session is not the one of the client anymore.
 	lost <-chan struct{}
 }
@@ -136,7 +150,7 @@ func (a *transferAttempt) run(ctx context.Context) (ToolOutput, error) {
 		return nil, prepareFailure(ctx, a.request, err)
 	}
 	defer func() { _ = remote.Close() }()
-	plan, err := transfer.Open(ctx, a.request, a.gate.local, remote)
+	plan, err := a.open(ctx, remote)
 	if err != nil {
 		slog.Info("agent_transfer_refused", transferLogFields(a.call.Client, a.found.ID, a.request, err)...)
 		return nil, prepareFailure(ctx, a.request, err)
@@ -149,12 +163,25 @@ func (a *transferAttempt) run(ctx context.Context) (ToolOutput, error) {
 	return a.ask(ctx, plan)
 }
 
+// open returns the plan with both versions of a file of the server read.
+func (a *transferAttempt) open(ctx context.Context, remote transfer.Files) (plan *transfer.Plan, err error) {
+	if a.edit != nil {
+		plan, err = transfer.OpenEdit(ctx, a.request.RemotePath, remote, agentchange.MaxContentBytes, a.edit.rewrite)
+	} else {
+		plan, err = transfer.Open(ctx, a.request, a.gate.local, remote)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := a.look(ctx, plan); err != nil {
+		return nil, errors.Join(err, plan.Close())
+	}
+	return plan, nil
+}
+
 func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOutput, error) {
 	asking := approvalGate{sessions: a.gate.sessions, approver: a.gate.approver}
-	decision, err := asking.askWhileOpen(ctx, approval.Request{
-		Kind: approval.TransferKind, SessionID: a.found.ID, HostID: a.found.HostID,
-		Text: transferSummary(plan, a.found.HostName).Text(),
-	})
+	decision, err := asking.askWhileOpen(ctx, a.showChange(a.question(plan)))
 	if err != nil {
 		return nil, transferApprovalFailure(err)
 	}
@@ -169,6 +196,16 @@ func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOut
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
 	return a.copy(ctx, plan)
+}
+
+func (a *transferAttempt) question(plan *transfer.Plan) approval.Request {
+	request := approval.Request{SessionID: a.found.ID, HostID: a.found.HostID}
+	if plan.Direction == transfer.Edit {
+		request.Kind, request.Text = approval.EditKind, editSummary(plan, a.found.HostName).Text()
+		return request
+	}
+	request.Kind, request.Text = approval.TransferKind, transferSummary(plan, a.found.HostName).Text()
+	return request
 }
 
 // notApproved tells an agent whose request was withdrawn whether to wait for the
@@ -216,11 +253,21 @@ func (g *transferGate) free(id session.ID) {
 	delete(g.busy, id)
 }
 
+func editSummary(plan *transfer.Plan, hostName string) approval.EditSummary {
+	summary := approval.EditSummary{
+		Path: plan.Destination.Path(), Size: plan.Source.Size(), Creates: !plan.Destination.Exists(), HostName: hostName,
+	}
+	if summary.Path != plan.RemotePath {
+		summary.AskedPath = plan.RemotePath
+	}
+	return summary
+}
+
 // transferSummary shows both paths as they really are, and the remote one as sent
 // too when a link makes them differ.
 func transferSummary(plan *transfer.Plan, hostName string) approval.TransferSummary {
 	remote := plan.Source.Path()
-	if plan.Direction == transfer.Upload {
+	if plan.Direction.ToServer() {
 		remote = plan.Destination.Path()
 	}
 	summary := approval.TransferSummary{

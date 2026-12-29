@@ -18,7 +18,9 @@ func newSharedTransfers(inner *approvalDesk) *transferDesk {
 		remote: transfertest.NewFakeFiles(map[string]string{"/srv/b": "remote"}),
 	}
 	desk.remotes = &transfertest.FakeRemotes{Files: desk.remote}
-	desk.gate = NewTransferGate(inner.sessions, desk.remotes, desk.local, inner.approvals).(*transferGate)
+	desk.history = &FakeChangeHistory{}
+	kept := TransferHistory{Changes: desk.history, Logins: inner.registry}
+	desk.gate = NewTransferGate(inner.sessions, desk.remotes, desk.local, inner.approvals, kept).(*transferGate)
 	desk.gate.limits.watch = time.Millisecond
 	return desk
 }

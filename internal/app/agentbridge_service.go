@@ -41,6 +41,7 @@ func agentTools(deps dependencies) []mcp.Tool {
 		mcp.NewSendInputTool(deps.agentSessions),
 		mcp.NewUploadFileTool(),
 		mcp.NewDownloadFileTool(),
+		mcp.NewEditFileTool(),
 	}
 }
 

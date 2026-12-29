@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -233,6 +234,21 @@ func TestARefusedRequestIsNotShownAgainAtOnce(t *testing.T) {
 			receive(t, d.asked)
 		})
 	}
+}
+
+// Issue #91: the comparison is a new object each time.
+func TestARequestWithChangesIsStillTheSameOne(t *testing.T) {
+	d := newDesk(t)
+	request := func() approval.Request {
+		return approval.Request{Kind: approval.EditKind, SessionID: "a", Text: "/srv/a", Changes: &linediff.Comparison{}}
+	}
+	waiting := d.ask(t.Context(), request())
+	if asked := receive(t, d.asked); asked.Changes == nil {
+		t.Error("the request lost its changes")
+	}
+	d.clock.advance(approval.DefaultTimeout)
+	expect(t, receive(t, waiting), approval.Expired, nil)
+	expect(t, receive(t, d.ask(t.Context(), request())), "", approval.ErrAskedAgain)
 }
 
 // An agent in a loop could otherwise vary the command, if only by a space.

@@ -33,7 +33,7 @@ type UploadFileInput struct {
 
 func (UploadFileInput) toolInput() {}
 
-// TransferOutput is the answer of upload_file and download_file.
+// TransferOutput is the answer of upload_file, download_file and edit_file.
 //
 //	mcp.TransferOutput{Status: mcp.StatusCompleted, Bytes: 12}
 type TransferOutput struct {
@@ -66,6 +66,8 @@ type plannedTransfer struct {
 	input   ToolInput
 	session session.ID
 	plan    *transfer.Plan
+	// settle hears how Run ended.
+	settle func(failure error)
 }
 
 func runPlanned(ctx context.Context, client ClientID, input ToolInput) (TransferOutput, error) {
@@ -74,6 +76,7 @@ func runPlanned(ctx context.Context, client ClientID, input ToolInput) (Transfer
 		return TransferOutput{}, fmt.Errorf("invalid transfer %T: expected the one the transfer gate prepared", input)
 	}
 	read, err := planned.plan.Run(ctx)
+	planned.settle(err)
 	if err != nil {
 		slog.Warn("agent_transfer_failed", transferLogFields(client, planned.session, planned.plan.Request, err)...)
 		noteTransferred(ctx, planned.plan, read)

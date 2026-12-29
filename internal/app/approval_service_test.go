@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
@@ -198,5 +199,30 @@ func TestQuittingReleasesTheAgent(t *testing.T) {
 func TestTheApplicationAsksAboutCommands(t *testing.T) {
 	if len(agentGates(dependencies{})) == 0 {
 		t.Error("agentGates() is empty, want at least the one that asks the user")
+	}
+}
+
+// Issue #91: what a request does to a file is asked for, and is in no event.
+func TestApprovalChangesAreOfARequestThatWaits(t *testing.T) {
+	events := newFakeApprovalScreen()
+	queue := newAnnouncedApprovals(events.emit)
+	service := NewApprovalService(queue, nil, nil)
+	compared := linediff.Comparison{Outcome: linediff.Lines, Diff: linediff.Compare("", "a\n")}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = queue.Ask(t.Context(), approval.Request{Kind: approval.EditKind, SessionID: "s", Text: "/srv/a", Changes: &compared})
+	}()
+	asked := <-events.Asked
+	if changes, err := service.ApprovalChanges(asked.ID); !asked.HasChanges || err != nil || changes.Diff.Added != 1 {
+		t.Errorf("ApprovalChanges() = %+v, %v", changes, err)
+	}
+	if err := service.ApproveOnce(asked.ID); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	var failure *CodedError
+	if _, err := service.ApprovalChanges(asked.ID); !errors.As(err, &failure) || failure.Code != codeApprovalNotPending {
+		t.Errorf("ApprovalChanges() afterwards error = %v, want %s", err, codeApprovalNotPending)
 	}
 }
