@@ -163,7 +163,7 @@ textarea {
 }
 
 .round:hover {
-  background: color-mix(in srgb, var(--you) 85%, white);
+  background: color-mix(in srgb, var(--you) 85%, var(--text));
 }
 
 .round.answering {

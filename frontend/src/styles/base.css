@@ -4,9 +4,10 @@
  */
 :root {
   color-scheme: dark;
-  /* The terminal. The same value is in xtermScreen.ts and in run.go. */
+  /* These are the colors of the theme Pegasus. services/themes/paintTheme.ts sets others. */
+  /* The terminal. */
   --surface: #12161f;
-  /* The window around the terminal, and what lies over it. */
+  /* The window around the terminal, and what lies over it. The same value is in run.go. */
   --surface-raised: #262e3f;
   --surface-selected: #38435a;
   --surface-approval: #33291a;
@@ -22,6 +23,11 @@
   --danger: #ff9a91;
   /* How much of a server is in use, which is of nobody. */
   --measure: #7fd0c4;
+  /* What runs or went well. */
+  --success: #8bd49c;
+  /* What no other text of a file has a color for. */
+  --code-string: #a5d6b0;
+  --code-value: #cbb8f2;
   /* On --you, --agent, --danger and --text. */
   --text-on-color: #12161f;
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;

@@ -20,7 +20,7 @@ test('the automatic icon is the system, and a server until it is known', () => {
 test('shows a chosen system, symbol or image', () => {
   expect(markOf({ kind: 'system', name: 'debian' }, 'ubuntu').html()).toContain('debian')
   const symbol = markOf({ kind: 'symbol', name: 'globe', tint: 'teal' }).get('[data-symbol=globe]')
-  expect(symbol.attributes('style')).toContain('color')
+  expect(symbol.attributes('style')).toContain('--tint')
   expect(markOf({ kind: 'image', image: 'data:x' }).get('img').attributes('src')).toBe('data:x')
 })
 

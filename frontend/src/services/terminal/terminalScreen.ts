@@ -2,6 +2,7 @@ import type { InjectionKey } from 'vue'
 import type { CommandMark } from '../../types/terminal/commandMark'
 import type { TerminalSize } from '../../types/terminal/terminal'
 import type { CursorShape } from '../../types/terminal/terminalPreferences'
+import type { Theme } from '../../types/themes/theme'
 import type { BlockSurroundings } from './blocks/drawCommandBlocks'
 import type { UsedCommands } from './suggestions/drawSuggestion'
 import type { ReadShortcut, TerminalShortcut } from './terminalShortcuts'
@@ -28,6 +29,7 @@ export interface TerminalScreen {
   paste(text: string): void
   setFontSize(pixels: number): void
   setCursor(shape: CursorShape, isBlinking: boolean): void
+  setTheme(theme: Theme): void
   focus(): void
   dispose(): void
 }

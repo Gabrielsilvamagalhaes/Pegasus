@@ -1,11 +1,9 @@
-/* What no other text has a colour for. The legend of the difference uses them too. */
+/* The grounds behind the text. The legend of the difference uses them too. */
 :root {
-  --code-string: #a5d6b0;
-  --code-value: #cbb8f2;
   --code-line: var(--surface-raised);
-  --code-selection: #525f7a99;
-  --code-mine: #8fb6ff26;
-  --code-theirs: #525f7a59;
+  --code-selection: color-mix(in srgb, var(--border) 60%, transparent);
+  --code-mine: color-mix(in srgb, var(--you) 15%, transparent);
+  --code-theirs: color-mix(in srgb, var(--border) 35%, transparent);
 }
 
 /* The search bar, with the buttons and fields of styles/controls.css. */
@@ -83,11 +81,11 @@
 .cm-editor.cm-merge-b .cm-changedText,
 .cm-editor.cm-merge-b .cm-deletedChunk .cm-deletedText {
   border-radius: 2px;
-  background: #8fb6ff40;
+  background: color-mix(in srgb, var(--you) 25%, transparent);
 }
 
 .cm-editor.cm-merge-b .cm-deletedChunk .cm-deletedText {
-  background: #adb7c940;
+  background: color-mix(in srgb, var(--text-muted) 25%, transparent);
 }
 
 .cm-editor.cm-merge-b .cm-changedLineGutter {

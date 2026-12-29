@@ -38,12 +38,16 @@ const color = computed(() => {
     :height="size"
   />
   <SystemLogo v-else-if="system" :name="system" :size="size" :data-system="system" />
-  <WindowIcon v-else :name="symbol" :size="size" :style="{ color }" :data-symbol="symbol" />
+  <WindowIcon v-else :name="symbol" :size="size" class="symbol" :style="{ '--tint': color }" :data-symbol="symbol" />
 </template>
 
 <style scoped>
 img {
   flex: none;
   border-radius: 3px;
+}
+
+.symbol {
+  color: var(--tint);
 }
 </style>

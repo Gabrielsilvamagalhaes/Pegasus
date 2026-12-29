@@ -59,13 +59,17 @@ contents:
     file_info:
       mode: 0644
 
-  # The fonts are inside the application, and their license asks to go with them.
+  # The fonts and the file icons are inside the application, and their licenses ask to go with them.
   - src: "./frontend/node_modules/@fontsource-variable/schibsted-grotesk/LICENSE"
     dst: "/usr/share/doc/pegasus/schibsted-grotesk-license.txt"
     file_info:
       mode: 0644
   - src: "./frontend/node_modules/@fontsource/jetbrains-mono/LICENSE"
     dst: "/usr/share/doc/pegasus/jetbrains-mono-license.txt"
+    file_info:
+      mode: 0644
+  - src: "./frontend/node_modules/material-icon-theme/LICENSE"
+    dst: "/usr/share/doc/pegasus/material-icon-theme-license.txt"
     file_info:
       mode: 0644
 

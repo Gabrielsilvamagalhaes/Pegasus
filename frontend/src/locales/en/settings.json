@@ -4,10 +4,12 @@
   "tabs": {
     "agents": "Agents",
     "preferences": "Preferences",
+    "appearance": "Appearance",
     "shortcuts": "Shortcuts"
   },
   "search": {
     "preferences": "Preferences",
+    "appearance": "Themes and file icons",
     "shortcuts": "Keyboard shortcuts"
   },
   "notifications": "Notifications",

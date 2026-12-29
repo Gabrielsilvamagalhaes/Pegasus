@@ -3,9 +3,15 @@ import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeEditorKit } from '../../../services/files/__tests__/FakeEditorKit'
+import {
+  FakeFileIconSet,
+  FakeFileIconStorage,
+} from '../../../services/files/__tests__/FakeFileIcons'
 import { FakeFilesService } from '../../../services/files/__tests__/FakeFilesService'
 import { editorKitKey } from '../../../services/files/editorKit'
 import { filesServiceKey } from '../../../services/files/filesService'
+import { fileIconSetKey } from '../../../services/files/icons/fileIconSet'
+import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { FakeEditorShareStorage } from '../../../services/window/__tests__/FakeEditorShareStorage'
 import { editorShareStorageKey } from '../../../services/window/editorShareStorage'
@@ -36,6 +42,8 @@ export async function mountFiles(contents: Record<string, string>) {
     ...fakes.provide,
     [filesServiceKey as symbol]: service,
     [editorKitKey as symbol]: kit.load,
+    [fileIconSetKey as symbol]: new FakeFileIconSet().load,
+    [fileIconStorageKey as symbol]: new FakeFileIconStorage(),
     [editorShareStorageKey as symbol]: shares,
   }
   const global = { plugins: [createTranslations()], provide }

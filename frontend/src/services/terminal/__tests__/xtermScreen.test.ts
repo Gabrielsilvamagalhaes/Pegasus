@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { ownTheme } from '../../themes/__tests__/ownThemeFixture'
 import { FakeBlockSurroundings } from '../blocks/__tests__/FakeBlockSurroundings'
 import { openXtermScreen } from '../xtermScreen'
 
@@ -35,6 +36,7 @@ test('pastes as typed input and takes shortcuts away from the shell', () => {
   const readKeys = ({ key }: { key: string }) => (key === 'V' ? 'paste' : null)
   screen.onShortcut(readKeys, (shortcut) => shortcuts.push(shortcut))
   screen.setFontSize(20)
+  screen.setTheme(ownTheme())
   const keys = { key: 'V', ctrlKey: true, shiftKey: true }
   container.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', keys))
   screen.paste('ls -la')

@@ -6,6 +6,7 @@ import { shownText } from '../../services/files/shownText'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import type { OpenFile } from '../../types/files/openFile'
 import WindowIcon from '../icons/WindowIcon.vue'
+import FileKindIcon from './FileKindIcon.vue'
 
 /** A tab for each open file, and the button that saves the one in front. */
 defineProps<{ files: readonly OpenFile[]; shown: OpenFile | null }>()
@@ -39,7 +40,7 @@ const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
           :title="shownText(file.path)"
           @click="emit('show', file)"
         >
-          <WindowIcon name="file" :size="15" />
+          <FileKindIcon :name="nameOf(file.path)" />
           <span class="title">{{ titleOf(file) }}</span>
           <span
             v-if="file.isChanged"
@@ -127,10 +128,6 @@ const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
 .shown .open {
   padding-right: 6px;
   font-weight: 600;
-}
-
-.open svg {
-  color: var(--text-muted);
 }
 
 .title {

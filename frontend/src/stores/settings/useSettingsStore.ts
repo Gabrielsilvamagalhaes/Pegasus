@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { type Ref, ref } from 'vue'
 
 /** The parts of the settings, in the order of their tabs. */
-export const settingsTabs = ['agents', 'preferences', 'shortcuts'] as const
+export const settingsTabs = ['agents', 'preferences', 'appearance', 'shortcuts'] as const
 
 /** One of `settingsTabs`. */
 export type SettingsTab = (typeof settingsTabs)[number]

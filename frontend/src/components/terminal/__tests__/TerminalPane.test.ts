@@ -6,8 +6,10 @@ import { createTranslations } from '../../../locales/createTranslations'
 import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTerminalScreen'
 import type { BlockSurroundings } from '../../../services/terminal/blocks/drawCommandBlocks'
 import { terminalScreenKey } from '../../../services/terminal/terminalScreen'
+import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
 import { useSessionDirectoryStore } from '../../../stores/terminal/useSessionDirectoryStore'
 import { useTerminalPreferencesStore } from '../../../stores/terminal/useTerminalPreferencesStore'
+import { useThemeStore } from '../../../stores/themes/useThemeStore'
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TerminalPane from '../TerminalPane.vue'
 
@@ -49,6 +51,14 @@ test('a change of the cursor reaches the terminal that is open', async () => {
   useTerminalPreferencesStore().change(preferences, change)
   await nextTick()
   expect(screen.cursor).toBe('underline')
+})
+
+test('has the colors of the theme, also when another is chosen', async () => {
+  const { screen } = mountPane()
+  expect(screen.theme).toBe('pegasus')
+  useThemeStore().choose(new FakeThemeStorage(), 'nord')
+  await nextTick()
+  expect(screen.theme).toBe('nord')
 })
 
 test('gives the blocks their texts', () => {

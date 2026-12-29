@@ -6,6 +6,8 @@ import { FakeApprovalService } from '../../../services/approval/__tests__/FakeAp
 import { approvalServiceKey } from '../../../services/approval/approvalService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
+import { FakeFileIconStorage } from '../../../services/files/__tests__/FakeFileIcons'
+import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
 import { FakeShortcutStorage } from '../../../services/shortcuts/__tests__/FakeShortcutStorage'
 import { shortcutStorageKey } from '../../../services/shortcuts/shortcutStorage'
 import { FakeFontSizeStorage } from '../../../services/terminal/__tests__/FakeFontSizeStorage'
@@ -14,6 +16,8 @@ import { FakeTerminalPreferencesStorage } from '../../../services/terminal/__tes
 import { fontSizeStorageKey } from '../../../services/terminal/fontSizeStorage'
 import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
 import { terminalPreferencesStorageKey } from '../../../services/terminal/terminalPreferencesStorage'
+import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
+import { themeStorageKey } from '../../../services/themes/themeStorage'
 import { FakeUpdateService } from '../../../services/update/__tests__/FakeUpdateService'
 import { updateServiceKey } from '../../../services/update/updateService'
 import type { SettingsTab } from '../../../stores/settings/useSettingsStore'
@@ -41,6 +45,8 @@ function mountSettings() {
           [terminalClipboardKey as symbol]: new FakeTerminalClipboard(),
           [terminalPreferencesStorageKey as symbol]: preferences,
           [fontSizeStorageKey as symbol]: new FakeFontSizeStorage(),
+          [themeStorageKey as symbol]: new FakeThemeStorage(),
+          [fileIconStorageKey as symbol]: new FakeFileIconStorage(),
           [shortcutStorageKey as symbol]: new FakeShortcutStorage(),
         },
       },
@@ -81,6 +87,15 @@ test('the arrow keys go through the tabs and take the focus along', async () => 
   await wrapper.get('[role=tablist]').trigger('keydown', { key: 'ArrowLeft' })
   expect(focused()).toBe('settings-shortcuts')
   expect(wrapper.find('[name=find-shortcut]').exists()).toBe(true)
+})
+
+test('a theme that is being edited is still there after a look at another tab', async () => {
+  const { wrapper, click, open } = mountSettings()
+  await open('appearance')
+  await click('edit-theme')
+  await click('settings-shortcuts')
+  await click('settings-appearance')
+  expect(wrapper.find('[name=save-theme]').exists()).toBe(true)
 })
 
 test('keeps what is chosen for the terminal at once', async () => {

@@ -38,7 +38,7 @@ const { t } = useI18n()
 
 /* The colours of a usual prompt. */
 .login {
-  color: #8bd49c;
+  color: var(--success);
 }
 
 .folder {

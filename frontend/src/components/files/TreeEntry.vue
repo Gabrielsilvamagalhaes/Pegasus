@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { shortSize } from '../../services/files/fileSize'
 import { shownText } from '../../services/files/shownText'
 import type { EntryRow } from '../../types/files/folderTree'
-import type { IconName } from '../icons/iconShapes'
 import WindowIcon from '../icons/WindowIcon.vue'
+import FileKindIcon from './FileKindIcon.vue'
 
 /** One entry of the tree. `here` says that the terminal is in this folder. */
 const props = defineProps<{ row: EntryRow; current: boolean; here: boolean }>()
@@ -15,11 +15,6 @@ const { t } = useI18n()
 const entry = computed(() => props.row.entry)
 const isFolder = computed(() => entry.value.kind === 'folder')
 const name = computed(() => shownText(entry.value.name))
-const archive = /\.(7z|bz2|gz|rar|tar|tgz|xz|zip|zst)$/i
-const icon = computed((): IconName => {
-  if (isFolder.value) return 'folder'
-  return archive.test(entry.value.name) ? 'archive' : 'file'
-})
 
 function onMoreClick(event: MouseEvent): void {
   const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
@@ -47,7 +42,7 @@ function onMoreClick(event: MouseEvent): void {
     <span class="fold">
       <WindowIcon v-if="isFolder" :name="row.isUnfolded ? 'chevronDown' : 'chevronRight'" :size="14" />
     </span>
-    <WindowIcon class="kind" :class="{ folder: isFolder }" :name="icon" :size="15" />
+    <FileKindIcon :name="entry.name" :kind="entry.kind" :is-unfolded="row.isUnfolded" />
     <span class="name">{{ name }}</span>
     <WindowIcon v-if="entry.isLink" class="mark" name="link" :size="13" :label="t('files.tree.link')" />
     <span class="space" />
@@ -95,13 +90,11 @@ function onMoreClick(event: MouseEvent): void {
 }
 
 .fold,
-.kind,
 .mark,
 .size {
   color: var(--text-muted);
 }
 
-.folder,
 .here {
   color: var(--you);
 }

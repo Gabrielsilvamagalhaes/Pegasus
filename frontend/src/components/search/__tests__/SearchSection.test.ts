@@ -55,6 +55,7 @@ test('finds open tabs before saved hosts, then actions', async () => {
     'chat',
     'claude-code',
     'preferences',
+    'appearance',
     'shortcuts',
   ])
 })

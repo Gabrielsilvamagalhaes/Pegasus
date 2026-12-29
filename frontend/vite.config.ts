@@ -9,5 +9,10 @@ export default defineConfig({
   server: { host: '127.0.0.1', port: devServerPort, strictPort: true },
   // The window is the system WebKitGTK, so there are no older browsers to support.
   build: { target: 'es2023' },
-  test: { environment: 'happy-dom', include: ['src/**/__tests__/*.test.ts'] },
+  test: {
+    environment: 'happy-dom',
+    include: ['src/**/__tests__/*.test.ts'],
+    // Styles are empty in the tests, but for those that a test reads as text.
+    css: { include: [/\.css\?raw$/] },
+  },
 })

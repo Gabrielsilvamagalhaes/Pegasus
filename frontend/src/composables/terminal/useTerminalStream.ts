@@ -7,6 +7,7 @@ import type { TerminalService } from '../../services/terminal/terminalService'
 import type { ReadShortcut, TerminalShortcut } from '../../services/terminal/terminalShortcuts'
 import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
 import type { TerminalPreferences } from '../../types/terminal/terminalPreferences'
+import type { Theme } from '../../types/themes/theme'
 
 /**
  * How much output may be on its way to the screen. Larger windows raise
@@ -22,6 +23,7 @@ export interface AttachedTerminal {
   focus(): void
   setFontSize(pixels: number): void
   setCursor(preferences: TerminalPreferences): void
+  setTheme(theme: Theme): void
   detach(): void
 }
 
@@ -138,6 +140,7 @@ function attachedTerminal(screen: TerminalScreen, stopOutput: () => void): Attac
     focus: () => screen.focus(),
     setFontSize: (pixels) => screen.setFontSize(pixels),
     setCursor: (chosen) => screen.setCursor(chosen.cursorShape, chosen.isCursorBlinking),
+    setTheme: (theme) => screen.setTheme(theme),
     detach: () => {
       stopOutput()
       screen.dispose()
