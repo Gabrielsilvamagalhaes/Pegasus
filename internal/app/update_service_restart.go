@@ -25,6 +25,12 @@ func (u *UpdateService) RestartPegasus(agreedSessions int) error {
 			Params: map[string]string{"count": strconv.Itoa(active)},
 		}
 	}
+	if unsaved := u.window.UnsavedFiles(); unsaved > 0 {
+		return &CodedError{
+			Code: codeUpdateUnsavedFiles, Detail: fmt.Sprintf("%d files not saved, expected none", unsaved),
+			Params: map[string]string{"count": strconv.Itoa(unsaved)},
+		}
+	}
 	slog.Info("update_restart_confirmed")
 	// First, because the window may close before ConfirmClose returns.
 	u.isRestarting.Store(true)

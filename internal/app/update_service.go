@@ -60,7 +60,10 @@ type automaticCheckSetting interface {
 
 // confirmedClosing closes the window without another question. *WindowCloseGuard
 // implements it.
-type confirmedClosing interface{ ConfirmClose() }
+type confirmedClosing interface {
+	ConfirmClose()
+	UnsavedFiles() int
+}
 
 // UpdateService is the frontend's access to updates of Pegasus. Only the interface
 // calls it: no tool of the agent reaches it.
@@ -199,6 +202,7 @@ const (
 	codeUpdateNothingToInstall  ErrorCode = "update.nothing_to_install"
 	codeUpdateNotInstalled      ErrorCode = "update.not_installed"
 	codeUpdateMoreSessions      ErrorCode = "update.more_sessions"
+	codeUpdateUnsavedFiles      ErrorCode = "update.unsaved_files"
 	codeUpdateSettingNotSaved   ErrorCode = "update.setting_not_saved"
 	codeUpdateFailure           ErrorCode = "update.unknown"
 )
