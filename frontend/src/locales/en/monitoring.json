@@ -5,6 +5,13 @@
     "hours": "Up {count} hour. | Up {count} hours.",
     "minutes": "Up {count} minute. | Up {count} minutes."
   },
+  "region": {
+    "place": "{city}, {country}",
+    "told": "({provider}, {code})",
+    "estimated": ", estimated from its IP address by {source}",
+    "source": "DB-IP",
+    "unknown": "Region unknown"
+  },
   "pace": "Updates every {seconds} seconds",
   "reading": "Reading the server…",
   "percent": "{percent}%",

@@ -4,6 +4,7 @@ import { mountActivity } from '../../../components/activity/__tests__/mountActiv
 import {
   monitoringError,
   serverReading,
+  serverRegion,
 } from '../../../services/monitoring/__tests__/FakeMonitoringService'
 
 enableAutoUnmount(afterEach)
@@ -19,6 +20,13 @@ test('says what the server runs, has and uses', async () => {
   expect(text).toContain('Ubuntu 24.04, kernel 6.8.0, x86_64. Up 2 days.')
   expect(text).toContain('4.0 GB of 16.0 GB')
   expect(wrapper.get('[data-filesystem="/"]').text()).toContain('40.0 GB of 100.0 GB')
+})
+
+test('says where the server is hosted', async () => {
+  const { wrapper, monitoring, open } = await mountActivity()
+  monitoring.region = serverRegion({ country: 'BR', isEstimate: true })
+  await open(db)
+  expect(wrapper.get('.view-layer header').text()).toContain('Brazil, estimated from its IP')
 })
 
 test('a filesystem that is almost full says so', async () => {

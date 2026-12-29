@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -71,7 +72,14 @@ type FakeConnection struct {
 	Programs []string
 	// Subsystem answers OpenSubsystem, which fails without it.
 	Subsystem func(ctx context.Context, name string) (io.ReadWriteCloser, error)
+	// Address is what RemoteAddress returns.
+	Address netip.Addr
 }
+
+// RemoteAddress returns Address.
+//
+//	address := connection.RemoteAddress()
+func (f *FakeConnection) RemoteAddress() netip.Addr { return f.Address }
 
 // OpenShell records the initial size on the shell and returns it.
 //

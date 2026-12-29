@@ -1,4 +1,9 @@
-import type { CpuReading, Filesystem, ServerReading } from '../../types/monitoring/monitoring'
+import type {
+  CpuReading,
+  Filesystem,
+  ServerReading,
+  ServerRegion,
+} from '../../types/monitoring/monitoring'
 import type { MonitoringService } from './monitoringService'
 
 /** A reading as Go sends it: a list without items may be null. */
@@ -10,6 +15,7 @@ export type SentReading = Omit<ServerReading, 'cpu' | 'filesystems'> & {
 /** The functions of MonitoringService in internal/app. */
 export interface MonitoringBindings {
   ReadServer(id: string): PromiseLike<SentReading>
+  ReadRegion(id: string): PromiseLike<ServerRegion>
 }
 
 /**
@@ -27,5 +33,6 @@ export function createWailsMonitoringService(bindings: MonitoringBindings): Moni
         filesystems: sent.filesystems ?? [],
       }
     },
+    readRegion: async (id) => bindings.ReadRegion(id),
   }
 }

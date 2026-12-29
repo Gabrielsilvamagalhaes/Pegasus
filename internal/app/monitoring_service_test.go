@@ -3,9 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 
-	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/monitoring"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/region"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -15,7 +16,7 @@ type FakeMonitoredServer struct {
 	Err    error
 }
 
-func (f *FakeMonitoredServer) monitoredServer(id session.ID) (monitoring.Server, error) {
+func (f *FakeMonitoredServer) monitoredServer(id session.ID) (region.Server, error) {
 	if id != "s" {
 		return nil, session.ErrUnknownSession
 	}
@@ -23,6 +24,8 @@ func (f *FakeMonitoredServer) monitoredServer(id session.ID) (monitoring.Server,
 }
 
 func (f *FakeMonitoredServer) Exec(context.Context, string) (string, error) { return f.Output, f.Err }
+
+func (f *FakeMonitoredServer) RemoteAddress() netip.Addr { return netip.MustParseAddr("200.160.2.3") }
 
 func TestMonitoringServiceReadsTheServerOfASession(t *testing.T) {
 	server := &FakeMonitoredServer{Output: "pegasus-section:system\nLinux 6.1 x86_64\n" +
@@ -48,4 +51,20 @@ func TestMonitoringServiceCodesEveryFailure(t *testing.T) {
 	expectCode("gone", codeMonitoringSessionEnded)
 	server.Err = errors.New("no channel")
 	expectCode("s", codeMonitoringUnknown)
+}
+
+func TestMonitoringServiceFindsTheRegionOfASession(t *testing.T) {
+	server := &FakeMonitoredServer{}
+	service := NewMonitoringService(server)
+	found, err := service.ReadRegion(t.Context(), "s")
+	if want := (region.Region{Country: "BR", IsEstimate: true}); err != nil || found != want {
+		t.Errorf("ReadRegion() = %+v, %v; want %+v", found, err, want)
+	}
+	server.Err = errors.New("no channel")
+	for id, want := range map[session.ID]ErrorCode{"s": codeMonitoringUnknown, "gone": codeMonitoringSessionEnded} {
+		var coded *CodedError
+		if _, err := service.ReadRegion(t.Context(), id); !errors.As(err, &coded) || coded.Code != want {
+			t.Errorf("ReadRegion(%q) error = %v, want code %q", id, err, want)
+		}
+	}
 }
