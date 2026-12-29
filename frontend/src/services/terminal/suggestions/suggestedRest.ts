@@ -1,6 +1,6 @@
 /**
- * What is left to type of the latest command that starts with `line`, or an empty text.
- * `commands` has the latest first.
+ * What is left to type of the first command that starts with `line`, or an empty text.
+ * `commands` has the best first.
  *
  * @example suggestedRest(['docker ps -a', 'df -h'], 'do') // 'cker ps -a'
  */

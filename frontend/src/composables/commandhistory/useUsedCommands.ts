@@ -24,7 +24,10 @@ export function useUsedCommands(
   if (!service || !hostId) return undefined
   store.load(service, hostId).catch(logHistoryFailure)
   return {
-    latestFirst: () => store.commandsOf(hostId),
+    bestFirst: () => {
+      const { added, ran } = store.commandsOf(hostId)
+      return [...added, ...ran]
+    },
     onRun: (command) => {
       store.remember(service, hostId, command).catch(logHistoryFailure)
     },

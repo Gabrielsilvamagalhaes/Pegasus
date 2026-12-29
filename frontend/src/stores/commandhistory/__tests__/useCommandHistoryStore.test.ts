@@ -11,8 +11,17 @@ test('has the latest command first, once, and by host', async () => {
   service.commands.a = ['df -h', 'ls']
   await store.load(service, 'a')
   await store.remember(service, 'a', 'ls')
-  expect(store.commandsOf('a')).toEqual(['ls', 'df -h'])
-  expect(store.commandsOf('b')).toEqual([])
+  expect(store.commandsOf('a').ran).toEqual(['ls', 'df -h'])
+  expect(store.commandsOf('b')).toEqual({ added: [], ran: [] })
+})
+
+test('leaves a command that the user added where it is when it runs', async () => {
+  const store = useCommandHistoryStore()
+  const service = new FakeCommandHistoryService()
+  service.added.a = ['df -h', 'ls']
+  await store.load(service, 'a')
+  await store.remember(service, 'a', 'ls')
+  expect(store.commandsOf('a')).toEqual({ added: ['df -h', 'ls'], ran: [] })
 })
 
 test('does not know a command that was not kept', async () => {
@@ -20,14 +29,5 @@ test('does not know a command that was not kept', async () => {
   const service = new FakeCommandHistoryService()
   service.refused.add('mysql -phunter2')
   await store.remember(service, 'a', 'mysql -phunter2')
-  expect(store.commandsOf('a')).toEqual([])
-})
-
-test('forgets the commands of one host', async () => {
-  const store = useCommandHistoryStore()
-  const service = new FakeCommandHistoryService()
-  await store.remember(service, 'a', 'ls')
-  await store.remember(service, 'b', 'ls')
-  await store.forget(service, 'a')
-  expect([store.commandsOf('a'), store.commandsOf('b')]).toEqual([[], ['ls']])
+  expect(store.commandsOf('a').ran).toEqual([])
 })

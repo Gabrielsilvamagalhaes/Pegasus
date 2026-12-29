@@ -11,7 +11,8 @@ import { TrackedBlocks } from './trackedBlocks'
 /** What the blocks need from outside of the terminal. */
 export interface BlockSurroundings {
   texts: BlockTexts
-  onCopyOutput(output: string): void
+  /** Resolves to whether the output got to the clipboard. */
+  onCopyOutput(output: string): Promise<boolean>
 }
 
 /** The blocks drawn around the text of one terminal. */
@@ -60,6 +61,12 @@ function shownOn(terminal: Terminal, blocks: readonly CommandBlock[]): ShownBloc
   return shownBlocks(blocks, { firstLine: active.viewportY, rows: terminal.rows, usedLines })
 }
 
+/** The row where the output starts, counted from the first one of the block on screen. */
+function outputRowOf(terminal: Terminal, { block, row }: ShownBlock): number {
+  if (!block.output) return 0
+  return Math.max(0, block.output.line - terminal.buffer.active.viewportY - row)
+}
+
 /** The blocks on screen, with all that depends on the size of a cell. */
 function toDrawnBlocks(
   terminal: Terminal,
@@ -70,6 +77,7 @@ function toDrawnBlocks(
   return shownOn(terminal, blocks).map((shown) => ({
     ...shown,
     labelRow: (labelsWidth) => labelRowOf(terminal, shown, labelsWidth / cell.width),
+    outputRow: outputRowOf(terminal, shown),
     isPointedAt: pointedRow >= shown.row && pointedRow < shown.row + shown.rows,
   }))
 }

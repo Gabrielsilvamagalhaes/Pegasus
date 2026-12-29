@@ -21,22 +21,81 @@ async function mountSection(service: FakeCommandHistoryService | null) {
   return wrapper
 }
 
-test('tells how many commands are kept and forgets them', async () => {
-  const service = new FakeCommandHistoryService()
-  service.commands.a = ['ls', 'df -h']
-  const wrapper = await mountSection(service)
-  expect(wrapper.get('.count').text()).toBe('2 commands kept')
-  await wrapper.get('[name=forget-commands]').trigger('click')
+type Section = Awaited<ReturnType<typeof mountSection>>
+
+const commandsIn = (wrapper: Section, list: 'added' | 'ran') =>
+  wrapper.findAll(`[data-list=${list}] code`).map((code) => code.text())
+
+async function click(wrapper: Section, selector: string) {
+  await wrapper.get(selector).trigger('click')
   await flushPromises()
-  expect(wrapper.get('.count').text()).toBe('No command kept')
+}
+
+function failWith(service: FakeCommandHistoryService, code: string) {
+  service.error = new Error('x', { cause: { code, detail: 'disk full' } })
+}
+
+test('adds a typed command, and keeps the text of one that is refused', async () => {
+  const service = new FakeCommandHistoryService()
+  const wrapper = await mountSection(service)
+  const field = wrapper.get<HTMLInputElement>('[name=new-command]')
+  await field.setValue('uptime')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect([commandsIn(wrapper, 'added'), field.element.value]).toEqual([['uptime'], ''])
+  failWith(service, 'commandhistory.secret')
+  await field.setValue('mysql -phunter2')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('[role=alert]').text()).toContain('looks like it holds a password')
+  expect(field.element.value).toBe('mysql -phunter2')
+  await field.setValue('mysql')
+  expect(wrapper.find('[role=alert]').exists()).toBe(false)
+})
+
+test('takes over, removes and forgets commands that ran', async () => {
+  const service = new FakeCommandHistoryService()
+  service.commands.a = ['ls', 'df -h', 'free']
+  const wrapper = await mountSection(service)
+  await click(wrapper, '[data-list=ran] [name=keep-command]')
+  expect([commandsIn(wrapper, 'added'), commandsIn(wrapper, 'ran')]).toEqual([
+    ['ls'],
+    ['df -h', 'free'],
+  ])
+  await click(wrapper, '[aria-label="Remove df -h"]')
+  expect(commandsIn(wrapper, 'ran')).toEqual(['free'])
+  await click(wrapper, '[name=forget-commands]')
+  expect([commandsIn(wrapper, 'added'), commandsIn(wrapper, 'ran')]).toEqual([['ls'], []])
   expect(wrapper.find('[name=forget-commands]').exists()).toBe(false)
-  expect(service.commands.a).toBeUndefined()
+})
+
+test('changes a command in its row, or leaves it on Escape', async () => {
+  const service = new FakeCommandHistoryService()
+  service.added.a = ['ls', 'df']
+  const wrapper = await mountSection(service)
+  await click(wrapper, '[aria-label="Edit df"]')
+  await wrapper.get('[name=edited-command]').setValue('df -h')
+  await wrapper.get('[name=edited-command]').trigger('keydown', { key: 'Escape' })
+  expect(commandsIn(wrapper, 'added')).toEqual(['ls', 'df'])
+  await click(wrapper, '[aria-label="Edit df"]')
+  await wrapper.get('[name=edited-command]').setValue('df -h')
+  await wrapper.get('[data-list=added] form').trigger('submit')
+  await flushPromises()
+  expect(commandsIn(wrapper, 'added')).toEqual(['ls', 'df -h'])
+})
+
+test('shows the latest commands first, and all of them when asked', async () => {
+  const service = new FakeCommandHistoryService()
+  service.commands.a = ['1', '2', '3', '4', '5']
+  const wrapper = await mountSection(service)
+  expect(commandsIn(wrapper, 'ran')).toEqual(['1', '2', '3', '4'])
+  await click(wrapper, '[name=show-all-commands]')
+  expect(commandsIn(wrapper, 'ran')).toHaveLength(5)
 })
 
 test('explains a failure', async () => {
   const service = new FakeCommandHistoryService()
-  const cause = { code: 'commandhistory.storage', detail: 'disk full' }
-  service.error = new Error('x', { cause })
+  failWith(service, 'commandhistory.storage')
   const wrapper = await mountSection(service)
   expect(wrapper.get('[role=alert]').text()).toContain('could not be read or changed: disk full')
 })

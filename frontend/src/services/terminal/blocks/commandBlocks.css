@@ -99,7 +99,70 @@ button.block-copy:hover {
   background: var(--surface-selected);
 }
 
+/* How a copy went shows for a moment, also when the pointer is elsewhere by then. */
+button.block-copy:is(.copied, .copyFailed) {
+  visibility: visible;
+  pointer-events: auto;
+}
+
 .block-labels.hot button.block-copy {
   visibility: visible;
   pointer-events: auto;
+}
+
+button.block-copy.copied {
+  border-color: var(--you);
+  color: var(--you);
+}
+
+button.block-copy.copyFailed {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+button.block-copy.copied svg {
+  animation: block-copied-icon 0.28s ease-out;
+}
+
+/* Runs down the output that was copied and fades. Without the animation it is not seen. */
+.block-copy-light {
+  position: absolute;
+  inset: var(--output-top, 0) 0 0;
+  background: color-mix(in srgb, var(--you) 24%, transparent);
+  opacity: 0;
+  animation: block-copied-light 0.65s ease-out;
+}
+
+@keyframes block-copied-icon {
+  from {
+    transform: scale(0.4);
+  }
+
+  60% {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes block-copied-light {
+  from {
+    opacity: 1;
+    clip-path: inset(0 0 100%);
+  }
+
+  45% {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+
+  to {
+    opacity: 0;
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.block-copy.copied svg,
+  .block-copy-light {
+    animation: none;
+  }
 }
