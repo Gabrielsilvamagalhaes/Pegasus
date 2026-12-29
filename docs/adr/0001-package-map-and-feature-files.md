@@ -706,12 +706,14 @@ The user and the agent work in the same SSH session. When an agent calls `open_s
 which the user has a tab, it gets that tab (`AgentSessions.openInTabOfUser`), and a session of its own
 only when there is none it can get. No tool names a tab, so there is no ID to guess.
 
-- Of the tabs on the host it gets the one on screen, which the frontend tells with `NoteShownTab`, and
-  otherwise the one opened last. An agent gets one tab of the user for each host. A second `open_session`
+- Of the tabs on the host it gets the one chosen in the chat while the chat answers (`NoteChatTab`), then the
+  one on screen, which the frontend tells with `NoteShownTab`, and otherwise the one opened last. An agent
+  gets one tab of the user for each host, also when it asks twice at once. A second `open_session`
   for the host opens a session of its own, so that an agent can still work in two at once.
 - Every tab on a host with the "allow agent" switch on is open to agents. The switch in the bar under the
   tab keeps one to the user (`SetTabPrivate`), at once also from the agent that works in it. A private
-  tab is out of reach until the user switches it back. No tool reaches the switch, and `open_session`
+  tab is out of reach until the user switches it back. A lost connection does not open it: `ReopenSavedHost`
+  opens the next session of the tab with `Origin.Private`, before any agent can find it. No tool reaches the switch, and `open_session`
   does not tell the agent that there is a private tab.
 - `AgentSessions.Share` gives the tab to its one client, in `AgentSessions.owners`, as if the client had
   opened it. So `Find` finds it, and every tool and gate treats it alike. It counts for
@@ -761,8 +763,9 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   (`MCP_TOOL_TIMEOUT`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).
 - Each message carries the host and the directory of the chosen tab, in a block before the text and as
   JSON: a server names its directories as it likes. `ChatService` checks again that agents may use the
-  host. The block holds no session ID: `open_session` gives the agent the tab of the user. Before each
-  message the chat calls `NoteShownTab` with the chosen tab, for a host with more than one.
+  host. The block holds no session ID: `open_session` gives the agent the tab of the user. For a host
+  with more than one, `Conversations` tells which was chosen for as long as the answer lasts, so the user
+  can look at another tab before the agent opens its session.
 - To stop an answer Pegasus asks Claude Code to interrupt it, sends SIGINT after 5 seconds and SIGKILL to
   the process group 3 seconds later. A process that has to end gets SIGTERM, and SIGKILL after 2 seconds.
   "Stop agent" stops the answer too, and no message is sent while the agent is stopped.
@@ -817,7 +820,9 @@ audit and no database.
 - Uploads and downloads are copies of `internal/transfer`, three at once, that end after a minute without a
   byte. The paths of this computer stay in the backend, which copies only what its own dialog returned. An
   upload never replaces a file unless the user said so for the names that were taken when they were asked,
-  and never a link. The dialog of the system asks before a download replaces a file.
+  and never a link. The new file gets the owner and the group of the one it replaces, and where the login
+  cannot give them nothing is replaced: a service that owns the file would be locked out. This holds for the
+  uploads of an agent too. The dialog of the system asks before a download replaces a file.
 - The open files belong to the tab and not to the session, so a text that is not saved survives a lost
   connection. Closing the file, the tab or the window, and the restart of an update, ask or refuse while there
   is one, and a tab that the agent closes stays. They are kept in memory alone: a crash loses them.

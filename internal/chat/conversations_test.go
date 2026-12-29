@@ -295,6 +295,35 @@ func TestDeleteOfTheOpenChatStopsItsAnswer(t *testing.T) {
 	}
 }
 
+func TestAChatThatCannotBeDeletedStaysOpen(t *testing.T) {
+	f := newFixture(t)
+	before := f.ask(t, "hello")
+	f.store.FailWith(errors.New("disk full"))
+	if _, err := f.chats.Delete(context.Background(), before.ID); err == nil {
+		t.Error("Delete() error = nil, want the failure of the store")
+	}
+	if now := f.chats.Current(); now.ID != before.ID || len(now.Items) != len(before.Items) {
+		t.Errorf("Current() = %+v, want the chat that is still there", now)
+	}
+	f.store.FailWith(nil)
+	f.ask(t, "again")
+}
+
+func TestTheChosenTabCountsForTheAnswerAlone(t *testing.T) {
+	f := newFixture(t)
+	message := chat.Message{Text: chattest.AskSlow, Place: chat.Place{SessionID: "tab-1"}}
+	if err := f.chats.Send(context.Background(), message); err != nil {
+		t.Fatal(err)
+	}
+	if now := f.waitFor(t, "first words", isWriting); now.SessionID != "tab-1" {
+		t.Errorf("SessionID = %q while the agent answers, want tab-1", now.SessionID)
+	}
+	f.chats.Stop()
+	if now := f.waitFor(t, "end of the answer", isIdle); now.SessionID != "" {
+		t.Errorf("SessionID = %q after the answer, want none", now.SessionID)
+	}
+}
+
 func TestCloseEndsAStubbornProcess(t *testing.T) {
 	f := newFixture(t)
 	f.chats.WithPatience(time.Hour, time.Hour, 50*time.Millisecond)

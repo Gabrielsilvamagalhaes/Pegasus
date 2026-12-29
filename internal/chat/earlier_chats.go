@@ -42,10 +42,18 @@ func (c *Conversations) Open(ctx context.Context, id ID) (Snapshot, error) {
 func (c *Conversations) Delete(ctx context.Context, id ID) (Snapshot, error) {
 	c.serial.Lock()
 	defer c.serial.Unlock()
-	if c.isOpen(id) {
-		c.replace(newTalk())
+	isOpen := c.isOpen(id)
+	if isOpen {
+		// First: its last words would be saved again after the deletion.
+		c.endOpenProcess()
 	}
-	return c.Current(), c.store.Delete(ctx, id)
+	if err := c.store.Delete(ctx, id); err != nil {
+		return Snapshot{}, err
+	}
+	if isOpen {
+		return c.replace(newTalk()), nil
+	}
+	return c.Current(), nil
 }
 
 // Close ends the process of the open chat and waits for it. Nothing can be sent
@@ -57,6 +65,13 @@ func (c *Conversations) Close() {
 	defer c.serial.Unlock()
 	c.mu.Lock()
 	c.isClosed = true
+	c.mu.Unlock()
+	c.endOpenProcess()
+}
+
+// endOpenProcess leaves the chat open. The next message starts another process.
+func (c *Conversations) endOpenProcess() {
+	c.mu.Lock()
 	open := c.open
 	c.mu.Unlock()
 	c.endProcess(open)
@@ -71,10 +86,7 @@ func (c *Conversations) isOpen(id ID) bool {
 // replace gives the next chat a revision of its own, so that a change of the old one
 // that is still on its way is told from it.
 func (c *Conversations) replace(next *talk) Snapshot {
-	c.mu.Lock()
-	left := c.open
-	c.mu.Unlock()
-	c.endProcess(left)
+	c.endOpenProcess()
 	c.mu.Lock()
 	c.open = next
 	c.revision++

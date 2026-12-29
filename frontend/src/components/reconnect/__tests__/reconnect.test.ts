@@ -126,6 +126,7 @@ describe('reconnect', () => {
     credential.succeed('a')
     await flushPromises()
     expect(credential.opened).toEqual(['a'])
+    expect(credential.reopened).toHaveLength(1)
     expect(terminal.logins).toEqual([])
     expect(tabs.tabs).toMatchObject([{ tabId: 'tab-1', sessionId: 'fake-session' }])
   })

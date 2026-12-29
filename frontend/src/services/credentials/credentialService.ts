@@ -18,6 +18,11 @@ export interface CredentialService {
    * works, so it may stay pending while the user types.
    */
   openHost(id: HostId, size: TerminalSize): Promise<TerminalSessionId>
+  /**
+   * `openHost` for the tab of a session that ended. A tab that the user keeps from the
+   * agent stays so, from the first moment of the new session.
+   */
+  reopenHost(id: HostId, size: TerminalSize, ended: TerminalSessionId): Promise<TerminalSessionId>
   /** The questions already waiting, oldest first. */
   listQuestions(): Promise<CredentialQuestion[]>
   onAsked(listener: (question: CredentialQuestion) => void): Unsubscribe

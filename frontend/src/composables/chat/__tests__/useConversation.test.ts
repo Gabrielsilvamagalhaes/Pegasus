@@ -14,7 +14,7 @@ function follow(service: FakeChatService) {
   return conversation
 }
 
-const message = { text: 'Is it full?', hostId: 'h1', directory: '/srv' }
+const message = { text: 'Is it full?', hostId: 'h1', directory: '/srv', sessionId: '' }
 
 describe('useConversation', () => {
   it('shows what the user sent and what the agent answers', async () => {

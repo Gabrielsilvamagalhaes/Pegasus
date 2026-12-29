@@ -15,6 +15,7 @@ import ChatItemLine from './ChatItemLine.vue'
 const props = defineProps<{
   chat: ChatSnapshot
   requests: readonly ApprovalRequest[]
+  canRetry: boolean
   clipboard: TerminalClipboard
 }>()
 const emit = defineEmits<{ retry: []; startNew: [] }>()
@@ -73,6 +74,7 @@ defineExpose({ goToEnd })
     <ChatFailureNote
       v-if="chat.failure"
       :failure="chat.failure"
+      :can-retry="canRetry"
       :clipboard="clipboard"
       @retry="emit('retry')"
       @start-new="emit('startNew')"

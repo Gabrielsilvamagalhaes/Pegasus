@@ -3,9 +3,11 @@ package session_test
 import (
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
 // openFor is what the open_session tool does.
@@ -128,5 +130,64 @@ func TestAnApprovalReturnsTheTerminalForItsCommand(t *testing.T) {
 	}
 	if _, err := desk.ReturnTo(t.Context(), otherOwner, desk.id); !errors.Is(err, session.ErrUnknownSession) {
 		t.Errorf("ReturnTo() error = %v for another client, want ErrUnknownSession", err)
+	}
+}
+
+// The tab keeps its choice through every connection that is lost.
+func TestAPrivateTabStaysPrivateWhenItConnectsAgain(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	desk.setPrivate(t, desk.id, true)
+	for range 2 {
+		ended := desk.id
+		if err := desk.registry.Sessions().Close(ended); err != nil {
+			t.Fatal(err)
+		}
+		if !desk.IsKeptPrivate(ended) {
+			t.Fatal("IsKeptPrivate() = false for a private tab that ended")
+		}
+		opened, err := desk.hosts.OpenPrivate(t.Context(), savedHostID, ssh.WindowSize{Columns: 80, Rows: 24})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := desk.TabAccess(t.Context(), opened); got != session.TabPrivate {
+			t.Errorf("TabAccess() = %q from the first moment, want %q", got, session.TabPrivate)
+		}
+		desk.KeepPrivacy(opened)
+		desk.id = opened
+	}
+	if got := desk.openFor(t, commandOwner); got == desk.id {
+		t.Error("Open() gave a private tab that connected again")
+	}
+	desk.setPrivate(t, desk.id, false)
+	desk.KeepPrivacy(desk.id)
+	if got := desk.TabAccess(t.Context(), desk.id); got != session.TabOpen {
+		t.Errorf("TabAccess() = %q, want the choice of the user to stay", got)
+	}
+}
+
+func TestTwoCallsAtOnceGiveOneTab(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	other := desk.openTab(t)
+	var calls sync.WaitGroup
+	for _, tab := range []session.ID{desk.id, other} {
+		calls.Go(func() { _ = desk.Share(t.Context(), commandOwner, tab) })
+	}
+	calls.Wait()
+	if desk.IsSharedWith(commandOwner, desk.id) == desk.IsSharedWith(commandOwner, other) {
+		t.Error("the client has both tabs or none, want one")
+	}
+}
+
+func TestTheTabChosenInTheChatGoesBeforeTheOneOnScreen(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	chosen, onScreen := desk.id, desk.openTab(t)
+	desk.NoteChatTab(chosen)
+	desk.NoteShownTab(onScreen)
+	if got := desk.openFor(t, commandOwner); got != chosen {
+		t.Errorf("Open() = %q, want the tab chosen in the chat", got)
+	}
+	desk.NoteChatTab("")
+	if got := desk.openFor(t, otherOwner); got != onScreen {
+		t.Errorf("Open() = %q, want the tab on screen", got)
 	}
 }

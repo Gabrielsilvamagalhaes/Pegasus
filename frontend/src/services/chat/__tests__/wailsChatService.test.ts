@@ -74,7 +74,7 @@ function setUp() {
 
 test('passes every call to the backend', async () => {
   const { bindings, service } = setUp()
-  await service.send({ text: 'hi', hostId: 'h1', directory: '/srv' })
+  await service.send({ text: 'hi', hostId: 'h1', directory: '/srv', sessionId: '' })
   await service.stop()
   await service.remove('c9')
   expect(bindings.calls).toEqual(['send hi h1 /srv', 'stop', 'delete c9'])

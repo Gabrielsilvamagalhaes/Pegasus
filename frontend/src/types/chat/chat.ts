@@ -90,6 +90,8 @@ export interface ChatMessage {
   text: string
   hostId: HostId
   directory: string
+  /** The terminal of the tab, which the agent gets on the host. Empty with none. */
+  sessionId: TerminalSessionId
 }
 
 /** Whether the user is signed in to Claude Code. SignIn in internal/claudecode. */

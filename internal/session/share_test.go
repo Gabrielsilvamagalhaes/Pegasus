@@ -376,7 +376,7 @@ func TestAClientHearsAtOnceThatItLostASession(t *testing.T) {
 // A key of the user that a server does not take holds up its own tab alone.
 func TestATabWhoseServerHangsKeepsNoOtherOneShared(t *testing.T) {
 	for name, stop := range map[string]func(*commandDesk, session.ID){
-		"the agent leaves":      func(d *commandDesk, _ session.ID) { d.Release(commandOwner) },
+		"the agent leaves":      func(d *commandDesk, _ session.ID) { d.Release(commandOwner); d.Release(otherOwner) },
 		"the host is disabled":  func(d *commandDesk, _ session.ID) { d.StopSharingHost(savedHostID) },
 		"the user stops in one": func(d *commandDesk, other session.ID) { _ = d.StopSharing(other); _ = d.StopSharing(d.id) },
 	} {
@@ -386,7 +386,7 @@ func TestATabWhoseServerHangsKeepsNoOtherOneShared(t *testing.T) {
 			desk.share(t, commandOwner)
 			desk.handBack(t)
 			desk.id = desk.openTab(t)
-			desk.share(t, commandOwner)
+			desk.share(t, otherOwner)
 			desk.handBack(t)
 			desk.server.Shell(0).Hang()
 			defer desk.server.Shell(0).Resume()

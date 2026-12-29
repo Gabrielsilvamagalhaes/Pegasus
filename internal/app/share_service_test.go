@@ -100,3 +100,27 @@ func TestDeletingAHostTakesItsTabsFromTheAgent(t *testing.T) {
 		t.Errorf("registered %+v, want the tab open and not shared", live)
 	}
 }
+
+func TestAPrivateTabConnectsAgainAsAPrivateOne(t *testing.T) {
+	desk := newSudoDesk(t)
+	terminal, sessions := composeTerminalService(desk.deps), desk.deps.agentSessions
+	size := TerminalSize{Columns: 80, Rows: 24}
+	id, err := terminal.OpenSavedHost(t.Context(), desk.saved.ID, size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, isPrivate := range []bool{true, true, false} {
+		if err := sessions.SetTabPrivate(id, isPrivate); err != nil {
+			t.Fatal(err)
+		}
+		if err := desk.deps.registry.Sessions().Close(id); err != nil {
+			t.Fatal(err)
+		}
+		if id, err = terminal.ReopenSavedHost(t.Context(), desk.saved.ID, size, id); err != nil {
+			t.Fatal(err)
+		}
+		if sessions.IsKeptPrivate(id) != isPrivate {
+			t.Errorf("IsKeptPrivate() = %t after the reconnect, want %t", !isPrivate, isPrivate)
+		}
+	}
+}

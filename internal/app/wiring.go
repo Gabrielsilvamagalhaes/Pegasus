@@ -108,7 +108,7 @@ func composeAgentBridge(
 	deps.sudo = newSudoService(*deps, emit)
 	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
 	deps.agentServer = newAgentServer(*deps)
-	deps.chats = composeChats(database, emit)
+	deps.chats = composeChats(database, deps.agentSessions, emit)
 }
 
 // boundServices lists every service the frontend can call.
@@ -136,7 +136,8 @@ func boundServices(deps dependencies) []application.Service {
 }
 
 func composeTerminalService(deps dependencies) *TerminalService {
-	return NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry).withSavedHosts(deps.hostSessions)
+	return NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry).
+		withSavedHosts(deps.hostSessions).withPrivacy(deps.agentSessions)
 }
 
 func composeBridgeService(deps dependencies) *AgentBridgeService {
