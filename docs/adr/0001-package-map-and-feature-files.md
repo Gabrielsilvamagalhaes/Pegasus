@@ -758,7 +758,8 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   (`MCP_TOOL_TIMEOUT`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).
 - Each message carries the host and the directory of the chosen tab, in a block before the text and as
   JSON: a server names its directories as it likes. `ChatService` checks again that agents may use the
-  host. The block holds no session ID: `open_session` gives the agent the tab of the user.
+  host. The block holds no session ID: `open_session` gives the agent the tab of the user. Before each
+  message the chat calls `NoteShownTab` with the chosen tab, for a host with more than one.
 - To stop an answer Pegasus asks Claude Code to interrupt it, sends SIGINT after 5 seconds and SIGKILL to
   the process group 3 seconds later. A process that has to end gets SIGTERM, and SIGKILL after 2 seconds.
   "Stop agent" stops the answer too, and no message is sent while the agent is stopped.
@@ -775,8 +776,8 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   Enter meant for the chat reaches neither the terminal nor a button that approves.
 - The draft is in a store and outlives the panel. It is cleared only once the message was accepted.
 
-What is left: the chat cannot choose the model or take files. If the user has two tabs on one host, the
-agent gets the one on screen, also when the other was chosen in the chat. The tests use a stand-in for
+What is left: the chat cannot choose the model or take files. An agent that has a tab of a host stays in
+it when another tab of that host is chosen later in the same chat. The tests use a stand-in for
 `claude` that plays recorded streams, so a new version of Claude Code can change the stream unnoticed.
 
 ### What an update of Pegasus guarantees
