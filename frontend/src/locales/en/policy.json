@@ -38,7 +38,11 @@
       }
     },
     "stillAsks": "You are still asked about sudo and programs like it, lines that can hide a command, text typed into a running command, file transfers, and every command while you have the terminal.",
-    "stopping": "Stop agent refuses everything the agent asks for from then on, but a command that already started keeps running. Auto mode starts when you save the host.",
+    "stopping": "Stop agent refuses everything the agent asks for from then on, but a command that already started keeps running.",
+    "starts": {
+      "now": "Auto mode starts with the next command, for every agent on this host.",
+      "onSave": "Auto mode starts when you save the host."
+    },
     "refuse": "Keep asking me",
     "accept": "Use auto mode"
   },

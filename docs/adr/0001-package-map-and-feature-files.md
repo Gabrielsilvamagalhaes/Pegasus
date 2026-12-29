@@ -778,6 +778,9 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 - What the agent writes is untrusted. Its Markdown becomes text nodes: no HTML, no images and no
   `v-html`. A link shows its address, and only a click opens it, in the browser and for `http` and `https`
   alone.
+- The composer can switch the host of the chosen tab between auto mode and asking. It writes the policy
+  of the host, so it counts for every agent there and shows in its settings. Auto mode asks first, with
+  its risks. Going back takes the level from before, which the window remembers, or else the allowlist.
 - The chat never approves. Its card brings the tab to the front, and the focus stays on the card, so an
   Enter meant for the chat reaches neither the terminal nor a button that approves.
 - The draft is in a store and outlives the panel. It is cleared only once the message was accepted.
