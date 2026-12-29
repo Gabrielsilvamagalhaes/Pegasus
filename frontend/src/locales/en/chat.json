@@ -96,6 +96,19 @@
     "notAllowed": "The agent may not use this host: allow it in the settings of the host.",
     "private": "You keep it to yourself: the switch below the terminal lets the agent in."
   },
+  "mode": {
+    "label": "Approvals on {host}: {mode}",
+    "menu": "Approvals on {host}",
+    "asking": {
+      "name": "Request approval",
+      "note": "The agent waits for you, as the settings of {host} say."
+    },
+    "automatic": {
+      "name": "Auto mode",
+      "note": "Every agent runs commands on {host} without waiting for you."
+    },
+    "unavailable": "Not available for the login of {host}: it is root, or could be."
+  },
   "earlier": {
     "title": "Earlier chats",
     "empty": "There are no earlier chats.",

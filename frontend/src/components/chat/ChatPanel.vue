@@ -9,6 +9,7 @@ import type { AgentAccessService } from '../../services/agentaccess/agentAccessS
 import type { ApprovalService } from '../../services/approval/approvalService'
 import type { ChatService } from '../../services/chat/chatService'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
+import type { PolicyService } from '../../services/policy/policyService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
@@ -17,6 +18,7 @@ import type { ChatId } from '../../types/chat/chat'
 import ChatComposer from './ChatComposer.vue'
 import ChatHeader from './ChatHeader.vue'
 import ChatMessages from './ChatMessages.vue'
+import ChatModeChoice from './ChatModeChoice.vue'
 import ChatSetup from './ChatSetup.vue'
 import EarlierChats from './EarlierChats.vue'
 
@@ -25,6 +27,7 @@ const props = defineProps<{
   claudeCode: ClaudeCodeService
   approvals: ApprovalService
   access: AgentAccessService
+  policies: PolicyService | null
   clipboard: TerminalClipboard
 }>()
 
@@ -44,6 +47,10 @@ const isListOpen = ref(false)
 /** A chat that has something to show is shown, whatever Claude Code would say now. */
 const openStep = computed(() =>
   stage.value === 'ready' || chat.value?.items.length ? null : stage.value,
+)
+/** Null where the agent cannot work, so there is nothing to approve. */
+const workingHostId = computed(() =>
+  current.value && !current.value.obstacle ? place.address().hostId : null,
 )
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 const setupFailure = computed(() =>
@@ -123,6 +130,13 @@ async function onOpen(id: ChatId): Promise<void> {
       :failure-text="failureText"
       @send="onSend"
       @stop="conversation.stop"
-    />
+    >
+      <ChatModeChoice
+        v-if="policies && workingHostId && current"
+        :service="policies"
+        :host-id="workingHostId"
+        :host-name="current.name"
+      />
+    </ChatComposer>
   </template>
 </template>

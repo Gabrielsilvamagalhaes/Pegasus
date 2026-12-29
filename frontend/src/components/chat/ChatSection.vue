@@ -4,6 +4,7 @@ import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessSer
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { chatServiceKey } from '../../services/chat/chatService'
 import { claudeCodeServiceKey } from '../../services/claudecode/claudeCodeService'
+import { policyServiceKey } from '../../services/policy/policyService'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import ChatFrame from './ChatFrame.vue'
@@ -15,6 +16,7 @@ const claudeCode = inject(claudeCodeServiceKey, null)
 const approvals = inject(approvalServiceKey, null)
 const access = inject(agentAccessServiceKey, null)
 const clipboard = inject(terminalClipboardKey, null)
+const policies = inject(policyServiceKey, null)
 const panel = useChatPanelStore()
 </script>
 
@@ -26,6 +28,7 @@ const panel = useChatPanelStore()
       :claude-code="claudeCode"
       :approvals="approvals"
       :access="access"
+      :policies="policies"
       :clipboard="clipboard"
     />
   </ChatFrame>

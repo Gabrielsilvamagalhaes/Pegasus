@@ -9,6 +9,8 @@ import { chatServiceKey } from '../../../services/chat/chatService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
+import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicyService'
+import { policyServiceKey } from '../../../services/policy/policyService'
 import { FakeTakeoverService } from '../../../services/takeover/__tests__/FakeTakeoverService'
 import { takeoverServiceKey } from '../../../services/takeover/takeoverService'
 import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
@@ -29,6 +31,7 @@ export function chatServices() {
     claudeCode: new FakeClaudeCodeService({ state: 'registered' }),
     approvals: new FakeApprovalService(),
     access: new FakeAgentAccessService(['b']),
+    policies: new FakePolicyService(),
     takeover: new FakeTakeoverService(),
     clipboard: new FakeTerminalClipboard(),
     links: new FakeLinkOpener(),
@@ -58,6 +61,7 @@ export async function mountChat(services = chatServices()) {
         [claudeCodeServiceKey as symbol]: services.claudeCode,
         [approvalServiceKey as symbol]: services.approvals,
         [agentAccessServiceKey as symbol]: services.access,
+        [policyServiceKey as symbol]: services.policies,
         [takeoverServiceKey as symbol]: services.takeover,
         [terminalClipboardKey as symbol]: services.clipboard,
         [linkOpenerKey as symbol]: services.links,
