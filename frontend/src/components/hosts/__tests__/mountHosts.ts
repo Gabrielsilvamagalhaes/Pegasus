@@ -5,6 +5,8 @@ import { type Component, defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
+import { FakeHostImportService } from '../../../services/hostimport/__tests__/FakeHostImportService'
+import { hostImportServiceKey } from '../../../services/hostimport/hostImportService'
 import { FakeHostService } from '../../../services/hosts/__tests__/FakeHostService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { hostServiceKey } from '../../../services/hosts/hostService'
@@ -26,6 +28,7 @@ enableAutoUnmount(afterEach)
 /** The fakes behind a mounted window, and how to drive it. */
 export interface MountedHosts {
   hosts: FakeHostService
+  imports: FakeHostImportService
   credentials: FakeCredentialService
   terminal: FakeTerminalService
   screens: FakeTerminalScreen[]
@@ -56,6 +59,7 @@ export async function mountHosts(
   translations = createTranslations(),
 ): Promise<MountedHosts> {
   const hosts = new FakeHostService(savedHosts())
+  const imports = new FakeHostImportService()
   const credentials = new FakeCredentialService()
   const fakes = terminalFakes()
   const terminal = service ?? fakes.terminal
@@ -66,11 +70,20 @@ export async function mountHosts(
     ...fakes.provide,
     ...hostSectionFakes(),
     [hostServiceKey as symbol]: hosts,
+    [hostImportServiceKey as symbol]: imports,
     [credentialServiceKey as symbol]: credentials,
     [terminalServiceKey as symbol]: terminal,
   }
   const global = { plugins: [createPinia(), translations], provide }
   const wrapper = mount(window, { global, attachTo: document.body })
   await flushPromises()
-  return { hosts, credentials, terminal, screens: fakes.screens, wrapper, ...driverOf(wrapper) }
+  return {
+    hosts,
+    imports,
+    credentials,
+    terminal,
+    screens: fakes.screens,
+    wrapper,
+    ...driverOf(wrapper),
+  }
 }

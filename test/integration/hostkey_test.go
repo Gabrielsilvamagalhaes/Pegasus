@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,10 +44,18 @@ type hostKeyClient struct {
 
 func newHostKeyClient(t *testing.T, path string, user *scriptedUser) hostKeyClient {
 	t.Helper()
+	return newHostKeyClientBeside(t, path, user, nil)
+}
+
+// newHostKeyClientBeside is a client whose user already used OpenSSH.
+func newHostKeyClientBeside(
+	t *testing.T, path string, user *scriptedUser, confirmed ssh.UserKnownHosts,
+) hostKeyClient {
+	t.Helper()
 	database := sqlitedb.New(path, ssh.Migrations())
 	t.Cleanup(func() { _ = database.Close() })
 	known := ssh.NewKnownHostStore(database)
-	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.NewTrustOnFirstUse(known, user))
+	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.NewTrustOnFirstUse(known, user).AlsoTrusting(confirmed))
 	sessions := session.NewService(dialer, sessiontest.NewFakeObserver())
 	t.Cleanup(sessions.CloseAll)
 	return hostKeyClient{known: known, user: user, sessions: sessions}
@@ -116,6 +125,33 @@ func TestHostKeyChangeBlocksUntilTheStoredKeyIsForgotten(t *testing.T) {
 	check(t, client.known.Forget(t.Context(), server.Endpoint))
 	check(t, client.connect(t, server))
 	client.expectAsked(t, stored, server.HostKey)
+}
+
+// hashedKnownHosts is a file that OpenSSH itself wrote and hashed, with the key
+// the server has now.
+func (s *Server) hashedKnownHosts(t *testing.T) *ssh.UserKnownHostsFile {
+	t.Helper()
+	script := fmt.Sprintf(`echo "[%s]:%d $(cut -d' ' -f1,2 %s.pub)" >/tmp/known_hosts &&
+		ssh-keygen -q -H -f /tmp/known_hosts 2>/dev/null >&2 && cat /tmp/known_hosts`,
+		s.Endpoint.Address, s.Endpoint.Port, hostKeyPath)
+	path := filepath.Join(t.TempDir(), "known_hosts")
+	check(t, os.WriteFile(path, []byte(s.Exec(t.Context(), t, "sh", "-c", script)), 0o600))
+	return ssh.NewUserKnownHostsFile(path)
+}
+
+func TestHostKeyConfirmedWithOpenSSHNeedsNoQuestion(t *testing.T) {
+	server := Start(t.Context(), t)
+	confirmed := server.hashedKnownHosts(t)
+	directory := t.TempDir()
+	client := newHostKeyClientBeside(t, filepath.Join(directory, "a.db"), &scriptedUser{}, confirmed)
+	check(t, client.connect(t, server))
+	client.expectAsked(t)
+	server.ReplaceHostKey(t.Context(), t)
+	fresh := newHostKeyClientBeside(t, filepath.Join(directory, "b.db"), &scriptedUser{trusts: true}, confirmed)
+	if err := fresh.connect(t, server); !errors.Is(err, ssh.ErrHostKeyMismatch) {
+		t.Errorf("Open() after the key changed = %v, want ErrHostKeyMismatch", err)
+	}
+	fresh.expectAsked(t)
 }
 
 // offers reports whether the server serves a host key for the algorithm.

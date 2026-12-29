@@ -11,6 +11,7 @@ import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvama
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
 import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
+import * as hostImportBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostimportservice'
 import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostkeyservice'
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as hostTrialBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hosttrialservice'
@@ -49,6 +50,8 @@ import { filesServiceKey } from './files/filesService'
 import { createWailsFilesService } from './files/wailsFilesService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
+import { hostImportServiceKey } from './hostimport/hostImportService'
+import { createWailsHostImportService } from './hostimport/wailsHostImportService'
 import { hostKeyServiceKey } from './hostkey/hostKeyService'
 import { createWailsHostKeyService } from './hostkey/wailsHostKeyService'
 import { hostServiceKey } from './hosts/hostService'
@@ -96,6 +99,7 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(hostImportServiceKey, createWailsHostImportService(hostImportBindings))
   app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))
   app.provide(editorKitKey, loadCodeMirrorKit)
   app.provide(editorShareStorageKey, createLocalEditorShareStorage(window.localStorage))

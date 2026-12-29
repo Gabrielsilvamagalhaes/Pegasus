@@ -1,0 +1,18 @@
+{
+  "open": "Import from SSH config",
+  "title": "Import from SSH config",
+  "explanation": "Pick the hosts of {path} to save in Pegasus. The file is not changed, and later changes to it are not followed.",
+  "empty": "{path} names no host. Entries with wildcards, such as Host *, are only used as defaults.",
+  "password": "Password",
+  "key": "Key file {path}",
+  "saved": "Already saved as {name}.",
+  "proxy": "ssh reaches this host through a proxy ({proxy}). Pegasus connects directly, which may fail.",
+  "pickAll": "Select all",
+  "pickNone": "Select none",
+  "cancel": "Cancel",
+  "submit": "Import no host | Import 1 host | Import {count} hosts",
+  "errors": {
+    "no_config": "There is no SSH config file at ~/.ssh/config.",
+    "unreadable": "The SSH config could not be read: {detail}"
+  }
+}

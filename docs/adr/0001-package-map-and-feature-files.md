@@ -38,6 +38,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
 | `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |
 | `internal/commandhistory` | Commands the user ran on each host, for suggestions, without secrets | |
+| `internal/sshconfig` | Reads the hosts of `~/.ssh/config`, writes nothing | |
 | `internal/update` | Finds, checks and installs a newer release | |
 
 A package that other packages fake ships its fakes in `<package>test`, as `sshtest` and
@@ -146,6 +147,26 @@ ends when the caller cancels or the application quits, not when the server hangs
 left during the question is only noticed after the call returns, so an implementation that waits for
 the user should have its own limit. `ssh.AcceptAnyHostKey` accepts everything and exists for the
 spike only: #7 replaces it in `composeDependencies`.
+
+`ssh.TrustOnFirstUse` is the one of the application. `AlsoTrusting` adds the `known_hosts` file of the
+user (#31):
+
+- The file is read on every connection to a server without a stored key, never imported as a whole and
+  never written. So a key confirmed with `ssh` a moment ago counts, and nothing grows stale.
+- A key that the file lists is stored like one the user confirmed. From then on the stored key alone
+  decides, and `Forget` makes the file count again.
+- A server that the file lists with other keys is refused, and a key that it revokes too. A question
+  would make a changed key look like a new server. The user removes the entry with `ssh-keygen -R`.
+- The file also chooses the key type to ask for, or a server with several keys could present one that
+  the file does not have.
+- A file that cannot be read counts as empty. Lines of certificate authorities are left out.
+
+### Hosts from the SSH config
+
+`sshconfig` resolves each name of a `Host` line as `ssh` would (#30). An import is a copy: later changes
+to the file are not followed. What Pegasus cannot do is shown before the import and not left out: a
+proxy, or a value that no host can be saved with. A host whose address, port and user are saved already
+cannot be imported again, so an import changes no saved host. `Repository.Import` saves all or none.
 
 ### Port: `mcp.Gate`, the chain every agent call goes through
 

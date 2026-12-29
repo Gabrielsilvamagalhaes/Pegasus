@@ -35,6 +35,8 @@ var (
 	// ErrHostCertificate means the server identified itself with a host
 	// certificate and offered no plain key, which is all Pegasus trusts.
 	ErrHostCertificate = errors.New("SSH host certificate not accepted")
+	// ErrHostKeyRevoked means the known_hosts file of the user revokes the key.
+	ErrHostKeyRevoked = errors.New("SSH host key revoked")
 )
 
 // ErrUnknownHostKey is what KnownHosts.Find returns for an endpoint without a
@@ -80,6 +82,20 @@ func hostKeyMismatch(endpoint Endpoint, known, presented HostKey) error {
 		fmt.Sprintf("the stored %q", known.Fingerprint))
 	failure.params["known"] = known.Fingerprint
 	return failure
+}
+
+// userFileMismatch is a mismatch that only the user can solve, in their own file.
+func userFileMismatch(endpoint Endpoint, known, presented HostKey) error {
+	failure := refusedHostKey("hostkey.user_file_mismatch", ErrHostKeyMismatch, endpoint, presented,
+		fmt.Sprintf("%q from the known_hosts file", known.Fingerprint))
+	failure.params["known"] = known.Fingerprint
+	failure.params["entry"] = knownHostsName(endpoint)
+	return failure
+}
+
+func hostKeyRevoked(endpoint Endpoint, presented HostKey) error {
+	return refusedHostKey("hostkey.revoked", ErrHostKeyRevoked, endpoint, presented,
+		"a key that the known_hosts file does not revoke")
 }
 
 func hostKeyDeclined(endpoint Endpoint, presented HostKey) error {
@@ -135,12 +151,15 @@ type HostKeyConfirmer interface {
 
 // TrustOnFirstUse is the HostKeyVerifier of the application. It accepts the
 // stored key silently, refuses any other with ErrHostKeyMismatch, and asks the
-// user about an endpoint it does not know. It is safe for concurrent use.
+// user about an endpoint it does not know, unless AlsoTrusting names where the
+// user already confirmed it. It is safe for concurrent use.
 //
 //	dialer := ssh.NewDialer(network, ssh.NewTrustOnFirstUse(known, confirmer))
 type TrustOnFirstUse struct {
 	known     KnownHosts
 	confirmer HostKeyConfirmer
+	// confirmed is nil when only the user can vouch for a new key.
+	confirmed UserKnownHosts
 	// asking holds a token while a question is open.
 	asking chan struct{}
 }
@@ -163,6 +182,9 @@ func (t *TrustOnFirstUse) VerifyHostKey(ctx context.Context, endpoint Endpoint, 
 	if !errors.Is(err, ErrUnknownHostKey) {
 		return err
 	}
+	if err := t.adopt(ctx, endpoint, key); !errors.Is(err, ErrUnknownHostKey) {
+		return err
+	}
 	limited, cancel := context.WithTimeoutCause(ctx, HostKeyAnswerLimit, hostKeyUnanswered(endpoint, key))
 	defer cancel()
 	select {
@@ -174,14 +196,14 @@ func (t *TrustOnFirstUse) VerifyHostKey(ctx context.Context, endpoint Endpoint, 
 	}
 }
 
-// KnownHostKeyType returns the type of the key stored for endpoint, or "" when
-// there is none.
+// KnownHostKeyType returns the type of the key stored for endpoint, or else of
+// one the user confirmed with OpenSSH, or "" when there is none.
 //
 //	keyType, err := verifier.KnownHostKeyType(ctx, endpoint) // "ssh-ed25519"
 func (t *TrustOnFirstUse) KnownHostKeyType(ctx context.Context, endpoint Endpoint) (string, error) {
 	known, err := t.known.Find(ctx, endpoint)
 	if errors.Is(err, ErrUnknownHostKey) {
-		return "", nil
+		return t.confirmedKeyType(ctx, endpoint), nil
 	}
 	return known.Algorithm, err
 }
@@ -202,10 +224,15 @@ func (t *TrustOnFirstUse) learn(ctx context.Context, endpoint Endpoint, key Host
 	if !trusted {
 		return hostKeyDeclined(endpoint, key)
 	}
+	return t.remember(ctx, endpoint, key, "user")
+}
+
+// remember stores a key that source vouched for.
+func (t *TrustOnFirstUse) remember(ctx context.Context, endpoint Endpoint, key HostKey, source string) error {
 	if err := t.known.AddIfUnknown(ctx, endpoint, key); err != nil {
 		return err
 	}
-	slog.Info("host_key_trusted", "endpoint", endpoint.String(), "fingerprint", key.Fingerprint)
+	slog.Info("host_key_trusted", "endpoint", endpoint.String(), "fingerprint", key.Fingerprint, "source", source)
 	// Another process may have stored a key first, and then that one counts.
 	return t.compare(ctx, endpoint, key)
 }

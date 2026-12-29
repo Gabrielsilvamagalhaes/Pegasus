@@ -108,6 +108,13 @@ func write(ctx context.Context, handle *sql.DB, saved Host, statement string) er
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := writeIn(ctx, tx, saved, statement); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func writeIn(ctx context.Context, tx *sql.Tx, saved Host, statement string) error {
 	result, err := tx.ExecContext(ctx, statement, saved.Name, saved.Address, saved.Port, saved.User, saved.ID)
 	if err != nil {
 		return err
@@ -115,10 +122,7 @@ func write(ctx context.Context, handle *sql.DB, saved Host, statement string) er
 	if err := requireChange(result, saved.ID); err != nil {
 		return err
 	}
-	if err := replaceTags(ctx, tx, saved); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return replaceTags(ctx, tx, saved)
 }
 
 func replaceTags(ctx context.Context, tx *sql.Tx, saved Host) error {
