@@ -7,6 +7,7 @@ import { useEntryNaming } from '../../composables/files/useEntryNaming'
 import { useFilesPanelStart } from '../../composables/files/useFilesPanelStart'
 import { useFileTexts } from '../../composables/files/useFileTexts'
 import { useFolderTree } from '../../composables/files/useFolderTree'
+import { useSavedSizes } from '../../composables/files/useSavedSizes'
 import type { LoadEditorKit } from '../../services/files/editorKit'
 import { folderOf } from '../../services/files/filePath'
 import type { FilesService } from '../../services/files/filesService'
@@ -43,6 +44,7 @@ const naming = useEntryNaming({ service, texts, reader, tab })
 const deletion = useEntryDeletion({ service, reader, tab })
 const { failure, terminalFolder, start } = useFilesPanelStart(reader, tab)
 onMounted(start)
+useSavedSizes(reader, tab)
 
 const host = computed(() => props.tab.label || props.tab.address)
 const menu = ref<{ row: EntryRow; x: number; y: number } | null>(null)
