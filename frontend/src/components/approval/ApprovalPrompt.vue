@@ -98,6 +98,16 @@ const returnText = computed(() => {
   background: var(--surface-approval);
 }
 
+/* An open file gives way: the command and the buttons stand in view without scrolling.
+   44px is the bar of the session, which stays in a low window. */
+:global(.terminal:has(> .overlays > .approval)) {
+  min-height: min(340px, 100% - 44px);
+}
+
+:global(.panel:has(> .terminal > .overlays > .approval) > section) {
+  overflow: hidden;
+}
+
 h2 {
   flex: none;
   font-size: 16px;
