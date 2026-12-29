@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -185,22 +184,17 @@ func TestSudoThatOutlivesItsCallIsFollowedToItsEnd(t *testing.T) {
 	server.Exec(t.Context(), t, "sh", "-c", "echo 'Defaults pwfeedback' > /etc/sudoers.d/feedback")
 	for name, saved := range map[string]vault.Secret{"saved": vault.Secret(TestPassword), "typed by the user": ""} {
 		t.Run(name, func(t *testing.T) {
-			desk := newSudoDesk(t, server, SudoUser, saved)
-			desk.sessions.WithCommandLimits(session.CommandLimits{Quiet: 1500 * time.Millisecond})
-			desk.open(t, desk.hostID)
+			desk, ends := newSudoDesk(t, server, SudoUser, saved).quietly(t), newCue(server)
 			news := make(chan session.CommandWaiting, 9)
 			desk.agents.OnCommandWaiting(func(changed session.CommandWaiting) { news <- changed })
-			results := desk.approve(t, "sudo sh -c 'id -un; sleep 4; exit 3'")
+			results := desk.approve(t, "sudo sh -c 'id -un; "+ends.awaited()+"; exit 3'")
 			if saved == "" {
 				if got := receiveWithin(t, desk.prompts); got.State != session.SudoPasswordMissing || !got.Notify {
 					t.Errorf("announced %+v, want the user notified", got)
 				}
 			}
-			output := desk.output(t, results)
-			if end := map[bool]string{true: "] password: ", false: "] password: \nroot"}[saved == ""]; output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, end) {
-				t.Errorf("run_command = %+v, want it maybe waiting after %q", output, end)
-			}
-			if got := receiveWithin(t, news); !got.Waiting || got.Notify != (saved != "") {
+			desk.expectWaiting(t, results, map[bool]string{true: "] password: ", false: "] password: \nroot"}[saved == ""])
+			if got := desk.expectNews(t, news); !got.Waiting || got.Notify != (saved != "") {
 				t.Errorf("news = %+v, want a notice only without one of sudo", got)
 			}
 			if saved == "" {
@@ -208,7 +202,8 @@ func TestSudoThatOutlivesItsCallIsFollowedToItsEnd(t *testing.T) {
 					desk.press(t, string(key))
 				}
 			}
-			output = desk.awaitExitCode(t, 3)
+			ends.give(t)
+			output := desk.awaitExitCode(t, 3)
 			for _, read := range []string{output.Output, desk.readScreen(t, 0).Screen} {
 				if !strings.Contains(read, "] password: \nroot") || sudoFeedback.MatchString(read) || strings.Contains(read, string(TestPassword)) {
 					t.Errorf("the agent reads %q, want nothing on the line of the password", read)

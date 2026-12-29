@@ -56,6 +56,28 @@ func (f *FakeCommandClock) Advance(passed time.Duration) {
 	f.ring()
 }
 
+// AdvanceToAlarm lets just enough time pass to end the shortest wait. Without a wait it
+// does nothing, so a test can repeat it until the session did what it waits for, and the
+// clock does not run away meanwhile.
+//
+//	for len(results) == 0 {
+//		clock.AdvanceToAlarm()
+//		time.Sleep(time.Millisecond)
+//	}
+func (f *FakeCommandClock) AdvanceToAlarm() {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	if len(f.alarms) == 0 {
+		return
+	}
+	next := f.alarms[0].at
+	for _, alarm := range f.alarms {
+		next = min(next, alarm.at)
+	}
+	f.passed = next
+	f.ring()
+}
+
 func (f *FakeCommandClock) ring() {
 	waiting := []fakeAlarm{}
 	for _, alarm := range f.alarms {

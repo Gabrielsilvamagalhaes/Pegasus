@@ -85,7 +85,7 @@ func (quietBlockStore) ReadBlocked(context.Context) (bool, error) { return false
 
 func (quietBlockStore) SaveBlocked(context.Context, bool) error { return nil }
 
-func (d *sudoDesk) startRun(t *testing.T, command string) <-chan *mcpsdk.CallToolResult {
+func (d *commandDesk) startRun(t *testing.T, command string) <-chan *mcpsdk.CallToolResult {
 	t.Helper()
 	results := make(chan *mcpsdk.CallToolResult, 1)
 	go func() {
@@ -110,7 +110,7 @@ func (d *sudoDesk) approve(t *testing.T, command string) <-chan *mcpsdk.CallTool
 }
 
 // output fails the test when the password is in what the agent got, or was shown.
-func (d *sudoDesk) output(t *testing.T, results <-chan *mcpsdk.CallToolResult) mcp.RunCommandOutput {
+func (d *commandDesk) output(t *testing.T, results <-chan *mcpsdk.CallToolResult) mcp.RunCommandOutput {
 	t.Helper()
 	result, output := receiveWithin(t, results), mcp.RunCommandOutput{}
 	encoded, err := json.Marshal(result)
