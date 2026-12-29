@@ -26,8 +26,12 @@ function wholeLines(buffer: TextLines, from: number, to: number): string[] {
   return lines
 }
 
-/** The first `cells` of a line that the prompt goes on behind. */
-function startOfLine(buffer: TextLines, from: number, cells: number): string {
+/**
+ * Returns the first `cells` of the line that starts at row `from`.
+ *
+ * @example const prompt = startOfLine(terminal.buffer.active, place.line, column)
+ */
+export function startOfLine(buffer: TextLines, from: number, cells: number): string {
   let text = ''
   for (let row = from, left = cells; left > 0; row++) {
     const line = buffer.getLine(row)

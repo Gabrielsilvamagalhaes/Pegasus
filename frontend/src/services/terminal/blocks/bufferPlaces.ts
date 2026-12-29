@@ -53,24 +53,54 @@ export class BufferPlace implements LinePlace {
   }
 }
 
+/**
+ * The line below the text that starts at `top`, however many rows that takes. Is for a
+ * command whose end the terminal may not have yet.
+ */
+export class PlaceBelow implements LinePlace {
+  constructor(
+    private readonly terminal: Terminal,
+    private readonly top: LinePlace,
+  ) {}
+
+  get line(): number {
+    let below = this.top.line + 1
+    while (this.terminal.buffer.normal.getLine(below)?.isWrapped) below++
+    return below
+  }
+}
+
 /** The place of a cursor in the buffer of xterm.js. */
 export interface BufferCursor extends CursorPlace {
   readonly place: BufferPlace
 }
 
 /**
- * Marks where the cursor is, or returns null on the alternate screen. Behind text it
- * marks the start of that, since a wider terminal joins the rows that follow.
+ * Returns where the cursor is now, without a mark. Behind text its place is the start of
+ * that, since a wider terminal joins the rows that follow.
  *
- * @example const cursor = placeOfCursor(terminal)
+ * @example const { place, column } = cursorNow(terminal)
  */
-export function placeOfCursor(terminal: Terminal): BufferCursor | null {
+export function cursorNow(terminal: Terminal): CursorPlace {
   const { active } = terminal.buffer
   const line = cursorLine(terminal)
   let rowsAbove = 0
   if (active.cursorX > 0) while (active.getLine(line - rowsAbove)?.isWrapped) rowsAbove++
-  const place = BufferPlace.at(terminal, -rowsAbove)
-  return place && { place, column: rowsAbove * terminal.cols + active.cursorX }
+  return {
+    place: { line: line - rowsAbove },
+    column: rowsAbove * terminal.cols + active.cursorX,
+  }
+}
+
+/**
+ * Marks where the cursor is, or returns null on the alternate screen.
+ *
+ * @example const cursor = placeOfCursor(terminal)
+ */
+export function placeOfCursor(terminal: Terminal): BufferCursor | null {
+  const { place: start, column } = cursorNow(terminal)
+  const place = BufferPlace.at(terminal, start.line - cursorLine(terminal))
+  return place && { place, column }
 }
 
 /**

@@ -24,6 +24,11 @@ export interface CommandBlock {
   /** The next prompt, which can start behind output without a line end. */
   readonly end: CursorPlace | null
   readonly exitCode: number | null
+  /**
+   * Whether it is in a shell that one of the commands started, as `sudo -i` does. That one
+   * sends no marks, so its blocks come from what is on screen, and have no exit code.
+   */
+  readonly isNested: boolean
 }
 
 /**
@@ -49,7 +54,7 @@ function closeBlock(
 ): readonly CommandBlock[] {
   const isEmpty = block.top.line >= cursor.place.line && cursor.column === 0
   if (isEmpty || (!block.starter && previous && !previous.starter)) return []
-  if (!block.starter) return [{ ...block, end: cursor }]
+  if (!block.starter || block.isNested) return [{ ...block, end: cursor }]
   return [{ ...block, end: cursor, exitCode: block.exitCode ?? exitCode }]
 }
 
@@ -57,6 +62,7 @@ function blocksAtPrompt(
   blocks: readonly CommandBlock[],
   exitCode: number | null,
   cursor: CursorPlace | null,
+  isNested = false,
 ): readonly CommandBlock[] {
   const open = openBlockOf(blocks)
   const before = open ? blocks.slice(0, -1) : blocks
@@ -69,6 +75,7 @@ function blocksAtPrompt(
     output: null,
     end: null,
     exitCode: null,
+    isNested,
   }
   return [...before, ...closed, next].slice(-maxBlocks)
 }
@@ -97,6 +104,47 @@ export function blocksAfterMark(
   if (!cursor || openBlockOf(blocks)?.starter) return blocks
   const starter = mark.kind === 'command_started' ? 'agent' : 'user'
   return changeOpenBlock(blocks, { starter, output: cursor.place })
+}
+
+/**
+ * Returns the blocks after a shell that a command started drew a prompt at `cursor`. It
+ * ends the block of that command, or the one before it in the same shell.
+ *
+ * @example blocks = blocksAtNestedPrompt(blocks, cursor)
+ */
+export function blocksAtNestedPrompt(
+  blocks: readonly CommandBlock[],
+  cursor: CursorPlace,
+): readonly CommandBlock[] {
+  return mayGetNestedPrompt(blocks, cursor.place.line)
+    ? blocksAtPrompt(blocks, null, cursor, true)
+    : blocks
+}
+
+/**
+ * Tells whether a prompt on this line can be one of a nested shell: a command of the user
+ * runs, or the last prompt of that shell is further up, as after Ctrl+C.
+ */
+export function mayGetNestedPrompt(blocks: readonly CommandBlock[], line: number): boolean {
+  const open = openBlockOf(blocks)
+  if (!open || open.starter === 'agent') return false
+  return open.starter === 'user' || (open.isNested && open.top.line < line)
+}
+
+/**
+ * Returns the blocks after the user entered a line at the prompt of a nested shell, whose
+ * output starts at `output`. Elsewhere Enter changes nothing.
+ *
+ * @example blocks = blocksAfterNestedLine(blocks, line, (top) => new PlaceBelow(terminal, top))
+ */
+export function blocksAfterNestedLine(
+  blocks: readonly CommandBlock[],
+  line: number,
+  outputBelow: (top: LinePlace) => LinePlace,
+): readonly CommandBlock[] {
+  const open = openBlockOf(blocks)
+  if (!open?.isNested || open.starter || open.top.line !== line) return blocks
+  return changeOpenBlock(blocks, { starter: 'user', output: outputBelow(open.top) })
 }
 
 /** What a program erased: all from `home` on, where the text goes on. */
@@ -151,9 +199,11 @@ export function isFailedBlock({ starter, exitCode }: CommandBlock): boolean {
   return starter !== null && exitCode !== null && exitCode !== 0
 }
 
-/** Tells whether the block ended and printed something. */
-export function hasOutput({ output, end }: CommandBlock): boolean {
-  return !!output && !!end && (end.column > 0 || end.place.line > output.line)
+/** Tells whether the block printed something. One that did not end goes up to `cursor`. */
+export function hasOutput({ output, end }: CommandBlock, cursor: CursorPlace): boolean {
+  if (!output) return false
+  const { place, column } = end ?? cursor
+  return place.line > output.line || (place.line === output.line && column > 0)
 }
 
 /** The last line that the blocks depend on, or -1 without blocks. */

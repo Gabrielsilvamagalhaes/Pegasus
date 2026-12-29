@@ -8,6 +8,7 @@ const block = (top: number, end: number | null): CommandBlock => ({
   output: null,
   end: end === null ? null : { place: { line: end }, column: 0 },
   exitCode: null,
+  isNested: false,
 })
 const blocks = [block(-1, 4), block(4, 30), block(30, 32), block(32, null)]
 

@@ -409,6 +409,10 @@ What a program prints makes no block, and the ID never gets to the interface.
   `clear`, Ctrl+L and `reset` before it does, and the last block goes on from there.
 - Only a line that ran makes a block with an exit code. Ctrl+C at a prompt gives the shell 130, and
   nothing ran.
+- A shell that a command starts, as `sudo -i`, `su` or one in a container, sends no marks, and gets no
+  integration: its key would then be in the hands of another user. `NestedPrompts` finds its prompts on
+  screen instead, where the cursor waits behind text that looks like one. These blocks only serve to copy
+  output. They have no exit code, and the backend and the agent never hear of them.
 
 ### Who controls a terminal
 

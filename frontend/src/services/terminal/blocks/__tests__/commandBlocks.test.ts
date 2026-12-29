@@ -3,6 +3,8 @@ import type { CommandMark } from '../../../../types/terminal/commandMark'
 import {
   blocksAfterErasure,
   blocksAfterMark,
+  blocksAfterNestedLine,
+  blocksAtNestedPrompt,
   blocksInScrollback,
   type CommandBlock,
   type CursorPlace,
@@ -189,7 +191,7 @@ test('only what ran can fail', () => {
   expect([idle, failed, fine].map(isFailedBlock)).toEqual([false, true, false])
 })
 
-test('has output once it ended behind the start of that', () => {
+test('has output once it, or the cursor, is behind the start of that', () => {
   const [silent, partial, open] = blocksOf(
     [prompt(), at(0)],
     [lineStarted, at(1)],
@@ -198,7 +200,11 @@ test('has output once it ended behind the start of that', () => {
     [prompt(), at(2, 3)],
     [lineStarted, at(3)],
   ) as [CommandBlock, CommandBlock, CommandBlock]
-  expect([silent, partial, open].map(hasOutput)).toEqual([false, true, false])
+  const has = (block: CommandBlock, cursor: CursorPlace) => hasOutput(block, cursor)
+  expect([silent, partial, open].map((block) => has(block, at(3)))).toEqual([false, true, false])
+  expect([at(3, 1), at(4)].map((cursor) => has(open, cursor))).toEqual([true, true])
+  // Enter was pressed, and the terminal is still on the line above the output.
+  expect(has(open, at(2, 9))).toBe(false)
 })
 
 test('tells which places the blocks depend on', () => {
@@ -206,4 +212,43 @@ test('tells which places the blocks depend on', () => {
   const blocks = blocksOf(...twoCommandsAndOneOpen)
   // The end of a block is the top of the next one.
   expect([lastPlaceLine(blocks), placesOf(blocks).size]).toEqual([10, 6])
+})
+
+const nestedLine = (blocks: readonly CommandBlock[], line: number) =>
+  blocksAfterNestedLine(blocks, line, (top) => ({ line: top.line + 1 }))
+
+test('splits what runs in a nested shell, without exit codes', () => {
+  let blocks = blocksOf([prompt(), at(0)], [lineStarted, at(1)])
+  blocks = nestedLine(blocksAtNestedPrompt(blocks, at(1)), 1)
+  blocks = nestedLine(blocksAtNestedPrompt(blocks, at(4)), 4)
+  blocks = blocksAfterMark(blocks, prompt(1), at(6))
+  expect(summaryOf(blocks)).toEqual([
+    '0 user 1-1+0 null',
+    '1 user 2-4+0 null',
+    '4 user 5-6+0 null',
+    '6 null none-open null',
+  ])
+})
+
+test('takes a nested prompt only while a command of the user runs, and once', () => {
+  const idle = blocksOf([prompt(), at(0)])
+  const ofAgent = blocksOf([prompt(), at(0)], [commandStarted, at(1)])
+  const nested = blocksAtNestedPrompt(blocksOf([prompt(), at(0)], [lineStarted, at(1)]), at(1))
+  for (const [blocks, cursor] of [
+    [[], at(1)],
+    [idle, at(1)],
+    [ofAgent, at(1)],
+    [nested, at(1, 3)],
+  ] as const) {
+    expect(blocksAtNestedPrompt(blocks, cursor)).toBe(blocks)
+  }
+  // Ctrl+C draws another one below.
+  expect(summaryOf(blocksAtNestedPrompt(nested, at(2)))).toHaveLength(3)
+})
+
+test('takes Enter only at a nested prompt', () => {
+  const running = blocksOf([prompt(), at(0)], [lineStarted, at(1)])
+  expect(nestedLine(running, 1)).toBe(running)
+  const nested = blocksAtNestedPrompt(running, at(1))
+  expect(nestedLine(nested, 2)).toBe(nested)
 })

@@ -2,9 +2,10 @@ import type { IDisposable, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../../types/terminal/commandMark'
 import { type BlockTexts, createBlockLayers, type DrawnBlock } from './blockLayers'
 import { outputText } from './blockOutput'
-import { cursorLine } from './bufferPlaces'
-import type { CommandBlock } from './commandBlocks'
+import { cursorLine, cursorNow } from './bufferPlaces'
+import { type CommandBlock, hasOutput } from './commandBlocks'
 import { followPointer } from './followPointer'
+import { NestedPrompts } from './nestedPrompts'
 import { type ShownBlock, shownBlocks } from './shownBlocks'
 import { TrackedBlocks } from './trackedBlocks'
 
@@ -74,12 +75,20 @@ function toDrawnBlocks(
   cell: { width: number; height: number },
   pointedRow: number,
 ): DrawnBlock[] {
+  const cursor = cursorNow(terminal)
   return shownOn(terminal, blocks).map((shown) => ({
     ...shown,
+    canCopy: hasOutput(shown.block, cursor),
     labelRow: (labelsWidth) => labelRowOf(terminal, shown, labelsWidth / cell.width),
     outputRow: outputRowOf(terminal, shown),
     isPointedAt: pointedRow >= shown.row && pointedRow < shown.row + shown.rows,
   }))
+}
+
+/** What the block printed, up to now if its command still runs. */
+function printedBy(terminal: Terminal, block: CommandBlock): string {
+  const end = block.end ?? cursorNow(terminal)
+  return outputText(terminal.buffer.normal, { ...block, end })
 }
 
 /** Calls `listener` whenever the blocks may be elsewhere on screen. */
@@ -115,7 +124,7 @@ export function drawCommandBlocks(
   const screen = screenOf(container)
   const layers = createBlockLayers(container, {
     texts,
-    onCopyClick: (block) => onCopyOutput(outputText(terminal.buffer.normal, block)),
+    onCopyClick: (block) => onCopyOutput(printedBy(terminal, block)),
   })
   const frame = drawPerFrame(() => {
     blocks.tidy()
@@ -128,13 +137,14 @@ export function drawCommandBlocks(
     if (blocks.current.length > 0) frame.request()
   }
   const blocks = new TrackedBlocks(terminal, frame.request)
+  const nestedPrompts = new NestedPrompts(terminal, blocks)
   const pointer = followPointer(container, screen, requestIfAny)
   const stopListening = onScreenChange(terminal, requestIfAny)
   const parts = [{ dispose: stopListening }, { dispose: pointer.stop }, { dispose: frame.cancel }]
   return {
     note: (mark) => blocks.note(mark),
     dispose: () => {
-      for (const part of [...parts, blocks, layers]) part.dispose()
+      for (const part of [...parts, nestedPrompts, blocks, layers]) part.dispose()
     },
   }
 }
