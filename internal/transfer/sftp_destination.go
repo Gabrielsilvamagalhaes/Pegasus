@@ -95,7 +95,8 @@ func (d *sftpDestination) Write(data []byte) (int, error) { return d.part.Write(
 // It renames over a file only when the question said that one would be replaced:
 // the plain rename of SFTP fails when something is there.
 func (d *sftpDestination) Commit() error {
-	if err := errors.Join(d.part.Chmod(d.mode), d.part.Close(), d.checkUnchanged()); err != nil {
+	// The owner first: changing that clears some bits of the mode.
+	if err := errors.Join(d.keepOwner(), d.part.Chmod(d.mode), d.part.Close(), d.checkUnchanged()); err != nil {
 		return err
 	}
 	rename := d.client.Rename
@@ -106,6 +107,16 @@ func (d *sftpDestination) Commit() error {
 		return err
 	}
 	d.partPath = ""
+	return nil
+}
+
+func (d *sftpDestination) keepOwner() error {
+	if d.replaced == nil {
+		return nil
+	}
+	if err := sftpchannel.KeepOwner(d.part, d.replaced); err != nil {
+		return fmt.Errorf("%w: %q: %w", ErrOwner, d.path, err)
+	}
 	return nil
 }
 

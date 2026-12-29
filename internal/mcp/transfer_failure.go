@@ -56,6 +56,8 @@ func failureReason(ctx context.Context, err error) string {
 		return "the call was cancelled"
 	case errors.Is(err, transfer.ErrChanged):
 		return "the source or the destination changed after the user was asked"
+	case errors.Is(err, transfer.ErrOwner):
+		return "the file there belongs to another user or group, and the login cannot give the new one the same owner"
 	default:
 		return "the copy failed"
 	}
@@ -75,8 +77,8 @@ func transferLogFields(client ClientID, id session.ID, request transfer.Request,
 func transferErrorKind(err error) string {
 	for _, kind := range []error{
 		transfer.ErrInvalidPath, transfer.ErrProtected, transfer.ErrSymlink, transfer.ErrDirectory,
-		transfer.ErrTooLarge, transfer.ErrCommit, transfer.ErrPartLeft, transfer.ErrChanged, transfer.ErrUnusable,
-		errTransferTaken, errTransferCutOff, errTransferSlow, context.Canceled,
+		transfer.ErrTooLarge, transfer.ErrCommit, transfer.ErrPartLeft, transfer.ErrChanged, transfer.ErrOwner,
+		transfer.ErrUnusable, errTransferTaken, errTransferCutOff, errTransferSlow, context.Canceled,
 	} {
 		if errors.Is(err, kind) {
 			return kind.Error()

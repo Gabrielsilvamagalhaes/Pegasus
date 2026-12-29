@@ -132,6 +132,7 @@ var answers = []struct {
 	{transfer.ErrCommit, "uncertain"},
 	{transfer.ErrPartLeft, "part_left"},
 	{transfer.ErrChanged, "changed_meanwhile"},
+	{transfer.ErrOwner, "owner"},
 	{transfer.ErrDirectory, "not_a_file"},
 	{transfer.ErrSymlink, "not_a_file"},
 	{fs.ErrNotExist, "not_found"},

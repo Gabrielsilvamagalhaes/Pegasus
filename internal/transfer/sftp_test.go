@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 
@@ -58,6 +59,29 @@ func TestSFTPCopiesAndReplaces(t *testing.T) {
 	}
 	if left := names(t, directory); len(left) != 2 {
 		t.Errorf("files = %q, want no part left", left)
+	}
+}
+
+// A service that reads the file through its group would be locked out of the new one.
+func TestAReplacedFileKeepsItsGroup(t *testing.T) {
+	groups, err := os.Getgroups()
+	must(t, err)
+	index := slices.IndexFunc(groups, func(group int) bool { return group != os.Getgid() })
+	if index < 0 {
+		t.Skip("the user has one group")
+	}
+	remote, directory := serveSFTP(t), temporary(t)
+	from, to := write(t, filepath.Join(directory, "from"), "new"), write(t, filepath.Join(directory, "to"), "old")
+	must(t, os.Chown(to, -1, groups[index]))
+	plan, err := transfer.Open(t.Context(),
+		transfer.Request{Direction: transfer.Upload, LocalPath: from, RemotePath: to}, localDisk(), remote)
+	must(t, err)
+	_, err = plan.Run(t.Context())
+	must(t, errors.Join(err, plan.Close()))
+	info, err := os.Stat(to)
+	must(t, err)
+	if got := info.Sys().(*syscall.Stat_t).Gid; int(got) != groups[index] || content(t, to) != "new" {
+		t.Errorf("group = %d, want the group %d of the file it replaced", got, groups[index])
 	}
 }
 

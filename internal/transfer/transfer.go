@@ -38,6 +38,9 @@ var (
 	ErrTooLarge = errors.New("file is too large")
 	// ErrChanged means that a file is not what it was when it was opened.
 	ErrChanged = errors.New("file changed since it was opened")
+	// ErrOwner means that the new file would belong to someone else than the one it
+	// replaces, whom that could lock out.
+	ErrOwner = errors.New("the file belongs to another user or group, which cannot be kept")
 	// ErrCommit means that putting the written file in place failed in a way that
 	// does not tell whether it is there, as over a lost connection.
 	ErrCommit = errors.New("the file may or may not be in place")
