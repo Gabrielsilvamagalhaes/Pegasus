@@ -1,0 +1,126 @@
+import type {
+  Container,
+  ContainerAction,
+  ContainerProgram,
+  DockerImages,
+  DockerNetwork,
+  DockerOverview,
+  DockerSwarm,
+  DockerVolume,
+} from '../../../types/docker/docker'
+import type { TerminalSessionId, TerminalSize } from '../../../types/terminal/terminal'
+import type { DockerService } from '../dockerService'
+
+/** A container that runs, overridable field by field. Its ID is `id-<name>`. */
+export function container(name: string, over: Partial<Container> = {}): Container {
+  return {
+    id: `id-${name}`,
+    name,
+    image: `acme/${name}:1`,
+    condition: 'running',
+    isUp: true,
+    status: 'Up 6 days',
+    ports: [],
+    networks: ['bridge'],
+    volumes: [],
+    project: '',
+    folder: '',
+    ...over,
+  }
+}
+
+/** An error of the backend, such as "not_running". */
+export function dockerError(kind: string, params: Record<string, string> = {}): Error {
+  return new Error(kind, { cause: { code: `docker.${kind}`, detail: kind, params } })
+}
+
+/** What turns a container into one that is stopped. */
+export const stopped: Partial<Container> = {
+  condition: 'stopped',
+  isUp: false,
+  status: 'Exited (0) 3 hours ago',
+}
+
+/**
+ * A Docker engine in memory. Set `error` to make every read reject with it, and
+ * `changeError` for the changes. `hold` keeps a change from settling until its result
+ * is called.
+ */
+export class FakeDockerService implements DockerService {
+  error: Error | null = null
+  changeError: Error | null = null
+  containers: Container[] = []
+  imagesFound: DockerImages = { images: [], size: '' }
+  volumesFound: DockerVolume[] = []
+  networksFound: DockerNetwork[] = []
+  swarmFound: DockerSwarm = { role: 'none', nodes: [], services: [], managers: [] }
+  /** The sessions that were asked, in order. */
+  readonly asked: TerminalSessionId[] = []
+  readonly changes: [ContainerAction, ...string[]][] = []
+  readonly opened: [ContainerProgram, string][] = []
+  /** The size of the last program. */
+  openedSize: TerminalSize | null = null
+  private held: Promise<void> = Promise.resolve()
+
+  hold(): () => void {
+    let release = () => {}
+    this.held = new Promise((resolve) => {
+      release = resolve
+    })
+    return () => release()
+  }
+
+  private answer<T>(id: TerminalSessionId, value: T): Promise<T> {
+    this.asked.push(id)
+    return this.error ? Promise.reject(this.error) : Promise.resolve(value)
+  }
+
+  overview(id: TerminalSessionId): Promise<DockerOverview> {
+    return this.answer(id, { engine: '27.5.1', compose: '2.32.4', containers: this.containers })
+  }
+
+  images(id: TerminalSessionId): Promise<DockerImages> {
+    return this.answer(id, this.imagesFound)
+  }
+
+  volumes(id: TerminalSessionId): Promise<DockerVolume[]> {
+    return this.answer(id, this.volumesFound)
+  }
+
+  networks(id: TerminalSessionId): Promise<DockerNetwork[]> {
+    return this.answer(id, this.networksFound)
+  }
+
+  swarm(id: TerminalSessionId): Promise<DockerSwarm> {
+    return this.answer(id, this.swarmFound)
+  }
+
+  async change(
+    _: TerminalSessionId,
+    action: ContainerAction,
+    containerIds: readonly string[],
+  ): Promise<void> {
+    this.changes.push([action, ...containerIds])
+    await this.held
+    if (this.changeError) throw this.changeError
+    const changed = (item: Container) => containerIds.includes(item.id)
+    if (action === 'remove') this.containers = this.containers.filter((item) => !changed(item))
+    const after = action === 'stop' ? stopped : container('any', { status: 'Up 1 second' })
+    const { condition, isUp, status } = { ...container('any'), ...after }
+    this.containers = this.containers.map((item) =>
+      changed(item) ? { ...item, condition, isUp, status } : item,
+    )
+  }
+
+  async open(
+    _: TerminalSessionId,
+    program: ContainerProgram,
+    { name }: Pick<Container, 'id' | 'name'>,
+    size: TerminalSize,
+  ): Promise<TerminalSessionId> {
+    if (this.changeError) throw this.changeError
+    this.opened.push([program, name])
+    this.openedSize = size
+    return `${program}-of-${name}`
+  }
+}

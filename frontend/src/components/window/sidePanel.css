@@ -1,0 +1,46 @@
+/*
+ * A panel beside the terminal, as wide as --side-width. The terminal keeps its least
+ * width: see .main in WindowShell.vue.
+ */
+.side-panel {
+  position: relative;
+  flex: 0 1 var(--side-width);
+  min-width: 0;
+  margin: 0 8px 8px 0;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+/* Over the terminal, which would get too narrow beside it. */
+@media (max-width: 1000px) {
+  .side-panel {
+    position: absolute;
+    z-index: 40;
+    inset: 0 0 0 auto;
+    width: var(--side-width);
+    max-width: calc(100% - 48px);
+    box-shadow: -8px 0 24px rgb(18 22 31 / 60%);
+  }
+}
+
+/* The width of narrowWindow in useSidebarStore.ts. */
+@media (max-width: 760px) {
+  .side-panel {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+  }
+
+  .content {
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+}

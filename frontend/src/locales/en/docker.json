@@ -1,0 +1,182 @@
+{
+  "title": "Docker",
+  "on": "Docker on {host}",
+  "reading": "Reading…",
+  "version": "Engine {engine}",
+  "versions": "Engine {engine}, Compose {compose}",
+  "refresh": "Refresh",
+  "close": "Close the Docker panel",
+  "dismiss": "Dismiss",
+  "keepRunning": "Keep running",
+  "keepContainer": "Keep it",
+  "notUsed": "Not used",
+  "usedBy": "{count} containers | {count} container | {count} containers",
+  "unused": "All of them are used by containers. | 1 is not used by any container. | {count} are not used by any container.",
+  "place": {
+    "none": {
+      "title": "No session in front",
+      "text": "Open a session, and the containers of its server show here."
+    },
+    "ended": {
+      "title": "The session with {host} ended",
+      "text": "Reconnect in its tab, and the containers show here again."
+    }
+  },
+  "views": {
+    "title": "What to show of Docker",
+    "containers": "Containers",
+    "images": "Images",
+    "volumes": "Volumes",
+    "networks": "Networks",
+    "swarm": "Swarm"
+  },
+  "containers": {
+    "filter": "Filter containers",
+    "running": "{up} of {all} running",
+    "alone": "Not in a project",
+    "empty": "There are no containers on this server.",
+    "noMatch": "No container matches the filter.",
+    "noPorts": "No open ports",
+    "neverStarted": "Created, never started"
+  },
+  "group": {
+    "restart": "Restart all of {name}",
+    "stop": "Stop all of {name}",
+    "start": "Start all of {name}",
+    "askStop": "Stop the running container of {name}? | Stop the {count} running containers of {name}?",
+    "confirmStop": "Stop all"
+  },
+  "container": {
+    "shell": "Open a shell in {name}",
+    "logs": "Follow the logs of {name}",
+    "restart": "Restart {name}",
+    "stop": "Stop {name}",
+    "start": "Start {name}",
+    "ask": {
+      "stop": "Stop {name}?",
+      "remove": "Remove {name}? What it wrote outside its volumes is lost. The volumes stay."
+    },
+    "confirm": {
+      "stop": "Stop container",
+      "remove": "Remove container"
+    }
+  },
+  "menu": {
+    "open": "More for {name}",
+    "title": "Actions for {name}",
+    "close": "Close the menu",
+    "shell": "Open a shell",
+    "logs": "Follow the logs",
+    "copyId": "Copy the ID",
+    "copyImage": "Copy the image name",
+    "remove": "Remove container…"
+  },
+  "facts": {
+    "state": "State",
+    "image": "Image",
+    "ports": "Ports",
+    "networks": "Network",
+    "volumes": "Volumes",
+    "none": "None"
+  },
+  "state": {
+    "running": "Running",
+    "stopped": "Stopped",
+    "failing": "Failing",
+    "working": "Working"
+  },
+  "working": {
+    "start": "Starting…",
+    "stop": "Stopping…",
+    "restart": "Restarting…",
+    "remove": "Removing…"
+  },
+  "failed": {
+    "start": "{name} did not start.",
+    "stop": "{name} did not stop.",
+    "restart": "{name} did not restart.",
+    "remove": "{name} was not removed.",
+    "shell": "The shell of {name} did not open.",
+    "logs": "The logs of {name} did not open."
+  },
+  "images": {
+    "count": "{count} image. | {count} images.",
+    "countAndSize": "{count} image, {size}. | {count} images, {size}.",
+    "empty": "There are no images on this server.",
+    "unnamed": "No name",
+    "untagged": "No tag"
+  },
+  "volumes": {
+    "count": "{count} volume. | {count} volumes.",
+    "empty": "There are no volumes on this server."
+  },
+  "networks": {
+    "count": "{count} network, {builtIn} of them made by Docker. | {count} networks, {builtIn} of them made by Docker.",
+    "host": "The network of the server",
+    "none": "No network",
+    "noRange": "No address range"
+  },
+  "swarm": {
+    "summary": "This server is a manager. The swarm has {nodes} and {services}.",
+    "nodeCount": "{count} node | {count} nodes",
+    "serviceCount": "no services | 1 service | {count} services",
+    "nodes": "Nodes",
+    "services": "Services",
+    "noServices": "The swarm runs no services.",
+    "leader": "Leader",
+    "manager": "Manager",
+    "worker": "Worker",
+    "everyNode": "One on each node",
+    "noPorts": "No ports",
+    "availability": {
+      "active": "Active",
+      "pause": "Paused",
+      "drain": "Drained"
+    },
+    "noneTitle": "Not in a swarm",
+    "noneText": "This server runs Docker alone. Its nodes and services show here once it joins a swarm.",
+    "workerTitle": "This server is a worker",
+    "workerText": "Docker lists nodes and services only on a manager. Open the panel on one of these: {managers}."
+  },
+  "trouble": {
+    "retry": "Check again",
+    "copy": "Copy the command",
+    "not_found": {
+      "state": "Not found",
+      "title": "Docker is not on this server",
+      "text": "Pegasus found no docker command for {user}. Install Docker on the server, then check again."
+    },
+    "no_permission": {
+      "state": "No permission",
+      "title": "{user} cannot use Docker",
+      "text": "Only root and the docker group can. This command adds {user} to that group, which gives it the same power as root. Then connect again."
+    },
+    "not_running": {
+      "state": "Engine not answering",
+      "title": "Docker is not running",
+      "text": "The command is there, but the engine does not answer."
+    },
+    "other": {
+      "title": "Docker could not be read"
+    }
+  },
+  "tab": {
+    "docker-shell": "Shell on {host}",
+    "docker-logs": "Logs on {host}",
+    "container": "The container in this tab",
+    "ended": {
+      "docker-shell": "The shell of the container ended.",
+      "docker-logs": "The logs ended."
+    }
+  },
+  "errors": {
+    "not_found": "There is no docker command on this server.",
+    "no_permission": "This user may not use Docker.",
+    "not_running": "The Docker engine does not answer.",
+    "refused": "Docker says: {message}",
+    "unreadable": "Docker answered with something Pegasus cannot read.",
+    "invalid_id": "Pegasus did not find this container. Refresh the panel.",
+    "session_ended": "The session with the server ended.",
+    "unknown": "The server did not run the command: {detail}"
+  }
+}

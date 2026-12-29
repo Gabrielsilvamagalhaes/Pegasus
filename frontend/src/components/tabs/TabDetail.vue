@@ -11,6 +11,8 @@ const { t } = useI18n()
 const directories = useSessionDirectoryStore()
 const detail = computed(() => {
   if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
+  const { program, label, address } = props.tab
+  if (program) return t(`docker.tab.${program.kind}`, { host: label || address })
   const directory = directories.directoryOf(props.tab.sessionId)
   if (directory) return shortDirectory(directory)
   // A tab without a name has the target for its title.

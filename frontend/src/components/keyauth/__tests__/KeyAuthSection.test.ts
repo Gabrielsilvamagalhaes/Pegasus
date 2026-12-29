@@ -18,6 +18,7 @@ async function mountSection(service: FakeKeyAuthService) {
     onSaved: (hook) => hooks.push(hook),
     beforeSave: () => {},
     describeLogin: () => {},
+    noteChange: () => {},
   }
   const provide = {
     [keyAuthServiceKey as symbol]: service,
@@ -49,4 +50,22 @@ test('explains why the saved method could not be read', async () => {
   const { wrapper } = await mountSection(service)
   expect(wrapper.get('[role="alert"]').text()).toContain(detail)
   expect(wrapper.get('fieldset').attributes('disabled')).toBeDefined()
+})
+
+test('offers the private key when its public half was chosen', async () => {
+  const service = new FakeKeyAuthService([['h1', { method: 'key', keyPath: '' }]])
+  service.chosen = '~/.ssh/id.pub'
+  const params = { path: '~/.ssh/id.pub', private: '~/.ssh/id' }
+  const cause = { code: 'keyauth.public_half', detail: 'public', params }
+  service.files.set('~/.ssh/id.pub', new Error('public', { cause }))
+  service.files.set('~/.ssh/id', { algorithm: 'ssh-ed25519', hasPassphrase: true })
+  const { wrapper, save } = await mountSection(service)
+  await wrapper.get('button[name="choose-key-file"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('public half')
+  await wrapper.get('button[name="use-private-half"]').trigger('click')
+  await flushPromises()
+  expect(wrapper.get('[role="status"]').text()).toContain('ED25519 key. Pegasus asks')
+  await save()
+  expect(service.writes).toEqual([{ id: 'h1', method: 'key', keyPath: '~/.ssh/id' }])
 })

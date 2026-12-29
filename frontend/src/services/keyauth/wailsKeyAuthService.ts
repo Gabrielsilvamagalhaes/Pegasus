@@ -1,3 +1,4 @@
+import type { KeyFacts } from '../../types/keyauth/authentication'
 import type { KeyAuthService } from './keyAuthService'
 
 /** The functions of KeyAuthService in internal/app. */
@@ -9,6 +10,8 @@ export interface KeyAuthBindings {
     id: string,
     authentication: { method: string; keyPath: string },
   ): PromiseLike<void>
+  ChooseKeyFile(): PromiseLike<string>
+  CheckKeyFile(path: string): PromiseLike<KeyFacts>
 }
 
 /**
@@ -23,5 +26,7 @@ export function createWailsKeyAuthService(bindings: KeyAuthBindings): KeyAuthSer
       return { method: method === 'key' ? 'key' : 'password', keyPath }
     },
     save: async (id, authentication) => bindings.SetHostAuthentication(id, authentication),
+    chooseFile: async () => bindings.ChooseKeyFile(),
+    checkFile: async (path) => bindings.CheckKeyFile(path),
   }
 }

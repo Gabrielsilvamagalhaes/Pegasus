@@ -65,6 +65,10 @@ type FakeConnection struct {
 	DialErr error
 	// ExecOutput is what every Exec prints.
 	ExecOutput string
+	// ProgramShell is what OpenProgram returns, which fails without it.
+	ProgramShell *FakeShell
+	// Programs are the commands of OpenProgram, in order.
+	Programs []string
 	// Subsystem answers OpenSubsystem, which fails without it.
 	Subsystem func(ctx context.Context, name string) (io.ReadWriteCloser, error)
 }
@@ -89,6 +93,9 @@ func (f *FakeConnection) OpenShell(ctx context.Context, size ssh.WindowSize) (ss
 func (f *FakeConnection) Close() error {
 	if f.Shell != nil {
 		f.Shell.end(ssh.ErrConnectionLost)
+	}
+	if f.ProgramShell != nil {
+		f.ProgramShell.end(ssh.ErrConnectionLost)
 	}
 	return nil
 }

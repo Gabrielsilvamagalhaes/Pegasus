@@ -9,8 +9,8 @@ import (
 	gossh "golang.org/x/crypto/ssh"
 )
 
-// maxExecOutput is far above the one line Exec is for.
-const maxExecOutput = 64 * 1024
+// maxExecOutput holds a list of some thousand containers (pull request #84).
+const maxExecOutput = 1024 * 1024
 
 // Executor runs a command beside the shells of a connection, without a PTY and
 // out of the sight of the user. It is for questions about the server, such as
@@ -18,7 +18,7 @@ const maxExecOutput = 64 * 1024
 //
 //	output, err := connection.Exec(ctx, `echo "$SHELL"`)
 type Executor interface {
-	// Exec returns the standard output, cut at 64 KiB, of a command that ended by
+	// Exec returns the standard output, cut at 1 MiB, of a command that ended by
 	// itself, with any exit code. It fails with ErrConnectionLost when the server
 	// does not say that it did, because the output may lack its end. It returns
 	// as soon as ctx ends, which kills the command, and leaves the connection open.

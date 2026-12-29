@@ -4,7 +4,8 @@
     "password": "Password",
     "key": "Private key file",
     "path": "Path of the key file",
-    "hint": "The key stays where it is. Pegasus reads it when you connect and never copies it."
+    "hint": "The key stays where it is. Pegasus reads it when you connect and never copies it.",
+    "choose": "Choose file…"
   },
   "errors": {
     "missing": "There is no private key file at {path}.",
@@ -16,6 +17,21 @@
     "invalid_method": "Unknown authentication method: {value}",
     "path_required": "Enter the path of the private key file.",
     "path_relative": "The key path {value} is relative. Use an absolute path or start it with ~/.",
-    "storage": "The authentication of this host could not be read or saved: {detail}"
+    "storage": "The authentication of this host could not be read or saved: {detail}",
+    "public_half": "This is the public half of the key. Its private key is beside it.",
+    "public_alone": "{path} is the public half of a key. Choose the private key file.",
+    "dialog": "The window to choose a file did not open: {detail}"
+  },
+  "file": {
+    "open": "{algorithm} key without a passphrase.",
+    "locked": "{algorithm} key. Pegasus asks for its passphrase when you connect.",
+    "usePrivate": "Use {path}",
+    "algorithm": {
+      "ed25519": "ED25519",
+      "rsa": "RSA",
+      "ecdsa": "ECDSA",
+      "dsa": "DSA",
+      "other": "Private"
+    }
   }
 }

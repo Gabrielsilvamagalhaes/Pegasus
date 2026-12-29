@@ -1,0 +1,198 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/docker"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
+)
+
+// Failure codes of this service, translated under errors in locales/en/docker.json. The
+// others come from package docker.
+const (
+	codeDockerSessionEnded ErrorCode = "docker.session_ended"
+	codeDockerUnknown      ErrorCode = "docker.unknown"
+)
+
+// The programs that open in a tab of their own.
+const (
+	dockerShellProgram session.ProgramKind = "docker-shell"
+	dockerLogsProgram  session.ProgramKind = "docker-logs"
+)
+
+const (
+	dockerReadLimit = 30 * time.Second
+	// dockerActionLimit is far above the 10 seconds a container gets to stop.
+	dockerActionLimit = 5 * time.Minute
+)
+
+// dockerServers finds the server of a session.
+type dockerServers interface {
+	dockerServer(id session.ID) (docker.Server, error)
+}
+
+// sessionServers reaches the server over the connection of a live session.
+type sessionServers struct{ registry *session.Registry }
+
+func (s sessionServers) dockerServer(id session.ID) (docker.Server, error) {
+	return s.registry.Tunnel(id)
+}
+
+// programOpener is the part of session.Registry that opens programs in tabs.
+type programOpener interface {
+	OpenProgram(ctx context.Context, beside session.ID, program session.Program, command string, size ssh.WindowSize) (session.ID, error)
+}
+
+// privacyKeeper is the part of session.AgentSessions that keeps a tab from every agent.
+type privacyKeeper interface {
+	KeepPrivacy(id session.ID)
+}
+
+// DockerService is the user's access to the Docker engine of a server, over the
+// connection of a live session. It has no MCP counterpart: no agent reaches it.
+//
+//	service := NewDockerService(sessionServers{registry}, registry, agentSessions)
+type DockerService struct {
+	servers  dockerServers
+	programs programOpener
+	privacy  privacyKeeper
+}
+
+// NewDockerService returns the service.
+//
+//	application.NewService(NewDockerService(servers, deps.registry, deps.agentSessions))
+func NewDockerService(servers dockerServers, programs programOpener, privacy privacyKeeper) *DockerService {
+	return &DockerService{servers: servers, programs: programs, privacy: privacy}
+}
+
+// DockerOverview reads the versions and the containers.
+//
+//	overview, err := service.DockerOverview(ctx, id)
+func (d *DockerService) DockerOverview(ctx context.Context, id session.ID) (docker.Overview, error) {
+	return readDocker(ctx, d, id, docker.ReadOverview)
+}
+
+// DockerImages reads the images.
+//
+//	images, err := service.DockerImages(ctx, id)
+func (d *DockerService) DockerImages(ctx context.Context, id session.ID) (docker.Images, error) {
+	return readDocker(ctx, d, id, docker.ReadImages)
+}
+
+// DockerVolumes reads the volumes.
+//
+//	volumes, err := service.DockerVolumes(ctx, id)
+func (d *DockerService) DockerVolumes(ctx context.Context, id session.ID) ([]docker.Volume, error) {
+	return readDocker(ctx, d, id, docker.ReadVolumes)
+}
+
+// DockerNetworks reads the networks.
+//
+//	networks, err := service.DockerNetworks(ctx, id)
+func (d *DockerService) DockerNetworks(ctx context.Context, id session.ID) ([]docker.Network, error) {
+	return readDocker(ctx, d, id, docker.ReadNetworks)
+}
+
+// DockerSwarm reads the nodes and the services of the swarm.
+//
+//	swarm, err := service.DockerSwarm(ctx, id)
+func (d *DockerService) DockerSwarm(ctx context.Context, id session.ID) (docker.Swarm, error) {
+	return readDocker(ctx, d, id, docker.ReadSwarm)
+}
+
+// ChangeContainers starts, stops, restarts or removes containers, and returns once
+// Docker did it.
+//
+//	err := service.ChangeContainers(ctx, id, docker.Stop, []string{container.ID})
+func (d *DockerService) ChangeContainers(
+	ctx context.Context, id session.ID, action docker.Action, containers []string,
+) error {
+	ctx, cancel := context.WithTimeout(ctx, dockerActionLimit)
+	defer cancel()
+	server, err := d.servers.dockerServer(id)
+	if err == nil {
+		err = docker.Act(ctx, server, action, containers)
+	}
+	slog.Info("docker_containers_changed",
+		"session_id", id, "action", action, "containers", len(containers), "ok", err == nil)
+	if err != nil {
+		return codeError(err, dockerFailureCode)
+	}
+	return nil
+}
+
+// OpenContainerShell opens a shell of a container in a tab of its own, which no agent can
+// use until the user says so. name is the title of the tab.
+//
+//	opened, err := service.OpenContainerShell(ctx, id, container.ID, "web-api", size)
+func (d *DockerService) OpenContainerShell(
+	ctx context.Context, id session.ID, container, name string, size TerminalSize,
+) (session.ID, error) {
+	command, err := docker.ShellCommand(container)
+	return d.openProgram(ctx, id, dockerProgram{dockerShellProgram, name, command, err}, size)
+}
+
+// FollowContainerLogs is OpenContainerShell for the logs of a container.
+//
+//	opened, err := service.FollowContainerLogs(ctx, id, container.ID, "web-api", size)
+func (d *DockerService) FollowContainerLogs(
+	ctx context.Context, id session.ID, container, name string, size TerminalSize,
+) (session.ID, error) {
+	command, err := docker.LogsCommand(container)
+	return d.openProgram(ctx, id, dockerProgram{dockerLogsProgram, name, command, err}, size)
+}
+
+// dockerProgram is a command for a tab, or why there is none.
+type dockerProgram struct {
+	kind    session.ProgramKind
+	name    string
+	command string
+	err     error
+}
+
+func (d *DockerService) openProgram(
+	ctx context.Context, beside session.ID, wanted dockerProgram, size TerminalSize,
+) (session.ID, error) {
+	if wanted.err != nil {
+		return "", codeError(wanted.err, dockerFailureCode)
+	}
+	ctx, cancel := context.WithTimeout(ctx, dockerReadLimit)
+	defer cancel()
+	program := session.Program{Kind: wanted.kind, Name: wanted.name}
+	opened, err := d.programs.OpenProgram(ctx, beside, program, wanted.command, ssh.WindowSize(size))
+	if err != nil {
+		return "", codeError(err, dockerFailureCode)
+	}
+	d.privacy.KeepPrivacy(opened)
+	return opened, nil
+}
+
+func readDocker[T any](
+	ctx context.Context, service *DockerService, id session.ID,
+	read func(context.Context, docker.Server) (T, error),
+) (T, error) {
+	ctx, cancel := context.WithTimeout(ctx, dockerReadLimit)
+	defer cancel()
+	var nothing T
+	server, err := service.servers.dockerServer(id)
+	if err != nil {
+		return nothing, codeError(err, dockerFailureCode)
+	}
+	found, err := read(ctx, server)
+	if err != nil {
+		return nothing, codeError(err, dockerFailureCode)
+	}
+	return found, nil
+}
+
+// dockerFailureCode covers what carries no code of its own.
+func dockerFailureCode(err error) ErrorCode {
+	if errors.Is(err, session.ErrUnknownSession) || errors.Is(err, ssh.ErrConnectionLost) {
+		return codeDockerSessionEnded
+	}
+	return codeDockerUnknown
+}

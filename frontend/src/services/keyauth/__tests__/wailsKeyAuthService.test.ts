@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { KeyFacts } from '../../../types/keyauth/authentication'
 import { createWailsKeyAuthService, type KeyAuthBindings } from '../wailsKeyAuthService'
 
 class FakeKeyAuthBindings implements KeyAuthBindings {
@@ -14,6 +15,14 @@ class FakeKeyAuthBindings implements KeyAuthBindings {
   ): Promise<void> {
     this.saved[id] = authentication
   }
+
+  async ChooseKeyFile(): Promise<string> {
+    return '~/.ssh/id'
+  }
+
+  async CheckKeyFile(path: string): Promise<KeyFacts> {
+    return { algorithm: path, hasPassphrase: true }
+  }
 }
 
 test('reads and saves the authentication of one host', async () => {
@@ -24,4 +33,10 @@ test('reads and saves the authentication of one host', async () => {
   expect(await service.read('a')).toEqual({ method: 'key', keyPath: '/keys/id' })
   bindings.saved.b = { method: 'other', keyPath: '' }
   expect((await service.read('b')).method).toBe('password')
+})
+
+test('chooses a key file and tells what it is', async () => {
+  const service = createWailsKeyAuthService(new FakeKeyAuthBindings())
+  expect(await service.chooseFile()).toBe('~/.ssh/id')
+  expect(await service.checkFile('x')).toEqual({ algorithm: 'x', hasPassphrase: true })
 })

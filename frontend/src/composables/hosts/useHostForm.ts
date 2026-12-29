@@ -56,6 +56,13 @@ export interface HostFormSectionContext {
    * @example useHostFormSection().describeLogin(() => ({ password: input.value?.value ?? '' }))
    */
   describeLogin(part: HostLoginPart): void
+  /**
+   * Says that the section changed a value that nobody typed, such as a chosen file:
+   * the form hears of typing by itself.
+   *
+   * @example useHostFormSection().noteChange()
+   */
+  noteChange(): void
 }
 
 export const hostFormSectionKey: InjectionKey<HostFormSectionContext> = Symbol('HostFormSection')
@@ -167,7 +174,7 @@ async function submitForm(
 /**
  * State of the host form. `save` creates when the ID is null. Once saved, a
  * retry updates that host instead of creating a second one. `draft` is what is
- * already known of a new host.
+ * already known of a new host. `noteChange` hears of a value a section changed by itself.
  *
  * @example const form = useHostForm(host, (id, details) => store.save(service, id, details))
  */
@@ -175,6 +182,7 @@ export function useHostForm(
   initial: Host | null,
   save: SaveHost,
   draft: Partial<HostDetails> | null = null,
+  noteChange: () => void = () => {},
 ): HostForm {
   const fields = reactive(fieldsOf(initial ?? draft))
   const saved = shallowRef(initial)
@@ -185,6 +193,7 @@ export function useHostForm(
     onSaved: (hook) => hooks.saved.push(hook),
     beforeSave: (check) => hooks.checks.push(check),
     describeLogin: (part) => hooks.login.push(part),
+    noteChange,
   }
 
   const state = { fields, saved, saving, failure }

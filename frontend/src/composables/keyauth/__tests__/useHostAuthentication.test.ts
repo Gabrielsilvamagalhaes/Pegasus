@@ -31,6 +31,8 @@ class FakeHostForm implements HostFormSectionContext {
     this.login.push(part)
   }
 
+  noteChange(): void {}
+
   async save(): Promise<void> {
     for (const check of this.checks) check()
     for (const hook of this.hooks) await hook(host)

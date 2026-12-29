@@ -1,0 +1,65 @@
+import { expect, test } from 'vitest'
+import type { TerminalSize } from '../../../types/terminal/terminal'
+import { createWailsDockerService, type DockerBindings } from '../wailsDockerService'
+
+class FakeDockerBindings implements DockerBindings {
+  readonly calls: unknown[][] = []
+  DockerOverview: DockerBindings['DockerOverview'] = async () => ({
+    engine: '27',
+    compose: '',
+    containers: null,
+  })
+  DockerImages: DockerBindings['DockerImages'] = async () => ({ images: null, size: '1GB' })
+  DockerVolumes: DockerBindings['DockerVolumes'] = async () => [
+    { name: 'v', driver: 'local', folder: '/v', usedBy: null },
+  ]
+  DockerNetworks: DockerBindings['DockerNetworks'] = async () => null
+  DockerSwarm: DockerBindings['DockerSwarm'] = async () => ({
+    role: 'none',
+    nodes: null,
+    services: null,
+    managers: ['10.0.0.1'],
+  })
+
+  async ChangeContainers(...call: [string, string, string[]]): Promise<void> {
+    this.calls.push(call)
+  }
+
+  async OpenContainerShell(...call: [string, string, string, TerminalSize]): Promise<string> {
+    this.calls.push(['shell', ...call])
+    return 'a'
+  }
+
+  async FollowContainerLogs(...call: [string, string, string, TerminalSize]): Promise<string> {
+    this.calls.push(['logs', ...call])
+    return 'b'
+  }
+}
+
+test('a list that Go leaves out is empty', async () => {
+  const service = createWailsDockerService(new FakeDockerBindings())
+  expect(await service.overview('s')).toEqual({ engine: '27', compose: '', containers: [] })
+  expect(await service.images('s')).toEqual({ images: [], size: '1GB' })
+  expect(await service.volumes('s')).toMatchObject([{ name: 'v', usedBy: [] }])
+  expect(await service.networks('s')).toEqual([])
+  expect(await service.swarm('s')).toEqual({
+    role: 'none',
+    nodes: [],
+    services: [],
+    managers: ['10.0.0.1'],
+  })
+})
+
+test('changes containers and opens their programs', async () => {
+  const bindings = new FakeDockerBindings()
+  const service = createWailsDockerService(bindings)
+  const size = { columns: 80, rows: 24 }
+  await service.change('s', 'stop', ['1', '2'])
+  expect(await service.open('s', 'shell', { id: '1', name: 'web' }, size)).toBe('a')
+  expect(await service.open('s', 'logs', { id: '1', name: 'web' }, size)).toBe('b')
+  expect(bindings.calls).toEqual([
+    ['s', 'stop', ['1', '2']],
+    ['shell', 's', '1', 'web', size],
+    ['logs', 's', '1', 'web', size],
+  ])
+})

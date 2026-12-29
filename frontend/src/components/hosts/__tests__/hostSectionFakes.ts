@@ -6,6 +6,8 @@ import { FakeCredentialService } from '../../../services/credentials/__tests__/F
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
 import { FakeForwardService } from '../../../services/forward/__tests__/FakeForwardService'
 import { forwardServiceKey } from '../../../services/forward/forwardService'
+import { FakeHostIconService } from '../../../services/hosticons/__tests__/FakeHostIconService'
+import { hostIconServiceKey } from '../../../services/hosticons/hostIconService'
 import { FakeHostKeyService } from '../../../services/hostkey/__tests__/FakeHostKeyService'
 import { hostKeyServiceKey } from '../../../services/hostkey/hostKeyService'
 import { FakeHostTrialService } from '../../../services/hosttrial/__tests__/FakeHostTrialService'
@@ -33,6 +35,7 @@ export function hostSectionFakes(): Record<symbol, object> {
     [commandHistoryServiceKey as symbol]: new FakeCommandHistoryService(),
     [credentialServiceKey as symbol]: new FakeCredentialService(),
     [forwardServiceKey as symbol]: new FakeForwardService(),
+    [hostIconServiceKey as symbol]: new FakeHostIconService(),
     [hostKeyServiceKey as symbol]: new FakeHostKeyService(),
     [hostTrialServiceKey as symbol]: new FakeHostTrialService(),
     [keyAuthServiceKey as symbol]: new FakeKeyAuthService(),

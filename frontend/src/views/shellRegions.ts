@@ -6,6 +6,8 @@ import ChatToggle from '../components/chat/ChatToggle.vue'
 import ClaudeCodeSection from '../components/claudecode/ClaudeCodeSection.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
+import DockerSection from '../components/docker/DockerSection.vue'
+import DockerToggle from '../components/docker/DockerToggle.vue'
 import FilesSection from '../components/files/FilesSection.vue'
 import UnsavedTabDialog from '../components/files/UnsavedTabDialog.vue'
 import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
@@ -49,6 +51,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'header', content: ApprovalSection },
   { region: 'header', content: AuditSection },
   { region: 'header', content: ChatToggle },
+  { region: 'header', content: DockerToggle },
   { region: 'header', content: PanicControl },
   { region: 'header', content: WindowControls },
   { region: 'sidebar', content: SidebarViews },
@@ -58,6 +61,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'sidebar', content: ClaudeCodeSection },
   { region: 'sidebar', content: UpdateSection },
   { region: 'side', content: ChatSection },
+  { region: 'side', content: DockerSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: CredentialNotice },
   { region: 'notices', content: UnsavedTabDialog },

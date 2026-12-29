@@ -8,15 +8,18 @@ import { injectRequired } from '../../services/injectRequired'
 import { keyAuthServiceKey } from '../../services/keyauth/keyAuthService'
 import type { Host } from '../../types/hosts/host'
 import type { AuthMethod } from '../../types/keyauth/authentication'
+import KeyFileField from './KeyFileField.vue'
 
 const props = defineProps<{ host: Host | null }>()
 
 const methods: readonly AuthMethod[] = ['password', 'key']
 const { t } = useI18n()
 const textOf = useFailureText()
+const service = injectRequired(keyAuthServiceKey)
+const form = useHostFormSection()
 const { method, keyPath, ready, failure } = useHostAuthentication(
-  injectRequired(keyAuthServiceKey),
-  useHostFormSection(),
+  service,
+  form,
   props.host?.id ?? null,
 )
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
@@ -29,13 +32,12 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
       <input v-model="method" type="radio" name="auth-method" :value="choice" />
       {{ t(`keyauth.section.${choice}`) }}
     </label>
-    <template v-if="method === 'key'">
-      <label class="path">
-        {{ t('keyauth.section.path') }}
-        <input v-model="keyPath" type="text" name="key-path" autocomplete="off" spellcheck="false" />
-      </label>
-      <p>{{ t('keyauth.section.hint') }}</p>
-    </template>
+    <KeyFileField
+      v-if="method === 'key'"
+      v-model="keyPath"
+      :service="service"
+      @replaced="form.noteChange"
+    />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
   </fieldset>
 </template>
@@ -56,10 +58,5 @@ legend {
   display: flex;
   gap: 8px;
   align-items: center;
-}
-
-.path {
-  display: grid;
-  gap: 4px;
 }
 </style>

@@ -83,3 +83,12 @@ test.each([true, false])('a terminal drawn anew takes focus only if free (%s)', 
   expect(screens[1]?.focused).toBe(!typing)
   field.remove()
 })
+
+test('a tab of a container is named after it', async () => {
+  const { terminal, wrapper } = await mountWorkspace()
+  const program = { kind: 'docker-shell', name: 'redis' } as const
+  useTabStore().adopt(terminal, liveSession('s-redis', { label: 'web-1', program }))
+  await flushPromises()
+  expect(wrapper.get('[role=tab] .title').text()).toBe('redis')
+  expect(wrapper.get('[role=tab] .detail').text()).toBe('Shell on web-1')
+})

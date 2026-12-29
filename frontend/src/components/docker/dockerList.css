@@ -1,0 +1,33 @@
+/* What scrolls under the views of the panel. */
+.list {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-content: start;
+  min-height: 0;
+  padding: 10px;
+  overflow: auto;
+}
+
+.list > p {
+  padding: 0 2px;
+  color: var(--text-muted);
+}
+
+.box {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-raised) 40%, var(--surface));
+}
+
+.box > * + * {
+  border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent);
+}
+
+h3 {
+  margin: 4px 0 -2px 2px;
+  color: var(--text-muted);
+  font: 600 13px / 1.4 var(--font-ui);
+}

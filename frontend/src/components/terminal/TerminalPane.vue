@@ -12,6 +12,7 @@ import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { terminalScreenKey } from '../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
+import { useTerminalSizeStore } from '../../stores/terminal/useTerminalSizeStore'
 import type { HostId } from '../../types/hosts/host'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
@@ -31,6 +32,7 @@ const stream = useTerminalStream(
     commands: useUsedCommands(inject(commandHistoryServiceKey, null), props.hostId),
     onFontShortcut: fontSize.apply,
     onDirectory: directories.note,
+    onSize: useTerminalSizeStore().note,
   },
 )
 let attached: AttachedTerminal | null = null

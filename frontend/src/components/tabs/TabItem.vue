@@ -14,7 +14,9 @@ const props = defineProps<{
 const emit = defineEmits<{ activate: []; close: [] }>()
 
 const { t } = useI18n()
-const title = computed(() => props.tab.label || t('tabs.bar.target', { ...props.tab }))
+const title = computed(
+  () => props.tab.program?.name || props.tab.label || t('tabs.bar.target', { ...props.tab }),
+)
 </script>
 
 <template>

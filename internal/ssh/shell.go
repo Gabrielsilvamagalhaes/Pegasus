@@ -59,7 +59,8 @@ type channelShell struct {
 	output  io.Reader
 }
 
-func startShell(channel *gossh.Session, size WindowSize) (Shell, error) {
+// startShell runs start, which starts the login shell or a program, on a new PTY.
+func startShell(channel *gossh.Session, size WindowSize, start func() error) (*channelShell, error) {
 	input, err := channel.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("open shell input: %w", err)
@@ -72,8 +73,8 @@ func startShell(channel *gossh.Session, size WindowSize) (Shell, error) {
 	if err := channel.RequestPty(terminalType, size.Rows, size.Columns, modes); err != nil {
 		return nil, fmt.Errorf("request %dx%d PTY: %w", size.Columns, size.Rows, err)
 	}
-	if err := channel.Shell(); err != nil {
-		return nil, fmt.Errorf("start login shell: %w", err)
+	if err := start(); err != nil {
+		return nil, fmt.Errorf("start it on the PTY: %w", err)
 	}
 	return &channelShell{channel: channel, input: input, output: output}, nil
 }

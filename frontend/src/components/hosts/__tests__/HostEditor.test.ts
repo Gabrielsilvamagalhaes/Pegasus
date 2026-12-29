@@ -33,6 +33,7 @@ test('sections receive the host, and form sections hear about the save', async (
     global: {
       plugins: [createPinia(), createTranslations()],
       provide: {
+        ...hostSectionFakes(),
         [hostServiceKey as symbol]: new FakeHostService(savedHosts()),
         [hostTrialServiceKey as symbol]: new FakeHostTrialService(),
       },
