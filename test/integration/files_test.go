@@ -191,13 +191,27 @@ func TestFilesAreCopiedBothWays(t *testing.T) {
 	}
 }
 
+func codeOfList(t *testing.T, desk *filesDesk) string {
+	t.Helper()
+	_, err := desk.browser.List(t.Context(), desk.id, siteFolder)
+	var failure *files.Failure
+	if !errors.As(err, &failure) {
+		t.Fatalf("List() error = %v, want a failure with a code", err)
+	}
+	return failure.FailureCode()
+}
+
 func TestFilesEndWithTheirSession(t *testing.T) {
 	desk := openFilesDesk(t)
 	_, err := desk.browser.List(t.Context(), desk.id, siteFolder)
 	check(t, err)
 	check(t, desk.registry.Sessions().Close(desk.id))
-	var failure *files.Failure
-	if _, err := desk.browser.List(t.Context(), desk.id, siteFolder); !errors.As(err, &failure) || failure.FailureCode() != "files.session_over" {
-		t.Errorf("List() error = %v, want files.session_over", err)
+	code := codeOfList(t, desk)
+	// The end of the channel arrives on its own, so the first call may still use it.
+	if code == "files.connection_lost" {
+		code = codeOfList(t, desk)
+	}
+	if code != "files.session_over" {
+		t.Errorf("List() failed with %q, want files.session_over", code)
 	}
 }
