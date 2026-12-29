@@ -219,7 +219,7 @@ func (q *Queue) limitReached(request Request) error {
 	now := q.clock.Now()
 	maps.DeleteFunc(q.refused, func(_ Request, until time.Time) bool { return !now.Before(until) })
 	maps.DeleteFunc(q.paused, func(_ session.ID, until time.Time) bool { return !now.Before(until) })
-	_, isRefused := q.refused[request]
+	_, isRefused := q.refused[request.identity()]
 	_, isPaused := q.paused[request.SessionID]
 	if isRefused || isPaused {
 		return ErrAskedAgain
@@ -250,7 +250,7 @@ func (q *Queue) settle(id ID, decision Decision) error {
 			q.paused[taken.SessionID] = q.clock.Now().Add(RepeatCooldown)
 		}
 	case Expired:
-		q.refused[taken.Request] = q.clock.Now().Add(RepeatCooldown)
+		q.refused[taken.identity()] = q.clock.Now().Add(RepeatCooldown)
 	}
 	taken.decision <- decision
 	return nil
@@ -264,7 +264,7 @@ func (q *Queue) drop(pending Pending) {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
 	q.take(pending.ID)
-	q.refused[pending.Request] = q.clock.Now().Add(RepeatCooldown)
+	q.refused[pending.identity()] = q.clock.Now().Add(RepeatCooldown)
 	q.paused[pending.SessionID] = q.clock.Now().Add(AbandonCooldown)
 }
 

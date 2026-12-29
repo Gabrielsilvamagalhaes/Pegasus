@@ -22,6 +22,7 @@ const (
 	unusableFormat     = notTransferred + ": %s %q cannot be used: expected a regular file that exists, or a new one in an existing directory."
 	directoryFormat    = notTransferred + ": %s %q is a directory: only single files are supported."
 	symlinkFormat      = notTransferred + ": %s %q goes through a symbolic link: send the path it leads to."
+	changedFormat      = notTransferred + ": %s %q changed while Pegasus read it. Try again."
 	tooLargeFormat     = notTransferred + ": %s %q is too large: expected at most %d bytes."
 	transferFailedText = notTransferred + ": the call failed or was cancelled before anything was copied."
 	transferQuitting   = notTransferred + ": Pegasus is closing."
@@ -39,6 +40,10 @@ const (
 func prepareFailure(ctx context.Context, request transfer.Request, err error) error {
 	if ctx.Err() != nil {
 		return &AgentError{Message: fmt.Sprintf(transferNothingFormat, failureReason(ctx, err), partRemoved)}
+	}
+	var refused *AgentError
+	if errors.As(err, &refused) {
+		return refused
 	}
 	var failed *transfer.PathError
 	if !errors.As(err, &failed) {
@@ -60,6 +65,8 @@ func pathFailure(field, path string, err error) error {
 		return &AgentError{Message: fmt.Sprintf(symlinkFormat, field, path)}
 	case errors.Is(err, transfer.ErrDirectory):
 		return &AgentError{Message: fmt.Sprintf(directoryFormat, field, path)}
+	case errors.Is(err, transfer.ErrChanged):
+		return &AgentError{Message: fmt.Sprintf(changedFormat, field, path)}
 	case errors.Is(err, transfer.ErrTooLarge):
 		return &AgentError{Message: fmt.Sprintf(tooLargeFormat, field, path, transfer.MaxFileBytes)}
 	default:

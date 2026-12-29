@@ -79,7 +79,14 @@ type Direction string
 const (
 	Upload   Direction = "upload"
 	Download Direction = "download"
+	// Edit writes a text of the agent, which is no file of this computer.
+	Edit Direction = "edit"
 )
+
+// ToServer tells whether the file is written on the server.
+//
+//	if plan.Direction.ToServer() { keepTheEarlierVersion() }
+func (d Direction) ToServer() bool { return d != Download }
 
 // Source is a file that is open for reading.
 //

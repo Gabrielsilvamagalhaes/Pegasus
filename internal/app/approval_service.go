@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -38,6 +39,8 @@ type ApprovalAsked struct {
 	Reason approval.Reason `json:"reason"`
 	// ReturnsTerminal is set when an approval also gives the terminal back to the agent.
 	ReturnsTerminal bool `json:"returnsTerminal"`
+	// HasChanges is set when ApprovalChanges tells what the request does to a file.
+	HasChanges bool `json:"hasChanges"`
 	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
 	NoAlways *CodedError `json:"noAlways"`
 }
@@ -104,7 +107,7 @@ func askedEvent(pending approval.Pending) ApprovalAsked {
 	asked := ApprovalAsked{
 		ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID,
 		Parts: session.VisibleCommand(pending.Text), Reason: pending.Reason,
-		ReturnsTerminal: pending.ReturnsTerminal,
+		ReturnsTerminal: pending.ReturnsTerminal, HasChanges: pending.Changes != nil,
 	}
 	if pending.NoAlways != nil {
 		asked.NoAlways = codeError(pending.NoAlways, noAlwaysCode)
@@ -122,6 +125,19 @@ func (a *ApprovalService) ListApprovals() []ApprovalAsked {
 		listed = append(listed, askedEvent(pending))
 	}
 	return listed
+}
+
+// ApprovalChanges returns what a request that waits does to a file. It is no part of the
+// events: it quotes the file, and can be long.
+//
+//	changes, err := service.ApprovalChanges(asked.ID)
+func (a *ApprovalService) ApprovalChanges(id approval.ID) (linediff.Comparison, error) {
+	for _, pending := range a.queue.Pending() {
+		if pending.ID == id && pending.Changes != nil {
+			return *pending.Changes, nil
+		}
+	}
+	return linediff.Comparison{}, &CodedError{Code: codeApprovalNotPending, Detail: "the request does not wait, or changes no file"}
 }
 
 // ApproveOnce lets the agent do what it asked for, once. It fails when the

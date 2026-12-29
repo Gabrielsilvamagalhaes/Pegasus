@@ -57,7 +57,7 @@ func (d *sharingDesk) setup() Setup {
 		Tools: []Tool{
 			NewListHostsTool(d.hosts), NewOpenSessionTool(d.sessions), NewCloseSessionTool(d.sessions), NewRunCommandTool(d.sessions),
 			NewRunCommandOutputTool(d.sessions), NewListSessionsTool(d.sessions), NewReadScreenTool(d.sessions),
-			NewUploadFileTool(), NewDownloadFileTool(), NewSendInputTool(d.sessions),
+			NewUploadFileTool(), NewDownloadFileTool(), NewEditFileTool(), NewSendInputTool(d.sessions),
 		},
 		Gates: []Gate{
 			NewAuditGate(d.journal, d.registry, d.sessions), d.panic, NewControlGate(d.sessions),

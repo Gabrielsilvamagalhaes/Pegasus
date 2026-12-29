@@ -31,10 +31,28 @@ func (g *auditGate) recordTransfer(ctx context.Context, call ToolCall, next Tool
 // transferText is what an entry says once both ends are open: where the paths
 // really lead and what they were sent as.
 func transferText(plan *transfer.Plan) string {
+	if plan.Direction == transfer.Edit {
+		return editText(plan)
+	}
 	summary := transferSummary(plan, "")
 	return fmt.Sprintf("%s_file\nsize: %d bytes\noverwrites: %t\nfrom: %s\nto: %s\nlocal_path sent: %s\nremote_path sent: %s",
 		summary.Direction, summary.Size, summary.Overwrites, boundedField(summary.From), boundedField(summary.To),
 		boundedField(plan.LocalPath), boundedField(plan.RemotePath))
+}
+
+// editText has nothing of what the edit writes: the content of files is in no log (issue
+// #91).
+func editText(plan *transfer.Plan) string {
+	return fmt.Sprintf("edit_file\nsize: %d bytes\ncreates: %t\nfile: %s\nremote_path sent: %s",
+		plan.Source.Size(), !plan.Destination.Exists(), boundedField(plan.Destination.Path()), boundedField(plan.RemotePath))
+}
+
+// refusedArguments leaves out those of an edit, which hold the content of a file.
+func refusedArguments(tool ToolName, input RefusedInput) string {
+	if tool == EditFileName {
+		return fmt.Sprintf("%s\narguments left out: %d bytes", tool, len(input.Arguments))
+	}
+	return string(input.Arguments)
 }
 
 // noteTransferred adds how far a transfer got that did not complete. The agent
@@ -46,6 +64,9 @@ func noteTransferred(ctx context.Context, plan *transfer.Plan, read int64) {
 // askedTransfer is the entry of a transfer before anything looked at it. The
 // paths are quoted: the agent chose them and could fake lines.
 func askedTransfer(tool ToolName, request transfer.Request) string {
+	if request.Direction == transfer.Edit {
+		return fmt.Sprintf("%s\nremote_path: %s", tool, boundedField(strconv.Quote(request.RemotePath)))
+	}
 	return fmt.Sprintf("%s\nlocal_path: %s\nremote_path: %s", tool,
 		boundedField(strconv.Quote(request.LocalPath)), boundedField(strconv.Quote(request.RemotePath)))
 }

@@ -44,9 +44,12 @@ func (a *transferAttempt) copy(ctx context.Context, plan *transfer.Plan) (ToolOu
 	watcher.Go(func() { a.watch(watching) })
 	plan.Confirm = func(ctx context.Context) error {
 		a.stopIfChanged(ctx)
-		return context.Cause(ctx)
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		return a.keepChange(ctx, plan)
 	}
-	planned := plannedTransfer{input: a.call.Input, session: a.found.ID, plan: plan}
+	planned := plannedTransfer{input: a.call.Input, session: a.found.ID, plan: plan, settle: a.settle}
 	return a.next(context.WithValue(ctx, plannedKey{}, planned), a.call)
 }
 

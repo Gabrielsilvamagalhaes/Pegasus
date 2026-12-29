@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -68,6 +69,15 @@ type Request struct {
 	// ReturnsTerminal is set when the user controls the terminal, and their approval gives
 	// it back to the agent. Such a request stays when they type.
 	ReturnsTerminal bool
+	// Changes is what the request does to a file, or nil. Only the user may see it: it
+	// quotes the file, so it belongs in no log. The cooldowns do not look at it.
+	Changes *linediff.Comparison
+}
+
+// identity is what two requests have in common that are the same one to the cooldowns.
+func (r Request) identity() Request {
+	r.Changes = nil
+	return r
 }
 
 // ID identifies one request. It is random.

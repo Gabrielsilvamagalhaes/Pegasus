@@ -12,14 +12,18 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentchange"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/files"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault/vaulttest"
 )
 
 const remoteHome = "/home/" + PasswordUser
@@ -34,6 +38,8 @@ type transferDesk struct {
 	hostID  host.ID
 	// arrived has the client of agent.
 	arrived arrivals
+	// history keeps what the agent changes, for the user to undo.
+	history *agentchange.History
 	// local stands for the files of the user.
 	local string
 }
@@ -50,13 +56,19 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 	}
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.queue.FollowControl(desk.agents)
+	database = sqlitedb.New(filepath.Join(t.TempDir(), "changes.db"), agentchange.Migrations())
+	t.Cleanup(func() { _ = database.Close() })
+	browser := files.NewBrowser(sftpchannel.NewSessions(desk.registry))
+	t.Cleanup(browser.Close)
+	desk.history = agentchange.NewHistory(database, vaulttest.NewFakeSecretStore(), browser)
 	disk := transfer.NewLocalDisk(transfer.NewPathRules(""))
 	desk.agent = connectAgent(t, desk.agents, mcp.Setup{
-		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewUploadFileTool(), mcp.NewDownloadFileTool()},
+		Tools: []mcp.Tool{mcp.NewOpenSessionTool(desk.agents), mcp.NewUploadFileTool(), mcp.NewDownloadFileTool(), mcp.NewEditFileTool()},
 		Gates: []mcp.Gate{
 			mcp.NewAuditGate(desk.journal, desk.registry, desk.agents), mcp.NewControlGate(desk.agents),
 			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
-			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue),
+			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue,
+				mcp.TransferHistory{Changes: desk.history, Logins: desk.registry}),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
 		Observers: []mcp.ClientObserver{desk.arrived},
