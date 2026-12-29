@@ -2,7 +2,7 @@
 import { inject } from 'vue'
 import { commandHistoryServiceKey } from '../../services/commandhistory/commandHistoryService'
 import type { Host } from '../../types/hosts/host'
-import KeptCommands from './KeptCommands.vue'
+import SuggestedCommandsEditor from './SuggestedCommandsEditor.vue'
 
 defineProps<{ host: Host }>()
 
@@ -12,5 +12,5 @@ const service = inject(commandHistoryServiceKey, null)
 </script>
 
 <template>
-  <KeptCommands v-if="service" :host="host" :service="service" />
+  <SuggestedCommandsEditor v-if="service" :host="host" :service="service" />
 </template>

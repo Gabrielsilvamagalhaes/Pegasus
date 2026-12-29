@@ -33,10 +33,12 @@ const (
 	upsertCommand = `INSERT INTO used_commands (host_id, command, used_order)
 		VALUES (?1, ?2, (SELECT coalesce(max(used_order), 0) + 1 FROM used_commands WHERE host_id = ?1))
 		ON CONFLICT (host_id, command) DO UPDATE SET used_order = excluded.used_order`
-	deleteOldest = `DELETE FROM used_commands WHERE host_id = ?1 AND command NOT IN
-		(SELECT command FROM used_commands WHERE host_id = ?1 ORDER BY used_order DESC LIMIT ?2)`
-	selectCommands = `SELECT command FROM used_commands WHERE host_id = ? ORDER BY used_order DESC`
-	deleteCommands = `DELETE FROM used_commands WHERE host_id = ?`
+	// The ones that the user added stay, however many ran since.
+	deleteOldest = `DELETE FROM used_commands WHERE host_id = ?1 AND added_order IS NULL AND command NOT IN
+		(SELECT command FROM used_commands WHERE host_id = ?1 AND added_order IS NULL ORDER BY used_order DESC LIMIT ?2)`
+	selectCommands = `SELECT command, added_order IS NOT NULL FROM used_commands WHERE host_id = ?
+		ORDER BY added_order DESC, used_order DESC`
+	deleteRan = `DELETE FROM used_commands WHERE host_id = ? AND added_order IS NULL`
 )
 
 // Database gives access to the migrated database. *sqlitedb.Database implements it.
@@ -84,39 +86,53 @@ func isWorthKeeping(command string) bool {
 		utf8.ValidString(command) && !strings.ContainsFunc(command, unicode.IsControl)
 }
 
-// List returns the commands of the host, the latest first.
+// Suggestions are the commands of one host, those that the user added apart from those
+// that only ran. Both have the latest first.
 //
-//	commands, err := history.List(ctx, id)
-func (r *Repository) List(ctx context.Context, id host.ID) ([]string, error) {
+//	for _, command := range suggestions.Added { fmt.Println(command) }
+type Suggestions struct {
+	Added []string `json:"added"`
+	Ran   []string `json:"ran"`
+}
+
+// List returns the commands of the host.
+//
+//	suggestions, err := history.List(ctx, id)
+func (r *Repository) List(ctx context.Context, id host.ID) (Suggestions, error) {
 	handle, err := r.database.Handle(ctx)
 	if err != nil {
-		return nil, err
+		return Suggestions{}, err
 	}
-	commands, err := readCommands(ctx, handle, id)
+	suggestions, err := readSuggestions(ctx, handle, id)
 	if err != nil {
-		return nil, fmt.Errorf("list the commands of host %q: %w", id, err)
+		return Suggestions{}, fmt.Errorf("list the commands of host %q: %w", id, err)
 	}
-	return commands, nil
+	return suggestions, nil
 }
 
-func readCommands(ctx context.Context, handle *sql.DB, id host.ID) ([]string, error) {
+func readSuggestions(ctx context.Context, handle *sql.DB, id host.ID) (Suggestions, error) {
+	suggestions := Suggestions{Added: []string{}, Ran: []string{}}
 	rows, err := handle.QueryContext(ctx, selectCommands, id)
 	if err != nil {
-		return nil, err
+		return suggestions, err
 	}
 	defer func() { _ = rows.Close() }()
-	commands := []string{}
 	for rows.Next() {
 		var command string
-		if err := rows.Scan(&command); err != nil {
-			return nil, err
+		var isAdded bool
+		if err := rows.Scan(&command, &isAdded); err != nil {
+			return suggestions, err
 		}
-		commands = append(commands, command)
+		if isAdded {
+			suggestions.Added = append(suggestions.Added, command)
+		} else {
+			suggestions.Ran = append(suggestions.Ran, command)
+		}
 	}
-	return commands, rows.Err()
+	return suggestions, rows.Err()
 }
 
-// Forget removes every command of the host.
+// Forget removes every command of the host that the user did not add.
 //
 //	err := history.Forget(ctx, id)
 func (r *Repository) Forget(ctx context.Context, id host.ID) error {
@@ -124,7 +140,7 @@ func (r *Repository) Forget(ctx context.Context, id host.ID) error {
 	if err != nil {
 		return err
 	}
-	if _, err := handle.ExecContext(ctx, deleteCommands, id); err != nil {
+	if _, err := handle.ExecContext(ctx, deleteRan, id); err != nil {
 		return fmt.Errorf("forget the commands of host %q: %w", id, err)
 	}
 	return nil

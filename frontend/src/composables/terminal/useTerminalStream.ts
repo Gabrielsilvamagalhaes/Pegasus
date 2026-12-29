@@ -78,13 +78,21 @@ function sendUserActions(
   })
 }
 
-function copyText(text: string, clipboard: TerminalClipboard): void {
-  if (text) clipboard.write(text).catch(logCallFailure)
+/** Tells whether the text got to the clipboard. An empty one leaves it as it is. */
+async function copyText(text: string, clipboard: TerminalClipboard): Promise<boolean> {
+  if (!text) return false
+  try {
+    await clipboard.write(text)
+    return true
+  } catch (error) {
+    logCallFailure(error)
+    return false
+  }
 }
 
 function handleShortcuts(screen: TerminalScreen, comforts: TerminalComforts): void {
   screen.onShortcut((shortcut) => {
-    if (shortcut === 'copy') copyText(screen.selection(), comforts.clipboard)
+    if (shortcut === 'copy') void copyText(screen.selection(), comforts.clipboard)
     else if (shortcut === 'paste') {
       comforts.clipboard
         .read()

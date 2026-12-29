@@ -56,11 +56,15 @@ test('hands marks to the screen and tells the directory of each prompt', async (
 
 test('copies the output of a block, and never an empty one', async () => {
   const { clipboard, surroundings } = attachFixture()
-  surroundings[0]?.onCopyOutput('active')
-  await flushPromises()
-  surroundings[0]?.onCopyOutput('')
-  await flushPromises()
+  expect(await surroundings[0]?.onCopyOutput('active')).toBe(true)
+  expect(await surroundings[0]?.onCopyOutput('')).toBe(false)
   expect(clipboard.text).toBe('active')
+})
+
+test('tells when the clipboard did not take the output', async () => {
+  const { clipboard, surroundings } = attachFixture()
+  clipboard.error = new Error('no clipboard')
+  expect(await surroundings[0]?.onCopyOutput('active')).toBe(false)
 })
 
 test('sends typed text and new sizes to the session', () => {

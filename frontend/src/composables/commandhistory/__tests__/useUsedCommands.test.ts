@@ -14,7 +14,7 @@ test('two terminals of a host share its commands', async () => {
   await flushPromises()
   first?.onRun('df -h')
   await flushPromises()
-  expect(second?.latestFirst()).toEqual(['df -h', 'ls'])
+  expect(second?.bestFirst()).toEqual(['df -h', 'ls'])
 })
 
 test('a server that is not saved has none', () => {
@@ -27,5 +27,5 @@ test('a history that cannot be read suggests nothing', async () => {
   service.error = new Error('disk full')
   const commands = useUsedCommands(service, 'a')
   await flushPromises()
-  expect(commands?.latestFirst()).toEqual([])
+  expect(commands?.bestFirst()).toEqual([])
 })

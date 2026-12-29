@@ -37,7 +37,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
 | `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
 | `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |
-| `internal/commandhistory` | Commands the user ran on each host, for suggestions, without secrets | |
+| `internal/commandhistory` | Commands the user ran on each host or added to it, for suggestions, without secrets | |
 | `internal/docker` | Reads and controls the Docker engine of a server, for the user | |
 | `internal/sshconfig` | Reads the hosts of `~/.ssh/config`, writes nothing | |
 | `internal/update` | Finds, checks and installs a newer release | |

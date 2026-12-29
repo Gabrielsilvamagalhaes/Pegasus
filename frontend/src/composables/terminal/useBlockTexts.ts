@@ -11,6 +11,8 @@ export function useBlockTexts(): BlockTexts {
   return {
     agent: t('blocks.agent'),
     copyOutput: t('blocks.copyOutput'),
+    copied: t('blocks.copied'),
+    copyFailed: t('blocks.copyFailed'),
     exitCode: (code) => t('blocks.exitCode', { code }),
   }
 }

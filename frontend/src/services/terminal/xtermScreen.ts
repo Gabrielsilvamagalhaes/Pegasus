@@ -7,6 +7,7 @@ import { writeMarked } from './blocks/writeMarked'
 import { drawTypedAhead } from './echo/drawTypedAhead'
 import { defaultFontSize } from './fontSizeStorage'
 import { type DrawnSuggestion, drawSuggestion } from './suggestions/drawSuggestion'
+import { usesSuggestionKey } from './suggestions/suggestionKeys'
 import type { TerminalScreen, TerminalSurroundings } from './terminalScreen'
 import { type TerminalShortcut, terminalShortcutOf } from './terminalShortcuts'
 import '@xterm/xterm/css/xterm.css'
@@ -58,13 +59,6 @@ function bytesOfBinaryString(binary: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0))
 }
 
-/** The right arrow does nothing at the end of a line, where suggestions are. */
-function acceptsSuggestion(event: KeyboardEvent, suggestion?: DrawnSuggestion): boolean {
-  if (event.type !== 'keydown' || event.key !== 'ArrowRight') return false
-  const isAlone = !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey
-  return isAlone && (suggestion?.accept() ?? false)
-}
-
 /** xterm.js asks one handler alone, so this takes all keys that are not for the shell. */
 function takeKeys(
   terminal: Terminal,
@@ -72,7 +66,7 @@ function takeKeys(
   listener: (shortcut: TerminalShortcut) => void,
 ): void {
   terminal.attachCustomKeyEventHandler((event) => {
-    if (acceptsSuggestion(event, suggestion)) {
+    if (suggestion && usesSuggestionKey(event, suggestion)) {
       event.preventDefault()
       return false
     }

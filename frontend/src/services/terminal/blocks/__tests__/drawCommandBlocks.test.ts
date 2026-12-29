@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CommandMark } from '../../../../types/terminal/commandMark'
 import { openXtermScreen } from '../../xtermScreen'
+import { copyResultTime } from '../copyButton'
 import { FakeBlockSurroundings } from './FakeBlockSurroundings'
 
 afterEach(() => document.body.replaceChildren())
@@ -80,6 +81,46 @@ test('copies the output and leaves the keyboard to the terminal', async () => {
   button?.click()
   expect(surroundings.copied).toEqual(['a\nb'])
   expect([press.defaultPrevented, typed.length]).toEqual([true, 0])
+})
+
+test('says that it copied, with a light on the output, and then offers it again', async () => {
+  const { container, surroundings, play } = openFixture()
+  await play(['prompt', 0], '$ ls\r\n', ['line_started'], 'a\r\n', ['prompt', 0], '$ ')
+  // Only now: xterm.js writes with timers too.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const button = container.querySelector<HTMLButtonElement>('[name=copy-output]')
+    const click = async () => {
+      button?.click()
+      await Promise.resolve()
+      await Promise.resolve()
+      return [button?.textContent, container.querySelectorAll('.block-copy-light').length]
+    }
+    expect(await click()).toEqual(['Copied', 1])
+    vi.advanceTimersByTime(copyResultTime - 1)
+    // Another click starts over, and leaves one light.
+    expect(await click()).toEqual(['Copied', 1])
+    vi.advanceTimersByTime(copyResultTime - 1)
+    expect(button?.textContent).toBe('Copied')
+    vi.advanceTimersByTime(1)
+    expect(button?.textContent).toBe('Copy output')
+    expect(container.querySelector('.block-copy-light')).toBeNull()
+    surroundings.isClipboardBroken = true
+    expect(await click()).toEqual(['Could not copy', 0])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('keeps the light off the line of the command', async () => {
+  const { container, play } = openFixture()
+  const element = container.querySelector('.xterm-screen') as HTMLElement
+  element.getBoundingClientRect = () => new DOMRect(0, 0, 800, 240)
+  await play(['prompt', 0], '$ a\r\n', ['line_started'], 'a\r\n', ['prompt', 0], '$ ')
+  const tops = [...container.querySelectorAll<HTMLElement>('.block-ground')].map(({ style }) =>
+    style.getPropertyValue('--output-top'),
+  )
+  expect(tops).toEqual(['10px', '0px'])
 })
 
 test('offers the button of the block under the pointer', async () => {

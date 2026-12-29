@@ -21,7 +21,7 @@ afterEach(() => {
 class FakeUsedCommands implements UsedCommands {
   readonly ran: string[] = []
   constructor(private readonly known: readonly string[]) {}
-  latestFirst = () => this.known
+  bestFirst = () => this.known
   onRun = (command: string) => {
     this.ran.push(command)
   }
@@ -85,10 +85,10 @@ test('shows the rest of an earlier command, also before the echo', async () => {
   expect(shown()).toBe('')
 })
 
-test('the right arrow types the rest and runs nothing', async () => {
+test.each(['ArrowRight', 'Tab'])('%s types the rest and runs nothing', async (key) => {
   const { type, press, sent, shown } = await shellFixture()
   await type('do')
-  press('ArrowRight')
+  press(key)
   expect(sent.join('')).toBe('docker ps -a')
   expect(shown()).toBe('')
 })
@@ -102,6 +102,22 @@ test.each([
   press('ArrowRight', { keyCode: 39, ...more })
   expect(sent.join('')).not.toContain('cker')
   expect(sent.length).toBe(2)
+})
+
+test.each([
+  ['Tab without a suggestion', 'x', {}],
+  ['Shift+Tab with one', 'do', { shiftKey: true }],
+])('%s asks the shell to complete', async (_, line, more) => {
+  const { type, press, sent } = await shellFixture()
+  await type(line)
+  press('Tab', { keyCode: 9, ...more })
+  expect(sent).toEqual([line, '\t'])
+})
+
+test('Shift+Tab without a suggestion stays what it is for a program', async () => {
+  const { press, sent } = await shellFixture()
+  press('Tab', { keyCode: 9, shiftKey: true })
+  expect(sent).toEqual(['\x1b[Z'])
 })
 
 test('suggests nothing while the shell changes the line, nor inside of it', async () => {

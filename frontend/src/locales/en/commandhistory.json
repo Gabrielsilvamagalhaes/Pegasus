@@ -1,9 +1,34 @@
 {
   "title": "Command suggestions",
-  "hint": "While you type, the terminal suggests the rest of a command you ran on this host before. The right arrow takes it. Commands are kept on this computer only, and ones that look like they hold a password, a token or a key are left out. Suggestions need shell integration.",
-  "kept": "No command kept | 1 command kept | {count} commands kept",
-  "forget": "Forget commands",
+  "hint": "While you type, the terminal suggests the rest of one of these commands. Tab or the right arrow takes it.",
+  "add": {
+    "label": "Add a command",
+    "example": "docker compose logs -f",
+    "submit": "Add"
+  },
+  "added": "Added by you",
+  "addedCount": "{count}, suggested first",
+  "ran": "Commands you ran",
+  "showAll": "Show all",
+  "showFewer": "Show fewer",
+  "forget": "Forget commands you ran",
+  "addedStay": "Yours stay.",
+  "row": {
+    "keep": "Add {command} to yours",
+    "keepHint": "Add to yours",
+    "edit": "Edit {command}",
+    "editHint": "Edit",
+    "remove": "Remove {command}",
+    "removeHint": "Remove",
+    "field": "Command",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "privacy": "Kept on this computer only. Commands that look like they hold a password, a token or a key are left out. Suggestions need shell integration.",
   "errors": {
-    "storage": "The commands of this host could not be read or changed: {detail}"
+    "storage": "The commands of this host could not be read or changed: {detail}",
+    "secret": "Not saved: this looks like it holds a password, a token or a key.",
+    "added": "You already added this command.",
+    "invalid": "Not saved: a command is one line of up to 1000 bytes."
   }
 }

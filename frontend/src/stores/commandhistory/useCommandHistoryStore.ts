@@ -1,28 +1,30 @@
 import { defineStore } from 'pinia'
 import { type Ref, ref } from 'vue'
 import type { CommandHistoryService } from '../../services/commandhistory/commandHistoryService'
+import type { SuggestedCommands } from '../../types/commandhistory/suggestedCommands'
 import type { HostId } from '../../types/hosts/host'
 
 /** The commands of each host that the window knows, which its tabs share. */
 export interface CommandHistoryState {
-  commands: Ref<Record<HostId, readonly string[]>>
-  /** The latest first. Empty until they are loaded. */
-  commandsOf(id: HostId): readonly string[]
+  commands: Ref<Record<HostId, SuggestedCommands>>
+  /** Empty until they are loaded. */
+  commandsOf(id: HostId): SuggestedCommands
   load(service: CommandHistoryService, id: HostId): Promise<void>
   /** Knows the command only once the backend kept it. */
   remember(service: CommandHistoryService, id: HostId, command: string): Promise<void>
-  forget(service: CommandHistoryService, id: HostId): Promise<void>
 }
 
+const noCommands: SuggestedCommands = { added: [], ran: [] }
+
 /**
- * The commands that the user ran on each saved host. Actions take the service, so nothing
- * here reaches the backend on its own.
+ * The commands that the user ran on each saved host or added to it. Actions take the
+ * service, so nothing here reaches the backend on its own.
  *
  * @example await useCommandHistoryStore().load(service, tab.hostId)
  */
 export const useCommandHistoryStore = defineStore('commandHistory', (): CommandHistoryState => {
-  const commands = ref<Record<HostId, readonly string[]>>({})
-  const commandsOf = (id: HostId) => commands.value[id] ?? []
+  const commands = ref<Record<HostId, SuggestedCommands>>({})
+  const commandsOf = (id: HostId) => commands.value[id] ?? noCommands
   return {
     commands,
     commandsOf,
@@ -31,11 +33,9 @@ export const useCommandHistoryStore = defineStore('commandHistory', (): CommandH
     },
     remember: async (service, id, command) => {
       if (!(await service.remember(id, command))) return
-      commands.value[id] = [command, ...commandsOf(id).filter((known) => known !== command)]
-    },
-    forget: async (service, id) => {
-      await service.forget(id)
-      commands.value[id] = []
+      const { added, ran } = commandsOf(id)
+      if (added.includes(command)) return
+      commands.value[id] = { added, ran: [command, ...ran.filter((known) => known !== command)] }
     },
   }
 })

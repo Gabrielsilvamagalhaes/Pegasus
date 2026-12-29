@@ -8,7 +8,8 @@ import './suggestion.css'
 
 /** The commands of the server that a terminal is on. */
 export interface UsedCommands {
-  latestFirst(): readonly string[]
+  /** Those that the user added, then those that ran, each with the latest first. */
+  bestFirst(): readonly string[]
   /** Told of every line that the user ran and the shell had a command for. */
   onRun(command: string): void
 }
@@ -21,6 +22,8 @@ export interface DrawnSuggestion {
   receive(): void
   /** Types the rest for the user, without running it. False when none is shown. */
   accept(): boolean
+  /** Sends a Tab to the shell for it to complete the line. False when none is shown. */
+  completeInShell(): boolean
   dispose(): void
 }
 
@@ -32,7 +35,7 @@ function restCells(rest: string, room: number): HTMLElement[] {
 }
 
 /**
- * Shows the rest of the latest command that starts with what is typed at a prompt.
+ * Shows the rest of the first command that starts with what is typed at a prompt.
  * `typedAhead` has to hear of a key first. What it does not know is not completed.
  *
  * @example const suggestion = drawSuggestion(terminal, container, { commands, typedAhead })
@@ -48,7 +51,7 @@ export function drawSuggestion(
     const [shown, pending] = [line.shown(), typedAhead.pending()]
     if (shown === null || pending === null) return { rest: '', column: 0 }
     return {
-      rest: suggestedRest(commands.latestFirst(), shown + pending),
+      rest: suggestedRest(commands.bestFirst(), shown + pending),
       column: pending.length,
     }
   }
@@ -74,6 +77,11 @@ export function drawSuggestion(
       const { rest } = current()
       if (rest) terminal.input(rest)
       return rest !== ''
+    },
+    completeInShell: () => {
+      const isShown = current().rest !== ''
+      if (isShown) terminal.input('\t')
+      return isShown
     },
     dispose: () => {
       for (const part of [...listening, line, layer]) part.dispose()

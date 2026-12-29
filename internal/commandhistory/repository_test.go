@@ -38,8 +38,8 @@ func remember(t *testing.T, history *commandhistory.Repository, id host.ID, comm
 
 func expectCommands(t *testing.T, history *commandhistory.Repository, id host.ID, want ...string) {
 	t.Helper()
-	if got, err := history.List(t.Context(), id); err != nil || !slices.Equal(got, want) {
-		t.Errorf("List() = %q, %v; want %q", got, err, want)
+	if got, err := history.List(t.Context(), id); err != nil || !slices.Equal(got.Ran, want) {
+		t.Errorf("List().Ran = %q, %v; want %q", got.Ran, err, want)
 	}
 }
 
@@ -67,8 +67,8 @@ func TestRememberDropsTheOldest(t *testing.T) {
 		remember(t, history, ids[0], fmt.Sprintf("echo %d", number))
 	}
 	got, err := history.List(t.Context(), ids[0])
-	if err != nil || len(got) != commandhistory.MaxCommands || got[len(got)-1] != "echo 2" {
-		t.Errorf("List() has %d, %v; want %d without the first two", len(got), err, commandhistory.MaxCommands)
+	if err != nil || len(got.Ran) != commandhistory.MaxCommands || got.Ran[len(got.Ran)-1] != "echo 2" {
+		t.Errorf("List() has %d, %v; want %d without the first two", len(got.Ran), err, commandhistory.MaxCommands)
 	}
 }
 
