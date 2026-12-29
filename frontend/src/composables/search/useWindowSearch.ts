@@ -55,6 +55,12 @@ function useSearchActions(): () => SearchResult[] {
       run: () => settings.open('preferences'),
     },
     {
+      key: 'appearance',
+      icon: 'gear',
+      title: t('settings.search.appearance'),
+      run: () => settings.open('appearance'),
+    },
+    {
       key: 'shortcuts',
       icon: 'gear',
       title: t('settings.search.shortcuts'),

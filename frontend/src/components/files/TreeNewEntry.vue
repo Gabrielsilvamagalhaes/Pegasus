@@ -3,8 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, useId, useTemplateRef, 
 import { useI18n } from 'vue-i18n'
 import type { EntryNaming } from '../../composables/files/useEntryNaming'
 import { useNewEntryMessage } from '../../composables/files/useNewEntryMessage'
+import { nameOf } from '../../services/files/filePath'
 import type { FolderTree, NewRow } from '../../types/files/folderTree'
-import WindowIcon from '../icons/WindowIcon.vue'
+import FileKindIcon from './FileKindIcon.vue'
 
 /** The line of the tree where the name of a new entry is typed. */
 const props = defineProps<{ row: NewRow; tree: FolderTree; naming: EntryNaming }>()
@@ -53,12 +54,7 @@ function onBlur(): void {
     :style="{ '--level': row.level - 1 }"
     @contextmenu.stop
   >
-    <WindowIcon
-      class="kind"
-      :class="{ folder: row.entry.kind === 'folder' }"
-      :name="row.entry.kind"
-      :size="15"
-    />
+    <FileKindIcon :name="nameOf(draft)" :kind="row.entry.kind" />
     <div class="field" :class="{ wrong: isWrong }">
       <input
         ref="field"
@@ -89,15 +85,6 @@ function onBlur(): void {
   height: 26px;
   /* Under the icons of the entries, which have the arrow of a folder before them. */
   padding: 0 6px 0 calc(26px + 16px * var(--level));
-}
-
-.kind {
-  flex: none;
-  color: var(--text-muted);
-}
-
-.folder {
-  color: var(--you);
 }
 
 .field {

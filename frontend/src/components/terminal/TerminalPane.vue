@@ -16,6 +16,7 @@ import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import { useTerminalPreferencesStore } from '../../stores/terminal/useTerminalPreferencesStore'
 import { useTerminalSizeStore } from '../../stores/terminal/useTerminalSizeStore'
+import { useThemeStore } from '../../stores/themes/useThemeStore'
 import type { HostId } from '../../types/hosts/host'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
@@ -26,6 +27,7 @@ const container = useTemplateRef<HTMLElement>('container')
 const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
 const preferences = useTerminalPreferencesStore()
 preferences.load(injectRequired(terminalPreferencesStorageKey))
+const themes = useThemeStore()
 const directories = useSessionDirectoryStore()
 const stream = useTerminalStream(
   injectRequired(terminalServiceKey),
@@ -55,6 +57,7 @@ onMounted(() => {
   attached = stream.attach(container.value, props.sessionId)
   attached.setFontSize(fontSize.size())
   attached.setCursor(preferences.chosen)
+  attached.setTheme(themes.shown)
   // A terminal can appear by itself, as on reconnection: never take a field's focus.
   if (document.activeElement === null || document.activeElement === document.body) focusIfMine()
 })
@@ -62,6 +65,10 @@ watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
 watch(
   () => preferences.chosen,
   (chosen) => attached?.setCursor(chosen),
+)
+watch(
+  () => themes.shown,
+  (theme) => attached?.setTheme(theme),
 )
 // After the DOM update: a hidden or inert terminal cannot take the focus.
 watch(() => props.focused, focusIfMine, { flush: 'post' })

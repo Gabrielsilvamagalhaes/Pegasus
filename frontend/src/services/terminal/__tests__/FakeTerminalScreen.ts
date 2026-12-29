@@ -1,5 +1,6 @@
 import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { TerminalSize } from '../../../types/terminal/terminal'
+import type { Theme } from '../../../types/themes/theme'
 import type { TerminalScreen } from '../terminalScreen'
 import type { ReadShortcut, TerminalShortcut } from '../terminalShortcuts'
 
@@ -13,6 +14,7 @@ export class FakeTerminalScreen implements TerminalScreen {
   selected = ''
   fontSize = 0
   cursor = ''
+  theme = ''
   focused = false
   disposed = false
   private inputListener: (typed: Uint8Array) => void = () => {}
@@ -56,6 +58,10 @@ export class FakeTerminalScreen implements TerminalScreen {
 
   setCursor(shape: string, isBlinking: boolean): void {
     this.cursor = isBlinking ? `${shape}, blinking` : shape
+  }
+
+  setTheme({ id }: Theme): void {
+    this.theme = id
   }
 
   focus(): void {

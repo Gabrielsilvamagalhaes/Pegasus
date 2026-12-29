@@ -80,7 +80,7 @@
 }
 
 :where(button.primary:hover:not(:disabled)) {
-  background: color-mix(in srgb, var(--you) 85%, white);
+  background: color-mix(in srgb, var(--you) 85%, var(--text));
 }
 
 :where(button.quiet) {

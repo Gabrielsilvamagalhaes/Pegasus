@@ -9,11 +9,13 @@ import {
 import ClaudeCodeSection from '../claudecode/ClaudeCodeSection.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import ShortcutSettings from '../shortcuts/ShortcutSettings.vue'
+import AppearanceSettings from '../themes/AppearanceSettings.vue'
 import PreferenceSettings from './PreferenceSettings.vue'
 
 const contents: Record<SettingsTab, Component> = {
   agents: ClaudeCodeSection,
   preferences: PreferenceSettings,
+  appearance: AppearanceSettings,
   shortcuts: ShortcutSettings,
 }
 

@@ -1,0 +1,69 @@
+{
+  "title": "Theme",
+  "customize": "Customize",
+  "customizeNote": "Makes a copy that is yours to change",
+  "edit": "Edit",
+  "yours": "Yours",
+  "copyNote": "Customize makes a copy of {name} that is yours to change.",
+  "ownNote": "You made this theme.",
+  "copyName": "My {name}",
+  "unnamed": "My theme",
+  "names": {
+    "pegasus": "Pegasus",
+    "pegasus-light": "Pegasus Light",
+    "dracula": "Dracula",
+    "nord": "Nord",
+    "tokyo-night": "Tokyo Night",
+    "catppuccin-mocha": "Catppuccin Mocha",
+    "gruvbox-dark": "Gruvbox Dark",
+    "solarized-light": "Solarized Light"
+  },
+  "fileIcons": {
+    "title": "File icons",
+    "material": "Material",
+    "materialNote": "An icon in color for each kind of file and folder",
+    "simple": "Simple",
+    "simpleNote": "The same line icon for every file"
+  },
+  "editor": {
+    "back": "Back to the themes",
+    "name": "Name of the theme",
+    "delete": "Delete this theme",
+    "cancel": "Cancel",
+    "save": "Save",
+    "preview": "Preview of the terminal",
+    "window": "Window",
+    "windowNote": "Borders and quieter text follow from these.",
+    "terminal": "Terminal colors",
+    "choose": "Choose a color: {name}",
+    "code": "Code of the color: {name}",
+    "low": "Hard to read: {contrast} to 1, needs {needed}",
+    "fix": "Fix"
+  },
+  "window": {
+    "surface": "Terminal background",
+    "raised": "Window background",
+    "text": "Text",
+    "you": "Your actions",
+    "agent": "Agent",
+    "danger": "Stop and failure"
+  },
+  "terminal": {
+    "black": "Black",
+    "red": "Red",
+    "green": "Green",
+    "yellow": "Yellow",
+    "blue": "Blue",
+    "magenta": "Magenta",
+    "cyan": "Cyan",
+    "white": "White",
+    "bright": "Bright",
+    "brightName": "bright {name}"
+  },
+  "remove": {
+    "title": "Delete {name}?",
+    "note": "Pegasus goes back to its own theme. This cannot be undone.",
+    "keep": "Keep",
+    "confirm": "Delete"
+  }
+}

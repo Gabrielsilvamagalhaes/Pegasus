@@ -38,14 +38,14 @@ export const hostSymbols = [
 ] as const
 export type HostSymbol = (typeof hostSymbols)[number]
 
-/** The colors a symbol can have. */
+/** The colors a symbol can have, on a dark and on a light window. */
 export const symbolTints = {
-  white: '#e8ecf4',
-  teal: '#7fd0c4',
-  green: '#9bd27a',
-  violet: '#c3a6f5',
-  pink: '#f2a0c8',
-  sand: '#d9c39a',
+  white: 'var(--text)',
+  teal: 'light-dark(#0b7480, #7fd0c4)',
+  green: 'light-dark(#3a7a1c, #9bd27a)',
+  violet: 'light-dark(#6f45c0, #c3a6f5)',
+  pink: 'light-dark(#b03075, #f2a0c8)',
+  sand: 'light-dark(#7a5f22, #d9c39a)',
 } as const
 export type SymbolTint = keyof typeof symbolTints
 

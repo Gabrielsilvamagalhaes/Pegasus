@@ -3,6 +3,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { type ITerminalOptions, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../types/terminal/commandMark'
 import type { CursorShape } from '../../types/terminal/terminalPreferences'
+import { xtermColorsOf } from '../themes/themeTones'
 import { type DrawnCommandBlocks, drawCommandBlocks } from './blocks/drawCommandBlocks'
 import { writeMarked } from './blocks/writeMarked'
 import { drawTypedAhead } from './echo/drawTypedAhead'
@@ -24,13 +25,6 @@ const terminalOptions: ITerminalOptions = {
   cursorBlink: true,
   // What is drawn behind the text shows through: see blocks/commandBlocks.css.
   allowTransparency: true,
-  theme: {
-    background: '#12161f00',
-    foreground: '#e8ecf4',
-    cursor: '#8fb6ff',
-    cursorAccent: '#12161f',
-    selectionBackground: '#525f7a99',
-  },
 }
 
 /** Falls back to the DOM renderer when WebGL is missing or its context is lost. */
@@ -131,7 +125,10 @@ const cursorStyles = {
   underline: 'underline',
 } as const satisfies Record<CursorShape, ITerminalOptions['cursorStyle']>
 
-type Appearance = Pick<TerminalScreen, 'setFontSize' | 'setCursor' | 'focus' | 'dispose'>
+type Appearance = Pick<
+  TerminalScreen,
+  'setFontSize' | 'setCursor' | 'setTheme' | 'focus' | 'dispose'
+>
 
 function controlsOf(
   terminal: Terminal,
@@ -149,6 +146,9 @@ function controlsOf(
       terminal.options.cursorBlink = isBlinking
       // For the cursor behind what was typed ahead: see echo/typedAhead.css.
       container.dataset.cursor = shape
+    },
+    setTheme: (theme) => {
+      terminal.options.theme = xtermColorsOf(theme)
     },
     focus: () => terminal.focus(),
     dispose: () => {

@@ -52,6 +52,9 @@ import { createWailsDockerService } from './docker/wailsDockerService'
 import { loadCodeMirrorKit } from './files/codemirror/loadCodeMirrorKit'
 import { editorKitKey } from './files/editorKit'
 import { filesServiceKey } from './files/filesService'
+import { fileIconSetKey } from './files/icons/fileIconSet'
+import { createLocalFileIconStorage, fileIconStorageKey } from './files/icons/fileIconStorage'
+import { loadMaterialIcons } from './files/icons/loadMaterialIcons'
 import { createWailsFilesService } from './files/wailsFilesService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
@@ -96,6 +99,7 @@ import { terminalScreenKey } from './terminal/terminalScreen'
 import { terminalServiceKey } from './terminal/terminalService'
 import { createWailsTerminalService } from './terminal/wailsTerminalService'
 import { openXtermScreen } from './terminal/xtermScreen'
+import { createLocalThemeStorage, themeStorageKey } from './themes/themeStorage'
 import { updateServiceKey } from './update/updateService'
 import { createWailsUpdateService } from './update/wailsUpdateService'
 import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
@@ -119,6 +123,9 @@ export function provideServices(app: App): void {
   app.provide(hostImportServiceKey, createWailsHostImportService(hostImportBindings))
   app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))
   app.provide(editorKitKey, loadCodeMirrorKit)
+  app.provide(fileIconSetKey, loadMaterialIcons)
+  app.provide(fileIconStorageKey, createLocalFileIconStorage(window.localStorage))
+  app.provide(themeStorageKey, createLocalThemeStorage(window.localStorage))
   app.provide(editorShareStorageKey, createLocalEditorShareStorage(window.localStorage))
   app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))

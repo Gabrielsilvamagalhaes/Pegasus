@@ -23,7 +23,7 @@ const state = computed(() => (props.working ? 'working' : props.condition))
 }
 
 .running {
-  background: #8bd49c;
+  background: var(--success);
 }
 
 .stopped {
