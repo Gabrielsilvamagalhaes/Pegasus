@@ -1,0 +1,96 @@
+import type { HostId } from '../hosts/host'
+import type { TerminalSessionId } from '../terminal/terminal'
+
+/** Identifies a chat. The backend creates it. */
+export type ChatId = string
+
+/** What a line of a chat is. ItemKind in internal/chat. */
+export const chatItemKinds = ['user', 'agent', 'command', 'tool'] as const
+export type ChatItemKind = (typeof chatItemKinds)[number]
+
+/** How far a line is. ItemState in internal/chat, which explains each. */
+export const chatItemStates = [
+  'running',
+  'done',
+  'still_running',
+  'denied',
+  'unanswered',
+  'taken_over',
+  'failed',
+  'unfinished',
+] as const
+export type ChatItemState = (typeof chatItemStates)[number]
+
+/** Whose turn it is. Turn in internal/chat. */
+export const chatTurns = ['idle', 'working', 'retrying', 'stopping'] as const
+export type ChatTurn = (typeof chatTurns)[number]
+
+/** Why an answer ended early. Each has a text under `chat.failures`. */
+export const chatFailureKinds = [
+  'stopped',
+  'signed_out',
+  'limit_reached',
+  'offline',
+  'overloaded',
+  'not_connected',
+  'foreign_tool',
+  'forgotten',
+  'ended',
+  'other',
+] as const
+export type ChatFailureKind = (typeof chatFailureKinds)[number]
+
+/** One line of a chat. `position` counts from 0 and identifies it. */
+export interface ChatItem {
+  position: number
+  kind: ChatItemKind
+  state: ChatItemState
+  /** What was said, the command, or the file of a transfer. */
+  text: string
+  /** The name of the tool, such as `run_command`. */
+  tool: string
+  /** The terminal it is about, or empty. */
+  sessionId: TerminalSessionId
+  /** Null until the command completed. */
+  exitCode: number | null
+}
+
+/** `detail` is what Claude Code said about it, or empty. */
+export interface ChatFailure {
+  kind: ChatFailureKind
+  detail: string
+}
+
+/** The open chat. `revision` grows with every change. */
+export interface ChatSnapshot {
+  revision: number
+  id: ChatId
+  title: string
+  turn: ChatTurn
+  failure: ChatFailure | null
+  items: readonly ChatItem[]
+}
+
+/** What is new in the open chat: `items` has only the lines that changed. */
+export interface ChatChange extends ChatSnapshot {
+  /** Text to add to the line at `position`. */
+  growth: { position: number; text: string } | null
+}
+
+/** A chat in the list of earlier ones. */
+export interface ChatSummary {
+  id: ChatId
+  title: string
+  /** When the user last wrote in it, in milliseconds since 1970. */
+  updatedAt: number
+}
+
+/** What the user sends. `hostId` is empty when no tab is chosen. */
+export interface ChatMessage {
+  text: string
+  hostId: HostId
+  directory: string
+}
+
+/** Whether the user is signed in to Claude Code. SignIn in internal/claudecode. */
+export type ClaudeSignIn = 'signed_in' | 'signed_out' | 'unknown'

@@ -1,0 +1,111 @@
+import type {
+  ChatChange,
+  ChatId,
+  ChatItem,
+  ChatMessage,
+  ChatSnapshot,
+  ChatSummary,
+  ClaudeSignIn,
+} from '../../../types/chat/chat'
+import type { Unsubscribe } from '../../terminal/terminalService'
+import type { ChatService } from '../chatService'
+
+/** A line of a chat, by default something the agent said. */
+export function chatItem(over: Partial<ChatItem> = {}): ChatItem {
+  return {
+    position: 0,
+    kind: 'agent',
+    state: 'done',
+    text: '',
+    tool: '',
+    sessionId: '',
+    exitCode: null,
+    ...over,
+  }
+}
+
+/** An empty chat, overridable field by field. */
+export function chatSnapshot(over: Partial<ChatSnapshot> = {}): ChatSnapshot {
+  return { revision: 1, id: 'chat-1', title: '', turn: 'idle', failure: null, items: [], ...over }
+}
+
+/**
+ * Keeps one chat in memory and lets a test play the agent with `change`. Set `error` to
+ * make the next calls that can fail reject with it.
+ */
+export class FakeChatService implements ChatService {
+  error: Error | null = null
+  signedIn: ClaudeSignIn = 'signed_in'
+  summaries: ChatSummary[] = []
+  readonly sent: ChatMessage[] = []
+  readonly calls: string[] = []
+  readonly listeners = new Set<(change: ChatChange) => void>()
+
+  constructor(public chat: ChatSnapshot = chatSnapshot()) {}
+
+  async current(): Promise<ChatSnapshot> {
+    return this.chat
+  }
+
+  onChanged(listener: (change: ChatChange) => void): Unsubscribe {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  async signIn(): Promise<ClaudeSignIn> {
+    this.calls.push('signIn')
+    return this.signedIn
+  }
+
+  async send(message: ChatMessage): Promise<void> {
+    if (this.error) throw this.error
+    this.sent.push(message)
+    const position = this.chat.items.length
+    this.change({ turn: 'working', failure: null }, [
+      chatItem({ position, kind: 'user', text: message.text }),
+    ])
+  }
+
+  async stop(): Promise<void> {
+    this.calls.push('stop')
+  }
+
+  async startNew(): Promise<ChatSnapshot> {
+    this.calls.push('startNew')
+    return this.replace(chatSnapshot({ id: `${this.chat.id}+` }))
+  }
+
+  async earlier(): Promise<ChatSummary[]> {
+    if (this.error) throw this.error
+    return this.summaries
+  }
+
+  async open(id: ChatId): Promise<ChatSnapshot> {
+    if (this.error) throw this.error
+    this.calls.push(`open ${id}`)
+    return this.replace(chatSnapshot({ id, title: id }))
+  }
+
+  async remove(id: ChatId): Promise<ChatSnapshot> {
+    if (this.error) throw this.error
+    this.calls.push(`remove ${id}`)
+    this.summaries = this.summaries.filter((summary) => summary.id !== id)
+    return this.chat
+  }
+
+  /** Changes the open chat and tells the listeners. `items` replace or add lines. */
+  change(over: Partial<ChatChange>, items: ChatItem[] = []): void {
+    const { growth = null, ...rest } = over
+    const all = [...this.chat.items]
+    for (const item of items) all[item.position] = item
+    const grown = growth && all[growth.position]
+    if (grown) all[growth.position] = { ...grown, text: grown.text + growth.text }
+    this.chat = { ...this.chat, ...rest, revision: this.chat.revision + 1, items: all }
+    for (const listener of this.listeners) listener({ ...this.chat, items, growth })
+  }
+
+  private replace(chat: ChatSnapshot): ChatSnapshot {
+    this.chat = { ...chat, revision: this.chat.revision + 1 }
+    return this.chat
+  }
+}

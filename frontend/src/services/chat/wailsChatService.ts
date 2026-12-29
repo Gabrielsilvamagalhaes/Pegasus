@@ -1,0 +1,98 @@
+import {
+  type ChatChange,
+  type ChatFailure,
+  type ChatId,
+  type ChatItem,
+  type ChatMessage,
+  type ChatSnapshot,
+  type ChatSummary,
+  type ClaudeSignIn,
+  chatFailureKinds,
+  chatItemKinds,
+  chatItemStates,
+  chatTurns,
+} from '../../types/chat/chat'
+import type { ChatService } from './chatService'
+
+/** As the backend sends them: the generated types are wider than ours. */
+export type SentChatItem = Omit<ChatItem, 'kind' | 'state' | 'exitCode'> & {
+  kind: string
+  state: string
+  exitCode?: number | null
+}
+export type SentChatSnapshot = Omit<ChatSnapshot, 'turn' | 'failure' | 'items'> & {
+  turn: string
+  failure: { kind: string; detail: string } | null
+  items: SentChatItem[] | null
+}
+export type SentChatChange = SentChatSnapshot & Pick<ChatChange, 'growth'>
+
+/** The functions Wails generates for ChatService in internal/app. */
+export interface ChatBindings {
+  CurrentChat(): PromiseLike<SentChatSnapshot>
+  ChatSignIn(): PromiseLike<string>
+  SendChatMessage(message: ChatMessage): PromiseLike<void>
+  StopChatAnswer(): PromiseLike<void>
+  StartNewChat(): PromiseLike<SentChatSnapshot>
+  EarlierChats(): PromiseLike<ChatSummary[] | null>
+  OpenEarlierChat(id: ChatId): PromiseLike<SentChatSnapshot>
+  DeleteChat(id: ChatId): PromiseLike<SentChatSnapshot>
+}
+
+/** The part of the Wails event API this service uses. */
+export interface ChatEventSource {
+  On(name: 'chat:changed', listener: (event: { data: SentChatChange }) => void): () => void
+}
+
+/** A value this version does not know becomes the one that promises the least. */
+function known<Value extends string>(values: readonly Value[], sent: string, other: Value): Value {
+  return values.find((value) => value === sent) ?? other
+}
+
+function readItem(sent: SentChatItem): ChatItem {
+  return {
+    ...sent,
+    kind: known(chatItemKinds, sent.kind, 'tool'),
+    state: known(chatItemStates, sent.state, 'unfinished'),
+    exitCode: sent.exitCode ?? null,
+  }
+}
+
+function readFailure(sent: SentChatSnapshot['failure']): ChatFailure | null {
+  return sent && { kind: known(chatFailureKinds, sent.kind, 'other'), detail: sent.detail }
+}
+
+function readSnapshot<Sent extends SentChatSnapshot>(sent: Sent) {
+  return {
+    ...sent,
+    turn: known(chatTurns, sent.turn, 'idle'),
+    failure: readFailure(sent.failure),
+    items: (sent.items ?? []).map(readItem),
+  }
+}
+
+function readSignIn(sent: string): ClaudeSignIn {
+  return known(['signed_in', 'signed_out', 'unknown'], sent, 'unknown')
+}
+
+/**
+ * Creates the ChatService that talks to the Go backend.
+ *
+ * @example createWailsChatService(chatBindings, Events)
+ */
+export function createWailsChatService(
+  bindings: ChatBindings,
+  events: ChatEventSource,
+): ChatService {
+  return {
+    current: async () => readSnapshot(await bindings.CurrentChat()),
+    onChanged: (listener) => events.On('chat:changed', ({ data }) => listener(readSnapshot(data))),
+    signIn: async () => readSignIn(await bindings.ChatSignIn()),
+    send: async (message) => bindings.SendChatMessage(message),
+    stop: async () => bindings.StopChatAnswer(),
+    startNew: async () => readSnapshot(await bindings.StartNewChat()),
+    earlier: async () => (await bindings.EarlierChats()) ?? [],
+    open: async (id) => readSnapshot(await bindings.OpenEarlierChat(id)),
+    remove: async (id) => readSnapshot(await bindings.DeleteChat(id)),
+  }
+}
