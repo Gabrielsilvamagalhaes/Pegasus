@@ -35,6 +35,7 @@ function onHandleDoubleClick(): void {
     :aria-label="t('chat.title')"
     :style="{ '--chat-width': `${chat.width}px` }"
   >
+    <!-- A drag marks no text: the selection would begin with mousedown. -->
     <!-- biome-ignore lint/a11y/useSemanticElements: an hr cannot be moved -->
     <div
       class="handle"
@@ -46,6 +47,7 @@ function onHandleDoubleClick(): void {
       :aria-valuemin="chatWidths.narrowest"
       :aria-valuemax="chatWidths.widest"
       :title="t('chat.width')"
+      @mousedown.prevent
       @pointerdown="onHandleDown"
       @pointermove="onHandleMove"
       @pointerup="onHandleUp"
@@ -101,11 +103,6 @@ function onHandleDoubleClick(): void {
 
 .handle:focus-visible {
   outline: none;
-}
-
-/* A drag marks no text. */
-.dragging {
-  user-select: none;
 }
 
 /* Over the terminal, which would get too narrow beside it. */

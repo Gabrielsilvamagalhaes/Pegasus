@@ -34,6 +34,12 @@ test('dragging the edge to the left makes the chat wider, and that is remembered
   expect(width()).toBe(String(chatWidths.usual + 100))
 })
 
+test('dragging the edge marks no text in the window', () => {
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+  mountFrame().handle.element.dispatchEvent(press)
+  expect(press.defaultPrevented).toBe(true)
+})
+
 test('the chat gets neither too narrow nor too wide', async () => {
   const { handle, width } = mountFrame()
   await handle.trigger('pointerdown', { button: 0, clientX: 700, pointerId: 1 })
