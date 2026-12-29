@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
 
@@ -26,6 +28,19 @@ func (d *sudoDesk) send(t *testing.T, text, keys string) *mcpsdk.CallToolResult 
 	})
 	check(t, err)
 	return result
+}
+
+// startSend is send for a call that has to wait for the user, or for the command.
+func (d *sudoDesk) startSend(t *testing.T, text, keys string) <-chan *mcpsdk.CallToolResult {
+	t.Helper()
+	results := make(chan *mcpsdk.CallToolResult, 1)
+	go func() {
+		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
+			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: keys},
+		})
+		results <- result
+	}()
+	return results
 }
 
 // statusOf is empty for a call that failed.
@@ -138,49 +153,100 @@ func TestSudoThatEndsBeforeThePasswordLeavesTheAgentNothingToRead(t *testing.T) 
 	})
 }
 
-// quietly opens a session whose commands count as waiting soon.
-func (d *sudoDesk) quietly(t *testing.T) *sudoDesk {
-	t.Helper()
-	d.sessions.WithCommandLimits(session.CommandLimits{Quiet: 700 * time.Millisecond})
-	d.open(t, d.hostID)
-	return d
+// quietDesk is a sudoDesk whose commands fall silent only when the test says so.
+//
+// With a short CommandLimits.Quiet on the clock of the system, the call returned whenever the
+// server took longer than that to have sudo ask, to check the password or to start a shell,
+// and the test went on before the question was there.
+type quietDesk struct {
+	*sudoDesk
+	clock *sessiontest.FakeCommandClock
 }
 
-// asksUnderSudo runs a command that then waits with the last line shown.
-func (d *sudoDesk) asksUnderSudo(t *testing.T, command, lastLine string) {
+// quietly opens a session with a clock that stands still.
+func (d *sudoDesk) quietly(t *testing.T) *quietDesk {
 	t.Helper()
-	if output := d.output(t, d.approve(t, command)); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, lastLine) {
-		t.Fatalf("run_command = %+v, want it waiting at %q", output, lastLine)
+	desk := &quietDesk{sudoDesk: d, clock: &sessiontest.FakeCommandClock{}}
+	d.sessions.WithCommandClock(desk.clock)
+	d.open(t, d.hostID)
+	return desk
+}
+
+// expectWaiting has the command fall silent with the last line shown, and wants the call to
+// say that it may wait.
+func (d *quietDesk) expectWaiting(t *testing.T, results <-chan *mcpsdk.CallToolResult, lastLine string) {
+	t.Helper()
+	d.awaitLastLine(t, lastLine)
+	d.fallSilent(t, results)
+	if output := d.output(t, results); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, lastLine) {
+		t.Fatalf("the call returned %+v, want the command waiting at %q", output, lastLine)
 	}
 }
 
-// answers sends a line that the user approves.
-func (d *sudoDesk) answers(t *testing.T, text string) *mcpsdk.CallToolResult {
+// awaitLastLine asks the agent, which reads nothing of a shell under sudo before Pegasus
+// knows that sudo read the password.
+func (d *quietDesk) awaitLastLine(t *testing.T, lastLine string) {
 	t.Helper()
-	_, result := d.decides(t, text, "enter", approval.Approved)
-	return result
+	check(t, WaitFor(t.Context(), fmt.Sprintf("the command to wait at %q", lastLine), func(context.Context) error {
+		output := mcp.RunCommandOutput{}
+		failure := d.call(t, mcp.RunCommandOutputName, mcp.ReadCommandInput{SessionID: d.id}, &output)
+		if output.Status != mcp.StatusRunning || !strings.HasSuffix(output.Output, lastLine) {
+			return fmt.Errorf("got %+v %s", output, failure)
+		}
+		return nil
+	}))
+}
+
+// fallSilent lets time pass until the call returned. Once is not enough: the session reads
+// the clock and sets its alarm in two steps.
+func (d *quietDesk) fallSilent(t *testing.T, results <-chan *mcpsdk.CallToolResult) {
+	t.Helper()
+	check(t, WaitFor(t.Context(), "the call to return", func(context.Context) error {
+		d.clock.Advance(time.Minute)
+		if len(results) == 0 {
+			return errors.New("it still waits")
+		}
+		return nil
+	}))
+}
+
+// answers sends a line that the user approves.
+func (d *sudoDesk) answers(t *testing.T, text string) <-chan *mcpsdk.CallToolResult {
+	t.Helper()
+	_, results := d.decides(t, text, "enter", approval.Approved)
+	return results
 }
 
 // decides sends an input that the user is asked about.
-func (d *sudoDesk) decides(t *testing.T, text, keys string, verdict approval.Verdict) (approval.Pending, *mcpsdk.CallToolResult) {
+func (d *sudoDesk) decides(t *testing.T, text, keys string, verdict approval.Verdict) (approval.Pending, <-chan *mcpsdk.CallToolResult) {
 	t.Helper()
-	results := make(chan *mcpsdk.CallToolResult, 1)
-	go func() {
-		result, _ := d.agent.CallTool(t.Context(), &mcpsdk.CallToolParams{
-			Name: string(mcp.SendInputName), Arguments: mcp.SendInputInput{SessionID: d.id, Text: text, Keys: keys},
-		})
-		results <- result
-	}()
-	asked := receiveWithin(t, d.asked)
+	results := d.startSend(t, text, keys)
+	asked := d.awaitQuestion(t, results)
 	if asked.Kind != approval.InputKind {
 		t.Errorf("asked %+v, want an input", asked)
 	}
 	check(t, d.queue.Answer(asked.ID, approval.Decision{Verdict: verdict}))
-	return asked, receiveWithin(t, results)
+	return asked, results
 }
 
-func (d *sudoDesk) expectOutput(t *testing.T, result *mcpsdk.CallToolResult, want string) {
+// awaitQuestion tells what a call returned that asked nothing.
+func (d *sudoDesk) awaitQuestion(t *testing.T, results <-chan *mcpsdk.CallToolResult) approval.Pending {
 	t.Helper()
+	select {
+	case asked := <-d.asked:
+		return asked
+	case result := <-results:
+		encoded, _ := json.Marshal(result)
+		t.Fatalf("the call returned %s, want the user asked first", encoded)
+	case <-time.After(waitLimit):
+		t.Fatal("the user was not asked in time")
+	}
+	return approval.Pending{}
+}
+
+func (d *sudoDesk) expectOutput(t *testing.T, results <-chan *mcpsdk.CallToolResult, want string) {
+	t.Helper()
+	result := receiveWithin(t, results)
 	fields, _ := result.StructuredContent.(map[string]any)
 	if output, _ := fields["output"].(string); statusOf(result) != mcp.StatusCompleted || !strings.Contains(output+"\n", want+"\n") {
 		t.Errorf("send_input = %v %v, want it completed with %q", fields, result.Content, want)
@@ -192,9 +258,9 @@ func (d *sudoDesk) expectOutput(t *testing.T, result *mcpsdk.CallToolResult, wan
 func TestSendInputAnswersAProgramUnderSudo(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
-		desk.asksUnderSudo(t, `sudo sh -c 'printf "continue? [Y/n] "; read a; echo "going on: $a"; id -un'`, "continue? [Y/n] ")
+		desk.expectWaiting(t, desk.approve(t, `sudo sh -c 'printf "continue? [Y/n] "; read a; echo "going on: $a"; id -un'`), "continue? [Y/n] ")
 		desk.expectOutput(t, desk.answers(t, "y"), "continue? [Y/n] y\ngoing on: y\nroot")
-		desk.asksUnderSudo(t, `sudo sh -c 'echo "Press ENTER"; read a; echo done'`, "ENTER")
+		desk.expectWaiting(t, desk.approve(t, `sudo sh -c 'echo "Press ENTER"; read a; echo done'`), "ENTER")
 		desk.expectOutput(t, desk.answers(t, ""), "\ndone")
 	})
 }
@@ -203,8 +269,8 @@ func TestSendInputAnswersNoQuestionForASecretUnderSudo(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
 		const question = `sudo bash -c 'printf "Favourite colour: "; read -rs a; echo; echo "got <$a>"'`
-		desk.asksUnderSudo(t, question, "colour: ")
-		if cut := desk.answers(t, "hunter2"); statusOf(cut) != mcp.StatusFirstKeyTyped {
+		desk.expectWaiting(t, desk.approve(t, question), "colour: ")
+		if cut := receiveWithin(t, desk.answers(t, "hunter2")); statusOf(cut) != mcp.StatusFirstKeyTyped {
 			t.Errorf("send_input = %v, want it to end after the first key", cut.StructuredContent)
 		}
 		// Nothing of the input is left in the line of the user.
@@ -218,8 +284,8 @@ func TestSendInputAnswersNoQuestionForASecretUnderSudo(t *testing.T) {
 func TestSendInputTellsOfTheKeyThatAProgramUnderSudoTook(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk, applied := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t), "/tmp/applied-"+user
-		desk.asksUnderSudo(t, `sudo bash -c 'printf "q applies: "; read -rsn1 k; [ "$k" = q ] && touch `+applied+`'`, "applies: ")
-		cut := desk.answers(t, "quit")
+		desk.expectWaiting(t, desk.approve(t, `sudo bash -c 'printf "q applies: "; read -rsn1 k; [ "$k" = q ] && touch `+applied+`'`), "applies: ")
+		cut := receiveWithin(t, desk.answers(t, "quit"))
 		notice, _ := cut.StructuredContent.(map[string]any)["notice"].(string)
 		if statusOf(cut) != mcp.StatusFirstKeyTyped || !strings.Contains(notice, `Only the first key was typed: "q".`) {
 			t.Errorf("send_input = %v, want the key that was typed", cut.StructuredContent)
@@ -238,60 +304,71 @@ func TestSendInputSaysThatItCanRunAsRootWhileSudoIsUnlocked(t *testing.T) {
 		// Without a line in between, the prompt of sudo is still what the screen asks.
 		results := desk.approve(t, "sudo true; echo ready; sh")
 		desk.typesSudoPassword(t)
-		if output := desk.output(t, results); output.Status != mcp.StatusMaybeWaiting || !strings.HasSuffix(output.Output, "$ ") {
-			t.Fatalf("run_command = %+v, want the shell waiting", output)
-		}
-		desk.expectAsRoot(t, "sud", "ctrl+d", approval.Approved)
+		desk.expectWaiting(t, results, "$ ")
+		desk.expectWaiting(t, desk.expectAsRoot(t, "sud", "ctrl+d", approval.Approved), "$ sud")
 		if refused := desk.send(t, "o -n id -un", "enter"); !refused.IsError || len(desk.asked) != 0 {
 			t.Errorf("send_input = %+v, want the whole line refused", refused)
 		}
-		_ = desk.send(t, "", "ctrl+c") // drops the half
+		desk.expectWaiting(t, desk.startSend(t, "", "ctrl+c"), "\n$ ") // drops the half
 		// What the warning is about.
-		desk.expectAsRoot(t, "sh "+script, "enter", approval.Approved)
+		desk.expectWaiting(t, desk.expectAsRoot(t, "sh "+script, "enter", approval.Approved), "$ sh "+script+"\n$ ")
 		if owner := server.Exec(t.Context(), t, "stat", "-c", "%U", ran); owner != "root" {
 			t.Errorf("the script ran as %q, want root", owner)
 		}
 		server.Exec(t.Context(), t, "rm", ran)
-		desk.expectAsRoot(t, "sh "+script, "enter", approval.Denied)
+		receiveWithin(t, desk.expectAsRoot(t, "sh "+script, "enter", approval.Denied))
 		server.Exec(t.Context(), t, "test", "!", "-e", ran)
 	})
 }
 
-func (d *sudoDesk) expectAsRoot(t *testing.T, text, keys string, verdict approval.Verdict) {
+func (d *sudoDesk) expectAsRoot(t *testing.T, text, keys string, verdict approval.Verdict) <-chan *mcpsdk.CallToolResult {
 	t.Helper()
-	asked, _ := d.decides(t, text, keys, verdict)
+	asked, results := d.decides(t, text, keys, verdict)
 	if asked.Reason != approval.InputSudoUnlocked || asked.NoAlways == nil {
 		t.Errorf("asked %+v, want the warning about root", asked.Request)
 	}
+	return results
+}
+
+// startShell runs a shell in the shell, which the user is asked about.
+func (d *quietDesk) startShell(t *testing.T, command string) <-chan *mcpsdk.CallToolResult {
+	t.Helper()
+	results := d.startRun(t, command)
+	asked := receiveWithin(t, d.asked)
+	check(t, d.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
+	return results
 }
 
 // A line editor shows every letter by itself, with the echo of the terminal off.
 func TestSendInputReachesAShellInTheShell(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
-		for _, command := range []string{"bash --norc", "zsh -f", "sudo bash --norc"} {
-			results := desk.startRun(t, command)
-			asked := receiveWithin(t, desk.asked)
-			check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
-			if output := desk.output(t, results); output.Status != mcp.StatusMaybeWaiting {
-				t.Fatalf("%s: run_command = %+v, want it waiting", command, output)
-			}
+		for _, shell := range []struct{ command, prompt string }{
+			{"bash --norc", "$ "}, {"zsh -f", "% "}, {"sudo bash --norc", "# "},
+		} {
+			desk.expectWaiting(t, desk.startShell(t, shell.command), shell.prompt)
 			if refused := desk.send(t, "sudo -n id -un", "enter"); !refused.IsError || len(desk.asked) != 0 {
-				t.Errorf("%s: send_input = %+v, want sudo refused", command, refused)
+				t.Errorf("%s: send_input = %+v, want sudo refused", shell.command, refused)
 			}
 			desk.expectOutput(t, desk.answers(t, "echo nested; exit"), "\nnested")
 		}
 	})
 }
 
+// Under load the test above went on while Pegasus still followed the password of sudo. The
+// delay makes the server that slow every time.
+func TestSendInputReachesARootShellOfASlowServer(t *testing.T) {
+	server := Start(t.Context(), t)
+	desk := newSudoDesk(t, server.behindSlowNetwork(t, 300*time.Millisecond), SudoUser, vault.Secret(TestPassword)).quietly(t)
+	desk.expectWaiting(t, desk.startShell(t, "sudo bash --norc"), "# ")
+	desk.expectOutput(t, desk.answers(t, "echo nested; exit"), "\nnested")
+}
+
 func TestSendInputIsRefusedInAShellThatReadsASecret(t *testing.T) {
 	inBashAndZshWithSudo(t, func(t *testing.T, server *Server, user string) {
 		desk := newSudoDesk(t, server, user, vault.Secret(TestPassword)).quietly(t)
-		results := desk.startRun(t, "bash --norc")
-		asked := receiveWithin(t, desk.asked)
-		check(t, desk.queue.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}))
-		receiveWithin(t, results)
-		_ = desk.answers(t, "read -rs a")
+		desk.expectWaiting(t, desk.startShell(t, "bash --norc"), "$ ")
+		desk.expectWaiting(t, desk.answers(t, "read -rs a"), "$ read -rs a")
 		if refused := desk.send(t, "hunter2", "enter"); !refused.IsError || len(desk.asked) != 0 {
 			t.Errorf("send_input = %+v, want it refused", refused)
 		}
