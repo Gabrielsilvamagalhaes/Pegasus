@@ -65,6 +65,7 @@ const directory = computed(() =>
 
 <style scoped>
 .bar {
+  container: session-bar / inline-size;
   display: flex;
   flex: none;
   gap: 4px 6px;
@@ -111,9 +112,16 @@ const directory = computed(() =>
   flex: 1;
 }
 
-/* The tab says it too. The width of narrowWindow in useSidebarStore.ts. */
-@media (max-width: 760px) {
+/* The chat makes the bar narrow, and so does the window. The tab names the folder too,
+   and Ctrl with plus or minus changes the font. */
+@container session-bar (max-width: 620px) {
   .directory {
+    display: none;
+  }
+}
+
+@container session-bar (max-width: 440px) {
+  .bar :deep([name^="font-"]) {
     display: none;
   }
 }
