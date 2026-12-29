@@ -2,7 +2,10 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net"
+	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -70,7 +73,7 @@ func composeDependencies(wails *application.App, version string) dependencies {
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts = ssh.NewKnownHostStore(database)
 	deps.hostKeyPrompt = newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
-	dialer := newSSHDialer(ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt))
+	dialer := newSSHDialer(ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt).AlsoTrusting(userKnownHosts()))
 	deps.registry = session.NewRegistry(dialer, deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
@@ -126,8 +129,8 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(composeTerminalService(deps)),
 		application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
-		application.NewService(composeBridgeService(deps)),
-		application.NewService(deps.forwards), application.NewService(deps.files),
+		application.NewService(NewHostImportService(userSSHConfig(), deps.hosts)),
+		application.NewService(composeBridgeService(deps)), application.NewService(deps.forwards), application.NewService(deps.files),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
@@ -181,6 +184,22 @@ func registerEvents() {
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
 	application.RegisterEvent[application.Void](updateChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
+}
+
+// userKnownHosts holds the keys the user confirmed with ssh (issue #31).
+func userKnownHosts() ssh.UserKnownHosts {
+	return ssh.NewUserKnownHostsFile(filepath.Join(openSSHFolder(), "known_hosts"))
+}
+
+// openSSHFolder is where OpenSSH keeps the files of the user. Without a home
+// folder it names one that is not there.
+func openSSHFolder() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		slog.Warn("home_directory_unknown", "error", err.Error())
+		return filepath.Join(string(filepath.Separator), "nonexistent", ".ssh")
+	}
+	return filepath.Join(home, ".ssh")
 }
 
 func newSSHDialer(verifier ssh.HostKeyVerifier) *ssh.Dialer {

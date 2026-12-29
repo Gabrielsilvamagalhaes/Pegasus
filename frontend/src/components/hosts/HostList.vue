@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, shallowRef } from 'vue'
+import { computed, inject, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAllowedHosts } from '../../composables/agentaccess/useAllowedHosts'
 import { useFailureText } from '../../composables/useFailureText'
@@ -8,6 +8,7 @@ import { hostServiceKey } from '../../services/hosts/hostService'
 import { injectRequired } from '../../services/injectRequired'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import type { HostId } from '../../types/hosts/host'
+import HostImportDialog from '../hostimport/HostImportDialog.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import HostFilter from './HostFilter.vue'
 import HostListItem from './HostListItem.vue'
@@ -19,6 +20,7 @@ const store = useHostStore()
 // Optional, as in AgentAccessSection.vue: without it no host is marked.
 const access = inject(agentAccessServiceKey, null)
 const allowed = access ? useAllowedHosts(access) : shallowRef<ReadonlySet<HostId>>(new Set())
+const isImporting = ref(false)
 
 const failureText = computed(() => (store.failure ? textOf(store.failure) : ''))
 const emptyText = computed(() => {
@@ -33,6 +35,16 @@ onMounted(() => store.load(service))
   <nav class="hosts" :aria-label="t('hosts.list.title')">
     <div class="heading">
       <h2>{{ t('hosts.list.title') }}</h2>
+      <button
+        type="button"
+        class="icon import"
+        name="open-import"
+        :aria-label="t('hostimport.open')"
+        :title="t('hostimport.open')"
+        @click="isImporting = true"
+      >
+        <WindowIcon name="download" :size="17" />
+      </button>
       <button
         type="button"
         class="icon"
@@ -59,6 +71,7 @@ onMounted(() => store.load(service))
         @delete="store.remove(service, host.id)"
       />
     </ul>
+    <HostImportDialog v-model:open="isImporting" @imported="store.load(service)" />
   </nav>
 </template>
 
@@ -75,8 +88,11 @@ onMounted(() => store.load(service))
 .heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   padding: 0 4px 0 12px;
+}
+
+.import {
+  margin-left: auto;
 }
 
 h2 {

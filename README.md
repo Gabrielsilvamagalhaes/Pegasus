@@ -15,8 +15,12 @@ As an SSH client:
   which each saved host can turn off.
 - Logs in with a password or a private key file. Passwords and passphrases are saved in the system
   keyring or asked for on each connection, never written to a file. The key file is not copied.
+- Imports hosts from `~/.ssh/config`: name, address, port, user and key file. It follows `Include` and
+  the defaults of `Host *`, and leaves out what stands under a `Match` other than `Match all`. It cannot
+  connect through a proxy, and marks the hosts that need one.
 - Asks you to confirm the host key of a server it does not know, and blocks the connection when a
-  stored key changes.
+  stored key changes. A key that you already confirmed with `ssh`, in `~/.ssh/known_hosts`, is trusted
+  without a question, and a server that presents another key than that file has is blocked.
 - Forwards local ports, on `127.0.0.1`, while a session to the host is connected.
 - Shows the files of the server in the sidebar and opens text files of up to 2 MB in an editor over the
   terminal. It works over the session you have, with the permissions of your login and without `sudo`.
