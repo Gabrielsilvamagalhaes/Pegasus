@@ -1,12 +1,16 @@
 import type { IDisposable, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../../types/terminal/commandMark'
-import { BufferPlace, placeOfCursor, watchErasures } from './bufferPlaces'
+import { BufferPlace, cursorNow, PlaceBelow, placeOfCursor, watchErasures } from './bufferPlaces'
 import {
   blocksAfterErasure,
   blocksAfterMark,
+  blocksAfterNestedLine,
+  blocksAtNestedPrompt,
   blocksInScrollback,
   type CommandBlock,
+  type LinePlace,
   lastPlaceLine,
+  mayGetNestedPrompt,
   placesOf,
 } from './commandBlocks'
 
@@ -39,6 +43,29 @@ export class TrackedBlocks {
     const cursor = placeOfCursor(this.terminal)
     if (cursor) this.places.add(cursor.place)
     this.change(blocksInScrollback(blocksAfterMark(this.blocks, mark, cursor)))
+  }
+
+  /** Tells whether a prompt where the cursor is can be one of a nested shell. */
+  get awaitsNestedPrompt(): boolean {
+    return mayGetNestedPrompt(this.blocks, cursorNow(this.terminal).place.line)
+  }
+
+  /** Takes in a prompt of a nested shell, `column` cells into the line of the cursor. */
+  noteNestedPrompt(column: number): void {
+    if (!this.awaitsNestedPrompt) return
+    this.settle()
+    const cursor = placeOfCursor(this.terminal)
+    if (!cursor) return
+    this.places.add(cursor.place)
+    this.change(blocksAtNestedPrompt(this.blocks, { place: cursor.place, column }))
+  }
+
+  /** Takes in that the user pressed Enter, which only counts at such a prompt. */
+  noteNestedLine(): void {
+    const { line } = cursorNow(this.terminal).place
+    const outputBelow = (top: LinePlace) => new PlaceBelow(this.terminal, top)
+    const next = blocksAfterNestedLine(this.blocks, line, outputBelow)
+    if (next !== this.blocks) this.change(next)
   }
 
   /** Is for between two pieces of output, when no mark came for long. */

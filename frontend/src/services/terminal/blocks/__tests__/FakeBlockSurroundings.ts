@@ -5,6 +5,7 @@ import type { BlockSurroundings } from '../drawCommandBlocks'
 export const fakeBlockTexts: BlockTexts = {
   agent: 'Agent',
   copyOutput: 'Copy output',
+  copySoFar: 'Copy so far',
   copied: 'Copied',
   copyFailed: 'Could not copy',
   exitCode: (code) => `Exit code ${code}`,

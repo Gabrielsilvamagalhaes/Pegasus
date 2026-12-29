@@ -1,4 +1,4 @@
-import { type CommandBlock, hasOutput, isFailedBlock } from './commandBlocks'
+import { type CommandBlock, isFailedBlock } from './commandBlocks'
 import { type CopyTexts, createCopyButton } from './copyButton'
 import type { ShownBlock } from './shownBlocks'
 import './commandBlocks.css'
@@ -6,6 +6,8 @@ import './commandBlocks.css'
 /** What the interface says about a block, in the language of the user. */
 export interface BlockTexts extends CopyTexts {
   agent: string
+  /** Takes the place of `copyOutput` while the command runs. */
+  copySoFar: string
   exitCode(code: number): string
 }
 
@@ -16,6 +18,8 @@ export interface DrawnBlock extends ShownBlock {
   /** Where the output starts, counted the same way. */
   outputRow: number
   isPointedAt: boolean
+  /** Whether it printed something, which a command that runs may do later. */
+  canCopy: boolean
 }
 
 /** The two layers around the text of a terminal. */
@@ -27,7 +31,8 @@ export interface BlockLayers {
 interface BlockElements {
   ground: HTMLElement
   labels: HTMLElement
-  /** Measured once: only the result of a copy changes them, for a moment. Null until then. */
+  copyButton: HTMLButtonElement | null
+  /** Null until measured, and again once there is a button. The result of a copy does not count. */
   labelsWidth: number | null
 }
 
@@ -50,16 +55,19 @@ function lightOutput(ground: HTMLElement): () => void {
   return () => light.remove()
 }
 
-function createLabels(
-  { over, ground }: { over: HTMLElement; ground: HTMLElement },
-  block: CommandBlock,
-  face: BlockFace,
-): HTMLElement {
+function addCopyButton(elements: BlockElements, block: CommandBlock, face: BlockFace): void {
+  const { texts } = face
+  const copyOutput = block.end ? texts.copyOutput : texts.copySoFar
+  elements.copyButton = createCopyButton(
+    { ...texts, copyOutput },
+    { copy: () => face.onCopyClick(block), light: () => lightOutput(elements.ground) },
+  )
+  elements.labels.prepend(elements.copyButton)
+  elements.labelsWidth = null
+}
+
+function createLabels(over: HTMLElement, block: CommandBlock, face: BlockFace): HTMLElement {
   const labels = appendElement(over, 'block-labels')
-  if (hasOutput(block)) {
-    const copy = () => face.onCopyClick(block)
-    labels.append(createCopyButton(face.texts, { copy, light: () => lightOutput(ground) }))
-  }
   if (block.starter === 'agent') appendElement(labels, 'block-agent', face.texts.agent)
   if (isFailedBlock(block)) {
     appendElement(labels, 'block-exit-code', face.texts.exitCode(block.exitCode ?? 0))
@@ -112,8 +120,8 @@ export function createBlockLayers(container: HTMLElement, face: BlockFace): Bloc
   const drawn = new Map<CommandBlock, BlockElements>()
   const createElements = (block: CommandBlock): BlockElements => {
     const ground = appendElement(under, 'block-ground')
-    const labels = createLabels({ over, ground }, block, face)
-    const elements: BlockElements = { ground, labels, labelsWidth: null }
+    const labels = createLabels(over, block, face)
+    const elements: BlockElements = { ground, labels, copyButton: null, labelsWidth: null }
     drawn.set(block, elements)
     return elements
   }
@@ -128,7 +136,11 @@ export function createBlockLayers(container: HTMLElement, face: BlockFace): Bloc
   return {
     draw: (blocks, cellHeight) => {
       removeAllBut(new Set(blocks.map(({ block }) => block)))
-      const placed = blocks.map((next) => drawn.get(next.block) ?? createElements(next.block))
+      const placed = blocks.map(({ block, canCopy }) => {
+        const elements = drawn.get(block) ?? createElements(block)
+        if (canCopy && !elements.copyButton) addCopyButton(elements, block, face)
+        return elements
+      })
       measureLabels(placed)
       for (const [index, elements] of placed.entries()) {
         placeBlock(elements, blocks[index] as DrawnBlock, cellHeight)

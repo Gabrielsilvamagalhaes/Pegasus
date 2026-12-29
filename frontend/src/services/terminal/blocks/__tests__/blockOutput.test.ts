@@ -20,6 +20,7 @@ async function copied(text: string): Promise<string> {
     output: { line: 0 },
     end: { place: { line }, column },
     exitCode: 0,
+    isNested: false,
   })
   terminal.dispose()
   return output
@@ -40,6 +41,7 @@ test.each([
 test('copies nothing from a block that did not end', () => {
   const terminal = new Terminal()
   const top = { line: 0 }
-  const open = { top, starter: 'user' as const, output: top, end: null, exitCode: null }
+  const rest = { starter: 'user' as const, output: top, end: null, exitCode: null }
+  const open = { top, ...rest, isNested: false }
   expect(outputText(terminal.buffer.normal, open)).toBe('')
 })

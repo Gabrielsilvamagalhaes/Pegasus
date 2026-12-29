@@ -1,6 +1,7 @@
 {
   "agent": "Agent",
   "copyOutput": "Copy output",
+  "copySoFar": "Copy so far",
   "copied": "Copied",
   "copyFailed": "Could not copy",
   "exitCode": "Exit code {code}"

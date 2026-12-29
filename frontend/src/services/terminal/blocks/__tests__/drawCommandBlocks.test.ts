@@ -112,6 +112,22 @@ test('says that it copied, with a light on the output, and then offers it again'
   }
 })
 
+test('copies what a command printed so far, once it printed something', async () => {
+  const { container, surroundings, play, labels } = openFixture()
+  const button = () => container.querySelector<HTMLButtonElement>('[name=copy-output]')
+  await play(['prompt', 0], '$ tail -f x\r\n', ['line_started'])
+  expect(labels()).toEqual([''])
+  await play('a\r\nb')
+  // Without a mark the blocks follow what xterm.js draws, a frame later.
+  await vi.waitFor(() => expect(labels()).toEqual(['Copy so far']))
+  await play('c\r\n')
+  button()?.click()
+  await play('d\r\n', ['prompt', 0], '$ ')
+  button()?.click()
+  expect(surroundings.copied).toEqual(['a\nbc', 'a\nbc\nd'])
+  expect(labels()[0]).toBe('Copy output')
+})
+
 test('keeps the light off the line of the command', async () => {
   const { container, play } = openFixture()
   const element = container.querySelector('.xterm-screen') as HTMLElement
