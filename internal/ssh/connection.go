@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/netip"
 	"time"
 
 	gossh "golang.org/x/crypto/ssh"
@@ -41,6 +42,9 @@ type Connection interface {
 	// returns its standard input and output. It returns when ctx ends, and the
 	// stream ends with this connection (issue #24).
 	OpenSubsystem(ctx context.Context, name string) (io.ReadWriteCloser, error)
+	// RemoteAddress is the IP address this connection reached. It is the zero Addr
+	// where the network under it has none.
+	RemoteAddress() netip.Addr
 	// Close ends the connection and every shell on it.
 	Close() error
 }
@@ -80,6 +84,14 @@ func (c *clientConnection) startShell(size WindowSize) (Shell, error) {
 		return nil, err
 	}
 	return shell, nil
+}
+
+func (c *clientConnection) RemoteAddress() netip.Addr {
+	reached, isTCP := c.inbound.RemoteAddr().(*net.TCPAddr)
+	if !isTCP {
+		return netip.Addr{}
+	}
+	return reached.AddrPort().Addr().Unmap()
 }
 
 func (c *clientConnection) Close() error {

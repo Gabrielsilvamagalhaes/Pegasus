@@ -52,3 +52,17 @@ export interface UsagePoint {
   at: number
   share: number
 }
+
+/** Where a server is hosted. All of it is empty when that is not known. */
+export interface ServerRegion {
+  /** A state where the provider names no city, and empty when only the country is known. */
+  city: string
+  /** A code of ISO 3166-1, such as "DE". */
+  country: string
+  /** Empty when Pegasus does not know the provider. */
+  provider: string
+  /** As the provider writes it, such as "fsn1". It may come without city and country. */
+  code: string
+  /** The country comes from the address of the server. */
+  isEstimate: boolean
+}

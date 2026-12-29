@@ -40,6 +40,8 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/commandhistory` | Commands the user ran on each host or added to it, for suggestions, without secrets | |
 | `internal/docker` | Reads and controls the Docker engine of a server, for the user | |
 | `internal/monitoring` | Reads what a Linux server has and uses, for the user | |
+| `internal/region` | Finds where a server is hosted, from its provider or its address | |
+| `internal/ipcountry` | Country of an IP address, from tables made of DB-IP Lite by `go generate` | |
 | `internal/sshconfig` | Reads the hosts of `~/.ssh/config`, writes nothing | |
 | `internal/update` | Finds, checks and installs a newer release | |
 

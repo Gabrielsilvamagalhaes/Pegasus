@@ -45,6 +45,9 @@ linters:
     rules:
       - path: _test\.go
         linters: [funlen, goconst]
+      # A table: two providers in one city are no reason for a constant.
+      - path: internal/region/places\.go
+        linters: [goconst]
 
 formatters:
   enable:

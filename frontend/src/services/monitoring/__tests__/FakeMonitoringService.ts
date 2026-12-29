@@ -1,4 +1,4 @@
-import type { ServerReading } from '../../../types/monitoring/monitoring'
+import type { ServerReading, ServerRegion } from '../../../types/monitoring/monitoring'
 import type { TerminalSessionId } from '../../../types/terminal/terminal'
 import type { MonitoringService } from '../monitoringService'
 
@@ -25,6 +25,11 @@ export function serverReading(over: Partial<ServerReading> = {}): ServerReading 
   }
 }
 
+/** A server that a provider told nothing about, overridable part by part. */
+export function serverRegion(over: Partial<ServerRegion> = {}): ServerRegion {
+  return { city: '', country: '', provider: '', code: '', isEstimate: false, ...over }
+}
+
 /** An error of the backend, such as "not_linux". */
 export function monitoringError(kind: string, params: Record<string, string> = {}): Error {
   return new Error(kind, { cause: { code: `monitoring.${kind}`, detail: kind, params } })
@@ -38,6 +43,9 @@ export function monitoringError(kind: string, params: Record<string, string> = {
 export class FakeMonitoringService implements MonitoringService {
   error: Error | null = null
   answer: ServerReading = serverReading()
+  region: ServerRegion = serverRegion()
+  /** The sessions whose region was asked, in order. */
+  readonly askedRegions: TerminalSessionId[] = []
   /** The sessions that were asked, in order. */
   readonly asked: TerminalSessionId[] = []
   private held: Promise<void> = Promise.resolve()
@@ -60,5 +68,11 @@ export class FakeMonitoringService implements MonitoringService {
       cpu: { ...cpu, busy: cpu.busy + 50, total: cpu.total + 100 },
     }
     return this.answer
+  }
+
+  async readRegion(id: TerminalSessionId): Promise<ServerRegion> {
+    this.askedRegions.push(id)
+    if (this.error) throw this.error
+    return this.region
   }
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/monitoring"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/region"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
@@ -21,10 +22,11 @@ const monitoringReadLimit = 15 * time.Second
 
 // monitoredServers finds the server of a session.
 type monitoredServers interface {
-	monitoredServer(id session.ID) (monitoring.Server, error)
+	// monitoredServer returns what both monitoring.Read and region.Read ask.
+	monitoredServer(id session.ID) (region.Server, error)
 }
 
-func (s sessionServers) monitoredServer(id session.ID) (monitoring.Server, error) {
+func (s sessionServers) monitoredServer(id session.ID) (region.Server, error) {
 	return s.registry.Tunnel(id)
 }
 
@@ -56,6 +58,24 @@ func (m *MonitoringService) ReadServer(ctx context.Context, id session.ID) (moni
 		return monitoring.Reading{}, codeError(err, monitoringFailureCode)
 	}
 	return reading, nil
+}
+
+// ReadRegion finds where the server of a session is hosted. It does not change, so one
+// call for each session is enough.
+//
+//	found, err := service.ReadRegion(ctx, id)
+func (m *MonitoringService) ReadRegion(ctx context.Context, id session.ID) (region.Region, error) {
+	ctx, cancel := context.WithTimeout(ctx, monitoringReadLimit)
+	defer cancel()
+	server, err := m.servers.monitoredServer(id)
+	if err != nil {
+		return region.Region{}, codeError(err, monitoringFailureCode)
+	}
+	found, err := region.Read(ctx, server)
+	if err != nil {
+		return region.Region{}, codeError(err, monitoringFailureCode)
+	}
+	return found, nil
 }
 
 // monitoringFailureCode covers what carries no code of its own.

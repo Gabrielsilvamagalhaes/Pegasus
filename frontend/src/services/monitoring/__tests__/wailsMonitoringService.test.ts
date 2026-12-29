@@ -4,7 +4,7 @@ import {
   type MonitoringBindings,
   type SentReading,
 } from '../wailsMonitoringService'
-import { serverReading } from './FakeMonitoringService'
+import { serverReading, serverRegion } from './FakeMonitoringService'
 
 class FakeMonitoringBindings implements MonitoringBindings {
   readonly asked: string[] = []
@@ -13,6 +13,11 @@ class FakeMonitoringBindings implements MonitoringBindings {
   async ReadServer(id: string): Promise<SentReading> {
     this.asked.push(id)
     return this.sent
+  }
+
+  async ReadRegion(id: string) {
+    this.asked.push(id)
+    return serverRegion({ country: 'BR', isEstimate: true })
   }
 }
 
@@ -29,4 +34,11 @@ test('a list that Go leaves out is empty', async () => {
     'a',
   )
   expect([reading.cpu.load, reading.filesystems]).toEqual([[], []])
+})
+
+test('asks where the server of the session is', async () => {
+  const bindings = new FakeMonitoringBindings(serverReading())
+  const region = await createWailsMonitoringService(bindings).readRegion('a')
+  expect(region).toEqual(serverRegion({ country: 'BR', isEstimate: true }))
+  expect(bindings.asked).toEqual(['a'])
 })

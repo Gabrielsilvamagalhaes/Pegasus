@@ -4,10 +4,12 @@ import { useI18n } from 'vue-i18n'
 import CpuPanel from '../../components/monitoring/CpuPanel.vue'
 import MemoryPanel from '../../components/monitoring/MemoryPanel.vue'
 import MonitoringNotice from '../../components/monitoring/MonitoringNotice.vue'
+import RegionLine from '../../components/monitoring/RegionLine.vue'
 import StorageTable from '../../components/monitoring/StorageTable.vue'
 import ViewFrame from '../../components/tabs/ViewFrame.vue'
 import { useMonitoredSession } from '../../composables/monitoring/useMonitoredSession'
 import { readingPauses, useServerReadings } from '../../composables/monitoring/useServerReadings'
+import { useServerRegion } from '../../composables/monitoring/useServerRegion'
 import { useSystemText } from '../../composables/monitoring/useSystemText'
 import type { MonitoringService } from '../../services/monitoring/monitoringService'
 import type { ServerPlace } from '../../types/tabs/viewTab'
@@ -21,6 +23,7 @@ const { reading, readAt, failure, cpu, memory } = useServerReadings(
   props.service,
   () => sessionId.value,
 )
+const region = useServerRegion(props.service, () => sessionId.value)
 const systemText = useSystemText()
 const detail = computed(() => {
   if (reading.value) return systemText(reading.value.system)
@@ -33,6 +36,7 @@ const detail = computed(() => {
     <template v-if="sessionId && reading" #actions>
       <p class="pace">{{ t('monitoring.pace', { seconds: readingPauses.usual / 1000 }) }}</p>
     </template>
+    <template v-if="region && reading" #more><RegionLine :region="region" /></template>
     <div class="parts">
       <MonitoringNotice
         :server="server"

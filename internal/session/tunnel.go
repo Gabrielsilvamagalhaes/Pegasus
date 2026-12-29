@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
@@ -22,6 +23,11 @@ type Tunnel struct {
 func (t Tunnel) DialTCP(ctx context.Context, remote ssh.Endpoint) (net.Conn, error) {
 	return t.connection.DialTCP(ctx, remote)
 }
+
+// RemoteAddress is the IP address the session reached its server at, or the zero Addr.
+//
+//	country := ipcountry.Lookup(tunnel.RemoteAddress())
+func (t Tunnel) RemoteAddress() netip.Addr { return t.connection.RemoteAddress() }
 
 // Ended is closed when the session ends, however it ends.
 //

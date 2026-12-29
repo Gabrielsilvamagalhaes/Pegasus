@@ -3,6 +3,7 @@ package session_test
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
@@ -13,7 +14,8 @@ import (
 )
 
 func TestTunnelDialsThroughTheSessionAndHearsItsEnd(t *testing.T) {
-	connection := &sshtest.FakeConnection{Shell: sshtest.NewFakeShell()}
+	address := netip.MustParseAddr("203.0.113.7")
+	connection := &sshtest.FakeConnection{Shell: sshtest.NewFakeShell(), Address: address}
 	registry := session.NewRegistry(&sshtest.FakeSSHDialer{Connection: connection}, sessiontest.NewFakeObserver())
 	defer registry.Sessions().CloseAll()
 	id, err := registry.Open(context.Background(), session.Origin{Opener: session.OpenerUser}, session.OpenRequest{
@@ -27,6 +29,9 @@ func TestTunnelDialsThroughTheSessionAndHearsItsEnd(t *testing.T) {
 	tunnel, err := registry.Tunnel(id)
 	if err != nil {
 		t.Fatalf("Tunnel() error = %v", err)
+	}
+	if got := tunnel.RemoteAddress(); got != address {
+		t.Errorf("RemoteAddress() = %v, want %v", got, address)
 	}
 	conn, err := tunnel.DialTCP(context.Background(), ssh.Endpoint{Address: "db", Port: 5432})
 	if err != nil {

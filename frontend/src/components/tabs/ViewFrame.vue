@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** The heading of a view and, under it, what scrolls. The `actions` stand in the heading. */
+/**
+ * The heading of a view and, under it, what scrolls. The `actions` stand in the
+ * heading, and `more` under the detail.
+ */
 defineProps<{ title: string; detail: string }>()
 </script>
 
@@ -9,6 +12,7 @@ defineProps<{ title: string; detail: string }>()
       <div class="titles">
         <h1>{{ title }}</h1>
         <p>{{ detail }}</p>
+        <slot name="more" />
       </div>
       <slot name="actions" />
     </header>

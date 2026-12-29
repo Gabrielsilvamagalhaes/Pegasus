@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/monitoring"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/region"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
@@ -36,5 +37,13 @@ func TestAServerIsMonitoredOverTheSession(t *testing.T) {
 	}
 	if len(reading.Filesystems) == 0 || reading.Filesystems[0].MountedOn != "/" || reading.Filesystems[0].Size == 0 {
 		t.Errorf("read %+v (%q), want the root", reading.Filesystems, reading.StorageFailure)
+	}
+	if reached := tunnel.RemoteAddress(); !reached.IsValid() {
+		t.Error("the session has no address, want the one of the container")
+	}
+	found, err := region.Read(t.Context(), tunnel)
+	check(t, err)
+	if found.IsEstimate || found.City != "" {
+		t.Errorf("found %+v, want no city and no estimate for a container on a private network", found)
 	}
 }

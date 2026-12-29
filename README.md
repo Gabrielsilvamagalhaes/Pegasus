@@ -30,7 +30,9 @@ As an SSH client:
   shell or the logs of one in a tab. An agent cannot use such a tab until you share it. It uses `sudo`
   only where your login may not use Docker and you choose to run it as another user of the server.
 - Shows the CPU, memory and storage of a connected Linux server in a tab, updated every 5 seconds over
-  the session you have.
+  the session you have. It also shows the region where the server is hosted, when its provider tells it,
+  or the country estimated from its IP address. That comes from a table inside Pegasus, made of
+  [IP Geolocation by DB-IP](https://db-ip.com) (CC BY 4.0), so the address goes to no service.
 - Opens what waits for your approval and the audit log in tabs of their own, from the **Activity** menu.
 - Shows an icon for each saved host: the logo of its system, or a symbol or an image you choose.
 - **Settings**, at the end of the sidebar, has the connection to Claude Code, the font size and cursor
