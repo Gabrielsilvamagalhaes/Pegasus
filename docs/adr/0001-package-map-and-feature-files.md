@@ -353,7 +353,8 @@ What a program prints makes no block, and the ID never gets to the interface.
 - The relay of `internal/app` holds a chunk and its marks until the interface grants credit, so an
   interface that attaches late has missed none.
 - A directory is text of the server. What cannot be seen in it, or turns the direction of the text,
-  becomes U+FFFD. `useSessionDirectoryStore` keeps the last one of each session, for display alone.
+  becomes U+FFFD. `useSessionDirectoryStore` keeps the last one of each session. The files of the server
+  open there only when it has no U+FFFD, since it then is the folder itself.
 - `writeMarked` writes a chunk in pieces that end at the marks, because only then is the cursor of
   xterm.js where the mark means. `commandBlocks.ts` decides what the blocks are, from values alone, and
   `drawCommandBlocks` keeps their lines and draws them, once for each frame.
@@ -781,6 +782,51 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 What is left: the chat cannot choose the model or take files. An agent that has a tab of a host stays in
 it when another tab of that host is chosen later in the same chat. The tests use a stand-in for
 `claude` that plays recorded streams, so a new version of Claude Code can change the stream unnoticed.
+
+### The files of a server
+
+The sidebar shows the files of the server of the tab in front, and an editor over the terminal opens
+them. `internal/files` works on the live SSH connection of the session, over one SFTP channel of its own
+(`internal/sftpchannel`). It opens no login, asks for no credential and uses no sudo. Only the user
+reaches it: there is no tool for it, and no agent sees which files are open. A text goes to no log, no
+audit and no database.
+
+- A version of a file is its size and a SHA-256 of its content. `Browser.Save` reads the file again and
+  writes nothing when it is not the version that was opened, and once more right before the new text is put
+  in place. A change in the instant after that is not noticed. The same text with a new time is no change,
+  and a file that already has the text to save counts as saved, as after a save whose answer was lost.
+- A save writes a private file beside the target, gives it the owner and the mode of the target and renames
+  it over that with `posix-rename@openssh.com`. A link stays, and the file it leads to is replaced. Where
+  that cannot be done, because the folder is closed to the user, the owner cannot be kept or the server has
+  no such rename, the text is written into the file itself. If that stops midway, the user reads that the
+  file may have a part of the text. The editor keeps the text in every case.
+- A replaced file is a new one: another hard link to the old one keeps the old text, and access lists and
+  extended attributes are lost. SFTP does not tell that there are any.
+- Only a regular file of up to 2 MB, in UTF-8 and without a NUL byte, opens as text. The byte order mark, the
+  line ends and a missing last line end stay as they are. In a text that mixes line ends the editor shows
+  each `\r` as a character.
+- The server chooses the names. What cannot be a name is left out and counted. The rest goes to the frontend
+  as it is and back again in every path, and `shownText` replaces what cannot be seen, or turns the direction
+  of the text, only where it is shown. A folder lists 20,000 entries at most and says when it has more. The
+  tree draws the lines in sight alone.
+- Deleting a folder removes its links and never follows them. Without the second yes of the user only an
+  empty folder goes.
+- "Go to its folder in the terminal" types a `cd` through `Service.EnterAtPrompt`, which refuses unless the
+  shell waits at an empty prompt of the user: not while the agent has the terminal, a command runs or a line
+  was begun, and not without shell integration. The command is then copied instead.
+- Uploads and downloads are copies of `internal/transfer`, three at once, that end after a minute without a
+  byte. The paths of this computer stay in the backend, which copies only what its own dialog returned. An
+  upload never replaces a file unless the user said so for the names that were taken when they were asked,
+  and never a link. The dialog of the system asks before a download replaces a file.
+- The open files belong to the tab and not to the session, so a text that is not saved survives a lost
+  connection. Closing the file, the tab or the window, and the restart of an update, ask or refuse while there
+  is one, and a tab that the agent closes stays. They are kept in memory alone: a crash loses them.
+- CodeMirror 6 is behind `EditorKit` and loads with the first file, and the colours of a language with the
+  first text in it.
+
+Left for later: downloading a folder, dragging files into the tree, moving an entry to another folder,
+showing and changing modes and owners, a search in all files, and noticing a change on the server before the
+user saves or opens the file again.
 
 ### What an update of Pegasus guarantees
 
