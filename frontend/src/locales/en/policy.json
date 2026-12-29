@@ -11,11 +11,37 @@
       "hint": "Commands that only read run at once. You approve everything else."
     },
     "automatic": {
-      "name": "All of them",
+      "name": "All of them (auto mode)",
       "hint": "The agent can change and delete anything this user can, and you are not asked, except about sudo and programs like it, and about a line that can build a command Pegasus does not see. A script can still run sudo without a question where that needs no password. Pegasus cannot tell an account that has the rights of root (uid 0) under another name."
     }
   },
   "automaticUnavailable": "Not available for this login user: it is root, or not a common account name of letters, digits, \"_\", \".\" and \"-\". A server can take a name such as \"root:x\" for root.",
+  "autoMode": {
+    "title": "Turn on auto mode for {host}?",
+    "meaning": "The agent will run commands on this host without waiting for you to approve them.",
+    "risks": {
+      "changes": {
+        "name": "It can break or delete things.",
+        "text": "Anything this login can change, the agent can change at once, and Pegasus cannot undo it."
+      },
+      "misled": {
+        "name": "It can be misled.",
+        "text": "A file, a log or the output of a command can hold text that talks the agent into running something you did not ask for."
+      },
+      "secrets": {
+        "name": "It can read secrets.",
+        "text": "Keys, tokens and data that this login can read can end up in the conversation with the agent, or be sent elsewhere by a command."
+      },
+      "root": {
+        "name": "It can get further than this login.",
+        "text": "A script can run sudo without a question where that needs no password, and this login can have the rights of root under another name."
+      }
+    },
+    "stillAsks": "You are still asked about sudo and programs like it, lines that can hide a command, text typed into a running command, file transfers, and every command while you have the terminal.",
+    "stopping": "Stop agent refuses everything the agent asks for from then on, but a command that already started keeps running. Auto mode starts when you save the host.",
+    "refuse": "Keep asking me",
+    "accept": "Use auto mode"
+  },
   "allowlist": {
     "label": "Allowlist, one command per line",
     "hint": "The name of a command on the default list allows it with arguments that only read. Any other line allows exactly that line, character for character, and no pipeline with it. Changing the address, port or user of the host removes those other lines. Pegasus cannot see functions or a PATH on the host that change what a name does.",
