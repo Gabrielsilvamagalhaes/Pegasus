@@ -118,7 +118,7 @@ func TestAClosedEntryDoesNotStart(t *testing.T) {
 	journal := &FakeAuditJournal{}
 	entry := &transferEntry{gate: &auditGate{journal: journal}, id: 1}
 	entry.close(audit.Result{Decision: "approved", Outcome: audit.OutcomeUnknown})
-	if err := entry.start(); err == nil {
+	if err := entry.start(ApprovedByUser); err == nil {
 		t.Error("start() succeeded after close()")
 	}
 	if got := journal.Results(); len(got) != 1 || got[0].Outcome != audit.OutcomeNotRun {

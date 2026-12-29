@@ -10,8 +10,6 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 )
 
-const login = "deploy"
-
 // shipped is what a host has before the user changes anything.
 func shipped() policy.Policy {
 	return policy.Policy{Level: policy.Allowlist, Allowlist: policy.DefaultAllowlist()}
@@ -24,7 +22,7 @@ func listing(entries ...policy.Entry) policy.Policy {
 func expectAllowed(t *testing.T, chosen policy.Policy, want bool, commands ...string) {
 	t.Helper()
 	for _, command := range commands {
-		if got := chosen.Allows(login, command); got != want {
+		if got := chosen.Allows(command); got != want {
 			t.Errorf("Allows(%q) = %t, want %t", command, got, want)
 		}
 	}
@@ -154,27 +152,26 @@ func TestTheLevelDecides(t *testing.T) {
 	list := policy.DefaultAllowlist()
 	for _, tc := range []struct {
 		level       policy.Level
-		user        string
 		read, write bool
 	}{
-		{policy.ApproveAll, login, false, false},
-		{policy.Allowlist, login, true, false},
-		{policy.Allowlist, "root", true, false},
-		{policy.Automatic, login, true, true},
-		{policy.Automatic, "root", true, false},
-		{policy.Automatic, " Root", true, false},
-		{"", login, false, false},
-		{"AUTOMATIC", login, false, false},
+		{policy.ApproveAll, false, false},
+		{policy.Allowlist, true, false},
+		{policy.Automatic, true, true},
+		{"", false, false},
+		{"AUTOMATIC", false, false},
 	} {
 		chosen := policy.Policy{Level: tc.level, Allowlist: list}
-		read, write := chosen.Allows(tc.user, "ls"), chosen.Allows(tc.user, "rm -rf x; ls > y")
+		read, write := chosen.Allows("ls"), chosen.Allows("rm -rf x; ls > y")
 		if read != tc.read || write != tc.write {
-			t.Errorf("%q as %q allows ls: %t, rm: %t; want %t, %t", tc.level, tc.user, read, write, tc.read, tc.write)
+			t.Errorf("%q allows ls: %t, rm: %t; want %t, %t", tc.level, read, write, tc.read, tc.write)
 		}
 	}
 }
 
 func TestAnInvalidPolicyAllowsNothing(t *testing.T) {
+	if (policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a;b"}}).IsAutomatic() {
+		t.Error("IsAutomatic() = true for a policy that is not valid")
+	}
 	for _, level := range []policy.Level{policy.Allowlist, policy.Automatic} {
 		expectAllowed(t, policy.Policy{Level: level, Allowlist: []policy.Entry{"ls", "a;b"}}, false, "ls", "a", "b")
 	}
@@ -237,34 +234,6 @@ func TestTheDefaultListIsValidShortAndACopy(t *testing.T) {
 	}
 }
 
-// sshd cuts "root:x" at the colon and Debian's also "root/x" at the slash, so
-// a name in any other form can be root in disguise.
-func TestAutomaticNeedsAPlainAccountNameOtherThanRoot(t *testing.T) {
-	automatic := policy.Policy{Level: policy.Automatic}
-	for _, user := range []string{"deploy", "Deploy", "_apt", "web-1", "a.b", "a_b", "rooty", "root1", "x"} {
-		if !policy.CanBeAutomatic(user) || automatic.ValidateFor(user) != nil || !automatic.Allows(user, "rm x") {
-			t.Errorf("automatic as %q is refused", user)
-		}
-	}
-	for _, user := range []string{
-		"root", "ROOT", "Root", " root", "root ", "root:x", "root/r", "ROOT:", "root/", ":root", "/root", "deploy:x", "deploy/x",
-		"deploy ", " deploy", "deploy\n", "root\n", "root\x00x", "root\t", "", " ", "0", "0root", "-x", ".x", "root@x", "x\\root",
-		"root%x", "root+x", "root,x", "root$", "de ploy", "d\u00e9ploy", "r\u043e\u043et", "\u017fam", "\u212a", "x\xff",
-	} {
-		var refusal *policy.Refusal
-		err := automatic.ValidateFor(user)
-		if !errors.As(err, &refusal) || refusal.FailureCode() != "policy.automatic_unavailable" {
-			t.Errorf("ValidateFor(%q) = %v, want policy.automatic_unavailable", user, err)
-		}
-		if policy.CanBeAutomatic(user) || automatic.Allows(user, "rm x") {
-			t.Errorf("automatic as %q is taken", user)
-		}
-		if err := shipped().ValidateFor(user); err != nil {
-			t.Errorf("ValidateFor(%q) of an allowlist = %v", user, err)
-		}
-	}
-}
-
 // Every letter is tried, so an option cannot join a command unnoticed.
 func TestEachCommandTakesOnlyItsOptions(t *testing.T) {
 	tried := []policy.Entry{}
@@ -317,7 +286,7 @@ func FuzzAllows(f *testing.F) {
 	}
 	chosen := shipped()
 	f.Fuzz(func(t *testing.T, command string) {
-		if !chosen.Allows(login, command) {
+		if !chosen.Allows(command) {
 			return
 		}
 		bare := withoutQuoted(command)

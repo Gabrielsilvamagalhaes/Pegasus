@@ -151,7 +151,7 @@ func (a inputAttempt) ask(ctx context.Context, view session.InputView, asked int
 	if decision.Verdict != approval.Approved {
 		return inputNotApproved(a.call, decision), false, nil
 	}
-	a.call.Decide(ApprovedByUser)
+	a.call.Decide(approvedBy(decision))
 	if err := noteRootWarning(ctx, request.Reason != ""); err != nil {
 		return nil, false, err
 	}

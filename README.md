@@ -26,15 +26,14 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
 - Ten MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
   `run_command_output`, `read_screen`, `send_input`, `upload_file` and `download_file`. `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a
-  question (the default), or all of them do. The last level is auto mode: Pegasus tells you its risks
-  before you turn it on, in the settings of the host or in the chat, where you can switch between it
-  and approvals. It is not available for a `root` login and still asks about a line that can
-  hide a command.
-- Whatever the policy, you are asked about every file transfer, every command while you have the
-  terminal and every input typed into a running command, except Ctrl+C alone. Where the login is not `root`,
-  the same goes for every command that names `sudo` or a program like it.
+  question (the default), or the host is in auto mode. Pegasus tells you the risks before you turn auto
+  mode on, in the settings of the host or in the chat, where you can switch between it and approvals.
+- Outside auto mode you are asked about every file transfer, every input typed into a running command,
+  except Ctrl+C alone, and, where the login is not `root`, every command that names `sudo` or a program
+  like it. In auto mode you are asked about none of that. In every mode you are asked about a command
+  while you have the terminal, and an agent cannot answer a question for a password.
 - When `sudo` asks for a password, Pegasus types the saved one for a plain `sudo` command you
-  approved, or you type it in the terminal. The agent does not get it.
+  approved or that runs in auto mode, or you type it in the terminal. The agent does not get it.
 - You and the agent work in the same SSH session: on a host where you have a tab open, it works in that
   tab. Press a key to take over, and let it continue when you are done. The switch under a tab keeps it
   to yourself.

@@ -54,7 +54,7 @@ func expectForGood(t *testing.T, isTaken bool, commands ...string) {
 	t.Helper()
 	for _, command := range commands {
 		var refusal *policy.Refusal
-		_, err := listing().WithLine(login, command)
+		_, err := listing().WithLine(command)
 		if isTaken && err != nil {
 			t.Errorf("WithLine(%q) error = %v, want it taken", command, err)
 		}

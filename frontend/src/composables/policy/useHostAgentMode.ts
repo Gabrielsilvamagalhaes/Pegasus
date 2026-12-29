@@ -4,7 +4,7 @@ import type { PolicyService } from '../../services/policy/policyService'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useAskingLevelStore } from '../../stores/policy/useAskingLevelStore'
 import type { HostId } from '../../types/hosts/host'
-import type { PolicyLevel, SavedHostPolicy } from '../../types/policy/hostPolicy'
+import type { HostPolicy, PolicyLevel } from '../../types/policy/hostPolicy'
 
 /** Whether the agent waits for approvals on a host. */
 export type AgentMode = 'asking' | 'automatic'
@@ -12,7 +12,6 @@ export type AgentMode = 'asking' | 'automatic'
 export interface HostAgentMode {
   /** Null until it is known, and without a host. */
   mode: ComputedRef<AgentMode | null>
-  canBeAutomatic: ComputedRef<boolean>
   isSaving: Ref<boolean>
   failure: ShallowRef<CallFailure | null>
   /** Saves the mode of `id` at once. The allowlist stays as it is. */
@@ -31,13 +30,13 @@ export function useHostAgentMode(
 ): HostAgentMode {
   const hosts = useHostStore()
   const asking = useAskingLevelStore()
-  const saved = shallowRef<SavedHostPolicy | null>(null)
+  const saved = shallowRef<HostPolicy | null>(null)
   const failure = shallowRef<CallFailure | null>(null)
   const isSaving = ref(false)
   let turn = 0
 
   /** Shows what the call brings, unless another host or a newer call came meanwhile. */
-  async function show(id: HostId, call: () => Promise<SavedHostPolicy>): Promise<void> {
+  async function show(id: HostId, call: () => Promise<HostPolicy>): Promise<void> {
     // A call for another host must not discard what is being read for this one.
     if (id === hostId.value) turn++
     const mine = turn
@@ -54,7 +53,7 @@ export function useHostAgentMode(
   function read(): void {
     if (hostId.value) void show(hostId.value, () => service.read(hostId.value ?? ''))
   }
-  async function write(id: HostId, wanted: AgentMode): Promise<SavedHostPolicy> {
+  async function write(id: HostId, wanted: AgentMode): Promise<HostPolicy> {
     const stored = await service.read(id)
     asking.note(id, stored.level)
     const level: PolicyLevel = wanted === 'automatic' ? wanted : asking.levelOf(id)
@@ -78,11 +77,8 @@ export function useHostAgentMode(
   return {
     mode: computed(() => {
       if (!saved.value) return null
-      return saved.value.level === 'automatic' && saved.value.canBeAutomatic
-        ? 'automatic'
-        : 'asking'
+      return saved.value.level === 'automatic' ? 'automatic' : 'asking'
     }),
-    canBeAutomatic: computed(() => saved.value?.canBeAutomatic ?? false),
     isSaving,
     failure,
     async change(id, wanted) {

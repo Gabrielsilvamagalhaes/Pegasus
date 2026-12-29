@@ -18,7 +18,7 @@ const (
 	// notTransferred starts every text about a transfer of which nothing left
 	// its source.
 	notTransferred = "No file was transferred"
-	transferLimits = " Single regular files of at most 100 MB only, the user approves each one, and hidden " +
+	transferLimits = " Single regular files of at most 100 MB only, the user approves each one unless the host is in auto mode, and hidden " +
 		"files, keys, credentials and paths with symbolic links on this computer are off limits."
 )
 

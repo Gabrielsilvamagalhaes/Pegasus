@@ -220,7 +220,7 @@ func TestApprovalIsNeverForGoodForAWordOfTheShell(t *testing.T) {
 	for _, word := range words {
 		isSafe := slices.Contains(safeBuiltins, word)
 		for _, line := range []string{word + " x", strings.ToUpper(word), strings.ToUpper(word) + " x"} {
-			if _, err := (policy.Policy{Level: policy.Allowlist}).WithLine("deploy", line); (err == nil) != isSafe {
+			if _, err := (policy.Policy{Level: policy.Allowlist}).WithLine(line); (err == nil) != isSafe {
 				t.Errorf("WithLine(%q) error = %v, want it taken: %t", line, err, isSafe)
 			}
 		}

@@ -1,4 +1,4 @@
-import type { PolicyLevel, SavedHostPolicy } from '../../types/policy/hostPolicy'
+import type { HostPolicy, PolicyLevel } from '../../types/policy/hostPolicy'
 import type { PolicyService } from './policyService'
 
 /** A policy as Wails types it: a Go slice can be null. */
@@ -9,12 +9,10 @@ interface PolicyMessage {
   allowlist: string[] | null
 }
 
-type SavedPolicyMessage = PolicyMessage & { canBeAutomatic: boolean }
-
 /** The functions Wails generates for PolicyService in internal/app. */
 export interface PolicyBindings {
-  HostPolicy(id: string): PromiseLike<SavedPolicyMessage>
-  SetHostPolicy(id: string, chosen: PolicyMessage): PromiseLike<SavedPolicyMessage>
+  HostPolicy(id: string): PromiseLike<PolicyMessage>
+  SetHostPolicy(id: string, chosen: PolicyMessage): PromiseLike<PolicyMessage>
   DefaultAllowlist(): PromiseLike<string[] | null>
 }
 
@@ -26,9 +24,9 @@ function levelOf(received: string): PolicyLevel {
   return level
 }
 
-function savedPolicyOf(message: SavedPolicyMessage): SavedHostPolicy {
-  const { level, allowlist, canBeAutomatic } = message
-  return { level: levelOf(level), allowlist: allowlist ?? [], canBeAutomatic }
+function savedPolicyOf(message: PolicyMessage): HostPolicy {
+  const { level, allowlist } = message
+  return { level: levelOf(level), allowlist: allowlist ?? [] }
 }
 
 /**

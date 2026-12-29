@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import WindowIcon from '../icons/WindowIcon.vue'
 
-/** One mode in the menu, with what it means or why it cannot be chosen. */
-const props = defineProps<{ title: string; note: string; checked: boolean; unavailable: boolean }>()
+/** One mode in the menu, with what it means. */
+defineProps<{ title: string; note: string; checked: boolean }>()
 const emit = defineEmits<{ pick: [] }>()
-
-function onOptionClick(): void {
-  if (!props.unavailable) emit('pick')
-}
 </script>
 
 <template>
@@ -17,8 +13,7 @@ function onOptionClick(): void {
     role="menuitemradio"
     name="chat-mode-option"
     :aria-checked="checked"
-    :aria-disabled="unavailable || undefined"
-    @click="onOptionClick"
+    @click="emit('pick')"
   >
     <span class="lines">
       <span>{{ title }}</span>
@@ -34,11 +29,6 @@ button {
   padding: 5px 8px;
   font-weight: 400;
   text-align: left;
-}
-
-button[aria-disabled="true"] {
-  background: transparent;
-  color: var(--text-muted);
 }
 
 .lines {

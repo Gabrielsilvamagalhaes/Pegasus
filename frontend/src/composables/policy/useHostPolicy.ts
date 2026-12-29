@@ -2,14 +2,14 @@ import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef 
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { PolicyService } from '../../services/policy/policyService'
 import type { HostId } from '../../types/hosts/host'
-import type { PolicyLevel, SavedHostPolicy } from '../../types/policy/hostPolicy'
+import type { HostPolicy, PolicyLevel } from '../../types/policy/hostPolicy'
 import type { HostFormSectionContext } from '../hosts/useHostForm'
 import { editedAllowlist } from './allowlistEdit'
 
 /** State of the agent policy in the form of a host. It is saved with the form. */
 export interface HostPolicyState {
   /** What is saved, null until it is known. */
-  saved: ShallowRef<SavedHostPolicy | null>
+  saved: ShallowRef<HostPolicy | null>
   /** The level as chosen. */
   level: Ref<PolicyLevel>
   /** The allowlist as typed, one entry per line. */
@@ -38,13 +38,13 @@ function useFailureNote(failure: ShallowRef<CallFailure | null>) {
 
 /** The policy as the user edits it, beside the one they were shown. */
 function useEditedPolicy() {
-  const saved = shallowRef<SavedHostPolicy | null>(null)
+  const saved = shallowRef<HostPolicy | null>(null)
   const level = ref<PolicyLevel>('approve_all')
   const typed = ref('')
   const shownList = () => (saved.value?.allowlist ?? []).join('\n')
   const isLevelEdited = () => saved.value !== null && level.value !== saved.value.level
   const isListEdited = () => saved.value !== null && typed.value !== shownList()
-  function show(policy: SavedHostPolicy): void {
+  function show(policy: HostPolicy): void {
     const keepsLevel = isLevelEdited()
     const keepsList = isListEdited()
     saved.value = policy
