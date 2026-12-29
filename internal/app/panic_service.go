@@ -34,13 +34,21 @@ type agentInterrupter interface {
 type PanicService struct {
 	block    agentBlock
 	sessions agentInterrupter
+	// stopAnswer ends what the agent of the chat says. It must not block.
+	stopAnswer func()
 }
 
 // NewPanicService returns the service over the gate and the sessions.
 //
 //	application.NewService(NewPanicService(deps.panicGate, deps.registry))
 func NewPanicService(block agentBlock, sessions agentInterrupter) *PanicService {
-	return &PanicService{block: block, sessions: sessions}
+	return &PanicService{block: block, sessions: sessions, stopAnswer: func() {}}
+}
+
+// withAnswers makes the button end the answer in the chat too.
+func (p *PanicService) withAnswers(stop func()) *PanicService {
+	p.stopAnswer = stop
+	return p
 }
 
 // PanicStatus returns whether the agent is blocked.
@@ -53,6 +61,7 @@ func (p *PanicService) PanicStatus() mcp.PanicStatus { return p.block.Status() }
 //
 //	err := service.BlockAgent(ctx)
 func (p *PanicService) BlockAgent(ctx context.Context) error {
+	p.stopAnswer()
 	if err := p.block.Block(ctx); err != nil {
 		return &CodedError{Code: codePanicBlockNotSaved, Detail: err.Error()}
 	}

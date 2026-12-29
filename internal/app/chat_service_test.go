@@ -1,0 +1,165 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat/chattest"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+)
+
+func TestMain(m *testing.M) { chattest.Main(m) }
+
+// FakeChatHosts lets the agent use the hosts it lists, and fails with Err.
+type FakeChatHosts struct {
+	Allowed []host.Host
+	Err     error
+}
+
+func (f *FakeChatHosts) ListAgentAllowed(context.Context) ([]host.Host, error) {
+	return f.Allowed, f.Err
+}
+
+// FakeChatSignIn answers with its value.
+type FakeChatSignIn claudecode.SignIn
+
+func (f FakeChatSignIn) SignIn(context.Context) claudecode.SignIn { return claudecode.SignIn(f) }
+
+type chatFixture struct {
+	service  *ChatService
+	block    *FakeAgentBlock
+	hosts    *FakeChatHosts
+	store    *chattest.FakeStore
+	programs *chattest.FakePrograms
+	changes  chan struct{}
+}
+
+func newChatFixture(t *testing.T) *chatFixture {
+	t.Helper()
+	f := &chatFixture{
+		block: &FakeAgentBlock{}, hosts: &FakeChatHosts{Allowed: []host.Host{{ID: "h1", Details: host.Details{Name: "web-1"}}}},
+		store: &chattest.FakeStore{}, programs: chattest.NewPrograms(t), changes: make(chan struct{}, 1),
+	}
+	chats := chat.NewConversations(f.programs, f.store, t.TempDir())
+	chats.OnChanged(func(chat.Change) {
+		select {
+		case f.changes <- struct{}{}:
+		default:
+		}
+	})
+	f.service = NewChatService(chats, f.hosts, f.block, FakeChatSignIn(claudecode.SignedOut))
+	t.Cleanup(func() { _ = f.service.ServiceShutdown() })
+	return f
+}
+
+func (f *chatFixture) waitFor(t *testing.T, isWanted func(chat.Snapshot) bool) chat.Snapshot {
+	t.Helper()
+	timeout := time.After(20 * time.Second)
+	for {
+		if now := f.service.CurrentChat(); isWanted(now) {
+			return now
+		}
+		select {
+		case <-f.changes:
+		case <-timeout:
+			t.Fatalf("the chat stays at %+v", f.service.CurrentChat())
+		}
+	}
+}
+
+func isChatIdle(now chat.Snapshot) bool { return now.Turn == chat.TurnIdle }
+
+func TestChatServiceNamesTheHostOfTheChosenTab(t *testing.T) {
+	f := newChatFixture(t)
+	message := ChatMessage{Text: "Is it full?", HostID: "h1", Directory: "/srv"}
+	if err := f.service.SendChatMessage(t.Context(), message); err != nil {
+		t.Fatalf("SendChatMessage() error = %v", err)
+	}
+	got := f.waitFor(t, isChatIdle)
+	if want := `{"host_id":"h1","host_name":"web-1","directory":"/srv"}|Is it full?`; !strings.HasSuffix(got.Items[1].Text, want) {
+		t.Errorf("the agent got %q, want %q at the end", got.Items[1].Text, want)
+	}
+	if got := f.service.ChatSignIn(t.Context()); got != claudecode.SignedOut {
+		t.Errorf("ChatSignIn() = %q", got)
+	}
+}
+
+func TestChatServiceGoesOnWithAndDeletesEarlierChats(t *testing.T) {
+	f, ctx := newChatFixture(t), context.Background()
+	if err := f.service.SendChatMessage(ctx, ChatMessage{Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	first := f.waitFor(t, isChatIdle)
+	if empty := f.service.StartNewChat(); len(empty.Items) != 0 {
+		t.Errorf("StartNewChat() = %+v", empty)
+	}
+	earlier, err := f.service.EarlierChats(ctx)
+	if err != nil || len(earlier) != 1 || earlier[0].Title != "hello" {
+		t.Fatalf("EarlierChats() = %+v, %v", earlier, err)
+	}
+	if opened, err := f.service.OpenEarlierChat(ctx, first.ID); err != nil || len(opened.Items) != 2 {
+		t.Errorf("OpenEarlierChat() = %+v, %v", opened, err)
+	}
+	if left, err := f.service.DeleteChat(ctx, first.ID); err != nil || left.ID == first.ID {
+		t.Errorf("DeleteChat() = %+v, %v", left, err)
+	}
+}
+
+func TestChatServiceCodesEveryRefusal(t *testing.T) {
+	f, ctx := newChatFixture(t), context.Background()
+	send := func(message ChatMessage) ErrorCode { return codeOf(f.service.SendChatMessage(ctx, message)) }
+	if got := send(ChatMessage{Text: " "}); got != codeChatEmpty {
+		t.Errorf("empty: code %q", got)
+	}
+	if got := send(ChatMessage{Text: strings.Repeat("a", chat.MaxMessageBytes+1)}); got != codeChatTooLong {
+		t.Errorf("too long: code %q", got)
+	}
+	if got := send(ChatMessage{Text: "hi", HostID: "h2"}); got != codeChatHostNotAllowed {
+		t.Errorf("host without access: code %q", got)
+	}
+	if _, err := f.service.OpenEarlierChat(ctx, "nowhere"); codeOf(err) != codeChatUnknown {
+		t.Errorf("unknown chat: error %v", err)
+	}
+	f.programs.Err = &claudecode.CLIMissingError{Err: errors.New("not found")}
+	if got := send(ChatMessage{Text: "hi"}); got != "claudecode.cli_missing" {
+		t.Errorf("without claude: code %q", got)
+	}
+	f.programs.Err = nil
+	f.store.FailWith(errors.New("disk full"))
+	if got := send(ChatMessage{Text: "hi"}); got != codeChatStorage {
+		t.Errorf("broken database: code %q", got)
+	}
+	if _, err := f.service.EarlierChats(ctx); codeOf(err) != codeChatStorage {
+		t.Errorf("broken database: error %v", err)
+	}
+	f.block.Blocked = true
+	if got := send(ChatMessage{Text: "hi"}); got != codeChatBlocked {
+		t.Errorf("blocked agent: code %q", got)
+	}
+}
+
+func TestThePanicButtonStopsTheAnswer(t *testing.T) {
+	for name, saving := range map[string]error{"saved": nil, "not saved": errors.New("disk full")} {
+		t.Run(name, func(t *testing.T) {
+			f := newChatFixture(t)
+			if err := f.service.SendChatMessage(t.Context(), ChatMessage{Text: chattest.AskSlow}); err != nil {
+				t.Fatal(err)
+			}
+			f.waitFor(t, func(now chat.Snapshot) bool { return len(now.Items) == 2 })
+			f.block.Err = saving
+			panics := NewPanicService(f.block, FakeAgentInterrupter{}).withAnswers(f.service.StopChatAnswer)
+			if err := panics.BlockAgent(t.Context()); (err == nil) != (saving == nil) {
+				t.Errorf("BlockAgent() error = %v", err)
+			}
+			got := f.waitFor(t, isChatIdle)
+			if got.Failure == nil || got.Failure.Kind != chat.FailureStopped {
+				t.Errorf("failure = %+v, want stopped", got.Failure)
+			}
+		})
+	}
+}
