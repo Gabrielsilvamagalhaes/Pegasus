@@ -15,6 +15,8 @@ import (
 //	emit("window:close-requested", CloseRequested{ActiveSessions: 2})
 type CloseRequested struct {
 	ActiveSessions int `json:"activeSessions"`
+	// UnsavedFiles counts the open files whose text would be lost.
+	UnsavedFiles int `json:"unsavedFiles"`
 }
 
 // sessionLister says which sessions are live. *session.Registry implements it.
@@ -29,8 +31,8 @@ type closingWindow interface {
 	close()
 }
 
-// WindowCloseGuard keeps the window open while sessions are live, until the
-// user confirms. It is bound to the frontend.
+// WindowCloseGuard keeps the window open while sessions are live or files are not
+// saved, until the user confirms. It is bound to the frontend.
 //
 //	guard := newWindowCloseGuard(registry, wails.Event.Emit)
 type WindowCloseGuard struct {
@@ -41,6 +43,7 @@ type WindowCloseGuard struct {
 	mutex     sync.Mutex
 	window    closingWindow
 	confirmed bool
+	unsaved   int
 }
 
 func newWindowCloseGuard(sessions sessionLister, emit func(string, ...any) bool) *WindowCloseGuard {
@@ -64,12 +67,31 @@ func (g *WindowCloseGuard) watch(window closingWindow) {
 }
 
 func (g *WindowCloseGuard) onWindowClosing(keep func()) {
-	active := len(g.sessions.List())
-	if active == 0 || g.isConfirmed() {
+	active, unsaved := len(g.sessions.List()), g.UnsavedFiles()
+	if active+unsaved == 0 || g.isConfirmed() {
 		return
 	}
 	keep()
-	g.emit("window:close-requested", CloseRequested{ActiveSessions: active})
+	g.emit("window:close-requested", CloseRequested{ActiveSessions: active, UnsavedFiles: unsaved})
+}
+
+// NoteUnsavedFiles tells how many open files have text that is not saved. The interface
+// calls it whenever that changes.
+//
+//	guard.NoteUnsavedFiles(2)
+func (g *WindowCloseGuard) NoteUnsavedFiles(count int) {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	g.unsaved = max(count, 0)
+}
+
+// UnsavedFiles returns what NoteUnsavedFiles was told last.
+//
+//	if guard.UnsavedFiles() > 0 { askFirst() }
+func (g *WindowCloseGuard) UnsavedFiles() int {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	return g.unsaved
 }
 
 // ConfirmClose closes the window the user agreed to close, ending its sessions.

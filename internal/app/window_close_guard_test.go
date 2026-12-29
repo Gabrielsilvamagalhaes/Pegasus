@@ -64,3 +64,16 @@ func TestWindowWithSessionsClosesOnlyOnceConfirmed(t *testing.T) {
 func TestConfirmCloseWithoutAWindowDoesNothing(_ *testing.T) {
 	newWindowCloseGuard(&FakeSessionLister{}, (&FakeEmitter{}).emit).ConfirmClose()
 }
+
+func TestWindowWithUnsavedFilesAsksWithoutAnySession(t *testing.T) {
+	guard, window, emitter := guardedWindow()
+	guard.NoteUnsavedFiles(2)
+	window.close()
+	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != (CloseRequested{UnsavedFiles: 2}) {
+		t.Fatalf("closed = %t, events = %v, want it open and asked once", window.Closed, emitter.Data)
+	}
+	guard.NoteUnsavedFiles(0)
+	if window.close(); !window.Closed {
+		t.Error("window stayed open with everything saved")
+	}
+}
