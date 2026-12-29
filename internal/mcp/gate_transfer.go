@@ -50,7 +50,7 @@ type transferCall struct {
 }
 
 // NewTransferGate returns the gate that asks the user about every transfer,
-// whatever the policy of the host. It opens both ends first, so that what is
+// whatever the policy of the host; in auto mode, NewAutoModeApprover answers for them. It opens both ends first, so that what is
 // shown is what gets copied. It belongs right before the approval gate.
 //
 //	gates := []mcp.Gate{mcp.NewTransferGate(agentSessions, remotes, local, approvals)}
@@ -161,11 +161,11 @@ func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOut
 	if decision.Verdict != approval.Approved {
 		return a.notApproved(ctx, decision)
 	}
-	a.call.Decide(ApprovedByUser)
+	a.call.Decide(approvedBy(decision))
 	if refusal, err := a.changedSince(ctx); refusal != nil || err != nil {
 		return refusal, err
 	}
-	if err := transferEntryOf(ctx).start(); err != nil {
+	if err := transferEntryOf(ctx).start(a.call.Decision()); err != nil {
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
 	return a.copy(ctx, plan)

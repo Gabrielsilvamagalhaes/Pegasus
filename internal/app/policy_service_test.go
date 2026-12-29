@@ -16,8 +16,8 @@ type FakeHostPolicies struct {
 	Err   error
 }
 
-func (f *FakeHostPolicies) AgentPolicy(context.Context, host.ID) (host.AgentPolicy, error) {
-	return host.AgentPolicy{Policy: f.Saved, CanBeAutomatic: true}, f.Err
+func (f *FakeHostPolicies) AgentPolicy(context.Context, host.ID) (policy.Policy, error) {
+	return f.Saved, f.Err
 }
 
 func (f *FakeHostPolicies) SetAgentPolicy(_ context.Context, _ host.ID, chosen policy.Policy) error {
@@ -31,7 +31,7 @@ func TestPolicyServiceReturnsThePolicyAsStored(t *testing.T) {
 	service := NewPolicyService(&FakeHostPolicies{})
 	typed := policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{" ls ", ""}}
 	saved, err := service.SetHostPolicy(t.Context(), "h", typed)
-	if err != nil || saved.Level != policy.Automatic || !slices.Equal(saved.Allowlist, []policy.Entry{"ls"}) || !saved.CanBeAutomatic {
+	if err != nil || saved.Level != policy.Automatic || !slices.Equal(saved.Allowlist, []policy.Entry{"ls"}) {
 		t.Errorf("SetHostPolicy() = %+v, %v; want what was stored", saved, err)
 	}
 	if shown, err := service.HostPolicy(t.Context(), "h"); err != nil || shown.Level != policy.Automatic {
@@ -43,8 +43,8 @@ func TestPolicyServiceReturnsThePolicyAsStored(t *testing.T) {
 }
 
 func TestPolicyServiceCodesItsFailures(t *testing.T) {
-	refusal := policy.Policy{Level: policy.Automatic}.ValidateFor("root")
-	for want, cause := range map[ErrorCode]error{codePolicyStorage: errors.New("disk full"), "policy.automatic_unavailable": refusal} {
+	refusal := policy.Policy{Level: "x"}.Validate()
+	for want, cause := range map[ErrorCode]error{codePolicyStorage: errors.New("disk full"), "policy.invalid_level": refusal} {
 		service := NewPolicyService(&FakeHostPolicies{Err: cause})
 		_, readErr := service.HostPolicy(t.Context(), "h")
 		_, writeErr := service.SetHostPolicy(t.Context(), "h", policy.Policy{})

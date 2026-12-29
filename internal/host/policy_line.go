@@ -42,7 +42,7 @@ func addLine(ctx context.Context, tx *sql.Tx, id ID, login ssh.Target, command s
 	if current != login {
 		return ErrLoginChanged
 	}
-	extended, err := stored.WithLine(login.User, command)
+	extended, err := stored.WithLine(command)
 	if err != nil || len(extended.Allowlist) == len(stored.Allowlist) {
 		return err
 	}

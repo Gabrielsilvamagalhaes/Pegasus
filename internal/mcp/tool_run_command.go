@@ -38,7 +38,7 @@ const (
 		"command until it ends. Use run_command_output to follow it and to learn its exit code. If it never ends, " +
 		"stop it with ctrl+c through send_input, ask the user to act in the tab, or close the session with close_session."
 	maybeWaitingNotice = "The command has not ended and has printed nothing for a while: it may still be working, or it waits " +
-		"for input. The last lines it printed tell which. Answer it with send_input, which the user approves, unless it " +
+		"for input. The last lines it printed tell which. Answer it with send_input, which the user approves outside auto mode, unless it " +
 		"asks for a password or another secret: only the user types those. They were notified, and can answer in the tab, " +
 		"which gives them control of the terminal. If it only takes long, use " +
 		"run_command_output to follow it and to learn its exit code. This session takes no other command until it ends. " +

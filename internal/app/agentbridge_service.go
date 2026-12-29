@@ -47,15 +47,16 @@ func agentTools(deps dependencies) []mcp.Tool {
 // agentGates lists what every tool call goes through, one line per gate, the
 // outermost first. The order is in docs/adr/0001.
 func agentGates(deps dependencies) []mcp.Gate {
+	approver := mcp.NewAutoModeApprover(deps.approvals, deps.registry, deps.hosts)
 	return []mcp.Gate{
 		mcp.NewAuditGate(deps.journal, deps.registry, deps.agentSessions),
 		deps.panicGate,
 		mcp.NewControlGate(deps.agentSessions),
 		mcp.NewPolicyGate(deps.agentSessions, deps.registry, deps.hosts),
-		mcp.NewSudoGate(deps.agentSessions, deps.registry, deps.approvals),
-		newTransferGate(deps),
-		mcp.NewInputGate(deps.agentSessions, deps.registry, deps.approvals),
-		mcp.NewApprovalGate(deps.agentSessions, deps.approvals),
+		mcp.NewSudoGate(deps.agentSessions, deps.registry, approver),
+		newTransferGate(deps, approver),
+		mcp.NewInputGate(deps.agentSessions, deps.registry, approver),
+		mcp.NewApprovalGate(deps.agentSessions, approver),
 	}
 }
 

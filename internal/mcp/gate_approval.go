@@ -68,7 +68,7 @@ func (g approvalGate) Pass(ctx context.Context, call ToolCall, next ToolHandler)
 		return nil, err
 	}
 	if decision.Verdict == approval.Approved {
-		call.Decide(ApprovedByUser)
+		call.Decide(approvedBy(decision))
 		return g.runApproved(ctx, call, decision, next)
 	}
 	return notApproved(call, decision)

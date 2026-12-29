@@ -190,6 +190,23 @@ A gate that panics or fails before `next` refuses the call. One that fails after
 cannot undo what the tool did: the agent then reads `ResultLostText`, which tells it not to repeat
 the call. An `*AgentError` returned after `next` is taken as a decision to withhold the result.
 
+### Auto mode
+
+The level `automatic` of a host is auto mode: the user is asked about nothing there, with any login. The
+gates do not know it. They judge as at every level, and ask an `mcp.NewAutoModeApprover` instead of the
+queue, which answers for the user on such a host. So sudo, inputs and file transfers run too, and every
+check that is no question stays: secrets are not typed for the agent, a changed screen counts for nothing,
+paths can be off limits, and the saved sudo password is typed under the same conditions. Where another
+section says that something is asked about at every level, auto mode answers that question.
+
+- The audit says `allowed_by_policy`, as nobody approved anything (`approval.Decision.IsByPolicy`).
+- The user is still asked when the policy cannot be read, when the host has another login than the session,
+  and about a command while they have the terminal, since only they can give it back.
+- It is for one account on one server. A trigger turns it off when the address, the port or the user of the
+  host changes, and the user has to accept the risks again (`AutoModeDialog`).
+- Before, the level still asked about sudo, inputs, transfers and hidden commands, and `root` could not have
+  it. The migration that changed this set every such host back to its allowlist.
+
 ### Port: `approval.Queue`
 
 `Ask(ctx, approval.Request{Kind, SessionID, HostID, Text})` waits for the user and returns a

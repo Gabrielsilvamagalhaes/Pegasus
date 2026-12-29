@@ -59,15 +59,6 @@ it('is about the host in the question, also when another tab comes to the front'
   expect(Object.keys(policies.policies)).toEqual(['b'])
 })
 
-it('says why a login cannot have auto mode', async () => {
-  const services = chatServices()
-  services.policies.canBeAutomatic = false
-  const { wrapper, pick, dialog } = await mountModeChoice(services)
-  await pick(1)
-  expect(dialog().element.open).toBe(false)
-  expect(wrapper.get('[role=menu]').text()).toContain('it is root, or could be')
-})
-
 it('is not there for a tab the agent cannot use', async () => {
   const { wrapper, tabs, db } = await mountModeChoice()
   tabs.activate(db)

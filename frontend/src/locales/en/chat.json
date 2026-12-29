@@ -105,9 +105,8 @@
     },
     "automatic": {
       "name": "Auto mode",
-      "note": "Every agent runs commands on {host} without waiting for you."
-    },
-    "unavailable": "Not available for the login of {host}: it is root, or could be."
+      "note": "Every agent does everything on {host} without asking you."
+    }
   },
   "earlier": {
     "title": "Earlier chats",

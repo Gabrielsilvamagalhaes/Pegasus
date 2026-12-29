@@ -108,6 +108,8 @@ type Decision struct {
 	// Message is what the user tells the agent with a denial, in at most
 	// MaxDenialMessage characters without controls. It belongs in no log.
 	Message string
+	// IsByPolicy is set when nobody was asked, because the user chose auto mode for the host.
+	IsByPolicy bool
 	// standing is set by AnswerAlways, see Conclude.
 	standing *standingAnswer
 }

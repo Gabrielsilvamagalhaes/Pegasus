@@ -23,8 +23,7 @@ const { saved, level, typed, ready, failure, refresh, restoreAllowlist } = useHo
 const { picked, isAsking, accept } = useAutoModeConsent(level)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 
-// A host whose new user can be root lost automatic, and with any other login it lost
-// the lines of the user (issue #15).
+// With another login the host lost auto mode and the lines of the user (issue #15).
 watch(() => JSON.stringify([props.host.user, props.host.address, props.host.port]), refresh)
 </script>
 
@@ -33,7 +32,6 @@ watch(() => JSON.stringify([props.host.user, props.host.address, props.host.port
     <template v-if="saved">
       <PolicyLevelChoice
         v-model="picked"
-        :can-be-automatic="saved.canBeAutomatic"
         :disabled="!ready"
       />
       <PolicyAllowlistEditor

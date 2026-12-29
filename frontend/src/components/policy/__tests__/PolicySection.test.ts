@@ -62,17 +62,16 @@ test('auto mode tells its risks first, and is not saved unless the user accepts 
   expect(service.policies).toEqual({})
 })
 
-test('automatic cannot be chosen for a user that can be root, and a new user reads the policy again', async () => {
+test('a new user reads the policy again, which leaves auto mode', async () => {
   const service = new FakePolicyService()
+  service.policies.b = { level: 'automatic', allowlist: ['ls'] }
   const { wrapper, level } = await mountSection(service)
-  expect(level('automatic').element.disabled).toBe(false)
-  expect(wrapper.text()).toContain('rights of root (uid 0) under another name')
-  expect(wrapper.text()).toContain('functions or a PATH on the host')
-  service.canBeAutomatic = false
-  await wrapper.setProps({ host: { ...host, user: 'root:x' } })
+  expect(level('automatic').element.checked).toBe(true)
+  service.policies.b = { level: 'allowlist', allowlist: ['ls'] }
+  await wrapper.setProps({ host: { ...host, user: 'root' } })
   await flushPromises()
-  expect(level('automatic').element.disabled).toBe(true)
-  expect(wrapper.text()).toContain('it is root, or not a common account name')
+  expect(level('allowlist').element.checked).toBe(true)
+  expect(level('automatic').element.disabled).toBe(false)
 })
 
 test.each<Partial<Host>>([{ user: 'x' }, { address: '10.0.0.9' }, { port: 2200 }])(

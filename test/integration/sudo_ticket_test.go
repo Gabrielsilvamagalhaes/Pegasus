@@ -141,6 +141,7 @@ func TestATicketThatStaysIsToldToTheUser(t *testing.T) {
 }
 
 // Issue #18: these ran as root on an automatic host, where nobody was asked.
+// The desk has no NewAutoModeApprover, so what the gates ask reaches the queue here.
 func TestAnAutomaticHostAsksAboutACommandTheShellBuilds(t *testing.T) {
 	server := Start(t.Context(), t)
 	desk := newSudoDesk(t, server, SudoUser, vault.Secret(TestPassword))

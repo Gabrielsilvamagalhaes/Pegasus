@@ -13,7 +13,7 @@ import (
 func TestWithLineAllowsThatLineAndNothingElse(t *testing.T) {
 	before := shipped()
 	for _, command := range []string{"systemctl restart nginx", "docker  ps", "ls --color=auto", "bash deploy.sh", "echo sudo", "apt install zsh", "fcron", strings.Repeat("x", 200)} {
-		extended, err := before.WithLine(login, command)
+		extended, err := before.WithLine(command)
 		if err != nil {
 			t.Errorf("WithLine(%q) error = %v", command, err)
 			continue
@@ -70,7 +70,7 @@ func TestWithLineRefusesWhatAnEntryCannotStandFor(t *testing.T) {
 	} {
 		for _, command := range tc.commands {
 			var refusal *policy.Refusal
-			extended, err := tc.chosen.WithLine(login, command)
+			extended, err := tc.chosen.WithLine(command)
 			if !errors.As(err, &refusal) || refusal.FailureCode() != tc.code || len(extended.Allowlist) != 0 {
 				t.Errorf("WithLine(%q) = %+v, %v; want %s", command, extended, err, tc.code)
 				continue
@@ -89,7 +89,7 @@ func TestWithLineAddsNothingThatIsAllowedAlready(t *testing.T) {
 	}{
 		{listing("make"), "make"}, {shipped(), "ls -la | wc -l"}, {policy.Policy{Level: policy.Automatic}, "rm x; id"},
 	} {
-		extended, err := tc.chosen.WithLine(login, tc.command)
+		extended, err := tc.chosen.WithLine(tc.command)
 		if err != nil || !slices.Equal(extended.Allowlist, tc.chosen.Allowlist) {
 			t.Errorf("WithLine(%q) = %+v, %v; want the policy as it was", tc.command, extended, err)
 		}
@@ -100,8 +100,8 @@ func TestWithLineAddsNothingThatIsAllowedAlready(t *testing.T) {
 func TestWithLineSharesNoMemoryWithThePolicyItCameFrom(t *testing.T) {
 	roomy := listing()
 	roomy.Allowlist = append(make([]policy.Entry, 0, 9), "ls")
-	first, firstErr := roomy.WithLine(login, "make one")
-	second, secondErr := roomy.WithLine(login, "make two")
+	first, firstErr := roomy.WithLine("make one")
+	second, secondErr := roomy.WithLine("make two")
 	if firstErr != nil || secondErr != nil || first.Allowlist[1] != "make one" || second.Allowlist[1] != "make two" {
 		t.Errorf("WithLine() = %q and %q, want one line in each", first.Allowlist, second.Allowlist)
 	}

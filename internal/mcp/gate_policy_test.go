@@ -107,7 +107,7 @@ func TestThePolicyGateSparesTheUserWhatThePolicyAllows(t *testing.T) {
 		{policy.ApproveAll, "deploy", 0, 2},
 		{policy.Allowlist, "deploy", 1, 1},
 		{policy.Automatic, "deploy", 2, 0},
-		{policy.Automatic, "root", 1, 1},
+		{policy.Automatic, "root", 2, 0},
 	} {
 		t.Run(string(tc.level)+" as "+tc.login, func(t *testing.T) {
 			sessions := &FakePolicedSessions{Login: tc.login}

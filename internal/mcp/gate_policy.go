@@ -73,35 +73,35 @@ func (g policyGate) Pass(ctx context.Context, call ToolCall, next ToolHandler) (
 	if g.sessions.KeepsSudoTicket(ctx, session.OwnerID(call.Client), input.SessionID) {
 		return next(session.WithKnownSudoTicket(withAskReason(ctx, approval.SudoTicketLeft)), call)
 	}
-	chosen, user, isKnown := g.policyFor(ctx, call.Client, input.SessionID)
+	chosen, isKnown := g.policyFor(ctx, call.Client, input.SessionID)
 	switch {
 	case !isKnown, needsReturn(ctx):
-	case chosen.Allows(user, input.Command):
+	case chosen.Allows(input.Command):
 		call.Decide(AllowedByPolicy)
-	case chosen.AsksForHidden(user, input.Command):
+	case chosen.AsksForHidden(input.Command):
 		ctx = withAskReason(ctx, approval.HiddenCommand)
 	}
 	return next(ctx, call)
 }
 
-// policyFor returns the policy for a session, and who that is logged in as.
+// policyFor returns the policy for a session.
 func (g policyGate) policyFor(
 	ctx context.Context, client ClientID, id session.ID,
-) (chosen policy.Policy, user string, isKnown bool) {
+) (chosen policy.Policy, isKnown bool) {
 	found, err := g.sessions.Find(ctx, session.OwnerID(client), id)
 	if err != nil {
-		return policy.Policy{}, "", false
+		return policy.Policy{}, false
 	}
 	login, isLive := loginOf(g.logins, found.ID)
 	if !isLive {
-		return policy.Policy{}, "", false
+		return policy.Policy{}, false
 	}
 	chosen, err = g.policies.SessionPolicy(ctx, found.HostID, login)
 	if err != nil {
 		logUnreadPolicy(found, err)
-		return policy.Policy{}, "", false
+		return policy.Policy{}, false
 	}
-	return chosen, login.User, true
+	return chosen, true
 }
 
 type askReasonKey struct{}

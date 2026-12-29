@@ -79,14 +79,14 @@ func TestALongTextIsReadQuickly(t *testing.T) {
 func TestAutomaticAsksAboutWhatMayBeHidden(t *testing.T) {
 	automatic := policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"ls"}}
 	for command, want := range map[string]bool{"rm x": true, "ls $HOME": true, "$x id": false} {
-		if got := automatic.Allows(login, command); got != want {
+		if got := automatic.Allows(command); got != want {
 			t.Errorf("Allows(%q) = %t, want %t", command, got, want)
 		}
 	}
-	if !automatic.AsksForHidden(login, "$x id") || automatic.AsksForHidden(login, "rm x") {
+	if !automatic.AsksForHidden("$x id") || automatic.AsksForHidden("rm x") {
 		t.Error("only what may be hidden is asked about for that reason")
 	}
-	if automatic.AsksForHidden("root", "$x id") || shipped().AsksForHidden(login, "$x id") {
+	if shipped().AsksForHidden("$x id") {
 		t.Error("a host that asks about commands anyway gives this reason")
 	}
 }

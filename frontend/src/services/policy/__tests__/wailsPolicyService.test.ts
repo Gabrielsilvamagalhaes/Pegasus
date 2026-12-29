@@ -6,13 +6,13 @@ type PolicyMessage = Parameters<PolicyBindings['SetHostPolicy']>[1]
 class FakePolicyBindings implements PolicyBindings {
   stored: PolicyMessage = { level: 'allowlist', allowlist: null }
 
-  async HostPolicy(id: string) {
-    return { ...this.stored, canBeAutomatic: id !== 'root' }
+  async HostPolicy() {
+    return { ...this.stored }
   }
 
-  async SetHostPolicy(id: string, chosen: PolicyMessage) {
+  async SetHostPolicy(_id: string, chosen: PolicyMessage) {
     this.stored = chosen
-    return this.HostPolicy(id)
+    return this.HostPolicy()
   }
 
   async DefaultAllowlist(): Promise<string[] | null> {
@@ -25,10 +25,9 @@ test('reads and writes the policy of a host', async () => {
   expect(await service.read('root')).toEqual({
     level: 'allowlist',
     allowlist: [],
-    canBeAutomatic: false,
   })
   const saved = await service.save('a', { level: 'automatic', allowlist: ['ls'] })
-  expect(saved).toEqual({ level: 'automatic', allowlist: ['ls'], canBeAutomatic: true })
+  expect(saved).toEqual({ level: 'automatic', allowlist: ['ls'] })
   expect(await service.defaultAllowlist()).toEqual([])
 })
 

@@ -11,15 +11,15 @@ import (
 // that allows the command already. A command that no entry can stand for fails
 // with a *Refusal that does not repeat it: an agent chose every byte.
 //
-//	extended, err := chosen.WithLine("deploy", "systemctl restart nginx")
-func (p Policy) WithLine(loginUser, command string) (Policy, error) {
+//	extended, err := chosen.WithLine("systemctl restart nginx")
+func (p Policy) WithLine(command string) (Policy, error) {
 	if p.Level == ApproveAll {
 		return Policy{}, lineRefusal("policy.line_without_effect", command, "a host that does not ask about every command")
 	}
 	if err := p.Validate(); err != nil {
 		return Policy{}, err
 	}
-	if p.Allows(loginUser, command) {
+	if p.Allows(command) {
 		return p, nil
 	}
 	if err := checkLine(command); err != nil {

@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"testing"
+	"testing/fstest"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
@@ -92,67 +94,75 @@ func loginAs(t *testing.T, repository *host.Repository, saved host.Host, user st
 	return updated
 }
 
-func TestARootLoginCannotBecomeAutomatic(t *testing.T) {
+func TestAnyLoginCanHaveAutoMode(t *testing.T) {
 	repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
-	saved := create(t, repository, "web-1")
+	saved := loginAs(t, repository, create(t, repository, "web-1"), "root")
 	automatic := policy.Policy{Level: policy.Automatic, Allowlist: policy.DefaultAllowlist()}
-	for _, user := range []string{"root", "Root", "root:x", "root/r", "deploy:x"} {
-		saved = loginAs(t, repository, saved, user)
-		err := repository.SetAgentPolicy(context.Background(), saved.ID, automatic)
-		var refusal *policy.Refusal
-		if !errors.As(err, &refusal) || refusal.FailureCode() != "policy.automatic_unavailable" {
-			t.Errorf("SetAgentPolicy() for %s = %v, want policy.automatic_unavailable", user, err)
-		}
-		expectPolicy(t, repository, saved, shippedPolicy())
-		if shown, _ := repository.AgentPolicy(context.Background(), saved.ID); shown.CanBeAutomatic {
-			t.Errorf("CanBeAutomatic for %s = true", user)
-		}
+	setPolicy(t, repository, saved.ID, automatic)
+	expectPolicy(t, repository, saved, automatic)
+}
+
+// The user chose it for one account on one server, and it must not come back by itself.
+func TestAnotherLoginLeavesAutoMode(t *testing.T) {
+	automatic := policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"ls"}}
+	for name, change := range map[string]func(*host.Details){
+		"user": func(d *host.Details) { d.User = "root" }, "address": func(d *host.Details) { d.Address = "203.0.113.99" },
+		"port": func(d *host.Details) { d.Port = 2200 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
+			saved := create(t, repository, "web-1")
+			setPolicy(t, repository, saved.ID, automatic)
+			changed := saved.Details
+			change(&changed)
+			for _, details := range []host.Details{changed, saved.Details} {
+				updated, err := repository.Update(t.Context(), saved.ID, details)
+				if err != nil {
+					t.Fatal(err)
+				}
+				expectPolicy(t, repository, updated, policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"ls"}})
+			}
+		})
 	}
 }
 
-// The level must not come back by itself when the user changes again.
-func TestAnAutomaticHostThatBecomesRootLosesTheLevel(t *testing.T) {
-	repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
-	saved := create(t, repository, "web-1")
-	setPolicy(t, repository, saved.ID, policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"ls"}})
-	want := policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"ls"}}
-	expectPolicy(t, repository, loginAs(t, repository, saved, "ROOT"), want)
-	saved = loginAs(t, repository, saved, "deploy")
-	expectPolicy(t, repository, saved, want)
-	if shown, err := repository.AgentPolicy(context.Background(), saved.ID); err != nil || !shown.CanBeAutomatic {
-		t.Errorf("AgentPolicy() = %+v, %v; want automatic to be possible again", shown, err)
-	}
-}
-
-// The statements do not trim, as another writer of the file would not.
-func TestAnyOddLoginLowersAnAutomaticHost(t *testing.T) {
-	database := sqlitedb.New(filepath.Join(t.TempDir(), "a.db"), host.Migrations())
-	t.Cleanup(func() { _ = database.Close() })
-	repository := host.NewRepository(database)
-	saved := create(t, repository, "web-1")
-	handle, err := database.Handle(context.Background())
+// Before, the level still asked about sudo, inputs and file transfers.
+func TestAnUpdateLeavesAutoModeUntilTheUserChoosesItAgain(t *testing.T) {
+	path, before := filepath.Join(t.TempDir(), "a.db"), fstest.MapFS{}
+	files, err := fs.Glob(host.Migrations(), "migrations/*.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
-	levels := map[string]policy.Level{"Web_1.x-y": policy.Automatic, "rooty": policy.Automatic, "_x": policy.Automatic}
-	for _, odd := range []string{
-		"root", "RooT", " root", "root ", "\troot", "root:x", "root/r", "deploy:x", "deploy/x", "x y", "1x", "-x", "", "root\x00x", "x\n", "\u00e9", "x$",
-	} {
-		levels[odd] = policy.Allowlist
-	}
-	for user, want := range levels {
-		if policy.CanBeAutomatic(user) != (want == policy.Automatic) {
-			t.Errorf("CanBeAutomatic(%q) is not what the trigger is tested for", user)
-		}
-		spoil(t, handle, "UPDATE hosts SET user = 'deploy', policy_level = 'approve_all'")
-		setPolicy(t, repository, saved.ID, policy.Policy{Level: policy.Automatic})
-		if _, err := handle.ExecContext(context.Background(), "UPDATE hosts SET user = ?", user); err != nil {
+	for _, file := range files {
+		script, err := fs.ReadFile(host.Migrations(), file)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if shown, err := repository.AgentPolicy(context.Background(), saved.ID); err != nil || shown.Level != want {
-			t.Errorf("level as %q = %q, %v; want %q", user, shown.Level, err, want)
+		if file < "migrations/0080" {
+			before[file] = &fstest.MapFile{Data: script}
 		}
 	}
+	older := sqlitedb.New(path, before)
+	saved := create(t, host.NewRepository(older), "web-1")
+	setPolicy(t, host.NewRepository(older), saved.ID, policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"ls"}})
+	if err := older.Close(); err != nil {
+		t.Fatal(err)
+	}
+	expectPolicy(t, openRepository(t, path), saved, policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"ls"}})
+}
+
+func TestAnotherNameKeepsAutoMode(t *testing.T) {
+	repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
+	saved := create(t, repository, "web-1")
+	automatic := policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"ls"}}
+	setPolicy(t, repository, saved.ID, automatic)
+	renamed := saved.Details
+	renamed.Name = "web-2"
+	updated, err := repository.Update(t.Context(), saved.ID, renamed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expectPolicy(t, repository, updated, automatic)
 }
 
 // FakeRacingDatabase changes the user of every host right before the statement
@@ -243,7 +253,7 @@ func TestAStoredListThatIsNotValidAllowsNothing(t *testing.T) {
 	}
 	spoil(t, handle, "UPDATE hosts SET policy_allowlist = 'ls' || char(10) || 'a;b'")
 	read, err := repository.SessionPolicy(context.Background(), saved.ID, targetOf(saved.Details))
-	if err != nil || len(read.Allowlist) != 2 || read.Allows(saved.User, "ls") {
+	if err != nil || len(read.Allowlist) != 2 || read.Allows("ls") {
 		t.Errorf("SessionPolicy() = %+v, %v; want both entries and nothing allowed", read, err)
 	}
 	if _, err := handle.ExecContext(context.Background(), "UPDATE hosts SET policy_level = 'x'"); err == nil {

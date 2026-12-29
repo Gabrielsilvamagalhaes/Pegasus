@@ -95,19 +95,6 @@ func (p Policy) Validate() error {
 	return nil
 }
 
-// ValidateFor also refuses Automatic for a login that cannot have it.
-//
-//	err := policy.Policy{Level: policy.Automatic}.ValidateFor("root") // policy.automatic_unavailable
-func (p Policy) ValidateFor(loginUser string) error {
-	if err := p.Validate(); err != nil {
-		return err
-	}
-	if p.Level == Automatic && !CanBeAutomatic(loginUser) {
-		return &Refusal{"policy.automatic_unavailable", string(p.Level), "another level unless the login user is a common account name other than root"}
-	}
-	return nil
-}
-
 // Refusal is a policy that cannot be saved. It carries a code the interface
 // translates and the value that was received.
 //

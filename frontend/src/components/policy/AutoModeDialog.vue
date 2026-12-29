@@ -7,7 +7,7 @@ defineProps<{ hostName: string; starts: 'now' | 'onSave' }>()
 const emit = defineEmits<{ accept: [] }>()
 const isOpen = defineModel<boolean>('open', { required: true })
 
-const risks = ['changes', 'misled', 'secrets', 'root'] as const
+const risks = ['changes', 'root', 'files', 'misled', 'secrets'] as const
 const { t } = useI18n()
 </script>
 
@@ -20,7 +20,7 @@ const { t } = useI18n()
         {{ t(`policy.autoMode.risks.${risk}.text`) }}
       </li>
     </ul>
-    <p class="note">{{ t('policy.autoMode.stillAsks') }}</p>
+    <p class="note">{{ t('policy.autoMode.stillYours') }}</p>
     <p class="note">{{ t('policy.autoMode.stopping') }} {{ t(`policy.autoMode.starts.${starts}`) }}</p>
     <div class="actions">
       <button type="button" name="refuse-auto-mode" @click="isOpen = false">

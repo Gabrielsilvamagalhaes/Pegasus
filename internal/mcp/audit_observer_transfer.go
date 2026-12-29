@@ -67,7 +67,7 @@ func transferResult(call ToolCall, output ToolOutput, err error) audit.Result {
 	decision := call.Decision()
 	result := audit.Result{Decision: audit.Decision(decision), Outcome: audit.OutcomeNotRun}
 	if err != nil {
-		if decision == ApprovedByUser && !saysNotTransferred(err) {
+		if (decision == ApprovedByUser || decision == AllowedByPolicy) && !saysNotTransferred(err) {
 			result.Outcome = audit.OutcomeUnknown
 		}
 		return result

@@ -2,19 +2,11 @@
 import { useI18n } from 'vue-i18n'
 import type { PolicyLevel } from '../../types/policy/hostPolicy'
 
-const props = defineProps<{ canBeAutomatic: boolean; disabled: boolean }>()
+defineProps<{ disabled: boolean }>()
 const level = defineModel<PolicyLevel>({ required: true })
 
 const levels: readonly PolicyLevel[] = ['approve_all', 'allowlist', 'automatic']
 const { t } = useI18n()
-
-function isUnavailable(choice: PolicyLevel): boolean {
-  return choice === 'automatic' && !props.canBeAutomatic
-}
-
-function hintOf(choice: PolicyLevel): string {
-  return t(isUnavailable(choice) ? 'policy.automaticUnavailable' : `policy.levels.${choice}.hint`)
-}
 </script>
 
 <template>
@@ -26,11 +18,10 @@ function hintOf(choice: PolicyLevel): string {
         type="radio"
         name="policy-level"
         :value="choice"
-        :disabled="isUnavailable(choice)"
       />
       <span class="text">
         <strong>{{ t(`policy.levels.${choice}.name`) }}</strong>
-        <span class="hint">{{ hintOf(choice) }}</span>
+        <span class="hint">{{ t(`policy.levels.${choice}.hint`) }}</span>
       </span>
     </label>
   </fieldset>

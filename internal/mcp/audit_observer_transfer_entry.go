@@ -45,7 +45,7 @@ func (e *transferEntry) describe(text string) error {
 }
 
 // start marks the copy as running. Nothing is copied when it fails.
-func (e *transferEntry) start() error {
+func (e *transferEntry) start(decision CallDecision) error {
 	if e == nil {
 		return nil
 	}
@@ -56,7 +56,7 @@ func (e *transferEntry) start() error {
 	}
 	writing, stop := context.WithTimeout(context.Background(), auditWriteLimit)
 	defer stop()
-	running := audit.Result{Decision: audit.Decision(ApprovedByUser), Outcome: audit.OutcomeRunning}
+	running := audit.Result{Decision: audit.Decision(decision), Outcome: audit.OutcomeRunning}
 	err := e.logged(e.gate.journal.Finish(writing, e.id, running))
 	e.isStarted = err == nil
 	return err
