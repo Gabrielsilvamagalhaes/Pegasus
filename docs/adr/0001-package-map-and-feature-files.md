@@ -33,7 +33,8 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/forward` | Local port forwards | |
 | `internal/transfer` | Upload and download | SFTP client |
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
-| `internal/claudecode` | Runs `claude mcp add` and `claude mcp remove` | |
+| `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
+| `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |
 | `internal/update` | Finds, checks and installs a newer release | |
 
 A package that other packages fake ships its fakes in `<package>test`, as `sshtest` and
@@ -736,6 +737,47 @@ only when there is none it can get. No tool names a tab, so there is no ID to gu
   and is then dropped for the next agent. That the shell got the password is still noticed, for the user.
 - A tab that the agent left is in the state of one whose agent disconnected. The frontend knows that an
   agent works in a tab of the user from `ControlState`, so there is no second event.
+
+### The chat
+
+The panel beside the terminal is a chat with the `claude` that the user installed, with the account
+they signed in to there. `internal/chat` starts it and reads its stream. The agent of the chat reaches
+Pegasus as every other one does, through `pegasus-mcp`: the policy, the approvals, the audit and "Stop
+agent" are the same, and `internal/mcp` does not know that there is a chat.
+
+- Pegasus offers no login, reads no credential and forces no way to sign in, so there is no `--bare` and
+  no API key. Of `claude auth status --json` it reads `loggedIn` and nothing else.
+- One chat is open, with one process at most, which starts with the first message and lives until another
+  chat is opened or Pegasus quits. One answer at a time: `Send` refuses a message while one is on its way.
+- `--tools ""`, `--strict-mcp-config` with the relay alone and `--allowedTools mcp__pegasus` leave the
+  agent nothing but the tools of Pegasus. Hooks are off, as they are commands on this computer, and so
+  are slash commands. The folder it runs in is an empty one of Pegasus. Because these switches belong to
+  another program, the first line of the stream is checked: a tool that is not of Pegasus ends the
+  process before anything it says counts (`foreign_tool`).
+- A call can wait an hour for an approval, so the environment raises the timeouts of Claude Code
+  (`MCP_TOOL_TIMEOUT`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).
+- Each message carries the host and the directory of the chosen tab, in a block before the text and as
+  JSON: a server names its directories as it likes. `ChatService` checks again that agents may use the
+  host. The block holds no session ID: `open_session` gives the agent the tab of the user.
+- To stop an answer Pegasus asks Claude Code to interrupt it, sends SIGINT after 5 seconds and SIGKILL to
+  the process group 3 seconds later. A process that has to end gets SIGTERM, and SIGKILL after 2 seconds.
+  "Stop agent" stops the answer too, and no message is sent while the agent is stopped.
+- Every change has a revision that grows by one. The frontend puts events in order with it, and reads the
+  chat again when one is missing.
+- SQLite keeps the messages, the commands with how they ended, and the names of transferred files, in
+  plain text and never what a command printed. It does not keep why an answer failed. Claude Code has a
+  copy of its own, which it goes on with (`--resume`) and which Pegasus does not delete; the question
+  before a deletion says so. Nothing of the chat is logged.
+- What the agent writes is untrusted. Its Markdown becomes text nodes: no HTML, no images and no
+  `v-html`. A link shows its address, and only a click opens it, in the browser and for `http` and `https`
+  alone.
+- The chat never approves. Its card brings the tab to the front, and the focus stays on the card, so an
+  Enter meant for the chat reaches neither the terminal nor a button that approves.
+- The draft is in a store and outlives the panel. It is cleared only once the message was accepted.
+
+What is left: the chat cannot choose the model or take files. If the user has two tabs on one host, the
+agent gets the one on screen, also when the other was chosen in the chat. The tests use a stand-in for
+`claude` that plays recorded streams, so a new version of Claude Code can change the stream unnoticed.
 
 ### What an update of Pegasus guarantees
 
