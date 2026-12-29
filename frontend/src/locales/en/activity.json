@@ -6,6 +6,10 @@
     "title": "Approvals",
     "detail": "Nothing is waiting | {count} waiting for you | {count} waiting for you"
   },
+  "agentchanges": {
+    "title": "Agent changes",
+    "detail": "Files that agents changed"
+  },
   "audit": {
     "title": "Audit log",
     "detail": "What agents ran on your hosts"

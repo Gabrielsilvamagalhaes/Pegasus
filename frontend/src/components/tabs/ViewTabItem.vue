@@ -10,7 +10,12 @@ import TabRow from './TabRow.vue'
 const props = defineProps<{ view: ViewTab; active: boolean }>()
 const emit = defineEmits<{ activate: []; close: [] }>()
 
-const icons = { approvals: 'check', audit: 'log', monitoring: 'pulse' } as const
+const icons = {
+  approvals: 'check',
+  agentchanges: 'fileDifference',
+  audit: 'log',
+  monitoring: 'pulse',
+} as const
 
 const { t } = useI18n()
 const waiting = useWaitingRequests(inject(approvalServiceKey, null))

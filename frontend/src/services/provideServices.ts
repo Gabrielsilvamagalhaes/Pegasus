@@ -1,6 +1,7 @@
 import { Browser, Clipboard, Events, Window } from '@wailsio/runtime'
 import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
+import * as agentChangesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentchangesservice'
 import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
@@ -30,6 +31,8 @@ import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
 import { createWailsAgentAccessService } from './agentaccess/wailsAgentAccessService'
+import { agentChangesServiceKey } from './agentchanges/agentChangesService'
+import { createWailsAgentChangesService } from './agentchanges/wailsAgentChangesService'
 import { agentClientsServiceKey } from './agentclients/agentClientsService'
 import { createWailsAgentClientsService } from './agentclients/wailsAgentClientsService'
 import { agentTabServiceKey, createWailsAgentTabService } from './agenttab/agentTabService'
@@ -142,6 +145,7 @@ export function provideServices(app: App): void {
   app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
+  app.provide(agentChangesServiceKey, createWailsAgentChangesService(agentChangesBindings, Events))
   app.provide(agentClientsServiceKey, createWailsAgentClientsService(agentClientsBindings, Events))
   app.provide(agentTabServiceKey, createWailsAgentTabService(Events))
   app.provide(approvalServiceKey, createWailsApprovalService(approvalBindings, Events))

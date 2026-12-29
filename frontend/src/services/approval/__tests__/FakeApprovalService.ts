@@ -1,4 +1,5 @@
 import type { ApprovalId, ApprovalRequest, ApprovalTimeout } from '../../../types/approval/approval'
+import type { FileComparison } from '../../../types/linediff/lineDiff'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ApprovalService } from '../approvalService'
 
@@ -9,7 +10,7 @@ export function approvalRequest(
 ): ApprovalRequest {
   const parts = [{ text, escaped: false }]
   const id = `request-${text}`
-  const plain = { reason: '', noAlways: null, returnsTerminal: false } as const
+  const plain = { reason: '', noAlways: null, returnsTerminal: false, hasChanges: false } as const
   return { id, kind: 'command', sessionId: 'agents', parts, ...plain, ...over }
 }
 
@@ -30,6 +31,8 @@ export class FakeApprovalService implements ApprovalService {
   answering: Promise<void> = Promise.resolve()
   timeout: ApprovalTimeout = { minutes: 5, min: 1, max: 60 }
   hasNotices = true
+  /** What every request does to a file, or null to fail with `error`. */
+  changes: FileComparison | null = null
   readonly answers: FakeAnswer[] = []
   private readonly askedListeners = new Set<(request: ApprovalRequest) => void>()
   private readonly settledListeners = new Set<(id: ApprovalId) => void>()
@@ -43,6 +46,11 @@ export class FakeApprovalService implements ApprovalService {
 
   async listRequests(): Promise<ApprovalRequest[]> {
     return this.waiting
+  }
+
+  async readChanges(): Promise<FileComparison> {
+    if (!this.changes) throw this.error ?? new Error('no changes')
+    return this.changes
   }
 
   onAsked(listener: (request: ApprovalRequest) => void): Unsubscribe {

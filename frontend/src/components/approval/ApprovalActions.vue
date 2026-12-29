@@ -10,6 +10,8 @@ defineProps<{
   noAlways: CallFailure | null
   canApprove: boolean
   canDeny: boolean
+  /** One row, for a request that needs the room and that no answer is kept for. */
+  compact: boolean
 }>()
 const emit = defineEmits<{ approve: []; always: []; deny: [message: string] }>()
 
@@ -18,7 +20,7 @@ const message = ref('')
 </script>
 
 <template>
-  <div class="answer">
+  <div class="answer" :class="{ compact }">
     <!-- No form around it: Enter in the message answers nothing. -->
     <label>
       {{ t('approval.message') }}
@@ -30,7 +32,7 @@ const message = ref('')
         :maxlength="maxDenialMessage"
       />
     </label>
-    <AlwaysAllowNote class="note" :host-name="hostName" :no-always="noAlways" />
+    <AlwaysAllowNote v-if="!compact" class="note" :host-name="hostName" :no-always="noAlways" />
     <!-- The three places never change: no button turns into another under the pointer. -->
     <div class="actions">
       <button type="button" name="deny-request" :disabled="!canDeny" @click="emit('deny', message)">
@@ -95,6 +97,15 @@ button[name='approve-request'] {
 button[name='always-allow'] {
   justify-self: end;
   margin-left: 48px;
+}
+
+.compact {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.compact .actions {
+  grid-column: auto;
 }
 
 @media (max-width: 760px) {

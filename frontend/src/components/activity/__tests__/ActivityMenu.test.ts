@@ -31,13 +31,14 @@ test('offers each connected server once', async () => {
   const names = () => wrapper.findAll('[role=menuitem]').map((item) => item.attributes('name'))
   expect(names()).toEqual([
     'open-approvals',
+    'open-agentchanges',
     'open-audit',
     'monitor-root@10.0.0.1:22',
     'monitor-root@10.0.0.2:22',
   ])
   for (const id of ['mine', 'a', 'b']) terminal.end('exited', id)
   await flushPromises()
-  expect(names()).toEqual(['open-approvals', 'open-audit'])
+  expect(names()).toEqual(['open-approvals', 'open-agentchanges', 'open-audit'])
   expect(wrapper.text()).toContain('Connect to a server first.')
 })
 
@@ -54,4 +55,11 @@ test('an item opens a tab, over the terminal that stays active', async () => {
 test('a window without the services shows nothing', () => {
   const plugins = [createPinia(), createTranslations()]
   expect(mount(ActivityMenu, { global: { plugins } }).find('button').exists()).toBe(false)
+})
+
+test('the agent changes open in a tab', async () => {
+  const { wrapper, open } = await mountActivity()
+  await open('open-agentchanges')
+  expect(wrapper.get('[role=tab][aria-selected=true]').text()).toContain('Agent changes')
+  expect(wrapper.get('article h2').text()).toBe('/etc/nginx/nginx.conf')
 })

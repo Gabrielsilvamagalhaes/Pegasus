@@ -71,6 +71,7 @@ const returnText = computed(() => {
       :no-always="request.noAlways"
       :can-approve="canApprove"
       :can-deny="!answering"
+      :compact="request.hasChanges"
       @approve="emit('approve')"
       @always="emit('always')"
       @deny="emit('deny', $event)"

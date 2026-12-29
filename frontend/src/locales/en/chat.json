@@ -66,6 +66,7 @@
     "run_command_output": "Reads the output",
     "send_input": "Types in the terminal",
     "upload_file": "Copies a file to {file}",
+    "edit_file": "Edits {file}",
     "download_file": "Copies {file} to this computer",
     "other": "Uses {tool}"
   },

@@ -16,5 +16,11 @@
   "hostLimit": "Where the path leads is what the host says. Pegasus checks it again before the end, but cannot rule out that the host changes it at the last moment.",
   "size": "Size: {bytes} bytes",
   "overwrites": "A file is already there and will be overwritten.",
-  "newFile": "A new file: nothing is overwritten."
+  "newFile": "A new file: nothing is overwritten.",
+  "edit": {
+    "title": "The agent wants to change a file",
+    "host": "Edit on {host}",
+    "change": "Change this file of the host:",
+    "create": "Create this file on the host:"
+  }
 }

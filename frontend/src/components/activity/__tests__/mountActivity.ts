@@ -3,6 +3,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import {
+  agentChange,
+  FakeAgentChangesService,
+} from '../../../services/agentchanges/__tests__/FakeAgentChangesService'
+import { agentChangesServiceKey } from '../../../services/agentchanges/agentChangesService'
+import {
   approvalRequest,
   FakeApprovalService,
 } from '../../../services/approval/__tests__/FakeApprovalService'
@@ -21,6 +26,7 @@ import ActivityMenu from '../ActivityMenu.vue'
 /** The menu, the tabs and the views, over a tab of the user and two of the agent. */
 export async function mountActivity() {
   const approvals = new FakeApprovalService([approvalRequest('ls', { sessionId: 'a' })])
+  const agentChanges = new FakeAgentChangesService([agentChange()])
   const audit = new FakeAuditService([auditEntry()])
   const monitoring = new FakeMonitoringService()
   const { terminal, provide } = terminalFakes()
@@ -29,6 +35,7 @@ export async function mountActivity() {
   const services = {
     ...provide,
     [approvalServiceKey as symbol]: approvals,
+    [agentChangesServiceKey as symbol]: agentChanges,
     [auditServiceKey as symbol]: audit,
     [monitoringServiceKey as symbol]: monitoring,
   }
@@ -50,5 +57,5 @@ export async function mountActivity() {
     await click('[name=toggle-activity]')
     await click(`[role=menuitem][name="${item}"]`)
   }
-  return { wrapper, approvals, audit, monitoring, terminal, tabs, click, open }
+  return { wrapper, approvals, agentChanges, audit, monitoring, terminal, tabs, click, open }
 }

@@ -27,6 +27,9 @@
   "size": "{characters} characters in {lines} line. | {characters} characters in {lines} lines.",
   "unread": "Scroll to the end to approve it.",
   "escaped": "The highlighted parts stand for characters you could not see otherwise, such as line ends (\\n).",
+  "changes": {
+    "title": "What changes"
+  },
   "mark": {
     "text": "Approve?",
     "explanation": "The agent waits for your approval in this tab"

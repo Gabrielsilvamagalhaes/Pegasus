@@ -58,6 +58,8 @@ export const themeVariables = [
   '--danger',
   '--measure',
   '--success',
+  '--diff-added-text',
+  '--diff-removed-text',
   '--text-on-color',
   '--code-string',
   '--code-value',
