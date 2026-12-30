@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { spokenLanguage } from '../../composables/dictation/spokenLanguage'
 import { useDictationPreferencesStore } from '../../stores/dictation/useDictationPreferencesStore'
 import { voiceAnimations } from '../../types/dictation/dictation'
+import DropdownField from '../dropdown/DropdownField.vue'
 import SettingLine from '../settings/SettingLine.vue'
 import VoiceMeter from './VoiceMeter.vue'
 
@@ -13,29 +14,25 @@ const props = defineProps<{ languages: readonly string[] }>()
 const { t, locale } = useI18n()
 const preferences = useDictationPreferencesStore()
 const language = computed(() => spokenLanguage(preferences.chosen.language, props.languages))
-const languageNames = computed(() => {
+const languageOptions = computed(() => {
   const names = new Intl.DisplayNames([locale.value], { type: 'language' })
   return props.languages
-    .map((code) => ({ code, name: names.of(code) ?? code }))
-    .sort((one, other) => one.name.localeCompare(other.name, locale.value))
+    .map((code) => ({ value: code, text: names.of(code) ?? code }))
+    .sort((one, other) => one.text.localeCompare(other.text, locale.value))
 })
-
-function onLanguageChange({ target }: Event): void {
-  if (target instanceof HTMLSelectElement) preferences.change({ language: target.value })
-}
 </script>
 
 <template>
   <SettingLine>
-    <template #name><label for="dictation-language">{{ t('dictation.language') }}</label></template>
-    <select
-      id="dictation-language"
+    <template #name>{{ t('dictation.language') }}</template>
+    <DropdownField
+      class="language"
       name="dictation-language"
+      :label="t('dictation.language')"
+      :options="languageOptions"
       :value="language"
-      @change="onLanguageChange"
-    >
-      <option v-for="{ code, name } in languageNames" :key="code" :value="code">{{ name }}</option>
-    </select>
+      @choose="(chosen) => preferences.change({ language: chosen })"
+    />
   </SettingLine>
   <SettingLine>
     <template #name>{{ t('dictation.animation.label') }}</template>
@@ -57,6 +54,10 @@ function onLanguageChange({ target }: Event): void {
 </template>
 
 <style scoped>
+.language {
+  width: 180px;
+}
+
 .animations {
   display: flex;
   gap: 2px;
