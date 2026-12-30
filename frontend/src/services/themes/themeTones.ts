@@ -109,3 +109,14 @@ export function xtermColorsOf(theme: Theme): ITheme {
     selectionBackground: `${tonesOf(theme)['--border']}99`,
   }
 }
+
+/**
+ * The colors of a usual prompt, which has the bright ones on dark ground.
+ *
+ * @example promptColorsOf(theme).login
+ */
+export function promptColorsOf(theme: Theme): Record<'login' | 'folder', HexColor> {
+  const { green, blue, brightGreen, brightBlue } = theme.terminal
+  const isLight = isLightTheme(theme)
+  return { login: isLight ? green : brightGreen, folder: isLight ? blue : brightBlue }
+}

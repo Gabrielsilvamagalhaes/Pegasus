@@ -28,6 +28,8 @@ function openScreen(host: HTMLElement, { isSaveKey, onSave }: ScreenOptions): Ed
       view.contentDOM.setAttribute('aria-label', label)
     },
     focus: () => view.focus(),
+    // CodeMirror draws both from what it measured, and measures again for a new selection.
+    followFont: () => view.dispatch({ selection: view.state.selection }),
     dispose: () => {
       shown?.detach()
       host.removeEventListener('keydown', onKeydown)

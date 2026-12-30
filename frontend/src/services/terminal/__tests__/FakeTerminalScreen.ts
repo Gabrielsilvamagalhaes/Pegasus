@@ -1,3 +1,4 @@
+import type { FontFamily } from '../../../types/fonts/font'
 import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import type { Theme } from '../../../types/themes/theme'
@@ -13,6 +14,7 @@ export class FakeTerminalScreen implements TerminalScreen {
   readonly marks: CommandMark[] = []
   selected = ''
   fontSize = 0
+  fontFamily = ''
   cursor = ''
   theme = ''
   focused = false
@@ -54,6 +56,10 @@ export class FakeTerminalScreen implements TerminalScreen {
 
   setFontSize(pixels: number): void {
     this.fontSize = pixels
+  }
+
+  setFontFamily(family: FontFamily): void {
+    this.fontFamily = family
   }
 
   setCursor(shape: string, isBlinking: boolean): void {

@@ -1,4 +1,5 @@
 import type { InjectionKey } from 'vue'
+import type { FontFamily } from '../../types/fonts/font'
 import type { CommandMark } from '../../types/terminal/commandMark'
 import type { TerminalSize } from '../../types/terminal/terminal'
 import type { CursorShape } from '../../types/terminal/terminalPreferences'
@@ -28,6 +29,8 @@ export interface TerminalScreen {
   /** Enters text as the user pasting it, which reaches the `onInput` listener. */
   paste(text: string): void
   setFontSize(pixels: number): void
+  /** The letters have to be loaded: see loadTerminalFont.ts. */
+  setFontFamily(family: FontFamily): void
   setCursor(shape: CursorShape, isBlinking: boolean): void
   setTheme(theme: Theme): void
   focus(): void

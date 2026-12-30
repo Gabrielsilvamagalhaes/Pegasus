@@ -8,6 +8,8 @@ import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/Fa
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
 import { FakeFileIconStorage } from '../../../services/files/__tests__/FakeFileIcons'
 import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
+import { FakeFontStorage } from '../../../services/fonts/__tests__/FakeFontStorage'
+import { fontStorageKey } from '../../../services/fonts/fontStorage'
 import { FakeShortcutStorage } from '../../../services/shortcuts/__tests__/FakeShortcutStorage'
 import { shortcutStorageKey } from '../../../services/shortcuts/shortcutStorage'
 import { FakeFontSizeStorage } from '../../../services/terminal/__tests__/FakeFontSizeStorage'
@@ -45,6 +47,7 @@ function mountSettings() {
           [terminalClipboardKey as symbol]: new FakeTerminalClipboard(),
           [terminalPreferencesStorageKey as symbol]: preferences,
           [fontSizeStorageKey as symbol]: new FakeFontSizeStorage(),
+          [fontStorageKey as symbol]: new FakeFontStorage(),
           [themeStorageKey as symbol]: new FakeThemeStorage(),
           [fileIconStorageKey as symbol]: new FakeFileIconStorage(),
           [shortcutStorageKey as symbol]: new FakeShortcutStorage(),

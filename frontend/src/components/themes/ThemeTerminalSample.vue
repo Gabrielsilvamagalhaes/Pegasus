@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isLightTheme } from '../../services/themes/themeTones'
+import { promptColorsOf } from '../../services/themes/themeTones'
 import type { Theme } from '../../types/themes/theme'
 
 /** What a few commands look like in a theme. */
 const props = defineProps<{ theme: Theme }>()
 
 const { t } = useI18n()
-const prompt = computed(() => {
-  const { green, blue, brightGreen, brightBlue } = props.theme.terminal
-  const isLight = isLightTheme(props.theme)
-  return { login: isLight ? green : brightGreen, folder: isLight ? blue : brightBlue }
-})
+const prompt = computed(() => promptColorsOf(props.theme))
 </script>
 
 <template>

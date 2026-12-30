@@ -8,6 +8,8 @@ import {
 } from '../../../services/files/__tests__/FakeFileIcons'
 import { fileIconSetKey } from '../../../services/files/icons/fileIconSet'
 import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
+import { FakeFontStorage } from '../../../services/fonts/__tests__/FakeFontStorage'
+import { fontStorageKey } from '../../../services/fonts/fontStorage'
 import { FakeGlassLookStorage } from '../../../services/glass/__tests__/FakeGlassLookStorage'
 import { defaultGlassLook, glassLookStorageKey } from '../../../services/glass/glassLookStorage'
 import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
@@ -25,6 +27,7 @@ async function mountAppearance() {
   const glassLook = new FakeGlassLookStorage()
   const provide = {
     [glassLookStorageKey as symbol]: glassLook,
+    [fontStorageKey as symbol]: new FakeFontStorage(),
     [themeStorageKey as symbol]: themes,
     [fileIconStorageKey as symbol]: fileIcons,
     [fileIconSetKey as symbol]: new FakeFileIconSet().load,

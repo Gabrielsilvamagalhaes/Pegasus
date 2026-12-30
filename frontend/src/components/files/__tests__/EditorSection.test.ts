@@ -3,6 +3,7 @@ import { afterEach, expect, test } from 'vitest'
 import { filesError } from '../../../services/files/__tests__/FakeFilesService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useTabClosingStore } from '../../../stores/files/useTabClosingStore'
+import { useFontStore } from '../../../stores/fonts/useFontStore'
 import { editorShares } from '../../../stores/window/useEditorShareStore'
 import { mountFiles } from './mountFiles'
 
@@ -173,4 +174,11 @@ test('the edge between editor and terminal moves by dragging and by keys', async
   expect(share()).toBe('62')
   await handle.trigger('dblclick')
   expect(share()).toBe(String(editorShares.usual))
+})
+
+test('the editor follows the font that is drawn', async () => {
+  const { kit } = await openFile()
+  useFontStore().drawn = 'Cascadia Code'
+  await flushPromises()
+  expect(kit.fontsFollowed).toBe(1)
 })

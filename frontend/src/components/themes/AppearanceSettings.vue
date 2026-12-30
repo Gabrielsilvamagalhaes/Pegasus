@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, useTemplateRef, watch } from 'vue'
 import { useThemeStore } from '../../stores/themes/useThemeStore'
+import FontChoice from '../fonts/FontChoice.vue'
 import FileIconChoice from './FileIconChoice.vue'
 import GlassLookFields from './GlassLookFields.vue'
 import ThemeEditor from './ThemeEditor.vue'
@@ -27,6 +28,7 @@ watch(
     <div v-else class="gallery">
       <ThemeGallery />
       <GlassLookFields v-if="store.chosen.material === 'glass'" />
+      <FontChoice />
       <FileIconChoice />
     </div>
   </div>

@@ -24,6 +24,8 @@ export interface EditorScreen {
   /** `label` names the text for a screen reader. */
   show(buffer: EditorBuffer, label: string): void
   focus(): void
+  /** Puts the cursor and the selection where the letters are now that their font is another. */
+  followFont(): void
   dispose(): void
 }
 
