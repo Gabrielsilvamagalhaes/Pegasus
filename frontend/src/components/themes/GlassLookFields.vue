@@ -30,7 +30,10 @@ function onPercentInput(name: (typeof percents)[number], { target }: Event): voi
 <template>
   <section :aria-labelledby="`${id}-title`">
     <div class="heading">
-      <h2 :id="`${id}-title`">{{ t('themes.look.title') }}</h2>
+      <h2 :id="`${id}-title`">
+        {{ t('themes.look.title') }}
+        <span class="badge">{{ t('themes.experimental') }}</span>
+      </h2>
       <button
         type="button"
         class="quiet small"

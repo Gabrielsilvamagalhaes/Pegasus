@@ -57,6 +57,9 @@ function onEditClick(): void {
         <template v-if="store.isOwn(theme.id)" #aside>
           <span class="own">{{ t('themes.yours') }}</span>
         </template>
+        <template v-else-if="theme.material === 'glass'" #note>
+          <span class="badge experimental">{{ t('themes.experimental') }}</span>
+        </template>
       </ChoiceCard>
     </fieldset>
     <GlassShadeChoice v-if="isOfGlassPair(store.chosen.id)" />
@@ -84,6 +87,13 @@ h2 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+
+/* Under the name: beside it there is no room in a window of middle width. */
+.experimental {
+  justify-self: start;
+  margin-left: 5px;
+  color: var(--text-muted);
 }
 
 .own {
