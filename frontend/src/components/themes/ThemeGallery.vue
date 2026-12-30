@@ -3,10 +3,12 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useThemeName } from '../../composables/themes/useThemeName'
 import { injectRequired } from '../../services/injectRequired'
+import { isOfGlassPair, withOneGlass } from '../../services/themes/glassPair'
 import { themeStorageKey } from '../../services/themes/themeStorage'
 import { useThemeStore } from '../../stores/themes/useThemeStore'
 import WindowIcon from '../icons/WindowIcon.vue'
 import ChoiceCard from './ChoiceCard.vue'
+import GlassShadeChoice from './GlassShadeChoice.vue'
 import ThemeMiniature from './ThemeMiniature.vue'
 
 /** Every theme. The one that is clicked counts at once, for the whole window. */
@@ -15,6 +17,7 @@ const storage = injectRequired(themeStorageKey)
 const store = useThemeStore()
 const nameOf = useThemeName()
 
+const cards = computed(() => withOneGlass(store.themes, store.chosen.id))
 const isOwn = computed(() => store.isOwn(store.chosen.id))
 const note = computed(() =>
   isOwn.value
@@ -43,7 +46,7 @@ function onEditClick(): void {
     </div>
     <fieldset class="cards" aria-labelledby="themes-title">
       <ChoiceCard
-        v-for="theme in store.themes"
+        v-for="theme in cards"
         :key="theme.id"
         :name="`theme-${theme.id}`"
         :title="nameOf(theme)"
@@ -56,6 +59,7 @@ function onEditClick(): void {
         </template>
       </ChoiceCard>
     </fieldset>
+    <GlassShadeChoice v-if="isOfGlassPair(store.chosen.id)" />
     <p class="note">{{ note }}</p>
   </section>
 </template>

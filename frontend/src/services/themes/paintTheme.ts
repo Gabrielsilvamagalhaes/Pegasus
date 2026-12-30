@@ -11,5 +11,11 @@ export function paintTheme(root: HTMLElement, theme: Theme): void {
   for (const [variable, color] of Object.entries(tonesOf(theme))) {
     root.style.setProperty(variable, color)
   }
-  root.style.setProperty('color-scheme', isLightTheme(theme) ? 'light' : 'dark')
+  const light = isLightTheme(theme) ? 'light' : 'dark'
+  root.style.setProperty('color-scheme', light)
+  // styles/glass.css has what else a window of glass needs.
+  root.dataset.material = theme.material ?? 'plain'
+  root.dataset.light = light
+  root.style.setProperty('--solid-surface', theme.window.surface)
+  root.style.setProperty('--solid-raised', theme.window.raised)
 }

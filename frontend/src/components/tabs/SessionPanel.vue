@@ -20,7 +20,8 @@ const closeTab = useTabClosing(service)
   <!-- Hidden, never removed: the terminal keeps its scrollback and its size. -->
   <div class="panel" :class="{ hidden: !active }" :inert="!active" :data-panel="tab.tabId">
     <EditorSection :tab="tab" :active="active" />
-    <div class="terminal">
+    <!-- Its glass goes on under the bar. -->
+    <div class="terminal" data-glass="content" data-glass-join>
       <TerminalPane
         :session-id="tab.sessionId"
         :host-id="tab.hostId"

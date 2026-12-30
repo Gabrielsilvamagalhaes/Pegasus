@@ -1,0 +1,202 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: over what scripts set on the elements */
+/* Glass that no shader draws: over text, and everywhere without a graphics card. */
+
+[data-material="glass"] {
+  /* A menu or a dialog. GlassPlate.vue is its pane. */
+  & [data-glass="over"] {
+    border-color: transparent;
+    border-radius: 22px;
+    background: transparent;
+    box-shadow: none;
+    isolation: isolate;
+
+    & > .picker {
+      border-color: transparent;
+      border-radius: 22px;
+      background: transparent;
+    }
+  }
+
+  & .glass-plate,
+  & .glass-frost {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  & .glass-frost {
+    inset: 0;
+    border-radius: inherit;
+    backdrop-filter: var(--glass-blur);
+  }
+
+  & .menu[data-glass="over"] {
+    padding: 8px;
+
+    & > button {
+      border-radius: 14px;
+    }
+  }
+
+  & dialog::backdrop {
+    background: rgb(2 6 18 / 32%);
+  }
+
+  /* What covers a terminal or a list without being a pane of its own. */
+  &
+    :is(
+      .place > .menu,
+      .picker[role="dialog"],
+      .reconnect,
+      .tip,
+      .terminal-banner,
+      .late-failure,
+      .sudo-prompt,
+      .block-copy,
+      .cm-panels,
+      .cm-tooltip,
+      .host-layer:not(.settings) > header
+    ) {
+    background: var(--glass-over);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  & :is(.place > .menu, .picker[role="dialog"], .reconnect, .cm-tooltip) {
+    border-color: transparent;
+    border-radius: 18px;
+    box-shadow:
+      var(--glass-edge),
+      0 10px 26px -8px var(--glass-shade);
+  }
+
+  & .disconnected:not(.aside) {
+    background: color-mix(in srgb, var(--solid-surface) 45%, transparent);
+  }
+
+  & .approval {
+    background: color-mix(in srgb, var(--surface-approval) 84%, transparent);
+    backdrop-filter: var(--glass-blur);
+  }
+
+  /* Only a long line scrolls under it. */
+  & .cm-gutters {
+    background: color-mix(in srgb, var(--solid-surface) 40%, transparent);
+    backdrop-filter: blur(12px);
+  }
+
+  /* On the text of the terminal, which must not show through. */
+  & .typed-ahead {
+    background: var(--solid-surface);
+  }
+
+  & .block-ground.failed {
+    background: color-mix(in srgb, var(--danger) 13%, transparent);
+  }
+
+  & .block-labels {
+    --block-ground: color-mix(in srgb, var(--solid-surface) 82%, transparent);
+  }
+
+  /* Over the name of its row. */
+  & [data-glass-rows] :is(.tab > .close, .entry > .more, li > .actions) {
+    background: color-mix(in srgb, var(--solid-raised) 88%, transparent);
+  }
+
+  & .tab > .close.icon {
+    border-radius: 999px;
+  }
+}
+
+/* Over the terminal in a narrow window: see sidePanel.css and WindowShell.vue. */
+@media (max-width: 1000px) {
+  [data-material="glass"] .side-panel {
+    box-shadow: none;
+
+    & > .content {
+      background: var(--glass-over);
+      box-shadow: var(--glass-edge);
+    }
+
+    & > .content::before {
+      position: absolute;
+      z-index: -1;
+      inset: 0;
+      border-radius: 22px;
+      backdrop-filter: var(--glass-blur);
+      content: "";
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  [data-material="glass"] [data-region="sidebar"].over::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--glass-over);
+    box-shadow: var(--glass-edge);
+    backdrop-filter: var(--glass-blur);
+    content: "";
+  }
+}
+
+/*
+ * The panes without the shader. In a pseudo-element: with a filter of its own, a pane
+ * would be what a menu in it is placed by.
+ */
+[data-material="glass"][data-glass-drawn="false"] {
+  & .glass-plate {
+    display: none;
+  }
+
+  & .glass-frost {
+    clip-path: none !important;
+    background: var(--glass-over);
+    box-shadow:
+      var(--glass-edge),
+      0 10px 26px -8px var(--glass-shade);
+  }
+
+  & [data-glass]:not([data-glass="over"]) {
+    position: relative;
+  }
+
+  & [data-glass]:not([data-glass="over"])::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--solid-surface) 60%, transparent);
+    box-shadow: var(--glass-edge);
+    backdrop-filter: blur(16px) saturate(1.7);
+    content: "";
+  }
+
+  & [data-glass="content"]::before {
+    background: color-mix(in srgb, var(--solid-surface) 86%, transparent);
+  }
+
+  /* The workspace has a pane of its own only while no file is open. */
+  & [data-region="workspace"] [data-glass="content"]::before {
+    display: none;
+  }
+}
+
+/* Beside a dialog nothing is drawn: see AboveModal.vue. */
+[data-material="glass"] .over-modal [data-glass="cap"] {
+  background: var(--glass-over);
+  box-shadow: var(--glass-edge);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-material="glass"] {
+    --glass-over: var(--solid-raised);
+    --glass-blur: none;
+
+    & [data-glass]:not([data-glass="over"])::before {
+      background: var(--solid-surface) !important;
+      backdrop-filter: none !important;
+    }
+  }
+}

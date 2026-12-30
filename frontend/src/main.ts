@@ -11,6 +11,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/700.css'
 import './styles/base.css'
 import './styles/controls.css'
+import './styles/glass.css'
 
 const app = createApp(App)
 app.use(createPinia())

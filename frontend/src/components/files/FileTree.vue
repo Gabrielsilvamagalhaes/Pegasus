@@ -84,6 +84,7 @@ const onTreeKey = useTreeKeys({
   <div
     ref="list"
     class="tree"
+    data-glass-rows=".entry"
     role="tree"
     tabindex="0"
     :aria-label="t('files.tree.title', { host })"

@@ -23,11 +23,12 @@ const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
 
 <template>
   <div class="strip">
-    <div class="list" role="tablist" :aria-label="t('files.editor.tabs')">
+    <div class="list" data-glass-thumb role="tablist" :aria-label="t('files.editor.tabs')">
       <div
         v-for="file in files"
         :key="file.id"
         class="tab"
+        data-glass-tab
         :class="{ shown: file === shown }"
         @auxclick.middle.prevent="emit('close', file)"
       >

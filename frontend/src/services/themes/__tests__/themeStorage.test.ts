@@ -10,6 +10,13 @@ test('gives back what it saved', () => {
   expect(createLocalThemeStorage(localStorage).load()).toEqual(themes)
 })
 
+test('keeps that a theme is of glass, and no other material', () => {
+  const own = [ownTheme({ material: 'glass' }), { ...ownTheme({ id: 'own-2' }), material: 'wood' }]
+  localStorage.setItem('pegasus.themes', JSON.stringify({ chosen: 'own-1', own }))
+  const loaded = createLocalThemeStorage(localStorage).load()
+  expect(loaded.own.map(({ material }) => material)).toEqual(['glass', undefined])
+})
+
 test('starts with the theme of Pegasus', () => {
   expect(createLocalThemeStorage(localStorage).load()).toEqual({ chosen: 'pegasus', own: [] })
 })

@@ -22,6 +22,7 @@ function onSidebarClick(): void {
     type="button"
     class="icon"
     name="toggle-sidebar"
+    data-glass="cap"
     :aria-label="t('window.sidebar')"
     :title="t('window.sidebar')"
     @mousedown.prevent

@@ -22,10 +22,11 @@ test('Pegasus looks as the styles say before a theme is painted', () => {
   expect(tones).toEqual(Object.fromEntries(inStyles))
 })
 
-test('two of them are light', () => {
+test('three of them are light', () => {
   expect(builtInThemes.filter(isLightTheme).map(({ id }) => id)).toEqual([
     'pegasus-light',
     'solarized-light',
+    'liquid-glass-light',
   ])
 })
 

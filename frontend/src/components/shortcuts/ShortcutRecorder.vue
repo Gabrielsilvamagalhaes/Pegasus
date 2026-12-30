@@ -5,6 +5,7 @@ import { useShortcutRecorder } from '../../composables/shortcuts/useShortcutReco
 import { useVerdictText } from '../../composables/shortcuts/useVerdictText'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import type { KeyCombination, ShortcutSlot } from '../../types/shortcuts/shortcut'
+import GlassPlate from '../glass/GlassPlate.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import RecordedKeys from './RecordedKeys.vue'
 
@@ -52,7 +53,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="recorder-title" @close="emit('close')">
+  <dialog ref="dialog" data-glass="over" aria-labelledby="recorder-title" @close="emit('close')">
+    <GlassPlate />
     <div class="heading">
       <h2 id="recorder-title">{{ t(`shortcuts.actions.${place.action}`) }}</h2>
       <p>{{ current ? t('shortcuts.recorder.now', { keys: current }) : t('shortcuts.recorder.none') }}</p>

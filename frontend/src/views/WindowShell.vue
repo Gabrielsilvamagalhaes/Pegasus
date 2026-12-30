@@ -39,6 +39,7 @@ const workspace = contentOf('workspace')
       <aside
         v-if="sidebar.length"
         data-region="sidebar"
+        :data-glass="sidebarState.isOver ? undefined : 'side'"
         :class="{ hidden: sidebarState.isHidden, over: sidebarState.isOver }"
       >
         <!-- Hidden, never removed: a view keeps its place and what was typed in it. -->
@@ -61,10 +62,10 @@ const workspace = contentOf('workspace')
         @click="sidebarState.uncover()"
       />
       <div class="main">
-        <div v-if="notices.length" data-region="notices">
+        <div v-if="notices.length" data-region="notices" data-glass="content">
           <component :is="content" v-for="(content, index) in notices" :key="index" />
         </div>
-        <main data-region="workspace">
+        <main data-region="workspace" data-glass="content">
           <component :is="content" v-for="(content, index) in workspace" :key="index" />
         </main>
       </div>

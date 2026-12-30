@@ -41,13 +41,15 @@ function onAllowConfirm(): void {
       type="button"
       name="panic-stop"
       class="danger stop"
+      data-glass="cap"
+      data-glass-tone="danger"
       @mousedown.prevent
       @click="onStopClick"
     >
       <WindowIcon name="stop" />
       {{ t('panic.stop') }}
     </button>
-    <span v-else class="stopped">
+    <span v-else class="stopped" data-glass="cap" data-glass-tone="danger">
       <WindowIcon name="stop" />
       {{ t('panic.stopped') }}
     </span>
@@ -55,6 +57,7 @@ function onAllowConfirm(): void {
   <section
     v-if="status.blocked || interruptedText || failureText"
     class="report"
+    data-glass="content"
     :class="{ blocked: status.blocked }"
   >
     <div class="notes">

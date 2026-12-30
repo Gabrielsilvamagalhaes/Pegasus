@@ -61,6 +61,7 @@ import { loadMaterialIcons } from './files/icons/loadMaterialIcons'
 import { createWailsFilesService } from './files/wailsFilesService'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
+import { createGlassPainterKey, createWebglGlassPainter } from './glass/glassPainter'
 import { drawIconImage } from './hosticons/drawIconImage'
 import { hostIconServiceKey } from './hosticons/hostIconService'
 import { createWailsHostIconService } from './hosticons/wailsHostIconService'
@@ -160,6 +161,7 @@ export function provideServices(app: App): void {
     shellIntegrationServiceKey,
     createWailsShellIntegrationService(shellIntegrationBindings),
   )
+  app.provide(createGlassPainterKey, createWebglGlassPainter)
   app.provide(monitoringServiceKey, createWailsMonitoringService(monitoringBindings))
   app.provide(panicServiceKey, createWailsPanicService(panicBindings))
   app.provide(policyServiceKey, createWailsPolicyService(policyBindings))

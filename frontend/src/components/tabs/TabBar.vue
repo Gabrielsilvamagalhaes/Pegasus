@@ -37,7 +37,7 @@ const closeTab = useTabClosing(service)
       </button>
     </div>
     <p v-if="!store.tabs.length && !viewTabs.views.length">{{ t('tabs.bar.empty') }}</p>
-    <div v-else class="list" role="tablist" aria-orientation="vertical" :aria-label="t('tabs.bar.title')">
+    <div v-else class="list" data-glass-rows=".tab" role="tablist" aria-orientation="vertical" :aria-label="t('tabs.bar.title')">
       <TabItem
         v-for="tab in store.tabs"
         :key="tab.tabId"

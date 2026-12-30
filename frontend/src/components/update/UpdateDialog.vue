@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { UpdateState } from '../../types/update/update'
+import GlassPlate from '../glass/GlassPlate.vue'
 import UpdateStep from './UpdateStep.vue'
 
 const props = defineProps<{ state: UpdateState; failure: CallFailure | null }>()
@@ -26,7 +27,8 @@ onMounted(() => dialog.value?.showModal())
 <template>
   <!-- Only a click of the user opens it. Whatever they still type then goes to the
        button that installs nothing. -->
-  <dialog ref="dialog" aria-labelledby="update-title" @close="emit('close')">
+  <dialog ref="dialog" data-glass="over" aria-labelledby="update-title" @close="emit('close')">
+    <GlassPlate />
     <h2 id="update-title">{{ t('update.dialog.title') }}</h2>
     <dl>
       <dt>{{ t('update.dialog.current') }}</dt>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import GlassPlate from '../glass/GlassPlate.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /**
@@ -24,7 +25,8 @@ onMounted(() => follow(isOpen.value))
 </script>
 
 <template>
-  <dialog ref="dialog" :aria-labelledby="titleId" @close="isOpen = false">
+  <dialog ref="dialog" data-glass="over" :aria-labelledby="titleId" @close="isOpen = false">
+    <GlassPlate />
     <div class="heading">
       <h2 :id="titleId">{{ title }}</h2>
       <button

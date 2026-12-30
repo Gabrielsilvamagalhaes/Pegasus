@@ -15,7 +15,7 @@ const dots = computed(() => {
 </script>
 
 <template>
-  <span class="miniature" aria-hidden="true" :style="tones">
+  <span class="miniature" :class="theme.material" aria-hidden="true" :style="tones">
     <span class="bars"><i class="selected" /><i /><i /><i /></span>
     <!-- A sample of what a terminal shows, so not a text of the interface. -->
     <span class="terminal">
@@ -81,5 +81,26 @@ const dots = computed(() => {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+}
+
+/* Some of the wallpaper of styles/glass.css, which stays behind the panes. */
+.glass {
+  background:
+    radial-gradient(60% 90% at 6% 110%, #19b7c9 50%, transparent 51%),
+    radial-gradient(70% 90% at 95% 112%, #7a4be8 52%, transparent 53%),
+    linear-gradient(160deg, #1f6fd0, #2c2a80);
+}
+
+.glass .terminal {
+  border-color: rgb(255 255 255 / 45%);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+.glass .bars .selected {
+  background: rgb(255 255 255 / 40%);
+}
+
+.glass .bars i {
+  background: rgb(255 255 255 / 70%);
 }
 </style>

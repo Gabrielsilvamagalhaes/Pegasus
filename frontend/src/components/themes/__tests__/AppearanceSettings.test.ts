@@ -39,7 +39,7 @@ async function mountAppearance() {
 
 test('the clicked theme and file icons count at once', async () => {
   const { themes, fileIcons, wrapper, click } = await mountAppearance()
-  expect(wrapper.findAll('[name^=theme-]')).toHaveLength(8)
+  expect(wrapper.findAll('[name^=theme-]')).toHaveLength(9)
   await click('theme-dracula')
   expect(themes.saved.chosen).toBe('dracula')
   expect(wrapper.get('[name=theme-dracula]').attributes('aria-pressed')).toBe('true')
@@ -47,6 +47,26 @@ test('the clicked theme and file icons count at once', async () => {
   expect(wrapper.findAll('[name=file-icons-material] img')).toHaveLength(8)
   await click('file-icons-simple')
   expect(fileIcons.saved).toBe('simple')
+})
+
+test('liquid glass is one card, in dark or light', async () => {
+  const { themes, wrapper, click } = await mountAppearance()
+  expect(wrapper.find('[name=glass-light]').exists()).toBe(false)
+  await click('theme-liquid-glass')
+  expect(wrapper.get('[name=glass-dark]').attributes('aria-pressed')).toBe('true')
+  await click('glass-light')
+  expect(themes.saved.chosen).toBe('liquid-glass-light')
+  expect(wrapper.findAll('[name^=theme-]')).toHaveLength(9)
+  expect(wrapper.get('[name=theme-liquid-glass-light]').attributes('aria-pressed')).toBe('true')
+})
+
+test('a copy of liquid glass stays of glass', async () => {
+  const { themes, wrapper, click } = await mountAppearance()
+  await click('theme-liquid-glass')
+  await click('edit-theme')
+  await click('save-theme')
+  expect(themes.saved.own).toMatchObject([{ name: 'My Liquid Glass', material: 'glass' }])
+  expect(wrapper.find('[name=glass-light]').exists()).toBe(false)
 })
 
 test('customizes a copy, and keeps it on Save', async () => {

@@ -31,6 +31,15 @@ export function mixColors(from: HexColor, to: HexColor, share: number): HexColor
   return `#${mixed.map((value) => Math.round(value).toString(16).padStart(2, '0')).join('')}`
 }
 
+/**
+ * The parts of a color from 0 to 1, as a shader takes them.
+ *
+ * @example redGreenBlue('#ff0000') // [1, 0, 0]
+ */
+export function redGreenBlue(color: HexColor): Channels {
+  return channelsOf(color).map((value) => value / 255) as Channels
+}
+
 /** The relative luminance of WCAG, from 0 for black to 1 for white. */
 function luminanceOf(color: HexColor): number {
   const [red, green, blue] = channelsOf(color).map((value) => {

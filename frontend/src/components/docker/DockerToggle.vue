@@ -17,6 +17,7 @@ const service = inject(dockerServiceKey, null)
     type="button"
     class="quiet"
     name="toggle-docker"
+    data-glass="cap"
     :aria-expanded="panel.isOpen"
     :aria-label="t('docker.title')"
     :title="t('docker.title')"

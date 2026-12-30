@@ -8,7 +8,7 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <fieldset :aria-label="t('docker.views.title')">
+  <fieldset data-glass-thumb :aria-label="t('docker.views.title')">
     <button
       v-for="name in dockerViews"
       :key="name"
