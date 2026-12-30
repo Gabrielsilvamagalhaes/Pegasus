@@ -75,6 +75,11 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   there. Pegasus sees no login. The agent of the chat has the tools above and no others, and its
   commands run in your terminal. You choose its model and effort below the message. Chats are kept in
   plain text on this computer.
+- Dictation in the chat (off until you download a model): speak instead of typing. In **Settings**,
+  under Preferences, you download Whisper large-v3-turbo (574 MB), choose your language and the
+  animation. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs it on this computer, so your
+  voice goes nowhere, and the text waits in the message until you send it. A phrase takes about 2
+  seconds on a graphics card with Vulkan, and 10 or more without one.
 - Several agents in the chat (experimental, off by default): up to four that share work and write to each
   other, each with its own terminal. You see every message, and each command still follows the policy.
 - **Stop agent** refuses every request of every agent until you allow them again. Commands that
@@ -98,12 +103,14 @@ sudo apt install ./pegasus_<version>_amd64.deb
 ```
 
 `apt` also installs GTK 4 and WebKitGTK 6.0 and, unless recommended packages are turned off, a
-keyring for saved passwords and `pkexec` for updates. The package installs:
+keyring for saved passwords, `pkexec` for updates, and `alsa-utils` and the Vulkan drivers for dictation.
+The package installs:
 
 | Path | What it is |
 | --- | --- |
 | `/usr/bin/pegasus` | The application, also in the application menu as Pegasus |
 | `/usr/bin/pegasus-mcp` | The relay that Claude Code runs to reach the application |
+| `/usr/lib/pegasus/whisper/` | whisper.cpp, which writes down what you dictate |
 | `/usr/share/applications/dev.pegasus.app.desktop` | The menu entry |
 | `/usr/share/icons/hicolor/<size>/apps/pegasus.png` | The icon |
 
@@ -159,6 +166,8 @@ was already running so that it sees the new server.
 | goimports | v0.54.0 | `go install golang.org/x/tools/cmd/goimports@v0.54.0` |
 
 System packages on Debian and Ubuntu: `build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev`.
+The speech engine, for `wails3 package` and for dictation in a build of your own, also needs
+`git cmake ninja-build glslc libvulkan-dev spirv-headers`.
 `wails3 doctor` reports what is missing. `wails3 package` fails on CLI versions without the
 `-linuxoutputdir` flag, such as v3.0.0.
 
@@ -169,6 +178,7 @@ System packages on Debian and Ubuntu: `build-essential pkg-config libgtk-4-dev l
 | `wails3 build` | Builds `bin/pegasus`, bindings and frontend included, and `bin/pegasus-mcp` |
 | `wails3 task run` | Runs the build |
 | `wails3 dev` | Runs with hot reload |
+| `wails3 task linux:whisper` | Builds whisper.cpp into `bin/whisper`, once for each version. Without it Settings says that there is no dictation |
 | `wails3 package` | Builds `bin/pegasus.deb`, with the version in `PEGASUS_VERSION` |
 | `wails3 task generate:bindings` | Generates `frontend/bindings` from the Go services |
 | `wails3 task check` | Runs every format, lint and unit test command |

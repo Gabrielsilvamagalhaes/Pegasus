@@ -25,6 +25,12 @@ contents:
     file_info:
       mode: 0755
 
+  # The speech engine, whisper.cpp, with its license. internal/dictation looks for it there. The
+  # voice models are not in the package: the user downloads one in Settings.
+  - src: "./bin/whisper/"
+    dst: "/usr/lib/pegasus/whisper/"
+    type: tree
+
   - src: "./build/linux/icons-small/16x16.png"
     dst: "/usr/share/icons/hicolor/16x16/apps/pegasus.png"
     file_info:
@@ -79,12 +85,19 @@ depends:
   - libc6 (>= 2.39)
   - libgtk-4-1
   - libwebkitgtk-6.0-4
+  # The speech engine is C++.
+  - libstdc++6 (>= 13)
 
 recommends:
   # Secret Service providers: the keyring that holds saved passwords.
   - gnome-keyring | keepassxc
   # Asks for the administrator password when Pegasus updates itself.
   - pkexec
+  # Dictation records with arecord, or with parec of pulseaudio-utils when that is there.
+  - alsa-utils
+  # Dictation is about six times faster on a graphics card.
+  - libvulkan1
+  - mesa-vulkan-drivers
 
 scripts:
   postinstall: "./build/linux/nfpm/scripts/postinstall.sh"

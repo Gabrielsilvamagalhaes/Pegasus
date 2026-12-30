@@ -65,11 +65,13 @@ jobs:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
 
-      # internal/app imports Wails, which needs cgo, GTK 4 and WebKitGTK 6.
+      # internal/app imports Wails, which needs cgo, GTK 4 and WebKitGTK 6. The last line is
+      # for the speech engine: see build/linux/whisper/build.sh.
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev \
+            cmake ninja-build glslc libvulkan-dev spirv-headers
 
       - name: Install Go tools
         run: |
