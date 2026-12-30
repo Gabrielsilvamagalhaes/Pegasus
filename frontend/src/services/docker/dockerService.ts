@@ -8,6 +8,7 @@ import type {
   DockerOverview,
   DockerSwarm,
   DockerVolume,
+  ImageName,
 } from '../../types/docker/docker'
 import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
 
@@ -34,6 +35,12 @@ export interface DockerService {
     action: ContainerAction,
     containerIds: readonly string[],
   ): Promise<void>
+  /**
+   * Settles once Docker removed the images. It forces nothing: one that a container uses stays,
+   * and so does a tag that is on another image by now. The others go, and it then rejects with
+   * the first reason.
+   */
+  removeImages(id: TerminalSessionId, images: readonly ImageName[]): Promise<void>
   /** Opens a shell or the logs of a container as a session, which no agent can use at first. */
   open(
     id: TerminalSessionId,

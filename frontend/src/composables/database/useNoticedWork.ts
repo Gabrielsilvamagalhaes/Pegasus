@@ -15,7 +15,7 @@ export interface NoticedWork {
 /**
  * Runs work and says in the bar of the connection how it went.
  *
- * @example const { noted } = useNoticedWork(link); await noted(async () => t('database.table.saved'))
+ * @example const { noted } = useNoticedWork(link); await noted(async () => t('database.structure.copied'))
  */
 export function useNoticedWork(link: DatabaseLink): NoticedWork {
   const { t } = useI18n()

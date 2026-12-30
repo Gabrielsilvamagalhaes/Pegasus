@@ -3,6 +3,9 @@
   display: grid;
   flex: 1 1 0;
   grid-template-columns: minmax(0, 1fr);
+  /* As tall as its rows: a box cuts what is outside it, so an auto row shrinks it to what fits
+     and leaves nothing to scroll. */
+  grid-auto-rows: max-content;
   gap: 10px;
   align-content: start;
   min-height: 0;

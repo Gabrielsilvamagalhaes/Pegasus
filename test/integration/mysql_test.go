@@ -92,7 +92,7 @@ func TestMySQL(t *testing.T) {
 	}{
 		// The later ones add tables.
 		{"login", testMySQLLogin}, {"catalog", testMySQLCatalog}, {"structure", testMySQLStructure},
-		{"rows", testMySQLRows}, {"csv", testMySQLFiles}, {"changes", testMySQLChanges},
+		{"rows", testMySQLRows}, {"csv", testMySQLFiles}, {"json", testMySQLJSONFiles}, {"changes", testMySQLChanges},
 		{"conflicts", testMySQLConflicts}, {"queries", testMySQLQueries}, {"stop", testMySQLStop},
 		{"read only", testMySQLReadOnly},
 	} {
@@ -361,19 +361,40 @@ func testMySQLReadOnly(t *testing.T, desk mysqlDesk) {
 
 func testMySQLFiles(t *testing.T, desk mysqlDesk) {
 	var file strings.Builder
-	check(t, desk.SaveRows(t.Context(), mysql.TableRef{Database: "shop", Name: "customers"}, mysql.Selection{}, &file))
+	check(t, desk.SaveRows(t.Context(), mysql.TableRef{Database: "shop", Name: "customers"}, mysql.Selection{}, mysql.CSVFile, &file))
 	if file.String() != "id,name\n1,Ana\n2,Zoë\n" {
 		t.Errorf("SaveRows() wrote %q", file.String())
 	}
 	file.Reset()
 	query := mysql.Query{Text: "DELETE FROM shop.customers; SELECT NULL AS a, 'x,\"y' AS b"}
-	check(t, desk.SaveResult(t.Context(), "file", query, &file))
+	check(t, desk.SaveResult(t.Context(), "file", query, mysql.CSVFile, &file))
 	if file.String() != "a,b\n,\"x,\"\"y\"\n" {
 		t.Errorf("SaveResult() wrote %q", file.String())
 	}
-	err := desk.SaveResult(t.Context(), "file", mysql.Query{Text: "DELETE FROM shop.customers"}, &file)
+	err := desk.SaveResult(t.Context(), "file", mysql.Query{Text: "DELETE FROM shop.customers"}, mysql.CSVFile, &file)
 	if failureKind(err) != mysql.ReadOnly {
 		t.Errorf("SaveResult() of a DELETE: %v, want ReadOnly", err)
+	}
+}
+
+func testMySQLJSONFiles(t *testing.T, desk mysqlDesk) {
+	var file strings.Builder
+	check(t, desk.SaveRows(t.Context(), shopOrders, mysql.Selection{}, mysql.JSONFile, &file))
+	want := `[
+{"id":1,"customer_id":1,"status":"paid","total":10.50,"weight":0.1,"details":{"gift": true},"token":"0x00ff",` +
+		`"created_at":"2026-12-01 10:00:00","twice":21.00},
+{"id":2,"customer_id":2,"status":"pending","total":7.00,"weight":null,"details":null,"token":null,` +
+		`"created_at":"2026-12-02 10:00:00","twice":14.00}
+]
+`
+	if file.String() != want {
+		t.Errorf("SaveRows() wrote %s", file.String())
+	}
+	file.Reset()
+	query := mysql.Query{Text: "SELECT 1 AS id, 'Zoë' AS id, 007 AS n"}
+	check(t, desk.SaveResult(t.Context(), "file", query, mysql.JSONFile, &file))
+	if file.String() != "[\n{\"id\":1,\"id_2\":\"Zoë\",\"n\":7}\n]\n" {
+		t.Errorf("SaveResult() wrote %s", file.String())
 	}
 }
 

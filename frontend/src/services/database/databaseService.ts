@@ -7,6 +7,7 @@ import type {
 } from '../../types/database/connection'
 import type { DatabaseQuery, QueryResult, QueryTabId } from '../../types/database/query'
 import type {
+  FileFormat,
   RowSelection,
   TableChange,
   TablePage,
@@ -70,8 +71,13 @@ export interface DatabaseReader {
   preview(id: ConnectionId, table: TableRef, changes: TableChange[]): Promise<string[]>
   /** Runs the changes in one transaction. */
   apply(id: ConnectionId, table: TableRef, changes: TableChange[]): Promise<void>
-  /** Saves every row as CSV. False when the user chose no place. */
-  saveRows(id: ConnectionId, table: TableRef, selection: RowSelection): Promise<boolean>
+  /** Saves every row. Returns the name of the file, or nothing when the user chose no place. */
+  saveRows(
+    id: ConnectionId,
+    table: TableRef,
+    selection: RowSelection,
+    format: FileFormat,
+  ): Promise<string>
 }
 
 /** What a query tab does. */
@@ -80,8 +86,13 @@ export interface DatabaseQueries {
   stop(id: ConnectionId, tab: QueryTabId): Promise<void>
   /** Ends the connection of a tab that was closed. */
   closeTab(id: ConnectionId, tab: QueryTabId): Promise<void>
-  /** Saves every row of the last statement as CSV, which runs again. */
-  saveResult(id: ConnectionId, tab: QueryTabId, query: DatabaseQuery): Promise<boolean>
+  /** As `saveRows`, for every row of the last statement, which runs again. */
+  saveResult(
+    id: ConnectionId,
+    tab: QueryTabId,
+    query: DatabaseQuery,
+    format: FileFormat,
+  ): Promise<string>
 }
 
 /**

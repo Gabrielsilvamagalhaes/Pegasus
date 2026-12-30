@@ -1,24 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ContainerActionFailure } from '../../composables/docker/useContainerActions'
 import { useFailureText } from '../../composables/useFailureText'
+import type { CallFailure } from '../../services/callFailure'
 import WindowIcon from '../icons/WindowIcon.vue'
 
-/** What Docker did not do, in its own words. */
-const props = defineProps<{ failed: ContainerActionFailure }>()
+/** What Docker did not do, which is the title, and why in its own words. */
+defineProps<{ title: string; failure: CallFailure }>()
 const emit = defineEmits<{ dismiss: [] }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const name = computed(() => props.failed.name || t('docker.containers.alone'))
 </script>
 
 <template>
   <div class="failed" role="alert">
     <span>
-      <strong>{{ t(`docker.failed.${failed.asked}`, { name }) }}</strong>
-      {{ textOf(failed.failure) }}
+      <strong>{{ title }}</strong>
+      {{ textOf(failure) }}
     </span>
     <button
       type="button"

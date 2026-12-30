@@ -26,20 +26,21 @@ describe('useTableOutput and useQueryOutput', () => {
     const { link, service, table, tableOutput } = await openedOutput()
     table.selection = { ...table.selection, column: 'status', value: 'paid' }
 
-    await tableOutput.saveRows()
+    await tableOutput.saveRows('json')
 
     expect(service.given('saveRows')[0]?.[2]).toMatchObject({ column: 'status', value: 'paid' })
-    expect(link.notice).toBe('Saved as CSV.')
+    expect(service.given('saveRows')[0]?.[3]).toBe('json')
+    expect(link.notice).toBe('Saved orders.json.')
   })
 
   it('says nothing when the user chose no place, and why when it failed', async () => {
     const { link, service, tableOutput } = await openedOutput()
     service.isPlaceChosen = false
-    await tableOutput.saveRows()
+    await tableOutput.saveRows('json')
     expect(link.notice).toBe('')
     service.errors.saveRows = databaseError('stopped')
 
-    await tableOutput.saveRows()
+    await tableOutput.saveRows('json')
 
     expect(link.notice).toBe('It was stopped.')
   })
@@ -57,7 +58,7 @@ describe('useTableOutput and useQueryOutput', () => {
     const { query, queryOutput, service } = await openedOutput()
     Object.assign(query, { ran: 'SELECT 1', text: 'SELECT 2' })
 
-    await queryOutput.saveResult()
+    await queryOutput.saveResult('csv')
 
     expect(service.given('saveResult')[0]?.[2]).toMatchObject({ text: 'SELECT 1', onlyLast: true })
   })

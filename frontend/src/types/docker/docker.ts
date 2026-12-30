@@ -46,6 +46,9 @@ export interface DockerImage {
   usedBy: number
 }
 
+/** What an image is found by. */
+export type ImageName = Pick<DockerImage, 'id' | 'repository' | 'tag'>
+
 /** The images and what they take, empty when Docker took too long to say. */
 export interface DockerImages {
   images: DockerImage[]

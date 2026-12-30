@@ -131,6 +131,23 @@ func (d *DockerService) ChangeContainers(
 	return nil
 }
 
+// RemoveDockerImages removes images, and returns once Docker did it. It forces nothing.
+//
+//	err := service.RemoveDockerImages(ctx, id, []docker.ImageName{{ID: image.ID, Repository: "redis", Tag: "7"}})
+func (d *DockerService) RemoveDockerImages(ctx context.Context, id session.ID, images []docker.ImageName) error {
+	ctx, cancel := context.WithTimeout(ctx, dockerActionLimit)
+	defer cancel()
+	server, err := d.server(ctx, id)
+	if err == nil {
+		err = docker.RemoveImages(ctx, server, images)
+	}
+	slog.Info("docker_images_removed", "session_id", id, "images", len(images), "ok", err == nil)
+	if err != nil {
+		return codeError(err, dockerFailureCode)
+	}
+	return nil
+}
+
 // OpenContainerShell opens a shell of a container in a tab of its own, which no agent can
 // use until the user says so. name is the title of the tab.
 //

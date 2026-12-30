@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { ImageName } from '../../../types/docker/docker'
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import { createWailsDockerService, type DockerBindings } from '../wailsDockerService'
 
@@ -32,6 +33,10 @@ class FakeDockerBindings implements DockerBindings {
 
   async ChangeContainers(...call: [string, string, string[]]): Promise<void> {
     this.calls.push(call)
+  }
+
+  async RemoveDockerImages(...call: [string, ImageName[]]): Promise<void> {
+    this.calls.push(['remove', ...call])
   }
 
   async OpenContainerShell(...call: [string, string, string, TerminalSize]): Promise<string> {
@@ -76,6 +81,14 @@ test('changes containers and opens their programs', async () => {
     ['shell', 's', '1', 'web', size],
     ['logs', 's', '1', 'web', size],
   ])
+})
+
+test('removes images by their names alone', async () => {
+  const bindings = new FakeDockerBindings()
+  const name = { id: 'sha256:a', repository: 'redis', tag: '7' }
+  const image = { ...name, size: '41MB', usedBy: 0 }
+  await createWailsDockerService(bindings).removeImages('s', [image])
+  expect(bindings.calls).toEqual([['remove', 's', [name]]])
 })
 
 test('finds another user and keeps the choice', async () => {
