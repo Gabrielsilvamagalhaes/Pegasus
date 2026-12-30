@@ -10,6 +10,10 @@ const mood: GlassMood = {
   ripple: [0, 0, 9],
   time: 3,
   isStill: false,
+  isCalm: false,
+  tint: 0.35,
+  bend: 1,
+  waves: [],
   origin: { x: 670, y: 9, width: 118, height: 32 },
   ratio: 1,
 }

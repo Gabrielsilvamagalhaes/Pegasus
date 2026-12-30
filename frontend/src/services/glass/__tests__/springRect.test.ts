@@ -17,6 +17,14 @@ test('swings past its goal and comes to rest there', () => {
   expect(frames).toBeLessThan(120)
 })
 
+test('a calm one never swings past it', () => {
+  const spring = springAt(button)
+  const widths: number[] = []
+  while (stepSpring(spring, menu, 1 / 60, true)) widths.push(spring.now.width)
+  expect(Math.max(...widths)).toBeLessThan(menu.width + 0.1)
+  expect(spring.now).toEqual(menu)
+})
+
 test('a long step does not throw it away', () => {
   const spring = springAt(button)
   stepSpring(spring, menu, 0.5)

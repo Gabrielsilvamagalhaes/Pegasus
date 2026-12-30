@@ -5,15 +5,11 @@ import { type PaneElement, shownPanes } from './paneElements'
 import { type SpringRect, springAt, stepSpring } from './springRect'
 
 /** What the look of the glass follows, asked before each drawing. */
-export interface GlassMood {
-  isLight: boolean
-  ground: GlassScene['ground']
-  pointer: GlassScene['pointer']
-  ripple: GlassScene['ripple']
-  /** Seconds that the wallpaper has moved. */
-  time: number
+export interface GlassMood extends Omit<GlassScene, 'width' | 'height'> {
   /** Panes are where they belong at once: less motion is wanted, or an edge or the window is dragged. */
   isStill: boolean
+  /** Panes go where they belong without swinging past it. */
+  isCalm: boolean
   /** What was just clicked, which a menu grows out of. */
   origin: GlassRect | null
   /** Pixels drawn for each of the window. */
@@ -53,9 +49,8 @@ function originOf({ element, rect }: PaneElement, clicked: GlassRect | null): Gl
 }
 
 function sceneOf(mood: GlassMood): GlassScene {
-  const { isLight, ground, pointer, ripple, time } = mood
   const { innerWidth: width, innerHeight: height } = window
-  return { width, height, isLight, ground, pointer, ripple, time }
+  return { ...mood, width, height }
 }
 
 /** The springs of the panes, by their elements. */
@@ -71,7 +66,7 @@ function createSwing() {
         const spring = springs.get(pane.element) ?? springAt(start)
         springs.set(pane.element, spring)
         if (mood.isStill) Object.assign(spring, springAt(pane.rect))
-        else isMoving = stepSpring(spring, pane.rect, seconds) || isMoving
+        else isMoving = stepSpring(spring, pane.rect, seconds, mood.isCalm) || isMoving
         return { ...pane, rect: { ...spring.now } }
       })
       return { panes, isMoving }

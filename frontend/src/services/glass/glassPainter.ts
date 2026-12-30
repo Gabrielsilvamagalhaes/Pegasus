@@ -34,6 +34,9 @@ const uniformNames = [
   'time',
   'isLight',
   'isOver',
+  'tint',
+  'bend',
+  'waves',
   'pointer',
   'ripple',
   'ground',
@@ -105,6 +108,9 @@ function setScene(gl: WebGLRenderingContext, at: Uniforms, scene: GlassScene): v
   gl.uniform2f(at.size, scene.width, scene.height)
   gl.uniform1f(at.time, scene.time)
   gl.uniform1f(at.isLight, scene.isLight ? 1 : 0)
+  gl.uniform1f(at.tint, scene.tint)
+  gl.uniform1f(at.bend, scene.bend)
+  gl.uniform3fv(at.waves, scene.waves)
   gl.uniform3f(at.pointer, ...scene.pointer)
   gl.uniform3f(at.ripple, ...scene.ripple)
   gl.uniform3f(at.ground, ...scene.ground)

@@ -25,6 +25,33 @@
     "dark": "Dark",
     "light": "Light"
   },
+  "look": {
+    "title": "Glass",
+    "reset": "Reset",
+    "wallpaper": "Wallpaper",
+    "wallpapers": {
+      "tide": "Tide",
+      "dusk": "Dusk",
+      "aurora": "Aurora",
+      "graphite": "Graphite"
+    },
+    "tint": "Tint",
+    "tintNote": "From clear to tinted",
+    "bend": "Edge bend",
+    "bendNote": "How much the edges bend the wallpaper",
+    "motion": "Movement",
+    "motions": {
+      "off": "Off",
+      "calm": "Calm",
+      "fluid": "Fluid"
+    },
+    "drifts": "Drift",
+    "driftsNote": "The wallpaper moves slowly while the window is in use",
+    "effort": {
+      "less": "This computer draws the glass slowly, so the wallpaper stands still until Pegasus opens again.",
+      "none": "Pegasus draws simpler glass on this computer, so tint, edge bend and drift change nothing."
+    }
+  },
   "fileIcons": {
     "title": "File icons",
     "material": "Material",

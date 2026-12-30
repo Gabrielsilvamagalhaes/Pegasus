@@ -3,8 +3,10 @@ import { createFrameLoop, type FrameClock, type FrameLoop } from '../../services
 import type { CreateGlassPainter } from '../../services/glass/glassPainter'
 import { createGlassStage, type GlassStage } from '../../services/glass/glassStage'
 import { placeThumbs } from '../../services/glass/slidingMarks'
+import { paintWallpaper, wallpaperNumbers } from '../../services/glass/wallpapers'
 import { redGreenBlue } from '../../services/themes/hexColor'
 import { isLightTheme } from '../../services/themes/themeTones'
+import type { GlassEffort, GlassLook } from '../../types/glass/glassLook'
 import type { Theme } from '../../types/themes/theme'
 import { type GlassPointer, useGlassPointer } from './useGlassPointer'
 
@@ -13,6 +15,9 @@ export interface LiquidGlassOptions {
   ground: Readonly<Ref<HTMLCanvasElement | null>>
   ghost: Readonly<Ref<HTMLCanvasElement | null>>
   theme: () => Theme
+  look: () => GlassLook
+  /** How much of it this computer draws, said at the start and when it changes. */
+  onEffort(effort: GlassEffort): void
   createPainter: CreateGlassPainter
   clock: FrameClock
   /** Says in styles/glass.css whether the panes are drawn here or by it. */
@@ -21,11 +26,13 @@ export interface LiquidGlassOptions {
 
 /** Where the wallpaper starts: its waves are well apart there. */
 const startTime = 3
+/** A click so long ago that its wave is over. */
+const noRipple = [0, 0, 9] as const
 const finest = 1.5
 const coarse = 0.75
 
-/** What the computer can draw: all of it, less of it, or nothing. */
-type Effort = 'full' | 'less' | 'none'
+/** The bend that is as much as real glass seems to. */
+const realBend = 60
 
 function prefers(what: string): boolean {
   return window.matchMedia(`(prefers-reduced-${what}: reduce)`).matches
@@ -48,15 +55,29 @@ function watchWindow(loop: FrameLoop, onChange: () => void): () => void {
   }
 }
 
-function moodOf(theme: Theme, pointer: GlassPointer, time: number, effort: Effort) {
+function isMotionOff(motion: GlassLook['motion']): boolean {
+  return motion === 'off' || prefers('motion')
+}
+
+function moodOf(
+  { theme, look }: LiquidGlassOptions,
+  pointer: GlassPointer,
+  time: number,
+  effort: GlassEffort,
+) {
+  const { tint, bend, motion, wallpaper } = look()
   const ratio = Math.min(window.devicePixelRatio || 1, effort === 'full' ? finest : coarse)
   return {
-    isLight: isLightTheme(theme),
-    ground: redGreenBlue(theme.window.surface),
+    isLight: isLightTheme(theme()),
+    ground: redGreenBlue(theme().window.surface),
+    waves: wallpaperNumbers(wallpaper),
+    tint: tint / 100,
+    bend: bend / realBend,
     pointer: pointer.light(),
-    ripple: pointer.ripple(),
+    ripple: isMotionOff(motion) ? noRipple : pointer.ripple(),
     time,
-    isStill: prefers('motion') || pointer.isDragging(),
+    isStill: isMotionOff(motion) || pointer.isDragging(),
+    isCalm: motion === 'calm',
     origin: pointer.origin(),
     ratio,
   }
@@ -67,18 +88,22 @@ function moodOf(theme: Theme, pointer: GlassPointer, time: number, effort: Effor
  * moves, draws less on a computer that cannot keep up, and leaves the glass to
  * styles/glass.css on one that still cannot.
  *
- * @example useLiquidGlass({ ground, ghost, theme: () => store.shown, createPainter, clock, root })
+ * @example useLiquidGlass({ ground, ghost, theme, look, createPainter, clock, root, onEffort })
  */
 export function useLiquidGlass(options: LiquidGlassOptions): void {
-  const { root, clock, theme, createPainter } = options
+  const { root, clock, theme, look, createPainter, onEffort } = options
   let stage: GlassStage | null = null
-  let effort: Effort = 'full'
+  let effort: GlassEffort = 'full'
   let time = startTime
   let isChanged = true
   let isResized = false
 
   const drifts = () =>
-    stage !== null && effort === 'full' && document.hasFocus() && !prefers('motion')
+    stage !== null &&
+    effort === 'full' &&
+    look().drifts &&
+    !isMotionOff(look().motion) &&
+    document.hasFocus()
 
   function draw(seconds: number): boolean {
     // Here and not at each change: it measures, and the output of a terminal changes much.
@@ -86,8 +111,8 @@ export function useLiquidGlass(options: LiquidGlassOptions): void {
     isChanged = false
     if (!stage) return false
     pointer.advance(seconds)
-    if (drifts()) time += seconds
-    const mood = moodOf(theme(), pointer, time, effort)
+    if (drifts()) time += look().motion === 'calm' ? seconds / 2 : seconds
+    const mood = moodOf(options, pointer, time, effort)
     // The panes would run after the edge of the window.
     if (isResized) mood.isStill = true
     isResized = false
@@ -100,12 +125,15 @@ export function useLiquidGlass(options: LiquidGlassOptions): void {
     stage = null
     ended?.dispose()
     root.dataset.glassDrawn = 'false'
+    onEffort('none')
   }
 
   function onSlow(): void {
+    if (effort === 'none') return
     effort = effort === 'full' ? 'less' : 'none'
     console.info(JSON.stringify({ event: 'glass_effort_lowered', effort }))
     if (effort === 'none') endStage()
+    else onEffort(effort)
   }
 
   const loop = createFrameLoop({ clock, draw, drifts, onSlow })
@@ -114,13 +142,27 @@ export function useLiquidGlass(options: LiquidGlassOptions): void {
 
   function begin(): void {
     const [ground, ghost] = [options.ground.value, options.ghost.value]
-    if (!ground || !ghost || effort === 'none' || prefers('transparency')) return
+    if (!ground || !ghost || effort === 'none' || prefers('transparency')) {
+      onEffort('none')
+      return
+    }
     stage = createGlassStage({ ground, ghost }, createPainter)
     root.dataset.glassDrawn = String(stage !== null)
+    onEffort(stage ? effort : 'none')
     loop.wake(1000)
   }
 
   watch(theme, () => loop.wake(0))
+  watch(
+    look,
+    ({ wallpaper, motion }) => {
+      paintWallpaper(root, wallpaper)
+      // For what styles/glassMotion.css moves.
+      root.dataset.glassMotion = motion
+      loop.wake(0)
+    },
+    { immediate: true },
+  )
 
   function onResize(): void {
     isResized = true
@@ -149,5 +191,6 @@ export function useLiquidGlass(options: LiquidGlassOptions): void {
     stopWatching?.()
     endStage()
     delete root.dataset.glassDrawn
+    delete root.dataset.glassMotion
   })
 }
