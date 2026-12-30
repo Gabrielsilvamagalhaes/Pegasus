@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AuditEntryRow from '../../components/audit/AuditEntryRow.vue'
+import DropdownField from '../../components/dropdown/DropdownField.vue'
 import ViewFrame from '../../components/tabs/ViewFrame.vue'
 import { useAuditLog } from '../../composables/audit/useAuditLog'
 import { useFailureText } from '../../composables/useFailureText'
@@ -17,6 +18,10 @@ const { entries, hosts, hostId, hasOlder, loading, failure, reload, showHost, lo
   useAuditLog(props.service)
 
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
+const hostOptions = computed(() => [
+  { value: '', text: t('audit.everyHost') },
+  ...hosts.value.map(({ id, name }) => ({ value: id, text: name })),
+])
 const isEmpty = computed(() => !entries.value.length && !loading.value && !failure.value)
 
 // What agents did while another tab was in front.
@@ -26,23 +31,22 @@ watch(
     if (isShown) void reload()
   },
 )
-
-function onHostChange(event: Event): void {
-  void showHost((event.target as HTMLSelectElement).value)
-}
 </script>
 
 <template>
   <ViewFrame :title="t('audit.title')" :detail="t('audit.subtitle')">
     <template #actions>
       <div class="actions">
-        <label>
+        <div class="host-filter">
           {{ t('audit.host') }}
-          <select name="audit-host" :value="hostId" @change="onHostChange">
-            <option value="">{{ t('audit.everyHost') }}</option>
-            <option v-for="host in hosts" :key="host.id" :value="host.id">{{ host.name }}</option>
-          </select>
-        </label>
+          <DropdownField
+            name="audit-host"
+            :label="t('audit.host')"
+            :options="hostOptions"
+            :value="hostId"
+            @choose="showHost"
+          />
+        </div>
         <button type="button" name="reload-audit" @click="reload">{{ t('audit.reload') }}</button>
       </div>
     </template>
@@ -75,13 +79,13 @@ function onHostChange(event: Event): void {
 
 <style scoped>
 .actions,
-label {
+.host-filter {
   display: flex;
   gap: 10px;
   align-items: center;
 }
 
-label {
+.host-filter {
   color: var(--text-muted);
 }
 

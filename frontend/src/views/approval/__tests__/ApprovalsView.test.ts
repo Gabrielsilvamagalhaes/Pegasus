@@ -1,6 +1,7 @@
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, expect, test } from 'vitest'
 import { mountActivity } from '../../../components/activity/__tests__/mountActivity'
+import { chooseOption, offeredTexts } from '../../../components/dropdown/__tests__/dropdownInTests'
 import { approvalRequest } from '../../../services/approval/__tests__/FakeApprovalService'
 
 enableAutoUnmount(afterEach)
@@ -43,23 +44,20 @@ test('the time to answer is chosen here, and a change that fails is taken back',
   const { wrapper, approvals, open } = await mountActivity()
   approvals.timeout = { minutes: 7, min: 1, max: 30 }
   await open('open-approvals')
-  const choice = wrapper.get<HTMLSelectElement>('[name=approval-timeout]')
-  const offered = choice.findAll('option').map((option) => option.element.value)
-  expect(offered).toEqual(['1', '2', '5', '7', '10', '15', '30', '0'])
-  expect(choice.element.value).toBe('7')
-  await choice.setValue('10')
-  await flushPromises()
+  const shown = () => wrapper.get('[name=approval-timeout]').text()
+  expect(await offeredTexts(wrapper, 'approval-timeout')).toEqual([
+    ...['1 minute', '2 minutes', '5 minutes', '7 minutes', '10 minutes', '15 minutes'],
+    ...['30 minutes', 'Never'],
+  ])
+  expect(shown()).toBe('7 minutes')
+  await chooseOption(wrapper, 'approval-timeout', '10 minutes')
   expect(approvals.timeout.minutes).toBe(10)
-  expect(choice.findAll('option').at(-1)?.text()).toBe('Never')
-  await choice.setValue('0')
-  await flushPromises()
+  await chooseOption(wrapper, 'approval-timeout', 'Never')
   expect(approvals.timeout.minutes).toBe(0)
-  expect(choice.element.value).toBe('0')
-  await choice.setValue('10')
-  await flushPromises()
+  expect(shown()).toBe('Never')
+  await chooseOption(wrapper, 'approval-timeout', '10 minutes')
   approvals.error = new Error('x', { cause: { code: 'approval.timeout_storage', detail: 'full' } })
-  await choice.setValue('1')
-  await flushPromises()
-  expect(choice.element.value).toBe('10')
+  await chooseOption(wrapper, 'approval-timeout', '1 minute')
+  expect(shown()).toBe('10 minutes')
   expect(wrapper.get('.failure').text()).toContain('could not be read or saved: full')
 })

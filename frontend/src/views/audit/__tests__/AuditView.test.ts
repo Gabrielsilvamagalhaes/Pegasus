@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, test } from 'vitest'
+import { chooseOption } from '../../../components/dropdown/__tests__/dropdownInTests'
 import { createTranslations } from '../../../locales/createTranslations'
 import { auditEntry, FakeAuditService } from '../../../services/audit/__tests__/FakeAuditService'
 import AuditView from '../AuditView.vue'
@@ -22,8 +23,7 @@ test('lists the entries in the order given and filters by host', async () => {
   const entries = [auditEntry({ id: 2, hostId: 'db', hostName: 'db-1' }), auditEntry({ id: 1 })]
   const wrapper = await show(new FakeAuditService(entries, hosts))
   expect(wrapper.findAll('tbody tr').map((row) => row.attributes('data-entry'))).toEqual(['2', '1'])
-  await wrapper.get('select').setValue('web')
-  await flushPromises()
+  await chooseOption(wrapper, 'audit-host', 'web-1')
   expect(wrapper.findAll('tbody tr').map((row) => row.attributes('data-entry'))).toEqual(['1'])
 })
 
