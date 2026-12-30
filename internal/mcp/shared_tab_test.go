@@ -189,14 +189,84 @@ func TestAnApprovalLetsTheAgentBackIn(t *testing.T) {
 	expectEntry(t, recorded(t, desk.journal)[0], ApprovedByUser, audit.OutcomeCompleted, 7)
 }
 
-func TestAnApprovalOverALineOfTheUserRunsNothing(t *testing.T) {
+// The answer is kept while a line of the user is in the way, and nothing is typed there.
+func TestAnApprovalOverALineOfTheUserCountsOnceTheyLeaveIt(t *testing.T) {
 	desk := newSharingDesk(t, repeating)
 	desk.openTabOfUser(t, userTabNotice)
 	desk.press(t, "mine")
 	results := desk.start(t.Context(), "ls")
 	desk.decide(t, receive(t, desk.asked).ID, approval.Decision{Verdict: approval.Approved})
-	expectUserInControl(t, answered[RunCommandOutput](t, receive(t, results)), "", userInControlNotice)
 	desk.expectNothingTyped(t)
+	if pending := desk.approvals.Pending(); len(pending) != 1 || !pending[0].IsApproved {
+		t.Fatalf("pending %+v, want the approved request", pending)
+	}
+	desk.press(t, "\x03")
+	if output := answered[RunCommandOutput](t, receive(t, results)); output.Status != StatusCompleted || output.Output != "ran ls" {
+		t.Errorf("run_command = %+v, want it completed", output)
+	}
+}
+
+// automaticDesk is the sharing desk with the gates as the application has them in auto mode.
+func automaticDesk(t *testing.T) *sharingDesk {
+	t.Helper()
+	desk := newSharingDesk(t, repeating)
+	setup := desk.setup()
+	approver := NewAutoModeApprover(desk.approvals, desk.registry, desk.hosts)
+	setup.Gates = []Gate{
+		NewFreeTabGate(desk.hosts), NewControlGate(desk.sessions), NewPolicyGate(desk.sessions, desk.registry, desk.hosts),
+		NewSudoGate(desk.sessions, desk.registry, approver), NewApprovalGate(desk.sessions, approver),
+	}
+	setup.Observers = []ClientObserver{NewSessionReleaser(desk.sessions)}
+	desk.runningServer = serve(t, setup)
+	desk.agent = desk.connect(t)
+	return desk
+}
+
+func TestAutoModeGoesOnByItselfOnceTheTerminalIsFree(t *testing.T) {
+	desk := automaticDesk(t)
+	desk.openTabOfUser(t, userTabNotice)
+	desk.press(t, "mine")
+	results := desk.start(t.Context(), "ls")
+	if asked := receive(t, desk.asked); !asked.IsApproved {
+		t.Errorf("asked %+v, want no approval wanted", asked)
+	}
+	desk.expectNothingTyped(t)
+	desk.press(t, "\x03")
+	if output := answered[RunCommandOutput](t, receive(t, results)); output.Status != StatusCompleted {
+		t.Errorf("run_command = %+v, want it completed", output)
+	}
+	// They have the terminal at a clean prompt: nothing is in the way.
+	desk.press(t, "\x03")
+	awaitCleanPrompt(t, desk)
+	if output := desk.run(t, "pwd"); output.Status != StatusCompleted || len(desk.asked) != 0 {
+		t.Errorf("run_command = %+v with %d questions, want it run at once", output, len(desk.asked))
+	}
+}
+
+func TestAutoModeOpensASessionOfItsOwnBesideABusyTab(t *testing.T) {
+	desk := automaticDesk(t)
+	desk.press(t, "mine")
+	open := func() OpenSessionOutput {
+		return answered[OpenSessionOutput](t, call(t, desk.agent, OpenSessionName, OpenSessionInput{HostID: desk.hostID}))
+	}
+	if got := open(); got.SessionID == desk.id || got.Shared {
+		t.Errorf("open_session = %+v, want a session of its own", got)
+	}
+	if err := desk.hosts.SetAgentPolicy(t.Context(), desk.hostID, policy.Policy{Level: policy.ApproveAll}); err != nil {
+		t.Fatal(err)
+	}
+	if got := open(); got.SessionID != desk.id {
+		t.Errorf("open_session = %+v outside of auto mode, want the tab of the user", got)
+	}
+}
+
+func awaitCleanPrompt(t *testing.T, desk *sharingDesk) {
+	t.Helper()
+	for limit := time.Now().Add(10 * time.Second); desk.sessions.Controls()[0].Blocked != session.NotBlocked; time.Sleep(time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatalf("Controls() = %+v, want a clean prompt", desk.sessions.Controls())
+		}
+	}
 }
 
 func TestKeepingATabToOneselfEndsItsRequest(t *testing.T) {

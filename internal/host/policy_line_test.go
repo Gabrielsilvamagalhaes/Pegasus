@@ -112,7 +112,7 @@ func policyAfter(t *testing.T, before []policy.Entry, statement string) []policy
 
 // What was allowed for one account must not hold for root, or on another server.
 func TestAnotherLoginLosesTheLinesOfTheUser(t *testing.T) {
-	mixed := []policy.Entry{"make deploy", "ls", "docker ps", "wc", "make"}
+	mixed := []policy.Entry{"make deploy", "ls", "docker ps", `echo "a\nb" 'c' \\ x`, "wc", `"make\n"`, "make"}
 	for _, change := range []string{"user = 'root'", "address = '198.51.100.1'", "port = 2200", "user = user || 'x', port = port + 1"} {
 		if got := policyAfter(t, mixed, "UPDATE hosts SET "+change); !slices.Equal(got, []policy.Entry{"ls", "wc"}) {
 			t.Errorf("SET %s leaves %q, want ls and wc", change, got)

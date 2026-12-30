@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useApprovalTimeout } from '../../composables/approval/useApprovalTimeout'
 import { useFailureText } from '../../composables/useFailureText'
 import type { ApprovalService } from '../../services/approval/approvalService'
+import { noTimeout } from '../../types/approval/approval'
 
 const props = defineProps<{ service: ApprovalService }>()
 
@@ -17,8 +18,13 @@ const choices = computed(() => {
   if (!timeout.value) return []
   const { minutes, min, max } = timeout.value
   const offered = usualMinutes.filter((usual) => usual >= min && usual <= max)
-  return [...new Set([...offered, minutes])].sort((a, b) => a - b)
+  const limits = [...offered, minutes].filter((choice) => choice !== noTimeout)
+  return [...[...new Set(limits)].sort((a, b) => a - b), noTimeout]
 })
+const nameOf = (minutes: number) =>
+  minutes === noTimeout
+    ? t('approval.timeout.never')
+    : t('approval.timeout.minutes', { minutes }, minutes)
 
 async function onTimeoutChange({ target }: Event): Promise<void> {
   if (!(target instanceof HTMLSelectElement)) return
@@ -34,7 +40,7 @@ async function onTimeoutChange({ target }: Event): Promise<void> {
       {{ t('approval.timeout.label') }}
       <select name="approval-timeout" :value="timeout.minutes" @change="onTimeoutChange">
         <option v-for="minutes in choices" :key="minutes" :value="minutes">
-          {{ t('approval.timeout.minutes', { minutes }, minutes) }}
+          {{ nameOf(minutes) }}
         </option>
       </select>
     </label>

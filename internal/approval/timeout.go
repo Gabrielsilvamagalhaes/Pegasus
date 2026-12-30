@@ -25,12 +25,16 @@ func Migrations() fs.FS { return migrationFiles }
 const (
 	MinTimeoutMinutes = 1
 	MaxTimeoutMinutes = 60
+	// NoTimeout, as minutes or as a duration, has requests wait until they are answered.
+	NoTimeout = 0
 )
 
+const defaultMinutes = int(DefaultTimeout / time.Minute)
+
 const (
-	selectTimeout = `SELECT timeout_minutes FROM approval_settings WHERE id = 1`
-	upsertTimeout = `INSERT INTO approval_settings (id, timeout_minutes) VALUES (1, ?)
-		ON CONFLICT (id) DO UPDATE SET timeout_minutes = excluded.timeout_minutes`
+	selectTimeout = `SELECT timeout_minutes, is_unlimited FROM approval_settings WHERE id = 1`
+	upsertTimeout = `INSERT INTO approval_settings (id, timeout_minutes, is_unlimited) VALUES (1, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET timeout_minutes = excluded.timeout_minutes, is_unlimited = excluded.is_unlimited`
 )
 
 // Database gives access to the migrated database. *sqlitedb.Database
@@ -57,9 +61,6 @@ type TimeoutSetting struct {
 func NewTimeoutSetting(ctx context.Context, database Database, queue *Queue) *TimeoutSetting {
 	setting := &TimeoutSetting{database: database, queue: queue}
 	minutes, err := setting.read(ctx)
-	if err == nil {
-		err = checkMinutes(minutes)
-	}
 	if err != nil {
 		slog.Error("approval_timeout_unreadable", "error", err.Error())
 		return setting
@@ -68,13 +69,14 @@ func NewTimeoutSetting(ctx context.Context, database Database, queue *Queue) *Ti
 	return setting
 }
 
-// Minutes returns how long the next request waits.
+// Minutes returns how long the next request waits, or NoTimeout.
 //
 //	shown := setting.Minutes()
 func (s *TimeoutSetting) Minutes() int { return int(s.queue.currentTimeout() / time.Minute) }
 
 // SetMinutes saves how long requests wait, from the next one on. It fails with an
-// *InvalidTimeout outside of MinTimeoutMinutes to MaxTimeoutMinutes.
+// *InvalidTimeout outside of MinTimeoutMinutes to MaxTimeoutMinutes, unless it is
+// NoTimeout.
 //
 //	err := setting.SetMinutes(ctx, 10)
 func (s *TimeoutSetting) SetMinutes(ctx context.Context, minutes int) error {
@@ -85,7 +87,11 @@ func (s *TimeoutSetting) SetMinutes(ctx context.Context, minutes int) error {
 	if err != nil {
 		return fmt.Errorf("save the approval timeout: %w", err)
 	}
-	if _, err := handle.ExecContext(ctx, upsertTimeout, minutes); err != nil {
+	stored, isUnlimited := minutes, minutes == NoTimeout
+	if isUnlimited {
+		stored = defaultMinutes // which the table wants in any case
+	}
+	if _, err := handle.ExecContext(ctx, upsertTimeout, stored, isUnlimited); err != nil {
 		return fmt.Errorf("save the approval timeout: %w", err)
 	}
 	s.queue.setTimeout(time.Duration(minutes) * time.Minute)
@@ -97,14 +103,28 @@ func (s *TimeoutSetting) read(ctx context.Context) (minutes int, err error) {
 	if err != nil {
 		return 0, err
 	}
-	err = handle.QueryRowContext(ctx, selectTimeout).Scan(&minutes)
-	if errors.Is(err, sql.ErrNoRows) {
-		return int(DefaultTimeout / time.Minute), nil
+	isUnlimited := false
+	err = handle.QueryRowContext(ctx, selectTimeout).Scan(&minutes, &isUnlimited)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return defaultMinutes, nil
+	case err != nil:
+		return 0, err
+	case isUnlimited:
+		return NoTimeout, nil
+	default:
+		return minutes, checkRange(minutes)
 	}
-	return minutes, err
 }
 
 func checkMinutes(minutes int) error {
+	if minutes == NoTimeout {
+		return nil
+	}
+	return checkRange(minutes)
+}
+
+func checkRange(minutes int) error {
 	if minutes < MinTimeoutMinutes || minutes > MaxTimeoutMinutes {
 		return &InvalidTimeout{Minutes: minutes}
 	}
@@ -122,7 +142,7 @@ type InvalidTimeout struct{ Minutes int }
 //
 //	message := invalid.Error()
 func (i *InvalidTimeout) Error() string {
-	return fmt.Sprintf("invalid approval timeout of %d minutes: expected %d to %d", i.Minutes, MinTimeoutMinutes, MaxTimeoutMinutes)
+	return fmt.Sprintf("invalid approval timeout of %d minutes: expected %d to %d, or 0 for no limit", i.Minutes, MinTimeoutMinutes, MaxTimeoutMinutes)
 }
 
 // FailureCode returns "approval.invalid_timeout".
@@ -132,7 +152,7 @@ func (*InvalidTimeout) FailureCode() string { return "approval.invalid_timeout" 
 
 // FailureParams returns the received value and the range for the translation.
 //
-//	invalid.FailureParams() // {"value": "0", "min": "1", "max": "60"}
+//	invalid.FailureParams() // {"value": "61", "min": "1", "max": "60"}
 func (i *InvalidTimeout) FailureParams() map[string]string {
 	return map[string]string{
 		"value": strconv.Itoa(i.Minutes), "min": strconv.Itoa(MinTimeoutMinutes), "max": strconv.Itoa(MaxTimeoutMinutes),

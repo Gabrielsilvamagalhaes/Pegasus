@@ -75,7 +75,7 @@ func TestAnEmptyAllowlistIsNotTheDefaultOne(t *testing.T) {
 func TestAnInvalidPolicyIsNotSaved(t *testing.T) {
 	repository := openRepository(t, filepath.Join(t.TempDir(), "a.db"))
 	saved := create(t, repository, "web-1")
-	for _, invalid := range []policy.Policy{{Level: "x"}, {Level: policy.Allowlist, Allowlist: []policy.Entry{"ls; rm"}}} {
+	for _, invalid := range []policy.Policy{{Level: "x"}, {Level: policy.Allowlist, Allowlist: []policy.Entry{"ls\trm"}}} {
 		if err := repository.SetAgentPolicy(context.Background(), saved.ID, invalid); !errors.Is(err, policy.ErrInvalidPolicy) {
 			t.Errorf("SetAgentPolicy(%+v) = %v, want ErrInvalidPolicy", invalid, err)
 		}
@@ -251,7 +251,7 @@ func TestAStoredListThatIsNotValidAllowsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spoil(t, handle, "UPDATE hosts SET policy_allowlist = 'ls' || char(10) || 'a;b'")
+	spoil(t, handle, "UPDATE hosts SET policy_allowlist = 'ls' || char(10) || 'a' || char(9) || 'b'")
 	read, err := repository.SessionPolicy(context.Background(), saved.ID, targetOf(saved.Details))
 	if err != nil || len(read.Allowlist) != 2 || read.Allows("ls") {
 		t.Errorf("SessionPolicy() = %+v, %v; want both entries and nothing allowed", read, err)

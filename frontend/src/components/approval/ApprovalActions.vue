@@ -10,6 +10,10 @@ defineProps<{
   noAlways: CallFailure | null
   canApprove: boolean
   canDeny: boolean
+  /** Whether it is approved already, so that only a denial is left to give. */
+  approved: boolean
+  /** Whether the same command can do something else later. */
+  mayVary: boolean
   /** One row, for a request that needs the room and that no answer is kept for. */
   compact: boolean
 }>()
@@ -32,17 +36,29 @@ const message = ref('')
         :maxlength="maxDenialMessage"
       />
     </label>
-    <AlwaysAllowNote v-if="!compact" class="note" :host-name="hostName" :no-always="noAlways" />
+    <AlwaysAllowNote
+      v-if="!compact && !approved"
+      class="note"
+      :host-name="hostName"
+      :no-always="noAlways"
+      :may-vary="mayVary"
+    />
     <!-- The three places never change: no button turns into another under the pointer. -->
     <div class="actions">
       <button type="button" name="deny-request" :disabled="!canDeny" @click="emit('deny', message)">
         {{ t('approval.deny') }}
       </button>
-      <button type="button" name="approve-request" :disabled="!canApprove" @click="emit('approve')">
+      <button
+        v-if="!approved"
+        type="button"
+        name="approve-request"
+        :disabled="!canApprove"
+        @click="emit('approve')"
+      >
         {{ t('approval.approve') }}
       </button>
       <button
-        v-if="!noAlways"
+        v-if="!noAlways && !approved"
         type="button"
         class="danger"
         name="always-allow"

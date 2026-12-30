@@ -21,12 +21,13 @@ const systemPrompt = `You are the agent in the chat of Pegasus, an SSH client on
 // chatSettings turns the hooks of the user off: they are commands on this computer.
 const chatSettings = `{"disableAllHooks":true}`
 
-// chatEnvironment is added to the one of the application. A call can wait up to an
-// hour for the approval of the user (docs/adr/0001, "The chat"), and by default
-// Claude Code gives up on a silent server after half of that. Artifacts are pages on
+// chatEnvironment is added to the one of the application. A call can wait for the
+// approval of the user without a limit (docs/adr/0001, "The chat"), and by default
+// Claude Code gives up on a silent server after half an hour. It has no value for never:
+// this is 23 days, just below what its timers can hold (2^31 ms). Artifacts are pages on
 // the web, published by a tool that is not of Pegasus.
 var chatEnvironment = []string{
-	"MCP_TOOL_TIMEOUT=3900000",
+	"MCP_TOOL_TIMEOUT=2000000000",
 	"CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0",
 	"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0",
 	"CLAUDE_CODE_DISABLE_ARTIFACT=1",

@@ -39,14 +39,23 @@ const canApprove = computed(
     settled.value &&
     isRead.value &&
     !props.answering &&
-    !props.blocked,
+    !props.request.isApproved,
 )
+const title = computed(() => {
+  if (view.value && props.request.isApproved) return t('approval.onceFree.title')
+  return t(view.value?.title ?? 'approval.unknownKind')
+})
 const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
 const titleId = computed(() => `approval-${props.request.id}`)
 
 const returnText = computed(() => {
   if (!props.request.returnsTerminal) return ''
   return t(props.blocked ? `takeover.blocked.${props.blocked}` : 'takeover.approval')
+})
+/** What the user has to know beside why the terminal is not free. */
+const laterText = computed(() => {
+  if (props.request.isApproved) return t('approval.onceFree.approved')
+  return props.blocked ? t('approval.onceFree.offer') : ''
 })
 </script>
 
@@ -56,7 +65,7 @@ const returnText = computed(() => {
     form that Enter could submit and no shortcut: the user goes to a button.
   -->
   <section class="approval" :aria-labelledby="titleId">
-    <h2 :id="titleId" role="alert">{{ t(view?.title ?? 'approval.unknownKind') }}</h2>
+    <h2 :id="titleId" role="alert">{{ title }}</h2>
     <p v-if="request.reason">{{ t(`approval.reasons.${request.reason}`) }}</p>
     <component
       :is="view?.body ?? ApprovalText"
@@ -64,13 +73,16 @@ const returnText = computed(() => {
       :shown="shown"
       @read="isRead = $event"
     />
+    <p v-if="laterText" class="later" role="status">{{ laterText }}</p>
     <p v-if="returnText" class="return" role="status">{{ returnText }}</p>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <ApprovalActions
       :host-name="hostName"
       :no-always="request.noAlways"
       :can-approve="canApprove"
-      :can-deny="!answering"
+      :can-deny="!answering || request.isApproved"
+      :approved="request.isApproved"
+      :may-vary="request.mayVary"
       :compact="request.hasChanges"
       @approve="emit('approve')"
       @always="emit('always')"
@@ -107,6 +119,10 @@ const returnText = computed(() => {
 
 :global(.panel:has(> .terminal > .overlays > .approval) > section) {
   overflow: hidden;
+}
+
+.later {
+  font-weight: 600;
 }
 
 h2 {

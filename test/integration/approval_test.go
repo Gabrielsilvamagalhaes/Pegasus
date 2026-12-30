@@ -111,20 +111,21 @@ func TestApprovalAlwaysAllowsExactlyThatLineOnThatHost(t *testing.T) {
 	})
 }
 
-func TestApprovalOfAMultilineCommandIsForOnce(t *testing.T) {
+func TestApprovalAlwaysAllowsAnyCommand(t *testing.T) {
 	desk := newApprovalDesk(t, Start(t.Context(), t), PasswordUser)
-	const command = "touch one\ntouch two"
-	var refusal *policy.Refusal
-	fields := desk.decide(t, command, func(id approval.ID) error {
-		if err := desk.queue.AnswerAlways(t.Context(), id); !errors.As(err, &refusal) {
-			t.Errorf("AnswerAlways() error = %v, want it refused", err)
+	long := "touch five; echo " + strings.Repeat("x", 900) + " | wc -c"
+	for _, command := range []string{"touch one\ntouch two", `x=three; touch "$x" 'four'`, long} {
+		if fields := desk.decide(t, command, desk.always(t)); fields["status"] != string(mcp.StatusCompleted) {
+			t.Errorf("run_command = %v, want it completed", fields)
 		}
-		return desk.once(id)
-	})
-	if fields["status"] != string(mcp.StatusCompleted) {
-		t.Errorf("run_command = %v, want it completed", fields)
 	}
-	desk.expectRun(t, "ls", "one  two", 0)
+	desk.expectList(t, `"touch one\ntouch two"`, `x=three; touch "$x" 'four'`, policy.Entry(long))
+	desk.expectRun(t, "touch one\ntouch two", "", 0)
+	desk.expectRun(t, long, "901", 0)
+	if len(desk.asked) != 0 {
+		t.Errorf("the user was asked about %q again", receiveWithin(t, desk.asked).Text)
+	}
+	desk.expectRun(t, "ls | sort | uniq -c | wc -l", "5", 0)
 }
 
 func TestApprovalDeniedWithAMessage(t *testing.T) {
@@ -202,6 +203,9 @@ func TestApprovalTimeoutOfTheUserIsKeptWithTheHosts(t *testing.T) {
 // list is written out again here: a builtin that joins it has to be judged twice.
 var safeBuiltins = []string{"echo", "false", "help", "kill", "true", "type", "whence", "where", "which"}
 
+// harmlessWords come before a command, which is judged as one, or do nothing.
+var harmlessWords = strings.Fields("! { do elif else if then until while } ]] : -")
+
 // allShellWords asks both shells for their words. zsh first loads every module it
 // has, among them zsh/zselect, which the shell integration of Pegasus loads.
 const allShellWords = `bash -c 'compgen -b; compgen -k'
@@ -209,7 +213,7 @@ zsh -c 'for file in $^module_path/**/*.so; do
 zmodload ${${file#*/zsh/*/}%.so} >/dev/null 2>&1; done; print -l ${(k)builtins} ${(k)reswords}'`
 
 // The words come from the shells themselves, so one that nobody thought of shows.
-func TestApprovalIsNeverForGoodForAWordOfTheShell(t *testing.T) {
+func TestApprovalWarnsAboutEveryWordOfTheShell(t *testing.T) {
 	server := Start(t.Context(), t)
 	words := strings.Fields(server.Exec(t.Context(), t, "sh", "-c", allShellWords))
 	for _, known := range []string{"compgen", "wait", "vared", "zselect", "sysopen", "zf_rm", "ztcp"} {
@@ -218,27 +222,27 @@ func TestApprovalIsNeverForGoodForAWordOfTheShell(t *testing.T) {
 		}
 	}
 	for _, word := range words {
+		if slices.Contains(harmlessWords, word) {
+			continue
+		}
 		isSafe := slices.Contains(safeBuiltins, word)
 		for _, line := range []string{word + " x", strings.ToUpper(word), strings.ToUpper(word) + " x"} {
-			if _, err := (policy.Policy{Level: policy.Allowlist}).WithLine(line); (err == nil) != isSafe {
-				t.Errorf("WithLine(%q) error = %v, want it taken: %t", line, err, isSafe)
+			if policy.MayVary(line) == isSafe {
+				t.Errorf("MayVary(%q) = %t, want %t", line, isSafe, !isSafe)
 			}
 		}
 	}
 }
 
-// fc -s runs an earlier command again, whatever that was.
-func TestApprovalOfTheHistoryIsForOnce(t *testing.T) {
+// fc -s runs an earlier command again, whatever that was, so the user is warned.
+func TestApprovalOfTheHistoryRunsIt(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		desk := newApprovalDesk(t, server, user)
+		if !policy.MayVary("fc -s touch") {
+			t.Error("the user is not told that fc -s touch can run something else")
+		}
 		desk.decide(t, "touch danger", desk.once)
-		desk.decide(t, "fc -s touch", func(id approval.ID) error {
-			if err := desk.queue.AnswerAlways(t.Context(), id); err == nil {
-				t.Error("fc -s touch is allowed for good")
-				return nil
-			}
-			return desk.once(id)
-		})
+		desk.decide(t, "fc -s touch", desk.once)
 		desk.decide(t, "rm danger", desk.once)
 		desk.decide(t, "fc -s touch", desk.once)
 	})

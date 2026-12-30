@@ -3,34 +3,36 @@ package policy
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Limits of a list, which is read again for every command.
 const (
-	MaxEntries     = 100
-	maxEntryLength = 200
+	MaxEntries = 100
+	// maxCommandLength is session.MaxCommandBytes, which a test of package mcp compares:
+	// every command that can run can be an entry.
+	maxCommandLength = 8 * 1024
 )
 
-const entryFormat = "a command name without a path, or a whole command, without quotes or shell syntax, of at most 200 characters"
+const entryFormat = "a whole command on one line, or one that starts with a double quote as Pegasus writes it"
 
 // ErrInvalidPolicy means that a policy cannot be saved.
 //
 //	if errors.Is(err, policy.ErrInvalidPolicy) { keepTheOldOne() }
 var ErrInvalidPolicy = errors.New("invalid host policy")
 
-// commandName leaves out paths, assignments and the names zsh or bash treat as
-// syntax, such as "-" and ".".
-var commandName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.+-]*$`)
-
 // Entry is one line of an allowlist. The name of a command on the default list
 // stands for the arguments that only read. Anything else stands for exactly
 // itself, byte for byte, and for no pipeline with it: what feeds a command can be
 // a script, and a filter that ends early, such as head, kills what writes to it
-// (issue #15).
+// (issue #15). Shell syntax in it is text as any other, and no "*" matches anything.
+//
+// An entry is one line that can be read. A command that is not, or that would be taken
+// for another entry, is written in double quotes with escapes, see entryFor.
 //
 //	entries := []policy.Entry{"ls", "docker ps"}
 type Entry string
@@ -51,14 +53,37 @@ func (e Entry) allows(called stage, isPiped bool) bool {
 	return rule.allows(called.texts()[1:], isPiped)
 }
 
-// isPlain reports whether the entry is one command without quotes or syntax.
-func (e Entry) isPlain() bool {
-	stages, isPlain := parsePipeline(string(e))
-	if !isPlain || len(stages) != 1 || len(e) > maxEntryLength {
-		return false
+// entryFor returns the one entry that stands for exactly this command. No two commands
+// share one.
+func entryFor(command string) Entry {
+	entry := Entry(command)
+	isLine := command != "" && strings.TrimSpace(command) == command && !strings.HasPrefix(command, `"`) &&
+		utf8.ValidString(command) && !strings.ContainsFunc(command, isUnprintable)
+	if isLine && !entry.isOnDefaultList() {
+		return entry
 	}
-	isQuoted := func(written word) bool { return written.isQuoted }
-	return !slices.ContainsFunc(stages[0], isQuoted) && commandName.MatchString(stages[0][0].text)
+	return Entry(strconv.Quote(command))
+}
+
+// isUnprintable also holds for signs that change the order of reading and for spaces
+// that look like others.
+func isUnprintable(char rune) bool { return !unicode.IsPrint(char) }
+
+// isValid reports whether the entry is on the default list or the one entryFor returns
+// for a command.
+func (e Entry) isValid() bool {
+	if e.isOnDefaultList() {
+		return true
+	}
+	command := string(e)
+	if strings.HasPrefix(command, `"`) {
+		unquoted, err := strconv.Unquote(command)
+		if err != nil {
+			return false
+		}
+		command = unquoted
+	}
+	return command != "" && len(command) <= maxCommandLength && entryFor(command) == e
 }
 
 // Normalized returns the policy as it is stored: without the spaces around an
@@ -88,7 +113,7 @@ func (p Policy) Validate() error {
 		return &Refusal{"policy.too_many_entries", strconv.Itoa(len(p.Allowlist)), fmt.Sprintf("at most %d entries", MaxEntries)}
 	}
 	for _, entry := range p.Allowlist {
-		if !entry.isPlain() {
+		if !entry.isValid() {
 			return &Refusal{"policy.invalid_entry", string(entry), entryFormat}
 		}
 	}
@@ -126,7 +151,7 @@ func (r *Refusal) FailureCode() string { return r.code }
 
 // FailureParams returns the received value for the translation.
 //
-//	refusal.FailureParams() // {"value": "ls; rm"}
+//	refusal.FailureParams() // {"value": "\"ls"}
 func (r *Refusal) FailureParams() map[string]string {
 	return map[string]string{"value": r.value}
 }

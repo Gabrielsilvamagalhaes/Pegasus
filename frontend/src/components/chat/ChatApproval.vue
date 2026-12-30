@@ -23,8 +23,9 @@ const returnText = computed(() => {
 
 <template>
   <section>
-    <h3>{{ t('chat.approval.title') }}</h3>
+    <h3>{{ t(request.isApproved ? 'approval.onceFree.title' : 'chat.approval.title') }}</h3>
     <p class="command">{{ text }}</p>
+    <p v-if="request.isApproved">{{ t('approval.onceFree.approved') }}</p>
     <p v-if="returnText">{{ returnText }}</p>
     <button v-if="canShow" type="button" name="show-request" @click="emit('show')">
       {{ t('chat.approval.show') }}

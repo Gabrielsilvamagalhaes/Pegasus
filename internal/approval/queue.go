@@ -34,11 +34,15 @@ type Queue struct {
 	paused    map[session.ID]time.Time
 	onAsked   []func(Pending)
 	onSettled []func(ID)
+	// onApproved hear of requests that were approved and wait for their terminal.
+	onApproved []func(Pending)
 }
 
 type waitingRequest struct {
 	Pending
 	decision chan Decision
+	// early is the approval that counts once the terminal is free, or nil.
+	early *Decision
 }
 
 // NewQueue returns an empty queue whose requests expire after DefaultTimeout.
@@ -85,7 +89,8 @@ func (q *Queue) OnSettled(listener func(ID)) {
 // Ask waits for the user to decide. A request nobody answers comes back with
 // Expired. When ctx ends, the request is dropped and leaves the screen. Beyond
 // the limits of this package it fails at once and the user sees nothing, nor do
-// they see a request for a terminal they control, which is Withdrawn.
+// they see a request for a terminal they control, which is Withdrawn. Without a time
+// limit, see NoTimeout, and once approved it waits for as long as it takes.
 //
 //	decision, err := queue.Ask(ctx, approval.Request{Kind: approval.CommandKind, SessionID: id, Text: command})
 func (q *Queue) Ask(ctx context.Context, request Request) (Decision, error) {
@@ -102,7 +107,10 @@ func (q *Queue) Ask(ctx context.Context, request Request) (Decision, error) {
 	if q.withdrawIfTaken(request) {
 		return <-waiting.decision, nil
 	}
-	expired := q.clock.After(q.currentTimeout())
+	if request.IsApproved && q.releaseIfFree(request.SessionID) {
+		return <-waiting.decision, nil
+	}
+	expired := q.expiry()
 	q.tellAsked(waiting.Pending)
 	return q.await(ctx, waiting, expired)
 }
@@ -112,6 +120,9 @@ func (q *Queue) await(ctx context.Context, waiting waitingRequest, expired <-cha
 	case decision := <-waiting.decision:
 		return decision, nil
 	case <-expired:
+		if q.isApproved(waiting.ID) {
+			return q.await(ctx, waiting, nil)
+		}
 		// An answer that came first stands.
 		_ = q.settle(waiting.ID, Decision{Verdict: Expired})
 		return <-waiting.decision, nil
@@ -138,7 +149,8 @@ func discard(ctx context.Context, waiting waitingRequest) {
 
 // Answer decides a request, this once. Only Approved and Denied are answers, and
 // only the first one counts: the others fail with ErrNotPending. AnswerAlways
-// approves for good.
+// approves for good. An approval that needs a terminal which is not free counts as
+// soon as it is.
 //
 //	err := queue.Answer(pending.ID, approval.Decision{Verdict: approval.Approved})
 func (q *Queue) Answer(id ID, decision Decision) error {
@@ -146,6 +158,9 @@ func (q *Queue) Answer(id ID, decision Decision) error {
 		return fmt.Errorf("invalid verdict %q: expected %q or %q", decision.Verdict, Approved, Denied)
 	}
 	decision.Message = cleanMessage(decision.Message)
+	if decision.Verdict == Approved {
+		return q.approve(id, decision)
+	}
 	return q.settle(id, decision)
 }
 
@@ -182,6 +197,14 @@ func (q *Queue) Pending() []Pending {
 //	defer queue.Close()
 func (q *Queue) Close() { q.close.Do(func() { close(q.closed) }) }
 
+// expiry never fires without a time limit.
+func (q *Queue) expiry() <-chan time.Time {
+	if timeout := q.currentTimeout(); timeout != NoTimeout {
+		return q.clock.After(timeout)
+	}
+	return nil
+}
+
 func (q *Queue) currentTimeout() time.Duration {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
@@ -209,6 +232,9 @@ func (q *Queue) add(request Request, noAlways error) (waitingRequest, error) {
 	waiting := waitingRequest{
 		Pending:  Pending{ID: ID(rand.Text()), Request: request, NoAlways: noAlways},
 		decision: make(chan Decision, 1),
+	}
+	if request.IsApproved {
+		waiting.early = &Decision{Verdict: Approved, IsByPolicy: true}
 	}
 	q.waiting = append(q.waiting, waiting)
 	return waiting, nil
@@ -244,6 +270,9 @@ func (q *Queue) settle(id ID, decision Decision) error {
 	if !ok {
 		return notPending(id)
 	}
+	if decision.Verdict != Approved {
+		taken.forgetEarly()
+	}
 	switch decision.Verdict {
 	case Denied:
 		if decision.Message == "" {
@@ -263,7 +292,9 @@ func notPending(id ID) error {
 func (q *Queue) drop(pending Pending) {
 	q.mutex.Lock()
 	defer q.mutex.Unlock()
-	q.take(pending.ID)
+	if taken, ok := q.take(pending.ID); ok {
+		taken.forgetEarly()
+	}
 	q.refused[pending.identity()] = q.clock.Now().Add(RepeatCooldown)
 	q.paused[pending.SessionID] = q.clock.Now().Add(AbandonCooldown)
 }

@@ -49,8 +49,10 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   mode on, in the settings of the host or in the chat, where you can switch between it and approvals.
 - Outside auto mode you are asked about every file transfer, every input typed into a running command,
   except Ctrl+C alone, and, where the login is not `root`, every command that names `sudo` or a program
-  like it. In auto mode you are asked about none of that. In every mode you are asked about a command
-  while you have the terminal, and an agent cannot answer a question for a password.
+  like it. In auto mode you are asked about none of that. A command for a terminal
+  that you use waits there until its prompt is free, and an agent cannot answer a question for a password.
+- You can approve any command once, or approve it and add it to the allowlist, except one with `sudo`. A
+  request you do not answer is denied after 5 minutes. You can change that time, or turn it off.
 - Before you approve an upload or an edit you see the changed lines, green and red as in git. The **Agent
   changes** tab, in the Activity menu, lists the files that agents uploaded or edited in the last 7 days,
   and you can undo each one, or redo it. Only you can. What a command changed is not covered. Earlier

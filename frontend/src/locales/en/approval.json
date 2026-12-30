@@ -16,13 +16,20 @@
   "deny": "Deny",
   "message": "Message to the agent, if you deny it",
   "always": {
-    "allow": "Always allow on this host",
-    "effect": "\"Always allow\" runs it now, and from then on without asking.",
+    "allow": "Approve and add to allowlist",
+    "unlisted": "This command is not on the allowlist of {host}.",
+    "varies": "It can run other commands than it shows, or change what the next ones mean. On the allowlist, the same line could do something else later.",
+    "effect": "\"Approve and add to allowlist\" runs it now, and from then on without asking.",
     "caution": "The same line can do something else later.",
-    "unavailable": "It cannot be always allowed. {reason}",
+    "unavailable": "It cannot be added to the allowlist. {reason}",
     "whatItAllows": "What it allows",
     "showLess": "Show less",
-    "details": "Once it ran, Pegasus adds exactly this line to the allowlist of {host}. The agent can then run it there again without asking, until you remove the line in the settings of the host. A script can change, and so can the directory it runs in."
+    "details": "Once it ran, Pegasus adds exactly this command to the allowlist of {host}. The agent can then run it there again without asking, until you remove it in the settings of the host. A script can change, and so can the directory it runs in."
+  },
+  "onceFree": {
+    "title": "This command runs once the terminal is free",
+    "offer": "You can approve it now. It then runs by itself as soon as the terminal is free.",
+    "approved": "It is approved and runs by itself as soon as the terminal is free. You can still deny it."
   },
   "size": "{characters} characters in {lines} line. | {characters} characters in {lines} lines.",
   "unread": "Scroll to the end to approve it.",
@@ -46,7 +53,8 @@
   "timeout": {
     "label": "Deny a request I do not answer after",
     "minutes": "{minutes} minute | {minutes} minutes",
-    "hint": "A change counts from the next request on. The agent is told that you did not answer."
+    "never": "Never",
+    "hint": "A change counts from the next request on. The agent is told that you did not answer. With \"Never\", a request waits until you answer it. An agent outside the chat of Pegasus can still give up by itself: Claude Code does after 30 minutes."
   },
   "notices": {
     "label": "Notify me on the desktop when the agent waits for my approval"
@@ -55,8 +63,9 @@
     "not_pending": "The agent is no longer waiting for this answer.",
     "unknown": "The answer could not be delivered: {detail}",
     "too_late_to_keep": "The request ended before your answer, and nothing was added to the allowlist.",
-    "not_run": "The command did not run, or Pegasus cannot tell that it did, so its line was not added to the allowlist.",
-    "not_kept": "The command ran, but its line could not be added to the allowlist, so you will be asked again: {detail}",
+    "not_run": "The command did not run, or Pegasus cannot tell that it did, so it was not added to the allowlist.",
+    "not_kept": "The command ran, but it could not be added to the allowlist, so you will be asked again: {detail}",
+    "kept_already": "It is on it already: you are asked because you have the terminal.",
     "asked_every_time": "Pegasus asks about this kind of request every time.",
     "host_changed": "The address, port or user of the host was changed after this session was opened.",
     "always_unknown": "The allowlist of the host could not be read: {detail}",

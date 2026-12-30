@@ -19,3 +19,16 @@ test('holds the requests of every session until they settle', async () => {
   scope.stop()
   expect(service.listening).toBe(0)
 })
+
+test('a request that is told of again takes the place of the first', async () => {
+  const service = new FakeApprovalService([approvalRequest('a'), approvalRequest('b')])
+  const scope = effectScope()
+  const waiting = scope.run(() => useWaitingApprovals(service))
+  await flushPromises()
+  service.approveEarly('request-a')
+  expect(waiting?.value.map(({ id, isApproved }) => [id, isApproved])).toEqual([
+    ['request-a', true],
+    ['request-b', false],
+  ])
+  scope.stop()
+})

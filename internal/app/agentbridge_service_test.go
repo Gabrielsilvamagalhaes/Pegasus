@@ -121,7 +121,7 @@ func TestAgentServerOffersTheRegisteredTools(t *testing.T) {
 // before the user is asked. The whole order is in docs/adr/0001.
 func TestAgentGatesStandInTheDocumentedOrder(t *testing.T) {
 	want := []mcp.Gate{
-		mcp.NewAuditGate(nil, nil, nil), (*mcp.PanicGate)(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
+		mcp.NewAuditGate(nil, nil, nil), (*mcp.PanicGate)(nil), mcp.NewFreeTabGate(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
 		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil, mcp.TransferHistory{}), mcp.NewInputGate(nil, nil, nil),
 		mcp.NewApprovalGate(nil, nil),
 	}

@@ -3,13 +3,13 @@ package policy
 import (
 	"fmt"
 	"slices"
-	"strings"
 )
 
 // WithLine returns the policy with one more entry, which allows exactly this
 // command, byte for byte, and nothing else. It returns the policy as it is when
-// that allows the command already. A command that no entry can stand for fails
-// with a *Refusal that does not repeat it: an agent chose every byte.
+// that allows the command already. Any command that can run can be one, also one that
+// MayVary: the user decides, and is told. A refusal is a *Refusal that does not repeat
+// the command: an agent chose every byte.
 //
 //	extended, err := chosen.WithLine("systemctl restart nginx")
 func (p Policy) WithLine(command string) (Policy, error) {
@@ -22,31 +22,31 @@ func (p Policy) WithLine(command string) (Policy, error) {
 	if p.Allows(command) {
 		return p, nil
 	}
-	if err := checkLine(command); err != nil {
-		return Policy{}, err
+	if command == "" || len(command) > maxCommandLength {
+		return Policy{}, lineRefusal("policy.line_too_long", command, fmt.Sprintf("1 to %d bytes", maxCommandLength))
 	}
-	p.Allowlist = append(slices.Clone(p.Allowlist), Entry(command))
+	p.Allowlist = append(slices.Clone(p.Allowlist), entryFor(command))
 	if err := p.Validate(); err != nil {
 		return Policy{}, err
 	}
 	return p, nil
 }
 
-// checkLine refuses what would be stored as another line, or allow more than
-// itself.
-func checkLine(command string) error {
-	switch line := Entry(command); {
-	case len(command) > maxEntryLength:
-		return lineRefusal("policy.line_too_long", command, fmt.Sprintf("at most %d characters", maxEntryLength))
-	case !line.isPlain() || strings.TrimSpace(command) != command:
-		return lineRefusal("policy.line_not_plain", command, entryFormat)
-	case line.isOnDefaultList():
-		return lineRefusal("policy.line_stands_for_more", command, "a command that is not a name of the default list")
-	case line.runsOtherText():
-		return lineRefusal("policy.line_runs_other_text", command, "a program, not a word of the shell, a shell without a script or a change of user")
-	default:
-		return nil
+// MayVary reports whether a command can do something else each time it runs, without a
+// file having changed, or change what a later one means. The user should know before
+// they allow it for good. When in doubt it does.
+//
+//	policy.MayVary("bash -c \"$NEXT\"") // true
+//	policy.MayVary("docker ps -a; df -h /") // false
+func MayVary(command string) bool {
+	if MayHideCommand(command) || InvokesOtherUser(command) {
+		return true
 	}
+	stages, isRead := readShellLine(command)
+	return !isRead || slices.ContainsFunc(stages, func(written stage) bool {
+		called := written.called()
+		return len(called) == 0 || runsOtherText(called.texts())
+	})
 }
 
 func lineRefusal(code, command, expected string) *Refusal {

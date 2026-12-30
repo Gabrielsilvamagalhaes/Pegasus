@@ -89,7 +89,7 @@ func NewOpenSessionTool(sessions AgentSessionOpener) Tool {
 	text := toolText{
 		name: OpenSessionName,
 		description: "Gives you a terminal session on an enabled host. It is the tab that the user has open there, so that " +
-			"you work in the same shell, unless they keep it to themselves. Otherwise, or when you call it again on the same " +
+			"you work in the same shell, unless they keep it to themselves, or are busy in it on a host in auto mode. Otherwise, or when you call it again on the same " +
 			"host, it opens one of your own, in a tab the user can watch. " +
 			"Pegasus logs in and never tells you the credentials. The call can take minutes, " +
 			"because Pegasus may have to ask the user for a password or to confirm the host key. " + ownSessionsOnlyText,

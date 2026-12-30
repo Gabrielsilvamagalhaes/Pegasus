@@ -169,18 +169,18 @@ func TestTheLevelDecides(t *testing.T) {
 }
 
 func TestAnInvalidPolicyAllowsNothing(t *testing.T) {
-	if (policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a;b"}}).IsAutomatic() {
+	if (policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a\tb"}}).IsAutomatic() {
 		t.Error("IsAutomatic() = true for a policy that is not valid")
 	}
 	for _, level := range []policy.Level{policy.Allowlist, policy.Automatic} {
-		expectAllowed(t, policy.Policy{Level: level, Allowlist: []policy.Entry{"ls", "a;b"}}, false, "ls", "a", "b")
+		expectAllowed(t, policy.Policy{Level: level, Allowlist: []policy.Entry{"ls", "a\tb"}}, false, "ls", "a", "b")
 	}
 }
 
-func TestValidateRefusesEntriesWithShellSyntax(t *testing.T) {
+func TestValidateRefusesEntriesThatAreNotWrittenAsPegasusDoes(t *testing.T) {
 	for _, entry := range []policy.Entry{
-		"", " ", "ls;", "ls | wc", "ls > x", "ls *", "a b; c", "$x", "`x`", "~/x", "/bin/ls", "./ls", "A=1 ls", "A=1", "ls a=b", "'ls'", "ls 'a b'",
-		"ls \"x\"", "ls\nrm", "ls\t-l", "x -=id", "x -a==id", "x -a:=id", "x -a/=id", "x --=id", "x a-=id", "x =id", "x -a=\tb", "x -a\x7f", "é", "ls é", "-l", "l\x00s", "\\ls", "ls #x", "ls {a,b}", "ls !x", policy.Entry(strings.Repeat("x", 201)),
+		"", " ", " ls -l", "ls -l ", "ls\nrm", "ls\t-l", "x -a\x7f", "l\x00s", "ls \u202e", "ls \xff",
+		`"`, `"ls`, `"ls -l"`, `"ls" -l`, `""`, `"ls\x0a"`, policy.Entry(strings.Repeat("x", 8*1024+1)),
 	} {
 		err := listing(entry).Validate()
 		var refusal *policy.Refusal
