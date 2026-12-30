@@ -21,6 +21,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/speechmodel"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/systemtray"
@@ -60,6 +61,7 @@ type dependencies struct {
 	sudo            *SudoService
 	clientNews      mcp.ClientObserver
 	updates         *UpdateService
+	dictation       *DictationService
 	chats           *chat.Team
 	// chatAgents is who the agents of the chat are and whether there can be several.
 	chatAgents *ChatAgentsService
@@ -95,7 +97,7 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	deps.closeGuard = guardWindowClose(wails, deps.registry, deps.tray, raiser)
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
 	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
-	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
+	deps.forwards, deps.dictation = composeForwards(database, deps.registry, wails.Event.Emit), composeDictation(deps.hosts, database, executablePath(), wails.Event.Emit)
 	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
 	composeTrayPanel(&deps, wails.Event.Emit)
 	offerTrayIcon(wails, deps.panel)
@@ -125,7 +127,7 @@ func newDatabase() *sqlitedb.Database {
 	return sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(), commandhistory.Migrations(),
 		forward.Migrations(), chat.Migrations(), database.Migrations(),
-		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(),
+		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(), speechmodel.Migrations(),
 	)
 }
 
@@ -192,7 +194,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
-		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.notifier),
+		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.dictation), application.NewService(deps.notifier),
 	}
 }
 
@@ -240,6 +242,7 @@ func registerNews() {
 	application.RegisterEvent[application.Void]("agentclients:changed")
 	application.RegisterEvent[application.Void](chatAgentsChanged)
 	application.RegisterEvent[application.Void](updateChanged)
+	registerDictationEvents()
 	application.RegisterEvent[application.Void](agentChangesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)
 	application.RegisterEvent[application.Void](panicChanged)

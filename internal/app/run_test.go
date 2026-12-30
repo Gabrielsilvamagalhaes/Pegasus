@@ -28,3 +28,14 @@ func TestMainWindowHasNoTitleBarOfTheSystem(t *testing.T) {
 		t.Errorf("frameless = %t, title = %q; want a frameless window named Pegasus", options.Frameless, options.Title)
 	}
 }
+
+// Dictation looks for the engine beside the application or in /usr/lib/pegasus.
+func TestPackageInstallsTheSpeechEngineWhereDictationLooks(t *testing.T) {
+	packaged, err := os.ReadFile("../../build/linux/nfpm/nfpm.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `dst: "/usr/lib/pegasus/whisper/"`; !strings.Contains(string(packaged), want) {
+		t.Errorf("the package has no %s", want)
+	}
+}

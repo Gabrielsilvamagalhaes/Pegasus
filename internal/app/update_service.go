@@ -108,11 +108,16 @@ func composeUpdates(
 // installedBuild describes this process. Go reads the path of the executable at
 // the start, so an update that replaces the file does not change the answer.
 func installedBuild(version string) update.Build {
+	return update.NewBuild(version, executablePath())
+}
+
+// executablePath returns "" when the system does not tell it.
+func executablePath() string {
 	executable, err := os.Executable()
 	if err != nil {
 		slog.Warn("executable_unknown", "error", err.Error())
 	}
-	return update.NewBuild(version, executable)
+	return executable
 }
 
 // ServiceStartup lets the updater look for updates. Wails calls it.

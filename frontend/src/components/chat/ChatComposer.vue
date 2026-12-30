@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { computed, useId, useTemplateRef } from 'vue'
+import { computed, inject, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChatFieldFocus } from '../../composables/chat/useChatFieldFocus'
 import type { ChatPlaceOption } from '../../composables/chat/useChatPlace'
 import { useGrowingField } from '../../composables/chat/useGrowingField'
 import { useSkillMenu } from '../../composables/chat/useSkillMenu'
+import { useComposerDictation } from '../../composables/dictation/useComposerDictation'
+import { dictationPreferencesStorageKey } from '../../services/dictation/dictationPreferencesStorage'
+import { dictationServiceKey } from '../../services/dictation/dictationService'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
 import type { ChatContextUse, ChatTurn } from '../../types/chat/chat'
 import type { ChatSkill } from '../../types/chat/chatSkill'
+import DictatedWords from '../dictation/DictatedWords.vue'
+import DictationPanel from '../dictation/DictationPanel.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import ChatContextRing from './ChatContextRing.vue'
 import ChatSkillHint from './ChatSkillHint.vue'
@@ -40,6 +45,13 @@ const skillsId = useId()
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 useGrowingField(field, () => draft.value)
 useChatFieldFocus(field)
+// Optional: without the service, or a speech model, the chat has no microphone.
+const { isOffered, isOpen: isDictating, panel: dictation, checks, ...voice } = useComposerDictation(
+  inject(dictationServiceKey, null),
+  inject(dictationPreferencesStorageKey, null),
+  draft,
+  field,
+)
 const {
   isOpen: isChoosingSkill,
   state: skillState,
@@ -84,59 +96,81 @@ const roundButton = computed(() =>
   <div class="around">
     <p v-if="note" :id="noteId" role="status" :class="{ failure: failureText }">{{ note }}</p>
     <form class="composer" @submit.prevent>
-      <ChatSkillMenu
-        v-if="isChoosingSkill"
-        :id="skillsId"
-        :state="skillState"
-        :found="foundSkills"
-        :current="currentSkill"
-        :is-grouped="isEverySkillShown"
-        :draft="draft"
-        @pick="skillMenu.pick"
-        @retry="skillMenu.read"
+      <DictationPanel
+        v-if="isDictating"
+        v-bind="dictation"
+        @finish="voice.finish"
+        @cancel="voice.cancel"
+        @again="voice.start"
       />
-      <ChatSkillHint v-if="skillHint" :draft="draft" :hint="skillHint" />
-      <textarea
-        ref="field"
-        v-model="draft"
-        name="chat-message"
-        rows="2"
-        :placeholder="placeholder || t('chat.placeholder')"
-        :aria-label="placeholder || t('chat.field')"
-        :aria-describedby="note ? noteId : undefined"
-        aria-autocomplete="list"
-        :aria-controls="isChoosingSkill ? skillsId : undefined"
-        :aria-activedescendant="
-          isChoosingSkill && currentSkill ? `${skillsId}-${currentSkill.name}` : undefined
-        "
-        @keydown="onFieldKeydown"
-        @blur="skillMenu.close"
-      />
-      <div class="under">
-        <ChatTabChoice
-          v-model="choice"
-          class="tab"
-          :options="options"
-          :current="current"
+      <!-- Hidden and not gone: the field keeps its text and its place in it. -->
+      <div v-show="!isDictating">
+        <ChatSkillMenu
+          v-if="isChoosingSkill"
+          :id="skillsId"
+          :state="skillState"
+          :found="foundSkills"
+          :current="currentSkill"
+          :is-grouped="isEverySkillShown"
+          :draft="draft"
+          @pick="skillMenu.pick"
+          @retry="skillMenu.read"
         />
-        <slot />
-        <span class="break" />
-        <slot name="engine" />
-        <div class="end">
-          <ChatContextRing v-if="context" :use="context" />
-          <!-- One button in one place: it keeps the focus when its meaning changes. -->
-          <button
-            type="button"
-            class="round"
-            name="chat-send"
-            :class="{ answering: isAnswering }"
-            :aria-disabled="roundButton.off"
-            :aria-label="roundButton.label"
-            :title="roundButton.label"
-            @click="onRoundButtonClick"
-          >
-            <WindowIcon :name="roundButton.icon" />
-          </button>
+        <ChatSkillHint v-if="skillHint" :draft="draft" :hint="skillHint" />
+        <textarea
+          ref="field"
+          v-model="draft"
+          name="chat-message"
+          rows="2"
+          :placeholder="placeholder || t('chat.placeholder')"
+          :aria-label="placeholder || t('chat.field')"
+          :aria-describedby="note ? noteId : undefined"
+          aria-autocomplete="list"
+          :aria-controls="isChoosingSkill ? skillsId : undefined"
+          :aria-activedescendant="
+            isChoosingSkill && currentSkill ? `${skillsId}-${currentSkill.name}` : undefined
+          "
+          @keydown="onFieldKeydown"
+          @blur="skillMenu.close"
+        />
+        <DictatedWords v-if="checks.length" :words="checks" @select="voice.select" />
+        <div class="under">
+          <ChatTabChoice
+            v-model="choice"
+            class="tab"
+            :options="options"
+            :current="current"
+          />
+          <slot />
+          <span class="break" />
+          <slot name="engine" />
+          <div class="end">
+            <ChatContextRing v-if="context" :use="context" />
+            <button
+              v-if="isOffered"
+              type="button"
+              class="microphone"
+              name="start-dictation"
+              :aria-label="t('dictation.start')"
+              :title="t('dictation.start')"
+              @click="voice.start"
+            >
+              <WindowIcon name="microphone" :size="18" />
+            </button>
+            <!-- One button in one place: it keeps the focus when its meaning changes. -->
+            <button
+              type="button"
+              class="round"
+              name="chat-send"
+              :class="{ answering: isAnswering }"
+              :aria-disabled="roundButton.off"
+              :aria-label="roundButton.label"
+              :title="roundButton.label"
+              @click="onRoundButtonClick"
+            >
+              <WindowIcon :name="roundButton.icon" />
+            </button>
+          </div>
         </div>
       </div>
     </form>
@@ -213,6 +247,13 @@ textarea {
   display: flex;
   gap: 6px;
   margin-left: auto;
+}
+
+.microphone {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-color: transparent;
 }
 
 .round {

@@ -13,6 +13,8 @@ import type { FakeChatAgentsService } from '../../../services/chatagents/__tests
 import { chatAgentsServiceKey } from '../../../services/chatagents/chatAgentsService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
+import type { FakeDictationService } from '../../../services/dictation/__tests__/FakeDictationService'
+import { dictationServiceKey } from '../../../services/dictation/dictationService'
 import { isGlassShownKey } from '../../../services/glass/isGlassShown'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicyService'
@@ -36,6 +38,8 @@ export function chatServices() {
     chat: new FakeChatService(),
     /** Null as in a window without the experiment. */
     agents: null as FakeChatAgentsService | null,
+    /** Null as in a window without dictation. */
+    dictation: null as FakeDictationService | null,
     engines: new FakeChatEngineStorage(),
     claudeCode: new FakeClaudeCodeService({ state: 'registered' }),
     approvals: new FakeApprovalService(),
@@ -69,6 +73,7 @@ export async function mountChat(services = chatServices()) {
       provide: {
         [chatServiceKey as symbol]: services.chat,
         [chatAgentsServiceKey as symbol]: services.agents,
+        [dictationServiceKey as symbol]: services.dictation,
         [chatEngineStorageKey as symbol]: services.engines,
         [claudeCodeServiceKey as symbol]: services.claudeCode,
         [approvalServiceKey as symbol]: services.approvals,

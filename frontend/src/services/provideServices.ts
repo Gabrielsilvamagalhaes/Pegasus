@@ -12,6 +12,7 @@ import * as commandHistoryBindings from '../../bindings/github.com/Gabrielsilvam
 import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
 import * as databaseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/databaseservice'
+import * as dictationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/dictationservice'
 import * as dockerBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/dockerservice'
 import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
@@ -61,6 +62,12 @@ import { loadCodeMirrorSql } from './database/codemirror/loadCodeMirrorSql'
 import { databaseServiceKey } from './database/databaseService'
 import { sqlEditorKey } from './database/sqlEditor'
 import { createWailsDatabaseService } from './database/wailsDatabaseService'
+import {
+  createLocalDictationPreferencesStorage,
+  dictationPreferencesStorageKey,
+} from './dictation/dictationPreferencesStorage'
+import { dictationServiceKey } from './dictation/dictationService'
+import { createWailsDictationService } from './dictation/wailsDictationService'
 import { dockerServiceKey } from './docker/dockerService'
 import { createWailsDockerService } from './docker/wailsDockerService'
 import { loadCodeMirrorKit } from './files/codemirror/loadCodeMirrorKit'
@@ -142,6 +149,11 @@ export function provideServices(app: App): void {
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
   app.provide(databaseServiceKey, createWailsDatabaseService(databaseBindings, Events))
   app.provide(sqlEditorKey, loadCodeMirrorSql)
+  app.provide(dictationServiceKey, createWailsDictationService(dictationBindings, Events))
+  app.provide(
+    dictationPreferencesStorageKey,
+    createLocalDictationPreferencesStorage(window.localStorage, navigator.language),
+  )
   app.provide(dockerServiceKey, createWailsDockerService(dockerBindings))
   app.provide(hostImportServiceKey, createWailsHostImportService(hostImportBindings))
   app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))

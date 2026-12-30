@@ -49,6 +49,8 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/ipcountry` | Country of an IP address, from tables made of DB-IP Lite by `go generate` | |
 | `internal/sshconfig` | Reads the hosts of `~/.ssh/config`, writes nothing | |
 | `internal/systemtray` | Whether the desktop shows tray icons, and what closing the window does | godbus |
+| `internal/speechmodel` | The speech models: which there are, their download, which one is in use | |
+| `internal/dictation` | Records the microphone and runs whisper.cpp on what was said | |
 | `internal/update` | Finds, checks and installs a newer release | |
 
 A package that other packages fake ships its fakes in `<package>test`, as `sshtest` and
@@ -934,6 +936,26 @@ the process is started exactly as before, without the tools and the prompt below
 
 What is left: which agents were open is not kept when Pegasus quits. Their chats are in Earlier chats.
 Two agents that open a session on the same host at once: the second is refused and has to try again.
+
+### Dictation
+
+The user can speak to the agent of the chat instead of typing (issue #92). Nothing they say leaves the
+computer, and nothing is sent that they did not see as text.
+
+- The engine is `whisper-cli` of whisper.cpp, a program of its own, built by `build/linux/whisper/build.sh`
+  from a pinned commit. It is in the package, about 8 MB compressed. A process for each phrase loads the
+  model again, which is in the 2 seconds measured, and holds no memory between phrases. It also keeps a
+  crash of a graphics driver out of Pegasus.
+- `speechmodel.Catalog` lists the models. Another one is another entry there. Each has a URL pinned to a
+  commit, a size and a SHA-256. A file with another digest is deleted and never run.
+- A download goes on after the settings close, and from where it ended after an error or a restart. When it
+  is done, `speechmodel.Library` times one phrase of a sample that comes with the engine, so the seconds in
+  the settings are those of this computer.
+- The recording goes from `parec` or `arecord` through memory to the engine, 2 minutes at most, and never
+  to a file or a log. The names of the saved hosts go with it as vocabulary, to the engine only.
+- The language is always the one the user chose. Whisper guesses wrong on short phrases.
+- The text joins the draft and is never sent by itself. Words with a digit are listed below it, because a
+  wrong port or address does harm. The rules for commands stay as they are: the agent asks as for typed text.
 
 ### The files of a server
 

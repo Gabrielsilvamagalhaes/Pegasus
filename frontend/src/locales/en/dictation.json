@@ -1,0 +1,59 @@
+{
+  "title": "Dictation",
+  "about": "Speak to the agent in the chat instead of typing. Pegasus writes what you said, and you check it before you send. Your voice stays on this computer.",
+  "notInstalled": "This build of Pegasus came without the program that runs the speech models, so there is no dictation.",
+  "slow": {
+    "title": "Dictation would be slow here",
+    "text": "Pegasus found no graphics card it can use. The processor alone may need 20 seconds or more for each phrase."
+  },
+  "models": {
+    "title": "Speech models",
+    "task": "Speech to text",
+    "inUse": "In use",
+    "about": "Compressed version {version}. Runs on this computer with whisper.cpp.",
+    "absent": "{size} MB to download",
+    "partial": "{received} of {size} MB are here",
+    "downloading": "Downloading: {received} of {size} MB",
+    "measuring": "Downloaded. Checking how fast it is here.",
+    "ready": "Downloaded",
+    "readyTime": "A short phrase takes about {n} second on this computer. | A short phrase takes about {n} seconds on this computer.",
+    "readySlow": "Slow here: a short phrase takes about {n} second. | Slow here: a short phrase takes about {n} seconds.",
+    "progress": "Download of {name}",
+    "download": "Download",
+    "downloadAnyway": "Download anyway",
+    "continue": "Continue",
+    "again": "Try again",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "use": "Use"
+  },
+  "language": "Language you speak",
+  "animation": {
+    "label": "Animation while Pegasus listens",
+    "wave": "Wave",
+    "bars": "Bars"
+  },
+  "start": "Dictate",
+  "starting": "Starting the microphone",
+  "listening": "Listening",
+  "writing": "Writing what you said",
+  "writingTime": "About {n} second on this computer | About {n} seconds on this computer",
+  "done": "Done",
+  "cancel": "Cancel",
+  "again": "Try again",
+  "close": "Close",
+  "check": "Check before you send:",
+  "select": "Select {word} in the message",
+  "errors": {
+    "no_microphone": "No microphone found. Connect one, then try again.",
+    "no_recorder": "Pegasus needs a program to record with. Install alsa-utils, then try again.",
+    "heard_nothing": "Pegasus heard nothing.",
+    "canceled": "The dictation was canceled.",
+    "no_engine": "This build of Pegasus came without the program that runs the speech models.",
+    "no_model": "No speech model is downloaded. Get one in Settings, under Preferences.",
+    "dropped": "The connection dropped at {received} MB.",
+    "no_space": "Needs {needed} MB. This disk has {free} MB free.",
+    "model_mismatch": "The file that arrived is not the published model, so it was deleted. Download it again.",
+    "unknown": "Dictation did not work: {detail}"
+  }
+}
