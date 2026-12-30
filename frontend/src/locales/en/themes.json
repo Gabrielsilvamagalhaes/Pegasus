@@ -4,6 +4,7 @@
   "customizeNote": "Makes a copy that is yours to change",
   "edit": "Edit",
   "yours": "Yours",
+  "experimental": "Experimental",
   "copyNote": "Customize makes a copy of {name} that is yours to change.",
   "ownNote": "You made this theme.",
   "copyName": "My {name}",

@@ -12,6 +12,12 @@ h2 {
   flex: 1;
 }
 
+/* Here too, for a copy of the theme: its card says that it is the user's. */
+.badge {
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
 .note {
   color: var(--text-muted);
 }

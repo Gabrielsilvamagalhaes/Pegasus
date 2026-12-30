@@ -54,6 +54,21 @@ test('the clicked theme and file icons count at once', async () => {
   expect(fileIcons.saved).toBe('simple')
 })
 
+test('only liquid glass is marked as experimental, and so is a copy of it', async () => {
+  const { wrapper, click, type } = await mountAppearance()
+  const marked = () =>
+    wrapper
+      .findAll('[name^=theme-]')
+      .filter((card) => card.text().includes('Experimental'))
+      .map((card) => card.attributes('name'))
+  expect(marked()).toEqual(['theme-liquid-glass'])
+  await click('theme-liquid-glass')
+  await click('edit-theme')
+  await type('theme-name', 'Mine')
+  await click('save-theme')
+  expect(wrapper.get('h2 .badge').text()).toBe('Experimental')
+})
+
 test('liquid glass is one card, in dark or light', async () => {
   const { themes, wrapper, click } = await mountAppearance()
   expect(wrapper.find('[name=glass-light]').exists()).toBe(false)
