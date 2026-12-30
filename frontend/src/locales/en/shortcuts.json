@@ -20,6 +20,7 @@
     "sidebar": "Show or hide the sidebar",
     "chat": "Show or hide the chat",
     "docker": "Show or hide Docker",
+    "dictate": "Dictate in the chat, and finish",
     "newConnection": "New connection",
     "closeTab": "Close tab",
     "nextTab": "Next tab",

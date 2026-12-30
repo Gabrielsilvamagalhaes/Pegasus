@@ -24,6 +24,7 @@ class FakeDictationBindings implements DictationBindings {
   UseSpeechModel = async (id: string) => void this.calls.push(`use ${id}`)
   StartDictation = async () => void this.calls.push('start')
   CancelDictation = async () => void this.calls.push('cancel')
+  DictationSoFar = async (language: string) => `so far in ${language}`
   FinishDictation = async (language: string) => `said in ${language}`
 }
 
@@ -63,6 +64,7 @@ test('calls the function of each button', async () => {
   await service.start()
   await service.cancel()
   expect(bindings.calls).toEqual(['download a', 'cancel b', 'remove c', 'use d', 'start', 'cancel'])
+  expect(await service.soFar('pt')).toBe('so far in pt')
   expect(await service.finish('pt')).toBe('said in pt')
 })
 

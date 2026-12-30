@@ -29,6 +29,9 @@ export class FakeDictationService implements DictationService {
   calls: string[] = []
   /** What `finish` resolves with. */
   said = 'git pull'
+  /** What `soFar` resolves with, and for which language it was last asked. */
+  heardSoFar = ''
+  draftLanguage = ''
   /** While it is set, `start` and `finish` wait for it. */
   hold: Promise<void> | null = null
   private changeListeners = new Set<() => void>()
@@ -85,6 +88,13 @@ export class FakeDictationService implements DictationService {
   async start(): Promise<void> {
     await this.record('start')
     await this.hold
+  }
+
+  // Not among the calls: it is asked again and again.
+  async soFar(language: string): Promise<string> {
+    this.draftLanguage = language
+    if (this.failures.soFar) throw this.failures.soFar
+    return this.heardSoFar
   }
 
   async finish(language: string): Promise<string> {

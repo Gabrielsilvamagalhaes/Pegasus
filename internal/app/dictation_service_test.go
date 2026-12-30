@@ -60,6 +60,10 @@ func (f *FakeVoice) Finish(_ context.Context, request dictation.Request) (string
 	return f.Text, f.Err
 }
 
+func (f *FakeVoice) SoFar(ctx context.Context, request dictation.Request) (string, error) {
+	return f.Finish(ctx, request)
+}
+
 func (f *FakeVoice) Cancel() { f.Canceled++ }
 
 // FakeSpeechEngine is installed, with or without a graphics card.
@@ -156,6 +160,19 @@ func TestADictationWithoutAModelEndsTheRecording(t *testing.T) {
 	_, err := NewDictationService(&FakeSpeechModels{}, voice, &FakeSpeechEngine{}, FakeHostNames{}).FinishDictation(t.Context(), "pt")
 	if coded, isCoded := errors.AsType[*CodedError](err); !isCoded || coded.Code != codeDictationNoModel || voice.Canceled != 1 {
 		t.Errorf("FinishDictation() = %v after %d cancels", err, voice.Canceled)
+	}
+}
+
+func TestTheTextSoFarLeavesTheRecordingOn(t *testing.T) {
+	models, voice := &FakeSpeechModels{Path: "/turbo.bin"}, &FakeVoice{Text: "git"}
+	service := NewDictationService(models, voice, &FakeSpeechEngine{}, FakeHostNames{})
+	if text, err := service.DictationSoFar(t.Context(), "pt"); err != nil || text != "git" || voice.Requests[0].ModelPath != "/turbo.bin" {
+		t.Errorf("DictationSoFar() = %q, %v with %+v", text, err, voice.Requests)
+	}
+	models.Path = ""
+	_, err := service.DictationSoFar(t.Context(), "pt")
+	if coded, isCoded := errors.AsType[*CodedError](err); !isCoded || coded.Code != codeDictationNoModel || voice.Canceled != 0 {
+		t.Errorf("DictationSoFar() without a model = %v after %d cancels", err, voice.Canceled)
 	}
 }
 

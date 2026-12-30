@@ -9,6 +9,7 @@ import { useComposerDictation } from '../../composables/dictation/useComposerDic
 import { dictationPreferencesStorageKey } from '../../services/dictation/dictationPreferencesStorage'
 import { dictationServiceKey } from '../../services/dictation/dictationService'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
+import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import type { ChatContextUse, ChatTurn } from '../../types/chat/chat'
 import type { ChatSkill } from '../../types/chat/chatSkill'
 import DictatedWords from '../dictation/DictatedWords.vue'
@@ -52,6 +53,11 @@ const { isOffered, isOpen: isDictating, panel: dictation, checks, ...voice } = u
   draft,
   field,
 )
+const shortcuts = useShortcutStore()
+const dictateTitle = computed(() => {
+  const [keys] = shortcuts.bindings.dictate
+  return keys ? t('dictation.startKeys', { keys }) : t('dictation.start')
+})
 const {
   isOpen: isChoosingSkill,
   state: skillState,
@@ -152,7 +158,7 @@ const roundButton = computed(() =>
               class="microphone"
               name="start-dictation"
               :aria-label="t('dictation.start')"
-              :title="t('dictation.start')"
+              :title="dictateTitle"
               @click="voice.start"
             >
               <WindowIcon name="microphone" :size="18" />

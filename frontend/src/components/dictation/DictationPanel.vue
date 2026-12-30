@@ -5,6 +5,7 @@ import { phraseSeconds } from '../../composables/dictation/speechModelSize'
 import type { DictationStep } from '../../composables/dictation/useDictation'
 import type { SpeechModel, VoiceAnimation } from '../../types/dictation/dictation'
 import WindowIcon from '../icons/WindowIcon.vue'
+import FormingWords from './FormingWords.vue'
 import VoiceMeter from './VoiceMeter.vue'
 
 /** Stands where the field of the chat is while the user speaks. */
@@ -12,6 +13,8 @@ const props = defineProps<{
   step: DictationStep
   seconds: number
   level: number
+  /** What was said until now, or null when it is only written at the end. */
+  spoken: string | null
   animation: VoiceAnimation
   model: SpeechModel | null
   /** Why it is `failed`, or empty. */
@@ -26,6 +29,13 @@ const { t } = useI18n()
 const root = useTemplateRef<HTMLElement>('root')
 const done = useTemplateRef<HTMLButtonElement>('done')
 const isHearing = computed(() => props.step === 'starting' || props.step === 'listening')
+/** The words stay on the screen until the final text takes their place. */
+const isShowingVoice = computed(
+  () => isHearing.value || (props.step === 'writing' && Boolean(props.spoken)),
+)
+const statusText = computed(() =>
+  t(props.step === 'writing' ? 'dictation.checking' : `dictation.${props.step}`),
+)
 const clock = computed(() => {
   const rest = String(props.seconds % 60).padStart(2, '0')
   return `${Math.floor(props.seconds / 60)}:${rest}`
@@ -48,13 +58,14 @@ watch(isHearing, takeFocus, { flush: 'post' })
     tabindex="-1"
     @keydown.esc.stop="emit('cancel')"
   >
-    <template v-if="isHearing">
+    <template v-if="isShowingVoice">
+      <FormingWords v-if="spoken !== null" :text="spoken" :is-whole="!isHearing" />
       <div class="line">
         <VoiceMeter :animation="animation" :level="level" />
         <span class="clock">{{ clock }}</span>
       </div>
       <div class="line">
-        <span class="text" role="status">{{ t(`dictation.${step}`) }}</span>
+        <span class="text" role="status">{{ statusText }}</span>
         <button type="button" class="small" name="cancel-dictation" @click="emit('cancel')">
           {{ t('dictation.cancel') }}
         </button>
@@ -63,7 +74,7 @@ watch(isHearing, takeFocus, { flush: 'post' })
           type="button"
           class="small primary"
           name="finish-dictation"
-          :aria-disabled="step === 'starting'"
+          :aria-disabled="step !== 'listening'"
           @click="emit('finish')"
         >
           {{ t('dictation.done') }}

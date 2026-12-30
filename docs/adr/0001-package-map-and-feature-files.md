@@ -953,6 +953,12 @@ computer, and nothing is sent that they did not see as text.
   the settings are those of this computer.
 - The recording goes from `parec` or `arecord` through memory to the engine, 2 minutes at most, and never
   to a file or a log. The names of the saved hosts go with it as vocabulary, to the engine only.
+- While the user speaks, the interface asks for the text so far again and again (`Dictation.SoFar`), and
+  each answer is a run of the same engine: about 1.1 seconds for a beginning and 1.6 after that, measured
+  with an Intel Iris Xe. Sound older than 14 seconds is settled at a pause and not written again, so the
+  time does not grow with the speech. One run at a time uses the graphics card, and Finish ends it and
+  writes the whole recording once more: that text is the one that counts. Without a graphics card, or where
+  a phrase takes more than 5 seconds, the text only comes at the end.
 - The language is always the one the user chose. Whisper guesses wrong on short phrases.
 - The text joins the draft and is never sent by itself. Words with a digit are listed below it, because a
   wrong port or address does harm. The rules for commands stay as they are: the agent asks as for typed text.

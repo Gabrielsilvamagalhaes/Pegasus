@@ -1,9 +1,10 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { useChatPanelStore } from '../useChatPanelStore'
 import { useSidebarStore } from '../useSidebarStore'
 
 beforeEach(() => setActivePinia(createPinia()))
+afterEach(() => void vi.useRealTimers())
 
 test('hiding the sidebar in a wide window does not call it over a narrow one', () => {
   const sidebar = useSidebarStore()
@@ -30,4 +31,18 @@ test('showing the chat asks for its field, also when it is open', () => {
   expect([chat.isOpen, chat.isFieldWanted]).toEqual([true, true])
   chat.toggle()
   expect([chat.isOpen, chat.isFieldWanted]).toEqual([false, false])
+})
+
+test('forgets the keys of the dictation when no microphone took them', () => {
+  vi.useFakeTimers()
+  const chat = useChatPanelStore()
+  chat.dictate()
+  expect([chat.isOpen, chat.isDictationWanted]).toEqual([true, true])
+  chat.isFieldWanted = false
+  vi.advanceTimersByTime(2000)
+  chat.dictate()
+  vi.advanceTimersByTime(2000)
+  expect([chat.isDictationWanted, chat.isFieldWanted]).toEqual([true, false])
+  vi.advanceTimersByTime(1000)
+  expect(chat.isDictationWanted).toBe(false)
 })

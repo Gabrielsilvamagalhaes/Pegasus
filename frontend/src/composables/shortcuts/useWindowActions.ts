@@ -73,6 +73,7 @@ export function useWindowActions(parts: {
     sidebar: () => sidebar.toggle(window.matchMedia(narrowWindow).matches),
     chat: () => chat.toggle(),
     docker: () => parts.hasDocker && docker.toggle(),
+    dictate: () => chat.dictate(),
     newConnection: () => tabs.showNewConnection(),
     closeTab: useFrontClosing(parts.closeTab),
     nextTab: () => showTabBy(1),

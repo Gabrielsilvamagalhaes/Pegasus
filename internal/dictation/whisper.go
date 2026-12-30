@@ -23,6 +23,10 @@ const (
 	// which stands for 30 seconds, so half of it takes about half the time.
 	shortSound   = 15 * time.Second
 	shortContext = "768"
+	// A draft of a beginning gets less, to show the first words soon: 1.1 seconds in place
+	// of 1.6 with an Intel Iris Xe. With less than this Whisper repeats itself.
+	draftSound   = 4 * time.Second
+	draftContext = "512"
 	// quickRun is a first run after which a second one is worth its time.
 	quickRun       = 10 * time.Second
 	probePatience  = 10 * time.Second
@@ -82,6 +86,19 @@ type Phrase struct {
 	Length   time.Duration
 	Language Language
 	Prompt   string
+	// IsDraft tells that time counts more than the last word being right.
+	IsDraft bool
+}
+
+// audioContext returns how much of its context Whisper works through, or "" for all.
+func (p Phrase) audioContext() string {
+	switch {
+	case p.IsDraft && p.Length <= draftSound:
+		return draftContext
+	case p.Length <= shortSound:
+		return shortContext
+	}
+	return ""
 }
 
 // Transcribe returns what is said in phrase, with the model at modelPath. The sound goes
@@ -94,8 +111,13 @@ func (w *Whisper) Transcribe(ctx context.Context, modelPath string, phrase Phras
 		// Text as a file, whose name "-" is the standard output.
 		"-nt", "-sns", "-otxt", "-f", "-",
 	}
-	if phrase.Length <= shortSound {
-		arguments = append(arguments, "-ac", shortContext)
+	if context := phrase.audioContext(); context != "" {
+		arguments = append(arguments, "-ac", context)
+	}
+	if phrase.IsDraft {
+		// One candidate and one try. With five Whisper sometimes went on after the end of a
+		// beginning, up to its limit, which took 2 seconds more.
+		arguments = append(arguments, "-nf", "-bs", "1", "-bo", "1")
 	}
 	if phrase.Prompt != "" {
 		arguments = append(arguments, "--prompt", phrase.Prompt)

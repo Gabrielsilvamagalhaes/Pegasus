@@ -37,6 +37,7 @@ test('only the actions of the window and of its tabs work everywhere', () => {
     'sidebar',
     'chat',
     'docker',
+    'dictate',
     'newConnection',
     'closeTab',
     'nextTab',

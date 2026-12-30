@@ -28,6 +28,7 @@ export interface DictationBindings {
   RemoveSpeechModel(id: string): PromiseLike<void>
   UseSpeechModel(id: string): PromiseLike<void>
   StartDictation(): PromiseLike<void>
+  DictationSoFar(language: string): PromiseLike<string>
   FinishDictation(language: string): PromiseLike<string>
   CancelDictation(): PromiseLike<void>
 }
@@ -68,6 +69,7 @@ export function createWailsDictationService(
     use: async (modelId) => bindings.UseSpeechModel(modelId),
     start: async () => bindings.StartDictation(),
     onLevel: (listener) => events.On('dictation:level', ({ data }) => listener(data)),
+    soFar: async (language) => bindings.DictationSoFar(language),
     finish: async (language) => bindings.FinishDictation(language),
     cancel: async () => bindings.CancelDictation(),
   }

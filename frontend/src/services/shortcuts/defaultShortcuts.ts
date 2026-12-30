@@ -12,6 +12,7 @@ export const defaultShortcuts: ShortcutBindings = {
   sidebar: ['Ctrl+Shift+B'],
   chat: [],
   docker: [],
+  dictate: ['Ctrl+Shift+M'],
   newConnection: ['Ctrl+Shift+T'],
   closeTab: ['Ctrl+Shift+W'],
   nextTab: ['Ctrl+PageDown'],

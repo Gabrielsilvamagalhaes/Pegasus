@@ -20,6 +20,8 @@ export interface DictationService {
   start(): Promise<void>
   /** Hears how loud the voice is, from 0 to 1. */
   onLevel(listener: (level: number) => void): Unsubscribe
+  /** What was said until now, while it goes on listening. The last words may change. */
+  soFar(language: string): Promise<string>
   /** Stops to listen, and resolves with what was said in `language`. */
   finish(language: string): Promise<string>
   /** Drops what was said, also while it is being written down. */
