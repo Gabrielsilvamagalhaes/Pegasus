@@ -27,6 +27,7 @@ const (
 	codeChatUnknown        ErrorCode = "chat.unknown_chat"
 	codeChatNotStarted     ErrorCode = "chat.not_started"
 	codeChatStorage        ErrorCode = "chat.storage"
+	codeChatSkillsUnread   ErrorCode = "chat.skills_unread"
 )
 
 // chatHosts is the part of host.Repository the chat uses.
@@ -143,6 +144,18 @@ func (c *ChatService) placeOf(ctx context.Context, message ChatMessage) (chat.Pl
 	return chat.Place{}, &CodedError{Code: codeChatHostNotAllowed, Detail: "host " + string(message.HostID)}
 }
 
+// ChatSkills returns the skills the user can begin a message with. It runs `claude`, so
+// ask on demand and not in a loop.
+//
+//	skills, err := service.ChatSkills(ctx)
+func (c *ChatService) ChatSkills(ctx context.Context) ([]chat.Skill, error) {
+	skills, err := c.chats.Skills(ctx)
+	if err != nil {
+		return nil, codeError(err, chatFailureCode)
+	}
+	return skills, nil
+}
+
 // StopChatAnswer ends the answer that is being written. It returns at once.
 //
 //	service.StopChatAnswer()
@@ -207,6 +220,7 @@ var chatCodes = []struct {
 	{chat.ErrMessageTooLong, codeChatTooLong},
 	{chat.ErrUnknownChat, codeChatUnknown},
 	{chat.ErrNotStarted, codeChatNotStarted},
+	{chat.ErrSkillsUnread, codeChatSkillsUnread},
 }
 
 func chatFailureCode(err error) ErrorCode {

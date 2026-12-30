@@ -4,9 +4,13 @@ import { useI18n } from 'vue-i18n'
 import { useChatFieldFocus } from '../../composables/chat/useChatFieldFocus'
 import type { ChatPlaceOption } from '../../composables/chat/useChatPlace'
 import { useGrowingField } from '../../composables/chat/useGrowingField'
+import { useSkillMenu } from '../../composables/chat/useSkillMenu'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
 import type { ChatTurn } from '../../types/chat/chat'
+import type { ChatSkill } from '../../types/chat/chatSkill'
 import WindowIcon from '../icons/WindowIcon.vue'
+import ChatSkillHint from './ChatSkillHint.vue'
+import ChatSkillMenu from './ChatSkillMenu.vue'
 import ChatTabChoice from './ChatTabChoice.vue'
 
 /** Where the user writes to the agent, says where it works, and stops it. */
@@ -18,6 +22,7 @@ const props = defineProps<{
   current: ChatPlaceOption | null
   /** Why the last message was not sent, or empty. */
   failureText: string
+  readSkills: () => Promise<readonly ChatSkill[]>
 }>()
 const emit = defineEmits<{ send: []; stop: [] }>()
 /** What else is chosen for the next message, beside its tab. */
@@ -27,9 +32,19 @@ const choice = defineModel<ChatPlaceChoice>('choice', { required: true })
 
 const { t } = useI18n()
 const noteId = useId()
+const skillsId = useId()
 const field = useTemplateRef<HTMLTextAreaElement>('field')
 useGrowingField(field, () => draft.value)
 useChatFieldFocus(field)
+const {
+  isOpen: isChoosingSkill,
+  state: skillState,
+  found: foundSkills,
+  current: currentSkill,
+  isWhole: isEverySkillShown,
+  hint: skillHint,
+  ...skillMenu
+} = useSkillMenu(draft, () => props.readSkills())
 
 const isAnswering = computed(() => props.turn !== 'idle')
 const obstacleText = computed(() =>
@@ -43,7 +58,8 @@ const canSend = computed(
     draft.value.trim() !== '' && !isAnswering.value && !props.isSending && !obstacleText.value,
 )
 
-function onFieldEnter(event: KeyboardEvent): void {
+function onFieldKeydown(event: KeyboardEvent): void {
+  if (skillMenu.takeKey(event) || event.key !== 'Enter') return
   // An input method ends a word with Enter, and Shift makes a line.
   if (event.shiftKey || event.isComposing) return
   event.preventDefault()
@@ -64,6 +80,18 @@ const roundButton = computed(() =>
   <div class="around">
     <p v-if="note" :id="noteId" role="status" :class="{ failure: failureText }">{{ note }}</p>
     <form class="composer" @submit.prevent>
+      <ChatSkillMenu
+        v-if="isChoosingSkill"
+        :id="skillsId"
+        :state="skillState"
+        :found="foundSkills"
+        :current="currentSkill"
+        :is-grouped="isEverySkillShown"
+        :draft="draft"
+        @pick="skillMenu.pick"
+        @retry="skillMenu.read"
+      />
+      <ChatSkillHint v-if="skillHint" :draft="draft" :hint="skillHint" />
       <textarea
         ref="field"
         v-model="draft"
@@ -72,7 +100,13 @@ const roundButton = computed(() =>
         :placeholder="t('chat.placeholder')"
         :aria-label="t('chat.field')"
         :aria-describedby="note ? noteId : undefined"
-        @keydown.enter="onFieldEnter"
+        aria-autocomplete="list"
+        :aria-controls="isChoosingSkill ? skillsId : undefined"
+        :aria-activedescendant="
+          isChoosingSkill && currentSkill ? `${skillsId}-${currentSkill.name}` : undefined
+        "
+        @keydown="onFieldKeydown"
+        @blur="skillMenu.close"
       />
       <div class="under">
         <ChatTabChoice
@@ -108,11 +142,11 @@ const roundButton = computed(() =>
   margin: 0 10px 10px;
 }
 
-p {
+.around > p {
   padding-top: 8px;
 }
 
-p:not(.failure) {
+.around > p:not(.failure) {
   color: var(--text-approval);
 }
 

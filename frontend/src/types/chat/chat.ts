@@ -47,7 +47,7 @@ export interface ChatItem {
   state: ChatItemState
   /** What was said, the command, or the file of a transfer. */
   text: string
-  /** The name of the tool, such as `run_command`. */
+  /** The name of the tool, such as `run_command`, or the skill a message of the user begins with. */
   tool: string
   /** The terminal it is about, or empty. */
   sessionId: TerminalSessionId

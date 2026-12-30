@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
 )
 
@@ -41,7 +42,20 @@ const (
 	AskCrash = "crash"
 	// AskForeign lists a tool that is not of Pegasus.
 	AskForeign = "show another tool"
+	// AskSkill is answered with "You used: " and the text, as a skill of the fake.
+	AskSkill = "/disk-check /var"
+	// AskForkedSkill runs `hostname` in a skill that runs apart.
+	AskForkedSkill = "/apart"
 )
+
+// Skills are those of the fake, beside a built-in command.
+//
+//	want := chattest.Skills
+var Skills = []chat.Skill{
+	{Name: "disk-check", Description: "Find what fills a disk", ArgumentHint: "[path]"},
+	{Name: "apart", Description: "Work apart"},
+	{Name: "superpowers:brainstorming", Plugin: "superpowers", Description: "Think first"},
+}
 
 // Main runs the tests, or the fake when this process was started as one. Call it
 // from TestMain of each package that uses Programs.
@@ -140,6 +154,9 @@ func recordStart(args []string) {
 // openSession keeps a file for each session in the working directory, as the real
 // one keeps them by project.
 func (c *fakeClaude) openSession(args []string) string {
+	if slices.Contains(args, "--no-session-persistence") {
+		return ""
+	}
 	at := slices.IndexFunc(args, func(arg string) bool { return arg == "--session-id" || arg == "--resume" })
 	if at < 0 || at+1 >= len(args) {
 		return "error: no session was given"

@@ -128,6 +128,7 @@ async function onOpen(id: ChatId): Promise<void> {
       :options="options"
       :current="current"
       :failure-text="failureText"
+      :read-skills="() => service.skills()"
       @send="onSend"
       @stop="conversation.stop"
     >

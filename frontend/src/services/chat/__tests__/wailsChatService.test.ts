@@ -29,6 +29,10 @@ class FakeChatBindings implements ChatBindings {
     return this.signIn
   }
 
+  async ChatSkills() {
+    return null
+  }
+
   async SendChatMessage({ text, hostId, directory }: ChatMessage) {
     this.calls.push(`send ${text} ${hostId} ${directory}`)
   }

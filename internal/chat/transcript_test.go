@@ -24,7 +24,7 @@ func answered(id, status string, code *int) Event {
 func asked(t *testing.T, events ...Event) *transcript {
 	t.Helper()
 	talk := newTranscript(nil)
-	talk.ask("Is the disk full?")
+	talk.ask("Is the disk full?", "")
 	for index, event := range append([]Event{ready}, events...) {
 		if !talk.take(event) {
 			t.Fatalf("take() refused event %d: %+v", index, event)
@@ -35,7 +35,7 @@ func asked(t *testing.T, events ...Event) *transcript {
 
 func TestTranscriptReplaysTheRecordedAnswer(t *testing.T) {
 	talk := newTranscript(nil)
-	talk.ask("Run hostname.")
+	talk.ask("Run hostname.", "")
 	events := recorded(t, "answer_and_interrupt.jsonl")
 	for _, event := range events {
 		if !talk.take(event) {
@@ -56,7 +56,7 @@ func TestTranscriptReplaysTheRecordedAnswer(t *testing.T) {
 
 func TestTranscriptOfAUserWhoIsNotSignedIn(t *testing.T) {
 	talk := newTranscript(nil)
-	talk.ask("hi")
+	talk.ask("hi", "")
 	for _, event := range recorded(t, "signed_out.jsonl")[1:] {
 		talk.take(event)
 	}
@@ -172,7 +172,7 @@ func TestTranscriptRefusesWhatIsNotOfPegasus(t *testing.T) {
 		"a call before the list":   {[]Event{called("t1", "run_command", ToolInput{})}, FailureForeignTool},
 	} {
 		talk := newTranscript(nil)
-		talk.ask("hi")
+		talk.ask("hi", "")
 		isRefused := false
 		for _, event := range test.events {
 			isRefused = !talk.take(event)
