@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, useId, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import GlassPlate from '../glass/GlassPlate.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
+import DialogBody from './DialogBody.vue'
 
 /**
  * A modal dialog with a title and a way out. Its content is there while it is closed,
@@ -26,20 +26,21 @@ onMounted(() => follow(isOpen.value))
 
 <template>
   <dialog ref="dialog" data-glass="over" :aria-labelledby="titleId" @close="isOpen = false">
-    <GlassPlate />
-    <div class="heading">
-      <h2 :id="titleId">{{ title }}</h2>
-      <button
-        type="button"
-        class="icon"
-        name="close-dialog"
-        :aria-label="t('window.closeDialog')"
-        @click="isOpen = false"
-      >
-        <WindowIcon name="close" />
-      </button>
-    </div>
-    <slot />
+    <DialogBody>
+      <div class="heading">
+        <h2 :id="titleId">{{ title }}</h2>
+        <button
+          type="button"
+          class="icon"
+          name="close-dialog"
+          :aria-label="t('window.closeDialog')"
+          @click="isOpen = false"
+        >
+          <WindowIcon name="close" />
+        </button>
+      </div>
+      <slot />
+    </DialogBody>
   </dialog>
 </template>
 

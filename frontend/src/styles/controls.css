@@ -158,7 +158,12 @@
 
 :where(dialog) {
   max-width: min(560px, 100% - 32px);
-  padding: 20px;
+  padding: 0;
+  /*
+   * DialogBody.vue scrolls, never the dialog: WebKitGTK does not show what is fixed in one
+   * that scrolls, as AboveModal.vue is, nor any of it when it starts to while it opens.
+   */
+  overflow: clip;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface-raised);
@@ -169,7 +174,6 @@
 :where(dialog[open]) {
   display: flex;
   flex-direction: column;
-  gap: 14px;
 }
 
 :where(dialog)::backdrop {
