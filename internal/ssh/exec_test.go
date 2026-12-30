@@ -3,7 +3,6 @@ package ssh_test
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -52,9 +51,7 @@ func TestExecReturnsWithItsContextWhileTheCommandStillRuns(t *testing.T) {
 	}
 	server.EndCommands()
 	_ = within(t, func() error { ssh.AwaitCommands(connection); return nil })
-	if got := server.Signals(); !slices.Equal(got, []string{"KILL"}) {
-		t.Errorf("the command got the signals %q, want it killed", got)
-	}
+	expectKill(t, server)
 	if err := connection.Probe(); err != nil {
 		t.Errorf("Probe() error = %v, want an open connection", err)
 	}

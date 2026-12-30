@@ -55,13 +55,15 @@ type LoopbackServer struct {
 	Sizes chan [2]uint32
 	// Held hears of every command that StallExit holds.
 	Held chan struct{}
+	// Signals hears of every signal that a client sent to a command. The channel of the
+	// command can close before that, so wait for one here.
+	Signals chan string
 
 	password string
 	signer   gossh.Signer
 	mutex    sync.Mutex
 	conns    []net.Conn
 	answers  []string
-	signals  []string
 	ended    chan struct{}
 	closing  chan struct{}
 	serving  sync.WaitGroup
@@ -80,7 +82,7 @@ func NewLoopbackServer(password string) *LoopbackServer {
 		panic(fmt.Sprintf("build host key signer: %v", err))
 	}
 	return &LoopbackServer{
-		Sizes: make(chan [2]uint32, 16), Held: make(chan struct{}, 16), password: password, signer: signer,
+		Sizes: make(chan [2]uint32, 16), Held: make(chan struct{}, 16), Signals: make(chan string, 16), password: password, signer: signer,
 		ended: make(chan struct{}), closing: make(chan struct{}),
 	}
 }
@@ -250,7 +252,7 @@ func (s *LoopbackServer) answerRequests(channel gossh.Channel, conn *heldConn, r
 		case "exec":
 			s.holdCommand(conn)
 		case "signal":
-			s.noteSignal(string(request.Payload[4:]))
+			s.Signals <- string(request.Payload[4:])
 		}
 		if request.WantReply && s.Stall != StallShell {
 			_ = request.Reply(true, nil)

@@ -31,6 +31,18 @@ func within(t *testing.T, call func() error) error {
 	}
 }
 
+// expectKill waits for the signal: the server closes the channel of a command before it
+// has told of the signal, so the client can be done first (pull request #100).
+func expectKill(t *testing.T, server *sshtest.LoopbackServer) {
+	t.Helper()
+	_ = within(t, func() error {
+		if got := <-server.Signals; got != "KILL" {
+			t.Errorf("the command got the signal %q, want it killed", got)
+		}
+		return nil
+	})
+}
+
 func TestOpenShellGivesUpOnStuckServer(t *testing.T) {
 	for _, stall := range []sshtest.StallPoint{sshtest.StallChannel, sshtest.StallShell} {
 		t.Run(string(stall), func(t *testing.T) {

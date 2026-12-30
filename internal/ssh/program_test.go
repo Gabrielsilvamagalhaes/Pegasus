@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"slices"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
@@ -41,9 +40,7 @@ func TestClosingAProgramKillsItAndKeepsTheConnection(t *testing.T) {
 	_ = program.Close()
 	server.EndCommands()
 	_ = within(t, func() error { _, err := io.ReadAll(program); return err })
-	if got := server.Signals(); !slices.Equal(got, []string{"KILL"}) {
-		t.Errorf("the program got the signals %q, want it killed", got)
-	}
+	expectKill(t, server)
 	if err := connection.Probe(); err != nil {
 		t.Errorf("Probe() error = %v, want an open connection", err)
 	}

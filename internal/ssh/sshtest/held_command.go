@@ -37,18 +37,3 @@ func (s *LoopbackServer) holdCommand(conn *heldConn) {
 //
 //	server.EndCommands()
 func (s *LoopbackServer) EndCommands() { close(s.ended) }
-
-// Signals returns the signals that clients sent to their commands.
-//
-//	if got := server.Signals(); !slices.Equal(got, []string{"KILL"}) { t.Errorf("signals = %q", got) }
-func (s *LoopbackServer) Signals() []string {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	return append([]string(nil), s.signals...)
-}
-
-func (s *LoopbackServer) noteSignal(name string) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	s.signals = append(s.signals, name)
-}
