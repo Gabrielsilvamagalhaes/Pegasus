@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { UpdateState } from '../../types/update/update'
-import GlassPlate from '../glass/GlassPlate.vue'
+import DialogBody from '../window/DialogBody.vue'
 import UpdateStep from './UpdateStep.vue'
 
 const props = defineProps<{ state: UpdateState; failure: CallFailure | null }>()
@@ -28,42 +28,36 @@ onMounted(() => dialog.value?.showModal())
   <!-- Only a click of the user opens it. Whatever they still type then goes to the
        button that installs nothing. -->
   <dialog ref="dialog" data-glass="over" aria-labelledby="update-title" @close="emit('close')">
-    <GlassPlate />
-    <h2 id="update-title">{{ t('update.dialog.title') }}</h2>
-    <dl>
-      <dt>{{ t('update.dialog.current') }}</dt>
-      <dd>{{ state.current }}</dd>
-      <template v-if="state.available">
-        <dt>{{ t('update.dialog.available') }}</dt>
-        <dd class="news">{{ state.available }}</dd>
-      </template>
-    </dl>
-    <UpdateStep
-      :state="state"
-      @check="emit('check')"
-      @install="emit('install')"
-      @cancel="emit('cancel')"
-      @restart="emit('restart')"
-    />
-    <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-    <div class="actions">
-      <button type="button" name="close-update" autofocus @click="dialog?.close()">
-        {{ t('update.dialog.close') }}
-      </button>
-    </div>
+    <DialogBody>
+      <h2 id="update-title">{{ t('update.dialog.title') }}</h2>
+      <dl>
+        <dt>{{ t('update.dialog.current') }}</dt>
+        <dd>{{ state.current }}</dd>
+        <template v-if="state.available">
+          <dt>{{ t('update.dialog.available') }}</dt>
+          <dd class="news">{{ state.available }}</dd>
+        </template>
+      </dl>
+      <UpdateStep
+        :state="state"
+        @check="emit('check')"
+        @install="emit('install')"
+        @cancel="emit('cancel')"
+        @restart="emit('restart')"
+      />
+      <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
+      <div class="actions">
+        <button type="button" name="close-update" autofocus @click="dialog?.close()">
+          {{ t('update.dialog.close') }}
+        </button>
+      </div>
+    </DialogBody>
   </dialog>
 </template>
 
 <style scoped>
 dialog {
   width: 460px;
-}
-
-/* Not a grid: WebKitGTK 2.52 makes a modal grid as tall as the window allows. */
-dialog[open] {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 h2,

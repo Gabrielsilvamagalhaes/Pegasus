@@ -5,8 +5,8 @@ import { useShortcutRecorder } from '../../composables/shortcuts/useShortcutReco
 import { useVerdictText } from '../../composables/shortcuts/useVerdictText'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import type { KeyCombination, ShortcutSlot } from '../../types/shortcuts/shortcut'
-import GlassPlate from '../glass/GlassPlate.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
+import DialogBody from '../window/DialogBody.vue'
 import RecordedKeys from './RecordedKeys.vue'
 
 /** Asks for the keys of one slot. It is there while they are asked for. */
@@ -54,45 +54,46 @@ onBeforeUnmount(() => {
 
 <template>
   <dialog ref="dialog" data-glass="over" aria-labelledby="recorder-title" @close="emit('close')">
-    <GlassPlate />
-    <div class="heading">
-      <h2 id="recorder-title">{{ t(`shortcuts.actions.${place.action}`) }}</h2>
-      <p>{{ current ? t('shortcuts.recorder.now', { keys: current }) : t('shortcuts.recorder.none') }}</p>
-    </div>
-    <button
-      type="button"
-      class="box"
-      name="record-keys"
-      :class="[weight, { listening: isListening }]"
-      :aria-label="t('shortcuts.recorder.box')"
-      @click="($event.currentTarget as HTMLElement).focus()"
-      @focus="isListening = true"
-      @blur="onBoxBlur"
-      @keydown="onKeyDown"
-      @keyup="recorder.release"
-    >
-      <RecordedKeys
-        v-if="isListening || combination"
-        :keys="keys"
-        :is-complete="combination !== null"
-      />
-      <span v-else class="asleep">{{ t('shortcuts.recorder.asleep') }}</span>
-    </button>
-    <p class="message" :class="weight" role="status">
-      <WindowIcon v-if="weight" :name="messageIcon" :size="18" />
-      <span>{{ messageText }}</span>
-    </p>
-    <div class="actions">
-      <button v-if="current" type="button" class="quiet remove" name="remove-shortcut" @click="emit('remove')">
-        {{ t('shortcuts.recorder.remove') }}
+    <DialogBody>
+      <div class="heading">
+        <h2 id="recorder-title">{{ t(`shortcuts.actions.${place.action}`) }}</h2>
+        <p>{{ current ? t('shortcuts.recorder.now', { keys: current }) : t('shortcuts.recorder.none') }}</p>
+      </div>
+      <button
+        type="button"
+        class="box"
+        name="record-keys"
+        :class="[weight, { listening: isListening }]"
+        :aria-label="t('shortcuts.recorder.box')"
+        @click="($event.currentTarget as HTMLElement).focus()"
+        @focus="isListening = true"
+        @blur="onBoxBlur"
+        @keydown="onKeyDown"
+        @keyup="recorder.release"
+      >
+        <RecordedKeys
+          v-if="isListening || combination"
+          :keys="keys"
+          :is-complete="combination !== null"
+        />
+        <span v-else class="asleep">{{ t('shortcuts.recorder.asleep') }}</span>
       </button>
-      <button type="button" name="cancel-shortcut" @click="emit('close')">
-        {{ t('shortcuts.recorder.cancel') }}
-      </button>
-      <button type="button" class="primary" name="save-shortcut" :disabled="!canSave" @click="save">
-        {{ saveText }}
-      </button>
-    </div>
+      <p class="message" :class="weight" role="status">
+        <WindowIcon v-if="weight" :name="messageIcon" :size="18" />
+        <span>{{ messageText }}</span>
+      </p>
+      <div class="actions">
+        <button v-if="current" type="button" class="quiet remove" name="remove-shortcut" @click="emit('remove')">
+          {{ t('shortcuts.recorder.remove') }}
+        </button>
+        <button type="button" name="cancel-shortcut" @click="emit('close')">
+          {{ t('shortcuts.recorder.cancel') }}
+        </button>
+        <button type="button" class="primary" name="save-shortcut" :disabled="!canSave" @click="save">
+          {{ saveText }}
+        </button>
+      </div>
+    </DialogBody>
   </dialog>
 </template>
 

@@ -5,7 +5,7 @@ import { useStrayInputGuard } from '../../composables/hostkey/useStrayInputGuard
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { HostKeyQuestion } from '../../types/hostkey/hostKey'
-import GlassPlate from '../glass/GlassPlate.vue'
+import DialogBody from '../window/DialogBody.vue'
 import { endpointText } from './endpointText'
 
 const props = defineProps<{
@@ -44,27 +44,28 @@ function onEscape(): void {
     data-glass="over"
     @cancel.prevent="onEscape"
   >
-    <GlassPlate />
-    <h1 id="host-key-title">{{ t('hostkey.question.title') }}</h1>
-    <p id="host-key-explanation">{{ t('hostkey.question.explanation', { endpoint }) }}</p>
-    <dl>
-      <dt>{{ t('hostkey.question.endpoint') }}</dt>
-      <dd>{{ endpoint }}</dd>
-      <dt>{{ t('hostkey.question.algorithm') }}</dt>
-      <dd>{{ question.algorithm }}</dd>
-      <dt>{{ t('hostkey.question.fingerprint') }}</dt>
-      <dd>{{ question.fingerprint }}</dd>
-    </dl>
-    <p>{{ t('hostkey.question.consequence') }}</p>
-    <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-    <div class="actions">
-      <button type="button" name="refuse-key" :disabled="blocked" @click="emit('answer', false)">
-        {{ t('hostkey.question.refuse') }}
-      </button>
-      <button type="button" name="trust-key" :disabled="blocked" @click="emit('answer', true)">
-        {{ t('hostkey.question.trust') }}
-      </button>
-    </div>
+    <DialogBody>
+      <h1 id="host-key-title">{{ t('hostkey.question.title') }}</h1>
+      <p id="host-key-explanation">{{ t('hostkey.question.explanation', { endpoint }) }}</p>
+      <dl>
+        <dt>{{ t('hostkey.question.endpoint') }}</dt>
+        <dd>{{ endpoint }}</dd>
+        <dt>{{ t('hostkey.question.algorithm') }}</dt>
+        <dd>{{ question.algorithm }}</dd>
+        <dt>{{ t('hostkey.question.fingerprint') }}</dt>
+        <dd>{{ question.fingerprint }}</dd>
+      </dl>
+      <p>{{ t('hostkey.question.consequence') }}</p>
+      <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
+      <div class="actions">
+        <button type="button" name="refuse-key" :disabled="blocked" @click="emit('answer', false)">
+          {{ t('hostkey.question.refuse') }}
+        </button>
+        <button type="button" name="trust-key" :disabled="blocked" @click="emit('answer', true)">
+          {{ t('hostkey.question.trust') }}
+        </button>
+      </div>
+    </DialogBody>
   </dialog>
 </template>
 
