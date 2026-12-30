@@ -10,6 +10,7 @@ import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagal
 import * as commandHistoryBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandhistoryservice'
 import * as commandStatusBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandstatusservice'
 import * as controlBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/controlservice'
+import * as databaseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/databaseservice'
 import * as dockerBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/dockerservice'
 import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
@@ -51,6 +52,10 @@ import { commandStatusServiceKey } from './commandstatus/commandStatusService'
 import { createWailsCommandStatusService } from './commandstatus/wailsCommandStatusService'
 import { credentialServiceKey } from './credentials/credentialService'
 import { createWailsCredentialService } from './credentials/wailsCredentialService'
+import { loadCodeMirrorSql } from './database/codemirror/loadCodeMirrorSql'
+import { databaseServiceKey } from './database/databaseService'
+import { sqlEditorKey } from './database/sqlEditor'
+import { createWailsDatabaseService } from './database/wailsDatabaseService'
 import { dockerServiceKey } from './docker/dockerService'
 import { createWailsDockerService } from './docker/wailsDockerService'
 import { loadCodeMirrorKit } from './files/codemirror/loadCodeMirrorKit'
@@ -130,6 +135,8 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(databaseServiceKey, createWailsDatabaseService(databaseBindings, Events))
+  app.provide(sqlEditorKey, loadCodeMirrorSql)
   app.provide(dockerServiceKey, createWailsDockerService(dockerBindings))
   app.provide(hostImportServiceKey, createWailsHostImportService(hostImportBindings))
   app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))

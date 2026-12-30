@@ -10,6 +10,7 @@
   "views": {
     "title": "What the sidebar shows",
     "sessions": "Sessions",
-    "files": "Files"
+    "files": "Files",
+    "databases": "Databases"
   }
 }

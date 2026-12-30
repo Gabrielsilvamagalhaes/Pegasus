@@ -61,6 +61,7 @@
     "not_installed": "No new version is installed yet, so there is nothing to restart into.",
     "more_sessions": "Another session was opened meanwhile. Restarting now ends {count}. Press Restart Pegasus again to agree.",
     "unsaved_files": "Some open files have text that is not saved: {count}. Save or close them first, then restart.",
+    "unapplied_changes": "Some changes of a database are not applied: {count}. Apply or discard them first, then restart.",
     "setting_not_saved": "The choice was not saved: {detail}",
     "unknown": "The update failed. {detail}"
   }

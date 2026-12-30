@@ -63,6 +63,7 @@ type automaticCheckSetting interface {
 type confirmedClosing interface {
 	ConfirmClose()
 	UnsavedFiles() int
+	UnappliedChanges() int
 }
 
 // UpdateService is the frontend's access to updates of Pegasus. Only the interface
@@ -203,6 +204,7 @@ const (
 	codeUpdateNotInstalled      ErrorCode = "update.not_installed"
 	codeUpdateMoreSessions      ErrorCode = "update.more_sessions"
 	codeUpdateUnsavedFiles      ErrorCode = "update.unsaved_files"
+	codeUpdateUnappliedChanges  ErrorCode = "update.unapplied_changes"
 	codeUpdateSettingNotSaved   ErrorCode = "update.setting_not_saved"
 	codeUpdateFailure           ErrorCode = "update.unknown"
 )

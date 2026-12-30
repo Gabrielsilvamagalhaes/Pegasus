@@ -218,15 +218,14 @@ func (h *HostSessions) OpenPrivate(ctx context.Context, id host.ID, size ssh.Win
 
 // open fills in what the saved host says about the origin.
 func (h *HostSessions) open(ctx context.Context, id host.ID, origin Origin, size ssh.WindowSize) (ID, error) {
-	saved, err := h.find(ctx, id)
+	saved, err := findHost(ctx, h.hosts, id)
 	if err != nil {
 		return "", err
 	}
 	source := h.sources.SourceOf(saved, origin.Opener)
-	target := ssh.Target{Endpoint: ssh.Endpoint{Address: saved.Address, Port: saved.Port}, User: saved.User}
 	origin.HostID, origin.Label = saved.ID, saved.Name
 	opened, err := h.registry.Open(ctx, origin, OpenRequest{
-		Target: target, Credentials: source, Size: size, ShellIntegration: h.wantsIntegration(ctx, id),
+		Target: targetOf(saved), Credentials: source, Size: size, ShellIntegration: h.wantsIntegration(ctx, id),
 	})
 	if err != nil {
 		return "", err
@@ -235,8 +234,12 @@ func (h *HostSessions) open(ctx context.Context, id host.ID, origin Origin, size
 	return opened, nil
 }
 
-func (h *HostSessions) find(ctx context.Context, id host.ID) (host.Host, error) {
-	listed, err := h.hosts.List(ctx)
+func targetOf(saved host.Host) ssh.Target {
+	return ssh.Target{Endpoint: ssh.Endpoint{Address: saved.Address, Port: saved.Port}, User: saved.User}
+}
+
+func findHost(ctx context.Context, hosts SavedHosts, id host.ID) (host.Host, error) {
+	listed, err := hosts.List(ctx)
 	if err != nil {
 		return host.Host{}, fmt.Errorf("find host %q: %w", id, err)
 	}

@@ -33,6 +33,11 @@ As an SSH client:
   the terminal, over the same session. There you start, stop, restart and remove containers, and open a
   shell or the logs of one in a tab. An agent cannot use such a tab until you share it. It uses `sudo`
   only where your login may not use Docker and you choose to run it as another user of the server.
+- Connects to MySQL, through the SSH connection of a saved host or directly with TLS, from the
+  **Databases** view of the sidebar. There you browse, filter and sort tables, see their structure, run
+  queries and save the rows as CSV. What you change in the grid waits until you have reviewed it as SQL,
+  and then runs in one transaction. A new connection opens read only, and a query that would change or
+  delete every row asks first. An agent has no access to your databases through Pegasus tools.
 - Shows the CPU, memory and storage of a connected Linux server in a tab, updated every 5 seconds over
   the session you have. It also shows the region where the server is hosted, when its provider tells it,
   or the country estimated from its IP address. That comes from a table inside Pegasus, made of

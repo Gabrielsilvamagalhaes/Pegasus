@@ -209,7 +209,7 @@ func (a *AgentSessions) Open(ctx context.Context, owner OwnerID, id host.ID) (ID
 // openReserved gives the reservation of the host back.
 func (a *AgentSessions) openReserved(ctx context.Context, owner OwnerID, id host.ID) (ID, HostSource, error) {
 	defer a.unreserve(owner, id)
-	saved, err := a.hosts.find(ctx, id)
+	saved, err := findHost(ctx, a.hosts.hosts, id)
 	if errors.Is(err, host.ErrNotFound) {
 		return "", nil, hostNotEnabled(id)
 	}

@@ -22,20 +22,39 @@ func (u *UpdateService) RestartPegasus(agreedSessions int) error {
 		return &CodedError{
 			Code:   codeUpdateMoreSessions,
 			Detail: fmt.Sprintf("%d live sessions, expected at most %d", active, agreedSessions),
-			Params: map[string]string{"count": strconv.Itoa(active)},
+			Params: countParams(active),
 		}
 	}
-	if unsaved := u.window.UnsavedFiles(); unsaved > 0 {
-		return &CodedError{
-			Code: codeUpdateUnsavedFiles, Detail: fmt.Sprintf("%d files not saved, expected none", unsaved),
-			Params: map[string]string{"count": strconv.Itoa(unsaved)},
-		}
+	if err := u.refuseLosses(); err != nil {
+		return err
 	}
 	slog.Info("update_restart_confirmed")
 	// First, because the window may close before ConfirmClose returns.
 	u.isRestarting.Store(true)
 	u.window.ConfirmClose()
 	return nil
+}
+
+// refuseLosses keeps a restart from losing what the user typed.
+func (u *UpdateService) refuseLosses() error {
+	if unsaved := u.window.UnsavedFiles(); unsaved > 0 {
+		return &CodedError{
+			Code: codeUpdateUnsavedFiles, Detail: fmt.Sprintf("%d files not saved, expected none", unsaved),
+			Params: countParams(unsaved),
+		}
+	}
+	if unapplied := u.window.UnappliedChanges(); unapplied > 0 {
+		return &CodedError{
+			Code: codeUpdateUnappliedChanges, Detail: fmt.Sprintf("%d database changes not applied, expected none", unapplied),
+			Params: countParams(unapplied),
+		}
+	}
+	return nil
+}
+
+// countParams is the number that the words of a refusal name.
+func countParams(count int) map[string]string {
+	return map[string]string{"count": strconv.Itoa(count)}
 }
 
 // wantsRestart tells Run that the window closed for a restart.

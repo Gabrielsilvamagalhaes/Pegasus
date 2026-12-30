@@ -10,6 +10,7 @@
   "closeWindow": {
     "question": "{count} session is still active. Quitting Pegasus ends it. | {count} sessions are still active. Quitting Pegasus ends them.",
     "unsaved": "{count} file is not saved. Quitting Pegasus loses what you changed in it. | {count} files are not saved. Quitting Pegasus loses what you changed in them.",
+    "unapplied": "{count} change of a database is not applied. Quitting Pegasus loses it. | {count} changes of a database are not applied. Quitting Pegasus loses them.",
     "keep": "Keep Pegasus running",
     "confirm": "Quit Pegasus"
   },

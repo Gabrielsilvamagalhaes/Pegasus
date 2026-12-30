@@ -6,16 +6,8 @@ import type {
   DockerVolume,
 } from '../../types/docker/docker'
 import type { TerminalSize } from '../../types/terminal/terminal'
+import type { Bound } from '../bound'
 import type { DockerService } from './dockerService'
-
-/** A value as the generated functions have it: any list may be null, and an enum is a TS enum. */
-export type Bound<T> = T extends string
-  ? string
-  : T extends (infer Item)[]
-    ? Bound<Item>[] | null
-    : T extends object
-      ? { [Key in keyof T]: Bound<T[Key]> }
-      : T
 
 /** The functions of DockerService in internal/app. */
 export interface DockerBindings {

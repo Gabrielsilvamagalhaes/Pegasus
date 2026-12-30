@@ -41,6 +41,9 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |
 | `internal/commandhistory` | Commands the user ran on each host or added to it, for suggestions, without secrets | |
 | `internal/docker` | Reads and controls the Docker engine of a server, for the user | |
+| `internal/database` | Connections to databases that the user saved, and those in use, for the user | |
+| `internal/mysql` | Tables, rows, changes and queries of a MySQL server | `github.com/go-sql-driver/mysql` |
+| `internal/mysql/sqltext` | Splits and classifies SQL statements, pure logic | |
 | `internal/monitoring` | Reads what a Linux server has and uses, for the user | |
 | `internal/region` | Finds where a server is hosted, from its provider or its address | |
 | `internal/ipcountry` | Country of an IP address, from tables made of DB-IP Lite by `go generate` | |
@@ -95,8 +98,8 @@ to the issue that owns the file.
 
 The window has five regions:
 `type ShellRegion = 'header' | 'sidebar' | 'notices' | 'workspace' | 'side'`. `side` is right of the
-terminal and holds the chat. The sidebar has two views, sessions and files: an entry with a `view` shows
-in that one alone, and stays in the document while the other one is on. A region without entries takes no space, and entries render in list order. Dependency manifests
+terminal and holds the chat. The sidebar has three views, sessions, files and databases: an entry with a
+`view` shows in that one alone, and stays in the document while another one is on. A region without entries takes no space, and entries render in list order. Dependency manifests
 (`go.mod`, `go.sum`, `package.json`, `bun.lock`) are shared the same way.
 
 ### Port: `session.CredentialSource`

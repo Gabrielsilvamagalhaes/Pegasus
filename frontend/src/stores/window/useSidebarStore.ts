@@ -5,7 +5,7 @@ import { type Ref, ref } from 'vue'
 export const narrowWindow = '(max-width: 760px)'
 
 /** What the sidebar shows. */
-export type SidebarView = 'sessions' | 'files'
+export type SidebarView = 'sessions' | 'files' | 'databases'
 
 /** Whether the sidebar is on screen, apart for a wide and for a narrow window. */
 export interface SidebarStore {
