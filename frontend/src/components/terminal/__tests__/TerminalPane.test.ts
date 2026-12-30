@@ -7,6 +7,7 @@ import { FakeTerminalScreen } from '../../../services/terminal/__tests__/FakeTer
 import type { BlockSurroundings } from '../../../services/terminal/blocks/drawCommandBlocks'
 import { terminalScreenKey } from '../../../services/terminal/terminalScreen'
 import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
+import { useFontStore } from '../../../stores/fonts/useFontStore'
 import { useSessionDirectoryStore } from '../../../stores/terminal/useSessionDirectoryStore'
 import { useTerminalPreferencesStore } from '../../../stores/terminal/useTerminalPreferencesStore'
 import { useThemeStore } from '../../../stores/themes/useThemeStore'
@@ -59,6 +60,14 @@ test('has the colors of the theme, also when another is chosen', async () => {
   useThemeStore().choose(new FakeThemeStorage(), 'nord')
   await nextTick()
   expect(screen.theme).toBe('nord')
+})
+
+test('has the font that is drawn, also when another one is', async () => {
+  const { screen } = mountPane()
+  expect(screen.fontFamily).toBe('JetBrains Mono')
+  useFontStore().drawn = 'Fira Code'
+  await nextTick()
+  expect(screen.fontFamily).toBe('Fira Code')
 })
 
 test('gives the blocks their texts', () => {

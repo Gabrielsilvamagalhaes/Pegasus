@@ -59,6 +59,7 @@ import { fileIconSetKey } from './files/icons/fileIconSet'
 import { createLocalFileIconStorage, fileIconStorageKey } from './files/icons/fileIconStorage'
 import { loadMaterialIcons } from './files/icons/loadMaterialIcons'
 import { createWailsFilesService } from './files/wailsFilesService'
+import { createLocalFontStorage, fontStorageKey } from './fonts/fontStorage'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
 import { createLocalGlassLookStorage, glassLookStorageKey } from './glass/glassLookStorage'
@@ -130,6 +131,7 @@ export function provideServices(app: App): void {
   app.provide(editorKitKey, loadCodeMirrorKit)
   app.provide(fileIconSetKey, loadMaterialIcons)
   app.provide(fileIconStorageKey, createLocalFileIconStorage(window.localStorage))
+  app.provide(fontStorageKey, createLocalFontStorage(window.localStorage))
   app.provide(themeStorageKey, createLocalThemeStorage(window.localStorage))
   app.provide(editorShareStorageKey, createLocalEditorShareStorage(window.localStorage))
   app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))

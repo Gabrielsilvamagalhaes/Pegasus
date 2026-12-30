@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { combinationOf } from '../../../shortcuts/keyCombination'
 import type { EditorScreen } from '../../editorKit'
 import { loadCodeMirrorKit } from '../loadCodeMirrorKit'
@@ -93,4 +93,14 @@ test('draws both sides of a difference, and takes it away', async () => {
   expect(host.querySelector('.cm-changedLine')?.textContent).toContain('mine')
   remove()
   expect(host.childElementCount).toBe(0)
+})
+
+// Without it the cursor stayed where the letters of the font before had it.
+test('measures the cursor again for another font, and keeps the selection', async () => {
+  const { screen, view } = await openEditor('/a.txt', 'one two')
+  view.dispatch({ selection: { anchor: 1, head: 3 } })
+  const measured = vi.spyOn(view, 'requestMeasure')
+  screen.followFont()
+  expect(measured).toHaveBeenCalled()
+  expect(view.state.selection.main).toMatchObject({ anchor: 1, head: 3 })
 })

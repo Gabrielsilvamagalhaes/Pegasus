@@ -1,14 +1,14 @@
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
 import App from './App.vue'
+import { useFontPainting } from './composables/fonts/useFontPainting'
 import { useThemePainting } from './composables/themes/useThemePainting'
 import { createTranslations } from './locales/createTranslations'
+import { createLocalFontStorage } from './services/fonts/fontStorage'
 import { provideServices } from './services/provideServices'
-import { loadTerminalFont } from './services/terminal/loadTerminalFont'
 import { createLocalThemeStorage } from './services/themes/themeStorage'
 import '@fontsource-variable/schibsted-grotesk/wght.css'
-import '@fontsource/jetbrains-mono/400.css'
-import '@fontsource/jetbrains-mono/700.css'
+import './styles/fonts.css'
 import './styles/base.css'
 import './styles/controls.css'
 import './styles/glass.css'
@@ -19,5 +19,6 @@ app.use(createTranslations())
 provideServices(app)
 // Before the wait for the font, so that the window opens in its own colors.
 useThemePainting(createLocalThemeStorage(window.localStorage), document.documentElement)
-await loadTerminalFont(document.fonts)
+const fontStorage = createLocalFontStorage(window.localStorage)
+await useFontPainting(fontStorage, document.documentElement, document.fonts).ready
 app.mount('#app')

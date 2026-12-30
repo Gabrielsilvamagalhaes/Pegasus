@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { isFieldInUse } from '../../services/credentials/fieldInUse'
 import type { EditorBuffer, EditorKit, EditorScreen } from '../../services/files/editorKit'
+import { useFontStore } from '../../stores/fonts/useFontStore'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 
 /** The text of the file in front. One editor is on screen, whatever file it shows. */
@@ -14,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{ save: [] }>()
 
 const shortcuts = useShortcutStore()
+const fonts = useFontStore()
 const host = useTemplateRef<HTMLElement>('host')
 let screen: EditorScreen | null = null
 let isGone = false
@@ -34,6 +36,10 @@ onMounted(async () => {
   show()
 })
 watch(() => props.buffer, show)
+watch(
+  () => fonts.drawn,
+  () => screen?.followFont(),
+)
 onBeforeUnmount(() => {
   isGone = true
   screen?.dispose()

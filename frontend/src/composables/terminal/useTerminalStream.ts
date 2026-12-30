@@ -5,6 +5,7 @@ import type { TerminalClipboard } from '../../services/terminal/terminalClipboar
 import type { OpenTerminalScreen, TerminalScreen } from '../../services/terminal/terminalScreen'
 import type { TerminalService } from '../../services/terminal/terminalService'
 import type { ReadShortcut, TerminalShortcut } from '../../services/terminal/terminalShortcuts'
+import type { FontFamily } from '../../types/fonts/font'
 import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
 import type { TerminalPreferences } from '../../types/terminal/terminalPreferences'
 import type { Theme } from '../../types/themes/theme'
@@ -22,6 +23,7 @@ export type FontShortcut = Exclude<TerminalShortcut, 'copy' | 'paste'>
 export interface AttachedTerminal {
   focus(): void
   setFontSize(pixels: number): void
+  setFontFamily(family: FontFamily): void
   setCursor(preferences: TerminalPreferences): void
   setTheme(theme: Theme): void
   detach(): void
@@ -139,6 +141,7 @@ function attachedTerminal(screen: TerminalScreen, stopOutput: () => void): Attac
   return {
     focus: () => screen.focus(),
     setFontSize: (pixels) => screen.setFontSize(pixels),
+    setFontFamily: (family) => screen.setFontFamily(family),
     setCursor: (chosen) => screen.setCursor(chosen.cursorShape, chosen.isCursorBlinking),
     setTheme: (theme) => screen.setTheme(theme),
     detach: () => {

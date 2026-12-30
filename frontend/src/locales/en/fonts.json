@@ -1,0 +1,6 @@
+{
+  "title": "Font",
+  "preview": "Preview of the font",
+  "wholeWindow": "Use this font in the whole window",
+  "wholeWindowNote": "Without it, only the terminal, files and commands change."
+}

@@ -12,6 +12,7 @@ import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { terminalPreferencesStorageKey } from '../../services/terminal/terminalPreferencesStorage'
 import { terminalScreenKey } from '../../services/terminal/terminalScreen'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
+import { useFontStore } from '../../stores/fonts/useFontStore'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import { useTerminalPreferencesStore } from '../../stores/terminal/useTerminalPreferencesStore'
@@ -28,6 +29,7 @@ const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
 const preferences = useTerminalPreferencesStore()
 preferences.load(injectRequired(terminalPreferencesStorageKey))
 const themes = useThemeStore()
+const fonts = useFontStore()
 const directories = useSessionDirectoryStore()
 const stream = useTerminalStream(
   injectRequired(terminalServiceKey),
@@ -55,6 +57,7 @@ function focusIfMine(): void {
 onMounted(() => {
   if (!container.value) return
   attached = stream.attach(container.value, props.sessionId)
+  attached.setFontFamily(fonts.drawn)
   attached.setFontSize(fontSize.size())
   attached.setCursor(preferences.chosen)
   attached.setTheme(themes.shown)
@@ -62,6 +65,10 @@ onMounted(() => {
   if (document.activeElement === null || document.activeElement === document.body) focusIfMine()
 })
 watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
+watch(
+  () => fonts.drawn,
+  (family) => attached?.setFontFamily(family),
+)
 watch(
   () => preferences.chosen,
   (chosen) => attached?.setCursor(chosen),

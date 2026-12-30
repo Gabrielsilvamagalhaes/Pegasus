@@ -36,6 +36,7 @@ test('pastes as typed input and takes shortcuts away from the shell', () => {
   const readKeys = ({ key }: { key: string }) => (key === 'V' ? 'paste' : null)
   screen.onShortcut(readKeys, (shortcut) => shortcuts.push(shortcut))
   screen.setFontSize(20)
+  screen.setFontFamily('Fira Code')
   screen.setTheme(ownTheme())
   const keys = { key: 'V', ctrlKey: true, shiftKey: true }
   container.querySelector('textarea')?.dispatchEvent(new KeyboardEvent('keydown', keys))

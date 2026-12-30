@@ -3,6 +3,8 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import { type ITerminalOptions, Terminal } from '@xterm/xterm'
 import type { CommandMark } from '../../types/terminal/commandMark'
 import type { CursorShape } from '../../types/terminal/terminalPreferences'
+import { defaultFont } from '../fonts/fontStorage'
+import { fontStackOf } from '../fonts/paintFont'
 import { xtermColorsOf } from '../themes/themeTones'
 import { type DrawnCommandBlocks, drawCommandBlocks } from './blocks/drawCommandBlocks'
 import { writeMarked } from './blocks/writeMarked'
@@ -18,9 +20,7 @@ const scrollbackLines = 10_000
 
 const terminalOptions: ITerminalOptions = {
   scrollback: scrollbackLines,
-  // The bundled font has no icons for prompts, so those of the system come next.
-  fontFamily:
-    '"JetBrains Mono", "JetBrainsMono Nerd Font Mono", "Symbols Nerd Font Mono", "DejaVu Sans Mono", monospace',
+  fontFamily: fontStackOf(defaultFont.family),
   fontSize: defaultFontSize,
   cursorBlink: true,
   // What is drawn behind the text shows through: see blocks/commandBlocks.css.
@@ -127,7 +127,7 @@ const cursorStyles = {
 
 type Appearance = Pick<
   TerminalScreen,
-  'setFontSize' | 'setCursor' | 'setTheme' | 'focus' | 'dispose'
+  'setFontSize' | 'setFontFamily' | 'setCursor' | 'setTheme' | 'focus' | 'dispose'
 >
 
 function controlsOf(
@@ -139,6 +139,11 @@ function controlsOf(
   return {
     setFontSize: (pixels) => {
       terminal.options.fontSize = pixels
+      fitting.refit()
+    },
+    setFontFamily: (family) => {
+      terminal.options.fontFamily = fontStackOf(family)
+      // Another font can have a wider letter.
       fitting.refit()
     },
     setCursor: (shape, isBlinking) => {
