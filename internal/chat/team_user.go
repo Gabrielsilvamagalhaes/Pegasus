@@ -25,6 +25,10 @@ func (t *Team) Current() Snapshot { return t.inFront().chats.Current() }
 //
 //	err := team.Send(ctx, chat.Message{Text: "The disk is full."})
 func (t *Team) Send(ctx context.Context, message Message) error {
+	if err := checkMessage(message); err != nil {
+		return err
+	}
+	t.choose(message.Engine)
 	t.mu.Lock()
 	s := t.front
 	s.isStopped, t.isHalted = false, false

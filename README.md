@@ -73,7 +73,8 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   to yourself.
 - A chat beside the terminal talks to the `claude` you installed, with the account you signed in to
   there. Pegasus sees no login. The agent of the chat has the tools above and no others, and its
-  commands run in your terminal. Chats are kept in plain text on this computer.
+  commands run in your terminal. You choose its model and effort below the message. Chats are kept in
+  plain text on this computer.
 - Several agents in the chat (experimental, off by default): up to four that share work and write to each
   other, each with its own terminal. You see every message, and each command still follows the policy.
 - **Stop agent** refuses every request of every agent until you allow them again. Commands that

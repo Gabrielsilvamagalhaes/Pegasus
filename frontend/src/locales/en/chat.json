@@ -82,6 +82,7 @@
     "limit_reached": "The limit of your plan is reached.",
     "offline": "Claude Code cannot reach the model. Check the internet connection.",
     "overloaded": "The model has a problem right now. Try again in a moment.",
+    "model_unavailable": "Claude Code cannot use this model with your account. Choose another one below, then try again.",
     "not_connected": "Claude Code could not connect to Pegasus.",
     "foreign_tool": "The answer was ended: Claude Code offered a tool that is not part of Pegasus, and the chat must not use any other.",
     "forgotten": "Claude Code no longer has this chat, so it cannot go on. You can still read it here.",
@@ -110,6 +111,42 @@
     "automatic": {
       "name": "Auto mode",
       "note": "Every agent does everything on {host} without asking you."
+    }
+  },
+  "engine": {
+    "label": "Model and effort: {engine}",
+    "menu": "Model",
+    "unknown": "Model",
+    "loading": "Asking Claude Code for its models…",
+    "reload": "Try again",
+    "default": {
+      "name": "Default",
+      "note": "What Claude Code uses here, now {model}"
+    },
+    "effort": "Effort",
+    "useDefault": "Use the default",
+    "effortDefault": "Default: the level Claude Code uses for this model on this computer.",
+    "efforts": {
+      "low": {
+        "name": "Low",
+        "note": "For quick questions. Fastest, and uses the least of your plan."
+      },
+      "medium": {
+        "name": "Medium",
+        "note": "For everyday work with a clear goal."
+      },
+      "high": {
+        "name": "High",
+        "note": "For finding a cause, or when a mistake would cost a lot."
+      },
+      "xhigh": {
+        "name": "Extra",
+        "note": "Thinks longer, and uses more of your plan."
+      },
+      "max": {
+        "name": "Max",
+        "note": "For the hardest problems. Slowest, and uses the most of your plan."
+      }
     }
   },
   "skills": {
@@ -146,7 +183,9 @@
     "last_agent": "The last agent stays open.",
     "unknown_chat": "This chat no longer exists.",
     "not_started": "Claude Code could not be started: {detail}",
-    "skills_unread": "Claude Code did not list your skills: {detail}",
-    "storage": "The chat could not be saved or read, so nothing was sent: {detail}"
+    "storage": "The chat could not be saved or read, so nothing was sent: {detail}",
+    "invalid_engine": "Claude Code does not know this model or effort. Choose another one.",
+    "models_unread": "Claude Code did not list its models, so the chat uses its default. An update of Claude Code can help.",
+    "skills_unread": "Claude Code did not list your skills: {detail}"
   }
 }

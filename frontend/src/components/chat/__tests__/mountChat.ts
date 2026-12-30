@@ -5,7 +5,9 @@ import { FakeAgentAccessService } from '../../../services/agentaccess/__tests__/
 import { agentAccessServiceKey } from '../../../services/agentaccess/agentAccessService'
 import { FakeApprovalService } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
+import { FakeChatEngineStorage } from '../../../services/chat/__tests__/FakeChatEngineStorage'
 import { FakeChatService } from '../../../services/chat/__tests__/FakeChatService'
+import { chatEngineStorageKey } from '../../../services/chat/chatEngineStorage'
 import { chatServiceKey } from '../../../services/chat/chatService'
 import type { FakeChatAgentsService } from '../../../services/chatagents/__tests__/FakeChatAgentsService'
 import { chatAgentsServiceKey } from '../../../services/chatagents/chatAgentsService'
@@ -34,6 +36,7 @@ export function chatServices() {
     chat: new FakeChatService(),
     /** Null as in a window without the experiment. */
     agents: null as FakeChatAgentsService | null,
+    engines: new FakeChatEngineStorage(),
     claudeCode: new FakeClaudeCodeService({ state: 'registered' }),
     approvals: new FakeApprovalService(),
     access: new FakeAgentAccessService(['b']),
@@ -66,6 +69,7 @@ export async function mountChat(services = chatServices()) {
       provide: {
         [chatServiceKey as symbol]: services.chat,
         [chatAgentsServiceKey as symbol]: services.agents,
+        [chatEngineStorageKey as symbol]: services.engines,
         [claudeCodeServiceKey as symbol]: services.claudeCode,
         [approvalServiceKey as symbol]: services.approvals,
         [agentAccessServiceKey as symbol]: services.access,

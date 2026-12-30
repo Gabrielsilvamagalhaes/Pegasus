@@ -92,6 +92,8 @@ type Team struct {
 	isSeveral bool
 	seats     []*seat
 	front     *seat
+	// engine is what the user chose with their last message, for agents opened later too.
+	engine Engine
 	// unattended counts the messages between agents since the user last wrote.
 	unattended int
 	// isPaused is set when they reached MaxUnattendedMessages.
@@ -141,6 +143,9 @@ func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
 
 func (t *Team) newSeat(number AgentNumber) *seat {
 	s := &seat{number: number, chats: t.newChats(), awaits: map[AgentNumber]bool{}, owes: map[AgentNumber]bool{}}
+	t.mu.Lock()
+	s.chats.engine = t.engine
+	t.mu.Unlock()
 	s.chats.agent = number
 	s.chats.join = func() (membership, error) { return t.join(s) }
 	s.chats.OnChanged(func(change Change) { t.hear(s, change) })

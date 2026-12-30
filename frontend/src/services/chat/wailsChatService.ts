@@ -12,6 +12,7 @@ import {
   chatItemStates,
   chatTurns,
 } from '../../types/chat/chat'
+import type { ChatModel } from '../../types/chat/chatEngine'
 import type { ChatSkill } from '../../types/chat/chatSkill'
 import type { ChatService } from './chatService'
 
@@ -26,12 +27,15 @@ export type SentChatSnapshot = Omit<ChatSnapshot, 'turn' | 'failure' | 'items'> 
   failure: { kind: string; detail: string } | null
   items: SentChatItem[] | null
 }
+/** A list that is empty can come as null. */
+export type SentChatModel = Omit<ChatModel, 'efforts'> & { efforts: string[] | null }
 export type SentChatChange = SentChatSnapshot & Pick<ChatChange, 'growth'>
 
 /** The functions Wails generates for ChatService in internal/app. */
 export interface ChatBindings {
   CurrentChat(): PromiseLike<SentChatSnapshot>
   ChatSignIn(): PromiseLike<string>
+  ChatModels(): PromiseLike<SentChatModel[] | null>
   ChatSkills(): PromiseLike<ChatSkill[] | null>
   SendChatMessage(message: ChatMessage): PromiseLike<void>
   StopChatAnswer(): PromiseLike<void>
@@ -96,6 +100,11 @@ export function createWailsChatService(
     onChanged: (listener) =>
       events.On('chat:changed', ({ data }) => listener(readChatSnapshot(data))),
     signIn: async () => readSignIn(await bindings.ChatSignIn()),
+    models: async () =>
+      ((await bindings.ChatModels()) ?? []).map((sent) => ({
+        ...sent,
+        efforts: sent.efforts ?? [],
+      })),
     skills: async () => (await bindings.ChatSkills()) ?? [],
     send: async (message) => bindings.SendChatMessage(message),
     stop: async () => bindings.StopChatAnswer(),

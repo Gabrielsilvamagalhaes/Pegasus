@@ -29,6 +29,8 @@ const (
 	codeChatTooManyAgents  ErrorCode = "chat.too_many_agents"
 	codeChatUnknownAgent   ErrorCode = "chat.unknown_agent"
 	codeChatLastAgent      ErrorCode = "chat.last_agent"
+	codeChatModels         ErrorCode = "chat.models_unread"
+	codeChatEngine         ErrorCode = "chat.invalid_engine"
 	codeChatSkillsUnread   ErrorCode = "chat.skills_unread"
 )
 
@@ -42,9 +44,10 @@ type chatBlock interface {
 	Status() mcp.PanicStatus
 }
 
-// chatSignIn is the part of claudecode.Client the chat uses.
-type chatSignIn interface {
+// chatAccount is the part of claudecode.Client the chat uses: what the user has there.
+type chatAccount interface {
 	SignIn(ctx context.Context) claudecode.SignIn
+	Models(ctx context.Context) ([]claudecode.Model, error)
 }
 
 // ChatMessage is what the user sends, with the tab they chose.
@@ -58,6 +61,10 @@ type ChatMessage struct {
 	Directory string `json:"directory"`
 	// SessionID is the terminal of the tab, and empty with none.
 	SessionID session.ID `json:"sessionId"`
+	// Model is the Value of one of ChatModels, and empty for the default.
+	Model string `json:"model"`
+	// Effort is one of the Efforts of the model, and empty for the default.
+	Effort string `json:"effort"`
 }
 
 // ChatService is the chat with the agent beside the terminal. What the agent says is
@@ -65,17 +72,17 @@ type ChatMessage struct {
 //
 //	service := NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())
 type ChatService struct {
-	chats  *chat.Team
-	hosts  chatHosts
-	block  chatBlock
-	signIn chatSignIn
+	chats   *chat.Team
+	hosts   chatHosts
+	block   chatBlock
+	account chatAccount
 }
 
 // NewChatService returns the service.
 //
 //	application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient()))
-func NewChatService(chats *chat.Team, hosts chatHosts, block chatBlock, signIn chatSignIn) *ChatService {
-	return &ChatService{chats: chats, hosts: hosts, block: block, signIn: signIn}
+func NewChatService(chats *chat.Team, hosts chatHosts, block chatBlock, account chatAccount) *ChatService {
+	return &ChatService{chats: chats, hosts: hosts, block: block, account: account}
 }
 
 // CurrentChat returns the open chat.
@@ -87,7 +94,19 @@ func (c *ChatService) CurrentChat() chat.Snapshot { return c.chats.Current() }
 // so ask on demand and not in a loop.
 //
 //	signIn := service.ChatSignIn(ctx)
-func (c *ChatService) ChatSignIn(ctx context.Context) claudecode.SignIn { return c.signIn.SignIn(ctx) }
+func (c *ChatService) ChatSignIn(ctx context.Context) claudecode.SignIn { return c.account.SignIn(ctx) }
+
+// ChatModels returns the models the user can choose, the default first. It runs
+// `claude`, so ask on demand and not in a loop.
+//
+//	models, err := service.ChatModels(ctx)
+func (c *ChatService) ChatModels(ctx context.Context) ([]claudecode.Model, error) {
+	models, err := c.account.Models(ctx)
+	if err != nil {
+		return nil, codeError(err, func(error) ErrorCode { return codeChatModels })
+	}
+	return models, nil
+}
 
 // SendChatMessage asks the agent. It fails without sending anything while the agent
 // is blocked, or when it may not use the host of the chosen tab.
@@ -101,7 +120,8 @@ func (c *ChatService) SendChatMessage(ctx context.Context, message ChatMessage) 
 	if err != nil {
 		return err
 	}
-	if err := c.chats.Send(ctx, chat.Message{Text: message.Text, Place: place}); err != nil {
+	engine := chat.Engine{Model: message.Model, Effort: message.Effort}
+	if err := c.chats.Send(ctx, chat.Message{Text: message.Text, Place: place, Engine: engine}); err != nil {
 		return codeError(err, chatFailureCode)
 	}
 	// Someone who stopped the agent while the message was on its way meant this
@@ -211,6 +231,7 @@ var chatCodes = []struct {
 	{chat.ErrTooManyAgents, codeChatTooManyAgents},
 	{chat.ErrUnknownAgent, codeChatUnknownAgent},
 	{chat.ErrLastAgent, codeChatLastAgent},
+	{chat.ErrInvalidEngine, codeChatEngine},
 	{chat.ErrSkillsUnread, codeChatSkillsUnread},
 }
 

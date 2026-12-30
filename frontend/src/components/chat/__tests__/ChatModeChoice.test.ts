@@ -76,13 +76,16 @@ it('tells when the mode could not be saved', async () => {
   expect(chip().text()).toBe('Request approval')
 })
 
-it.each(['chat-mode', 'chat-tab'])('opens the menu of %s on a pane of glass', async (name) => {
-  const services = chatServices()
-  services.isGlass.value = true
-  const { wrapper } = await mountModeChoice(services)
-  await wrapper.get(`[name=${name}]`).trigger('click')
-  const pane = wrapper.get('[data-glass=over]:has([role=menu])')
-  expect(pane.find(':scope > canvas.glass-plate').exists()).toBe(true)
-  // What scrolls cuts off the glass in it.
-  expect(pane.find('[role=menu] .glass-plate').exists()).toBe(false)
-})
+it.each(['chat-mode', 'chat-tab', 'chat-engine'])(
+  'opens the menu of %s on a pane of glass',
+  async (name) => {
+    const services = chatServices()
+    services.isGlass.value = true
+    const { wrapper } = await mountModeChoice(services)
+    await wrapper.get(`[name=${name}]`).trigger('click')
+    const pane = wrapper.get('[data-glass=over]:has([role=menu])')
+    expect(pane.find(':scope > canvas.glass-plate').exists()).toBe(true)
+    // What scrolls cuts off the glass in it.
+    expect(pane.find('[role=menu] .glass-plate').exists()).toBe(false)
+  },
+)

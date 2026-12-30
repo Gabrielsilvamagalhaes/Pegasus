@@ -16,6 +16,7 @@ func TestClassifyFailure(t *testing.T) {
 		"no network":     {"unknown", "Can't reach the API server — check your internet or DNS (ENOTFOUND)", FailureOffline},
 		"no route":       {"server_error", "Unable to connect to API. Check your internet connection", FailureOffline},
 		"busy":           {"server_error", "API Error: 529 Overloaded", FailureOverloaded},
+		"no such model":  {"model_not_found", "There's an issue with the selected model", FailureModel},
 		"something else": {"invalid_request", "Prompt is too long", FailureOther},
 		"new category":   {"galaxy", "x", FailureOther},
 	} {

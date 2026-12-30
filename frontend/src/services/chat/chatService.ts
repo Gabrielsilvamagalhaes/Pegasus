@@ -7,6 +7,7 @@ import type {
   ChatSummary,
   ClaudeSignIn,
 } from '../../types/chat/chat'
+import type { ChatModel } from '../../types/chat/chatEngine'
 import type { ChatSkill } from '../../types/chat/chatSkill'
 import type { Unsubscribe } from '../terminal/terminalService'
 
@@ -19,6 +20,8 @@ export interface ChatService {
   onChanged(listener: (change: ChatChange) => void): Unsubscribe
   /** Runs `claude`, so ask on demand. */
   signIn(): Promise<ClaudeSignIn>
+  /** The models the user can choose, the default first. Runs `claude` too. */
+  models(): Promise<ChatModel[]>
   /** What a message can begin with. Runs `claude` too. */
   skills(): Promise<ChatSkill[]>
   /** Resolves once the message is on its way. Nothing was sent when it rejects. */

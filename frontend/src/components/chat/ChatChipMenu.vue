@@ -7,11 +7,16 @@ import WindowIcon from '../icons/WindowIcon.vue'
 
 /**
  * A chip under the field of the chat that shows what is chosen, and opens a menu over the
- * composer to choose something else. The options are `menuitemradio` buttons. Without a
+ * composer to choose something else. The options are `menuitemradio` buttons. What else
+ * belongs to the choice goes `below` them, where it stays while they scroll. Without a
  * `text` it is an icon in the header of the chat, and the menu opens below that.
  */
 defineProps<{ name: string; text?: string; label: string; menuLabel: string; icon?: IconName }>()
-defineSlots<{ default(props: { close: () => void }): unknown; heading?(): unknown }>()
+defineSlots<{
+  default(props: { close: () => void }): unknown
+  heading?(): unknown
+  below?(): unknown
+}>()
 
 const menuId = useId()
 const isOpen = ref(false)
@@ -55,7 +60,8 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
         <WindowIcon name="chevronDown" :size="12" />
       </template>
     </button>
-    <div v-if="isOpen" class="menu" :class="{ below: !text }" data-glass="over">
+    <!-- It can have the focus, so that a click between the buttons does not close it. -->
+    <div v-if="isOpen" class="menu" :class="{ below: !text }" tabindex="-1" data-glass="over">
       <GlassPlate />
       <p v-if="$slots.heading" class="heading"><slot name="heading" /></p>
       <div
@@ -69,6 +75,7 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
       >
         <slot :close="close" />
       </div>
+      <slot name="below" />
     </div>
   </div>
 </template>
@@ -108,6 +115,7 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
+  outline: none;
   background: var(--surface-raised);
   box-shadow: 0 8px 24px rgb(18 22 31 / 60%);
 }
@@ -135,6 +143,11 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
   gap: 2px;
   max-height: 246px;
   overflow-y: auto;
+}
+
+/* In a low window the options make room for what is below them. */
+.options:not(:last-child) {
+  max-height: clamp(94px, 100vh - 420px, 246px);
 }
 
 .options :deep(button:focus-visible) {

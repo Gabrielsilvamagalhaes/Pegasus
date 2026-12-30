@@ -23,6 +23,8 @@ const (
 	FailureOffline FailureKind = "offline"
 	// FailureOverloaded: the service of the model answers with an error of its own.
 	FailureOverloaded FailureKind = "overloaded"
+	// FailureModel: the user cannot use the chosen model, or it does not exist.
+	FailureModel FailureKind = "model_unavailable"
 	// FailureNotConnected: Claude Code has no connection to Pegasus.
 	FailureNotConnected FailureKind = "not_connected"
 	// FailureForeignTool: Claude Code had a tool that is not of Pegasus.
@@ -59,6 +61,7 @@ var failureKinds = map[string]FailureKind{
 	"billing_error":         FailureLimit,
 	"overloaded":            FailureOverloaded,
 	"server_error":          FailureOverloaded,
+	"model_not_found":       FailureModel,
 }
 
 // classifyFailure reads the category and the text of a failed request.

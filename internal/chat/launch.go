@@ -51,10 +51,11 @@ func chatArguments(chat launch, relay string) ([]string, error) {
 	if chat.isEarlier {
 		session = "--resume"
 	}
-	return append(bareArguments(),
+	args := append(bareArguments(),
 		"--include-partial-messages", "--mcp-config", string(servers), "--allowedTools", "mcp__"+serverName,
 		"--append-system-prompt", systemPrompt+chat.member.prompt(), session, string(chat.id),
-	), nil
+	)
+	return append(args, chat.engine.arguments()...), nil
 }
 
 // bareArguments start a `claude` that is spoken to in JSON and has no tool at all.
@@ -71,6 +72,7 @@ type launch struct {
 	// isEarlier is whether Claude Code has the chat already.
 	isEarlier bool
 	member    membership
+	engine    Engine
 }
 
 type relayCommand struct {
@@ -84,7 +86,9 @@ func launchSpec(chat launch, programs claudecode.Programs, directory string) (pr
 	if err != nil {
 		return processSpec{}, err
 	}
-	return processIn(directory, programs.CLI, args)
+	spec, err := processIn(directory, programs.CLI, args)
+	spec.engine, spec.env = chat.engine, append(spec.env, chat.engine.environment()...)
+	return spec, err
 }
 
 // processIn describes a process of `claude` in the folder of the chat.

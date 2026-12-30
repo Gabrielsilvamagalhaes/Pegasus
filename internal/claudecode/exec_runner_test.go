@@ -42,6 +42,14 @@ func TestExecRunnerRunsInAnEmptyFolderItRemoves(t *testing.T) {
 	}
 }
 
+func TestExecRunnerAsksOnStdinAndKeepsTheWholeAnswer(t *testing.T) {
+	program := shellScript(t, `read line; echo bad >&2; echo "$line $1"; head -c 100000 /dev/zero | tr '\0' a; exit 3`)
+	output, err := claudecode.ExecRunner{}.Ask(context.Background(), program, "models?\n", "now")
+	if err == nil || !strings.HasPrefix(output, "models? now\na") || len(output) != len("models? now\n")+100000 {
+		t.Errorf("Ask() kept %d bytes, %v", len(output), err)
+	}
+}
+
 func TestExecRunnerCutsALongOutput(t *testing.T) {
 	output, err := claudecode.ExecRunner{}.Run(context.Background(), shellScript(t, "head -c 100000 /dev/zero | tr '\\0' a"))
 	if err != nil || len(output) != 4096 {

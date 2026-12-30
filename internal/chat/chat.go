@@ -118,6 +118,8 @@ type Place struct {
 type Message struct {
 	Text  string
 	Place Place
+	// Engine answers this message. Another one than before takes over the same chat.
+	Engine Engine
 }
 
 // Summary is a chat in the list of earlier ones.

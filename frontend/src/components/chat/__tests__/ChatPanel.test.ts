@@ -72,7 +72,7 @@ describe('a chat', () => {
     const { wrapper, field, write, chat } = await mountChat()
     await write('Is it **full**?')
     const place = { hostId: 'b', directory: '', sessionId: 's-web' }
-    expect(chat.sent).toEqual([{ text: 'Is it **full**?', ...place }])
+    expect(chat.sent).toMatchObject([{ text: 'Is it **full**?', ...place }])
     expect(field().element.value).toBe('')
     expect(wrapper.text()).toContain('Working…')
     chat.change({}, [chatItem({ position: 1, state: 'running', text: 'It is **fu' })])

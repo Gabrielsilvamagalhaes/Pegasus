@@ -4,6 +4,7 @@ import { useTabAccessStore } from '../../stores/share/useTabAccessStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { ChatMessage } from '../../types/chat/chat'
+import type { ChatEngine } from '../../types/chat/chatEngine'
 import type { HostId } from '../../types/hosts/host'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
 
@@ -23,7 +24,7 @@ export interface ChatPlace {
   /** Where the next message sends the agent, or null for nowhere. */
   current: ComputedRef<ChatPlaceOption | null>
   /** What a message carries about it. */
-  address(): Omit<ChatMessage, 'text'>
+  address(): Omit<ChatMessage, 'text' | keyof ChatEngine>
 }
 
 /**

@@ -42,6 +42,7 @@ type processSpec struct {
 	args, env []string
 	directory string
 	patience  patience
+	engine    Engine
 	// onLine gets each line of stdout, one at a time.
 	onLine func(line []byte)
 	// onEnd is called once, after the last line, with what is kept of stderr.
