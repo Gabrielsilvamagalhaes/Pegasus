@@ -5,11 +5,13 @@ import { resultRows } from '../../composables/database/useQueryRuns'
 import { resultColumnsOf, resultRowsOf } from '../../services/database/gridRows'
 import type { CellPlace } from '../../types/database/document'
 import type { QueryResult } from '../../types/database/query'
+import type { FileFormat } from '../../types/database/table'
 import RowGrid from './RowGrid.vue'
+import SaveRowsMenu from './SaveRowsMenu.vue'
 
 /** What a query gave: rows, or how many it changed. */
 const props = defineProps<{ result: QueryResult; canRead: boolean }>()
-const emit = defineEmits<{ more: []; save: []; copy: [text: string] }>()
+const emit = defineEmits<{ more: []; save: [format: FileFormat]; copy: [text: string] }>()
 
 const { t, n } = useI18n()
 const picked = shallowRef<CellPlace | null>(null)
@@ -48,9 +50,12 @@ function onCopy({ row, column }: CellPlace): void {
     <button v-if="canRead" type="button" name="load-more" @click="emit('more')">
       {{ t('database.query.more', { count: n(resultRows) }) }}
     </button>
-    <button v-if="canRead" type="button" name="save-all" @click="emit('save')">
-      {{ t('database.query.saveAll') }}
-    </button>
+    <SaveRowsMenu
+      v-if="canRead"
+      name="save-all"
+      :text="t('database.saving.saveAll')"
+      @save="(format) => emit('save', format)"
+    />
   </div>
   <p class="summary" :class="{ alone: !columns.length }" role="status">{{ summary }}</p>
 </template>

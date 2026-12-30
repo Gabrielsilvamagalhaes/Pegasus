@@ -83,7 +83,7 @@ function onCopyCell(place: CellPlace): void {
       :can-read="isOpen"
       @select="(choice) => rows.select(link, table, choice)"
       @reload="changes.loadAgain()"
-      @save="output.saveRows()"
+      @save="output.saveRows"
       @copy="output.copyCreateStatement()"
     />
     <FailureCard v-if="table.failure && isOpen" :failure="table.failure" :connection="connection">

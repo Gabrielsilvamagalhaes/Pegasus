@@ -11,6 +11,7 @@ import WindowIcon from '../icons/WindowIcon.vue'
 import EveryRowDialog from './EveryRowDialog.vue'
 import FailureCard from './FailureCard.vue'
 import QueryResultRows from './QueryResultRows.vue'
+import SaveRowsMenu from './SaveRowsMenu.vue'
 import SqlText from './SqlText.vue'
 
 /** An open query with its result under it. */
@@ -56,10 +57,12 @@ function onRun(text: string): void {
         {{ t('database.query.run') }}
       </button>
       <span class="hint">{{ t('database.query.hint', { keys: 'Ctrl+Enter' }) }}</span>
-      <button type="button" name="save-result" :disabled="!canSave" @click="output.saveResult()">
-        <WindowIcon name="download" :size="15" />
-        {{ t('database.query.save') }}
-      </button>
+      <SaveRowsMenu
+        name="save-result"
+        :text="t('database.saving.saveAs')"
+        :disabled="!canSave"
+        @save="output.saveResult"
+      />
     </div>
     <SqlText ref="editor" v-model="query.text" class="text" :label="t('database.query.text')" @run="onRun" />
     <div class="result">
@@ -74,7 +77,7 @@ function onRun(text: string): void {
         :result="query.result"
         :can-read="canSave"
         @more="runs.loadMore(link, query)"
-        @save="output.saveResult()"
+        @save="output.saveResult"
         @copy="output.copyText"
       />
       <p v-else class="note">{{ t('database.query.nothing') }}</p>

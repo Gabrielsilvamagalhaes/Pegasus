@@ -7,6 +7,7 @@ import type {
 import type { DatabaseQuery, QueryResult, QueryTabId } from '../../../types/database/query'
 import type {
   CellValue,
+  FileFormat,
   RowSelection,
   TableChange,
   TablePage,
@@ -160,8 +161,10 @@ export class FakeDatabaseService implements DatabaseService {
   apply = (id: ConnectionId, table: TableRef, changes: TableChange[]) =>
     this.answer('apply', [id, table, changes], () => {})
 
-  saveRows = (id: ConnectionId, table: TableRef, selection: RowSelection) =>
-    this.answer('saveRows', [id, table, selection], () => this.isPlaceChosen)
+  saveRows = (id: ConnectionId, table: TableRef, selection: RowSelection, format: FileFormat) =>
+    this.answer('saveRows', [id, table, selection, format], () =>
+      this.isPlaceChosen ? `${table.name}.${format}` : '',
+    )
 
   run = (id: ConnectionId, tab: QueryTabId, query: DatabaseQuery) =>
     this.answer('run', [id, tab, query], () => this.result)
@@ -169,6 +172,8 @@ export class FakeDatabaseService implements DatabaseService {
   stop = (id: ConnectionId, tab: QueryTabId) => this.answer('stop', [id, tab], () => {})
   closeTab = (id: ConnectionId, tab: QueryTabId) => this.answer('closeTab', [id, tab], () => {})
 
-  saveResult = (id: ConnectionId, tab: QueryTabId, query: DatabaseQuery) =>
-    this.answer('saveResult', [id, tab, query], () => this.isPlaceChosen)
+  saveResult = (id: ConnectionId, tab: QueryTabId, query: DatabaseQuery, format: FileFormat) =>
+    this.answer('saveResult', [id, tab, query, format], () =>
+      this.isPlaceChosen ? `query.${format}` : '',
+    )
 }

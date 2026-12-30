@@ -99,20 +99,20 @@ test('passes the other calls on as they are', async () => {
   await service.disconnect('c')
   await service.createStatement('c', table)
   await service.apply('c', table, [])
-  await service.saveRows('c', table, all)
+  await service.saveRows('c', table, all, 'json')
   await service.stop('c', 'q')
   await service.closeTab('c', 'q')
-  await service.saveResult('c', 'q', query)
+  await service.saveResult('c', 'q', query, 'csv')
   expect(calls.slice(2)).toEqual([
     ['DeleteDatabaseConnection', 'c'],
     ['SetDatabaseReadOnly', 'c', true],
     ['DisconnectDatabase', 'c'],
     ['TableCreateStatement', 'c', table],
     ['ApplyTableChanges', 'c', table, []],
-    ['SaveTableRows', 'c', table, all],
+    ['SaveTableRows', 'c', table, all, 'json'],
     ['StopDatabaseQuery', 'c', 'q'],
     ['CloseDatabaseQuery', 'c', 'q'],
-    ['SaveQueryRows', 'c', 'q', query],
+    ['SaveQueryRows', 'c', 'q', query, 'csv'],
   ])
 })
 

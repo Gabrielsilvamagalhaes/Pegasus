@@ -6,6 +6,7 @@ import type {
 import type { DatabaseQuery, QueryResult } from '../../types/database/query'
 import type {
   CellValue,
+  FileFormat,
   RowSelection,
   TableChange,
   TablePage,
@@ -67,11 +68,21 @@ export interface DatabaseBindings {
     changes: Bound<TableChange[]>,
   ): PromiseLike<string[] | null>
   ApplyTableChanges(id: string, table: TableRef, changes: Bound<TableChange[]>): PromiseLike<void>
-  SaveTableRows(id: string, table: TableRef, selection: Bound<RowSelection>): PromiseLike<boolean>
+  SaveTableRows(
+    id: string,
+    table: TableRef,
+    selection: Bound<RowSelection>,
+    format: Bound<FileFormat>,
+  ): PromiseLike<string>
   RunDatabaseQuery(id: string, tab: string, query: DatabaseQuery): PromiseLike<Bound<QueryResult>>
   StopDatabaseQuery(id: string, tab: string): PromiseLike<void>
   CloseDatabaseQuery(id: string, tab: string): PromiseLike<void>
-  SaveQueryRows(id: string, tab: string, query: DatabaseQuery): PromiseLike<boolean>
+  SaveQueryRows(
+    id: string,
+    tab: string,
+    query: DatabaseQuery,
+    format: Bound<FileFormat>,
+  ): PromiseLike<string>
 }
 
 /** The part of the Wails event API this service uses. */
@@ -139,7 +150,8 @@ function readerOver(bindings: DatabaseBindings): DatabaseReader {
     preview: async (id, table, changes) =>
       (await bindings.PreviewTableChanges(id, table, changes)) ?? [],
     apply: async (id, table, changes) => bindings.ApplyTableChanges(id, table, changes),
-    saveRows: async (id, table, selection) => bindings.SaveTableRows(id, table, selection),
+    saveRows: async (id, table, selection, format) =>
+      bindings.SaveTableRows(id, table, selection, format),
   }
 }
 
@@ -152,7 +164,7 @@ function queriesOver(bindings: DatabaseBindings): DatabaseQueries {
     },
     stop: async (id, tab) => bindings.StopDatabaseQuery(id, tab),
     closeTab: async (id, tab) => bindings.CloseDatabaseQuery(id, tab),
-    saveResult: async (id, tab, query) => bindings.SaveQueryRows(id, tab, query),
+    saveResult: async (id, tab, query, format) => bindings.SaveQueryRows(id, tab, query, format),
   }
 }
 

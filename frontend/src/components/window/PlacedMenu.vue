@@ -24,6 +24,8 @@ export interface PlacedMenuItem {
 const props = defineProps<{
   x: number
   y: number
+  /** Where the menu ends when it does not fit under `y`, so that it covers no button. */
+  above?: number
   label: string
   closeLabel: string
   /** The name of the button beside the menu, which closes it. */
@@ -39,9 +41,11 @@ const before = document.activeElement
 onMounted(() => {
   const { offsetWidth = 0, offsetHeight = 0 } = menu.value ?? {}
   const least = 8
+  const lowest = window.innerHeight - offsetHeight - least
+  const top = props.above !== undefined && props.y > lowest ? props.above - offsetHeight : props.y
   place.value = {
     left: Math.max(least, Math.min(props.x, window.innerWidth - offsetWidth - least)),
-    top: Math.max(least, Math.min(props.y, window.innerHeight - offsetHeight - least)),
+    top: Math.max(least, Math.min(top, lowest)),
   }
   focusItem(0)
 })

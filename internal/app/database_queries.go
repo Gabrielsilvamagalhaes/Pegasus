@@ -183,27 +183,31 @@ func (d *DatabaseService) CloseDatabaseQuery(id database.ID, tab mysql.TabID) {
 	}
 }
 
-// SaveTableRows asks where to save all rows of a selection as CSV. It returns false when
-// the user chose no place.
+// SaveTableRows asks where to save all rows of a selection, in format. It returns the name of
+// the file, which is empty when the user chose no place.
 //
-//	saved, err := service.SaveTableRows(ctx, id, orders, selection)
+//	name, err := service.SaveTableRows(ctx, id, orders, selection, mysql.CSVFile)
 func (d *DatabaseService) SaveTableRows(
-	ctx context.Context, id database.ID, ref mysql.TableRef, selection mysql.Selection,
-) (bool, error) {
-	return withDatabase(ctx, d, id, 0, func(ctx context.Context, client databaseClient) (bool, error) {
-		return d.saveFile(ref.Name+".csv", func(file io.Writer) error { return client.SaveRows(ctx, ref, selection, file) })
+	ctx context.Context, id database.ID, ref mysql.TableRef, selection mysql.Selection, format mysql.FileFormat,
+) (string, error) {
+	return withDatabase(ctx, d, id, 0, func(ctx context.Context, client databaseClient) (string, error) {
+		return d.saveFile(ref.Name, format, func(file io.Writer) error {
+			return client.SaveRows(ctx, ref, selection, format, file)
+		})
 	})
 }
 
 // SaveQueryRows is SaveTableRows for all rows of the last statement of a query, which
 // runs again.
 //
-//	saved, err := service.SaveQueryRows(ctx, id, "query-1", query)
+//	name, err := service.SaveQueryRows(ctx, id, "query-1", query, mysql.JSONFile)
 func (d *DatabaseService) SaveQueryRows(
-	ctx context.Context, id database.ID, tab mysql.TabID, query mysql.Query,
-) (bool, error) {
-	return withDatabase(ctx, d, id, 0, func(ctx context.Context, client databaseClient) (bool, error) {
-		return d.saveFile("query.csv", func(file io.Writer) error { return client.SaveResult(ctx, tab, query, file) })
+	ctx context.Context, id database.ID, tab mysql.TabID, query mysql.Query, format mysql.FileFormat,
+) (string, error) {
+	return withDatabase(ctx, d, id, 0, func(ctx context.Context, client databaseClient) (string, error) {
+		return d.saveFile("query", format, func(file io.Writer) error {
+			return client.SaveResult(ctx, tab, query, format, file)
+		})
 	})
 }
 
@@ -218,34 +222,39 @@ func (d *DatabaseService) ChooseDatabaseCertificate() (string, error) {
 	return path, nil
 }
 
-// saveFile returns false when the user chose no place.
-func (d *DatabaseService) saveFile(name string, write func(io.Writer) error) (bool, error) {
-	target, err := d.dialogs.chooseTarget(localName(filepath.Base(name)))
+// saveFile returns the name of the file, or nothing when the user chose no place.
+func (d *DatabaseService) saveFile(
+	name string, format mysql.FileFormat, write func(io.Writer) error,
+) (string, error) {
+	target, err := d.dialogs.chooseTarget(localName(filepath.Base(name + "." + string(format))))
 	if err != nil {
-		return false, &CodedError{Code: codeDatabaseDialog, Detail: err.Error()}
+		return "", &CodedError{Code: codeDatabaseDialog, Detail: err.Error()}
 	}
 	if target == "" {
-		return false, nil
+		return "", nil
 	}
-	return writeWhole(target, write)
+	if err := writeWhole(target, write); err != nil {
+		return "", err
+	}
+	return filepath.Base(target), nil
 }
 
 // writeWhole leaves a file that is there alone until the new one is complete.
-func writeWhole(target string, write func(io.Writer) error) (bool, error) {
-	part, err := os.CreateTemp(filepath.Dir(target), ".pegasus-*.csv")
+func writeWhole(target string, write func(io.Writer) error) error {
+	part, err := os.CreateTemp(filepath.Dir(target), ".pegasus-*.part")
 	if err != nil {
-		return false, &CodedError{Code: codeDatabaseFile, Detail: err.Error()}
+		return &CodedError{Code: codeDatabaseFile, Detail: err.Error()}
 	}
 	defer func() { _ = os.Remove(part.Name()) }() // gone already when it was renamed
 	written := write(part)
 	if err := part.Close(); err != nil && written == nil {
-		return false, &CodedError{Code: codeDatabaseFile, Detail: err.Error()}
+		return &CodedError{Code: codeDatabaseFile, Detail: err.Error()}
 	}
 	if written != nil {
-		return false, written
+		return written
 	}
 	if err := os.Rename(part.Name(), target); err != nil {
-		return false, &CodedError{Code: codeDatabaseFile, Detail: err.Error()}
+		return &CodedError{Code: codeDatabaseFile, Detail: err.Error()}
 	}
-	return true, nil
+	return nil
 }

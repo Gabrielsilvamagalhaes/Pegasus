@@ -22,7 +22,7 @@ export interface QueryRuns {
 /**
  * A query as the backend takes it.
  *
- * @example await service.saveResult(link.id, query.id, queryOf(query, query.ran, { onlyLast: true }))
+ * @example await service.saveResult(link.id, query.id, queryOf(query, query.ran, { onlyLast: true }), 'csv')
  */
 export function queryOf(
   { database }: QueryDocument,
