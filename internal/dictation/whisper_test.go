@@ -51,6 +51,32 @@ func TestTheEngineGetsThePhraseThroughAPipe(t *testing.T) {
 	}
 }
 
+func TestADraftOfABeginningTakesLessContext(t *testing.T) {
+	for _, c := range []struct {
+		phrase Phrase
+		want   string
+	}{
+		{Phrase{Length: draftSound, IsDraft: true}, draftContext},
+		{Phrase{Length: draftSound + time.Second, IsDraft: true}, shortContext},
+		{Phrase{Length: draftSound}, shortContext},
+		{Phrase{Length: shortSound + time.Second, IsDraft: true}, ""},
+	} {
+		if got := c.phrase.audioContext(); got != c.want {
+			t.Errorf("audioContext() of %+v = %q, want %q", c.phrase, got, c.want)
+		}
+	}
+}
+
+func TestOnlyADraftGetsASingleTry(t *testing.T) {
+	executable, _ := installEngine(t, `echo "$@"`)
+	for _, isDraft := range []bool{true, false} {
+		given, err := FindWhisper(executable).Transcribe(t.Context(), "/m.bin", Phrase{Language: "pt", IsDraft: isDraft})
+		if err != nil || slices.Contains(strings.Fields(given), "-nf") != isDraft {
+			t.Errorf("draft %t: the engine got %q, %v", isDraft, given, err)
+		}
+	}
+}
+
 func TestAFailedRunTellsWhatTheEngineSaid(t *testing.T) {
 	executable, _ := installEngine(t, "echo 'error: bad model' >&2; exit 3")
 	_, err := FindWhisper(executable).Transcribe(t.Context(), "/m.bin", Phrase{Language: "pt"})

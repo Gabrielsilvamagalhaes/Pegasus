@@ -10,10 +10,17 @@ export interface ChatPanelStore extends PanelWidth {
   isOpen: Ref<boolean>
   /** The user opened it to write. Whoever has the field takes this and the focus. */
   isFieldWanted: Ref<boolean>
+  /** The keys of the dictation were pressed. Whoever has the microphone takes this. */
+  isDictationWanted: Ref<boolean>
   toggle(): void
   /** Opens it, or goes to its field when it is open. */
   show(): void
+  /** Opens it to speak, or ends what is being said. */
+  dictate(): void
 }
+
+/** A microphone that turns on long after the keys were pressed would surprise. */
+const patience = 3000
 
 /**
  * The panel of the chat beside the terminal.
@@ -23,6 +30,8 @@ export interface ChatPanelStore extends PanelWidth {
 export const useChatPanelStore = defineStore('chatPanel', (): ChatPanelStore => {
   const isOpen = ref(false)
   const isFieldWanted = ref(false)
+  const isDictationWanted = ref(false)
+  let forgetting: ReturnType<typeof setTimeout> | undefined
   const setOpen = (open: boolean) => {
     isOpen.value = open
     isFieldWanted.value = open
@@ -31,7 +40,17 @@ export const useChatPanelStore = defineStore('chatPanel', (): ChatPanelStore => 
     isOpen,
     ...createPanelWidth(chatWidths),
     isFieldWanted,
+    isDictationWanted,
     toggle: () => setOpen(!isOpen.value),
     show: () => setOpen(true),
+    dictate: () => {
+      // An open chat keeps the focus where it is, also in the panel of the dictation.
+      if (!isOpen.value) setOpen(true)
+      isDictationWanted.value = true
+      clearTimeout(forgetting)
+      forgetting = setTimeout(() => {
+        isDictationWanted.value = false
+      }, patience)
+    },
   }
 })

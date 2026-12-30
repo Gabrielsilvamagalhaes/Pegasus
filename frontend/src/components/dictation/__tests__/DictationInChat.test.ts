@@ -8,6 +8,8 @@ import {
   speechModel,
 } from '../../../services/dictation/__tests__/FakeDictationService'
 import { useDictationPreferencesStore } from '../../../stores/dictation/useDictationPreferencesStore'
+import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
+import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
 import { chatServices, mountChat } from '../../chat/__tests__/mountChat'
 
 beforeEach(() => {
@@ -111,4 +113,64 @@ test('turns the microphone off when the chat closes', async () => {
   await click('start-dictation')
   wrapper.unmount()
   expect(dictation.calls).toEqual(['start', 'cancel'])
+})
+
+test('writes the words while the user speaks, and marks the last one as a guess', async () => {
+  const { dictation, field, click, named, wrapper } = await mountVoiceChat()
+  dictation.heardSoFar = 'git pull'
+  await click('start-dictation')
+  const words = () => wrapper.findAll('.word').map((word) => [word.text(), word.classes('guess')])
+  expect(words()).toEqual([
+    ['git', false],
+    ['pull', true],
+  ])
+  dictation.hold = new Promise(() => {})
+  await click('finish-dictation')
+  expect(words()).toEqual([
+    ['git', false],
+    ['pull', false],
+  ])
+  expect(wrapper.get('.dictation [role=status]').text()).toBe('Checking the text')
+  expect(named('finish-dictation').attributes('aria-disabled')).toBe('true')
+  expect(field().element.value).toBe('')
+})
+
+test('invites to speak, and without a graphics card shows no words', async () => {
+  const { click, wrapper } = await mountVoiceChat()
+  await click('start-dictation')
+  expect(wrapper.get('.dictation').text()).toContain('Your words appear here')
+  wrapper.unmount()
+  setActivePinia(createPinia())
+  const plain = await mountVoiceChat(
+    new FakeDictationService([readyModel()], { hasGraphicsCard: false }),
+  )
+  await plain.click('start-dictation')
+  expect(plain.wrapper.get('.dictation').text()).not.toContain('Your words appear here')
+})
+
+test('starts and finishes with the keys', async () => {
+  const { dictation, field, wrapper } = await mountVoiceChat()
+  expect(wrapper.get('[name=start-dictation]').attributes('title')).toBe('Dictate (Ctrl+Shift+M)')
+  useChatPanelStore().dictate()
+  await flushPromises()
+  expect(wrapper.get('.dictation').text()).toContain('Listening')
+  useChatPanelStore().dictate()
+  await flushPromises()
+  expect(field().element.value).toBe('git pull')
+  expect(dictation.calls).toEqual(['start', 'finish pt'])
+})
+
+test('starts in a chat that the keys open', async () => {
+  useChatPanelStore().dictate()
+  const { dictation } = await mountVoiceChat()
+  expect(dictation.calls).toEqual(['start'])
+  expect(useChatPanelStore().isDictationWanted).toBe(false)
+})
+
+test('leads to the models when there is none', async () => {
+  const { dictation } = await mountVoiceChat(new FakeDictationService([speechModel()]))
+  useChatPanelStore().dictate()
+  await flushPromises()
+  expect([useSettingsStore().isOpen, useSettingsStore().tab]).toEqual([true, 'preferences'])
+  expect(dictation.calls).toEqual([])
 })

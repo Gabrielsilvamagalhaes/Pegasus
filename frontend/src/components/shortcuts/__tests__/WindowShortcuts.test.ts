@@ -56,6 +56,13 @@ test('opens what the buttons of the window open', async () => {
   expect(useChatPanelStore().isOpen).toBe(true)
 })
 
+test('opens the chat to dictate', async () => {
+  const { press } = mountShortcuts()
+  await press('M', ctrlShift)
+  const chat = useChatPanelStore()
+  expect([chat.isOpen, chat.isDictationWanted]).toEqual([true, true])
+})
+
 test('without the service of Docker its shortcut opens nothing', async () => {
   const { press } = mountShortcuts()
   await press('F8')

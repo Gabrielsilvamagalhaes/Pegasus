@@ -77,7 +77,8 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   plain text on this computer.
 - Dictation in the chat (off until you download a model): speak instead of typing. In **Settings**,
   under Preferences, you download Whisper large-v3-turbo (574 MB), choose your language and the
-  animation. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs it on this computer, so your
+  animation. **Ctrl+Shift+M** starts and finishes it. With a graphics card you see your words while you
+  speak. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs it on this computer, so your
   voice goes nowhere, and the text waits in the message until you send it. A phrase takes about 2
   seconds on a graphics card with Vulkan, and 10 or more without one.
 - Several agents in the chat (experimental, off by default): up to four that share work and write to each

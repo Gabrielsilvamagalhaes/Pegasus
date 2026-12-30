@@ -34,8 +34,11 @@
     "bars": "Bars"
   },
   "start": "Dictate",
+  "startKeys": "Dictate ({keys})",
   "starting": "Starting the microphone",
   "listening": "Listening",
+  "speakNow": "Speak now. Your words appear here.",
+  "checking": "Checking the text",
   "writing": "Writing what you said",
   "writingTime": "About {n} second on this computer | About {n} seconds on this computer",
   "done": "Done",

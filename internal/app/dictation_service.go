@@ -73,6 +73,7 @@ type speechModels interface {
 // voiceDictation is the part of dictation.Dictation this service uses.
 type voiceDictation interface {
 	Start() error
+	SoFar(ctx context.Context, request dictation.Request) (string, error)
 	Finish(ctx context.Context, request dictation.Request) (string, error)
 	Cancel()
 }
@@ -205,13 +206,34 @@ func (d *DictationService) StartDictation() error {
 //
 //	text, err := service.FinishDictation(ctx, "pt")
 func (d *DictationService) FinishDictation(ctx context.Context, language dictation.Language) (string, error) {
-	path, err := d.models.PathInUse()
+	request, err := d.dictationRequest(ctx, language)
 	if err != nil {
 		d.voice.Cancel()
 		return "", codedDictationError(err)
 	}
-	text, err := d.voice.Finish(ctx, dictation.Request{ModelPath: path, Language: language, Names: d.spokenNames(ctx)})
+	text, err := d.voice.Finish(ctx, request)
 	return text, codedDictationError(err)
+}
+
+// DictationSoFar returns what was said until now and goes on listening. The last words
+// may be others the next time.
+//
+//	text, err := service.DictationSoFar(ctx, "pt")
+func (d *DictationService) DictationSoFar(ctx context.Context, language dictation.Language) (string, error) {
+	request, err := d.dictationRequest(ctx, language)
+	if err != nil {
+		return "", codedDictationError(err)
+	}
+	text, err := d.voice.SoFar(ctx, request)
+	return text, codedDictationError(err)
+}
+
+func (d *DictationService) dictationRequest(ctx context.Context, language dictation.Language) (dictation.Request, error) {
+	path, err := d.models.PathInUse()
+	if err != nil {
+		return dictation.Request{}, err
+	}
+	return dictation.Request{ModelPath: path, Language: language, Names: d.spokenNames(ctx)}, nil
 }
 
 // spokenNames helps to write the names of the hosts. Without them the rest still works.

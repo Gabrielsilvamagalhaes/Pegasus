@@ -58,6 +58,8 @@ type Request struct {
 	ModelPath string
 	Language  Language
 	Names     []string
+	// isDraft is set for a text that is written again when more was said.
+	isDraft bool
 }
 
 // Dictation is one microphone and what is being said into it. There is one dictation at
@@ -134,12 +136,41 @@ func (d *Dictation) Finish(ctx context.Context, request Request) (string, error)
 	return d.writeDown(ctx, samples, request)
 }
 
+// SoFar returns what was said until now, while the dictation goes on listening. The last
+// words may change the next time. It ends with ErrCanceled when Finish or Cancel does not
+// wait for it.
+//
+//	text, err := dictation.SoFar(ctx, request)
+func (d *Dictation) SoFar(ctx context.Context, request Request) (string, error) {
+	if err := request.Language.check(); err != nil {
+		return "", err
+	}
+	d.mutex.Lock()
+	current := d.recording
+	d.mutex.Unlock()
+	if current == nil {
+		return "", ErrNotListening
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(current.listening, cancel)()
+	request.isDraft = true
+	return current.draft.update(ctx, current.heard(), func(ctx context.Context, samples []byte) (string, error) {
+		text, err := d.writeDown(ctx, samples, request)
+		if errors.Is(err, ErrHeardNothing) {
+			return "", nil
+		}
+		return text, err
+	})
+}
+
 func (d *Dictation) writeDown(ctx context.Context, samples []byte, request Request) (string, error) {
 	if !hasSpeech(samples) {
 		return "", ErrHeardNothing
 	}
 	output, err := d.transcriber.Transcribe(ctx, request.ModelPath, Phrase{
 		Sound: waveOf(samples), Length: durationOf(samples), Language: request.Language, Prompt: promptOf(request.Names),
+		IsDraft: request.isDraft,
 	})
 	if errors.Is(err, context.Canceled) {
 		return "", ErrCanceled
@@ -165,6 +196,7 @@ func (d *Dictation) takeSamples(cancel context.CancelFunc) ([]byte, error) {
 	d.mutex.Unlock()
 	samples := current.stop()
 	endRecording()
+	current.draft.close()
 	return samples, nil
 }
 

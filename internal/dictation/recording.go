@@ -13,10 +13,15 @@ import (
 type recording struct {
 	sound   io.ReadCloser
 	onLevel func(level float64)
+	// listening ends with the recording, and what is being written of it meanwhile.
+	listening context.Context
+	draft     draft
 	// closing ends the recorder once, whoever asks first.
 	closing sync.Once
-	// ended is closed when nothing more is collected, and samples can be read.
-	ended   chan struct{}
+	// ended is closed when nothing more is collected.
+	ended chan struct{}
+	// mutex guards samples, which only grow.
+	mutex   sync.Mutex
 	samples []byte
 }
 
@@ -26,7 +31,7 @@ func record(ctx context.Context, microphone Microphone, onLevel func(level float
 	if err != nil {
 		return nil, err
 	}
-	started := &recording{sound: sound, onLevel: onLevel, ended: make(chan struct{})}
+	started := &recording{sound: sound, onLevel: onLevel, listening: ctx, ended: make(chan struct{})}
 	first := make(chan struct{})
 	go started.collect(first)
 	select {
@@ -43,7 +48,7 @@ func record(ctx context.Context, microphone Microphone, onLevel func(level float
 	return nil, fmt.Errorf("%w: waited %s", ErrNoMicrophone, firstSound)
 }
 
-// collect owns samples until it closes ended.
+// collect alone adds to samples, until it closes ended.
 func (r *recording) collect(first chan<- struct{}) {
 	defer close(r.ended)
 	chunk := make([]byte, chunkBytes)
@@ -56,11 +61,24 @@ func (r *recording) collect(first chan<- struct{}) {
 		if len(r.samples) == 0 {
 			close(first)
 		}
-		r.samples = append(r.samples, chunk...)
+		r.keep(chunk)
 		r.onLevel(levelOf(loudness(chunk)))
 	}
 	r.close()
 	r.onLevel(0)
+}
+
+func (r *recording) keep(chunk []byte) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.samples = append(r.samples, chunk...)
+}
+
+// heard returns what the microphone sent until now.
+func (r *recording) heard() []byte {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.samples
 }
 
 func (r *recording) close() {
@@ -71,5 +89,5 @@ func (r *recording) close() {
 func (r *recording) stop() []byte {
 	r.close()
 	<-r.ended
-	return r.samples
+	return r.heard()
 }

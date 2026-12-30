@@ -8,13 +8,17 @@ import type { SpeechModel, VoiceAnimation } from '../../types/dictation/dictatio
 import { useFailureText } from '../useFailureText'
 import { spokenLanguage } from './spokenLanguage'
 import { type DictatedDraft, useDictatedDraft } from './useDictatedDraft'
+import { useDictateShortcut } from './useDictateShortcut'
 import { type DictationStep, useDictation } from './useDictation'
+import { useSpokenSoFar } from './useSpokenSoFar'
 
 /** What the panel shows while the user speaks. */
 export interface DictationPanelState {
   step: DictationStep
   seconds: number
   level: number
+  /** What was said until now, or null when it is only written at the end. */
+  spoken: string | null
   animation: VoiceAnimation
   model: SpeechModel | null
   failureText: string
@@ -34,6 +38,9 @@ export interface ComposerDictation extends Pick<DictatedDraft, 'checks' | 'selec
 
 /** What a dictation lasts at most while the backend has not said it. */
 const usualLongest = 120
+
+/** Where a phrase takes longer than this, in milliseconds, no text comes while speaking. */
+const longestLivePhrase = 5000
 
 /**
  * Lets the user speak instead of type. What was said joins the draft, and the field has
@@ -58,24 +65,40 @@ export function useComposerDictation(
   const giveFocusBack = () => {
     chatPanel.isFieldWanted = true
   }
+  const language = () =>
+    spokenLanguage(preferences.chosen.language, models?.state.value?.languages ?? [])
   const { step, seconds, level, failure, ...dictation } = useDictation(service, {
-    language: () =>
-      spokenLanguage(preferences.chosen.language, models?.state.value?.languages ?? []),
+    language,
     longestSeconds: () => models?.state.value?.longestSeconds ?? usualLongest,
     onText: (text) => {
       add(text)
       giveFocusBack()
     },
   })
+  const isFast = computed(
+    () =>
+      Boolean(models?.state.value?.hasGraphicsCard) &&
+      (models?.inUse.value?.phraseMilliseconds ?? 0) <= longestLivePhrase,
+  )
+  const spoken = useSpokenSoFar(service, { step, language, isFast: () => isFast.value })
+  const isOffered = computed(() => Boolean(models?.state.value?.isInstalled && models.inUse.value))
+  useDictateShortcut({
+    step,
+    isKnown: () => !models || models.state.value !== null,
+    isOffered: () => isOffered.value,
+    start: dictation.start,
+    finish: dictation.finish,
+  })
   return {
     checks,
     select,
-    isOffered: computed(() => Boolean(models?.state.value?.isInstalled && models.inUse.value)),
+    isOffered,
     isOpen: computed(() => step.value !== 'idle'),
     panel: computed(() => ({
       step: step.value,
       seconds: seconds.value,
       level: level.value,
+      spoken: isFast.value ? spoken.value : null,
       animation: preferences.chosen.animation,
       model: models?.inUse.value ?? null,
       failureText: failure.value ? textOf(failure.value) : '',
