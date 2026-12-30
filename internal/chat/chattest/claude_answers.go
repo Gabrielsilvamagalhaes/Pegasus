@@ -33,6 +33,8 @@ const (
 	endLine   = `{"type":"result","subtype":"success","is_error":false,"result":""}`
 	failLine  = `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit"}`
 	stopLine  = `{"type":"result","subtype":"error_during_execution","is_error":true}`
+	sizeLine  = `{"type":"control_response","response":{"subtype":"success","request_id":"pegasus-context",` +
+		`"response":{"totalTokens":%d,"maxTokens":%d}}}`
 	crashCode = 3
 	// signalCode is what a program ended by SIGINT exits with.
 	signalCode = 130
@@ -47,14 +49,11 @@ func quoted(text string) string {
 
 // answer returns the exit code when the process ends with this message, else 0.
 func (c *fakeClaude) answer(line string) int {
-	if strings.Contains(line, `"subtype":"initialize"`) {
-		say(skillsLine)
-		return 0
-	}
 	// What Claude Code reads as a command.
 	isCommand := strings.Contains(line, `"client_composed":false`)
 	place, text, isMessage := readMessage(line)
 	if !isMessage {
+		answerRequest(line)
 		return 0
 	}
 	_ = os.WriteFile(c.session, nil, recordLimit)
@@ -66,6 +65,15 @@ func (c *fakeClaude) answer(line string) int {
 	say(initLine, ownTool)
 	say(startOf)
 	return c.answerText(verbOf(isCommand)+place, text)
+}
+
+func answerRequest(line string) {
+	switch {
+	case strings.Contains(line, `"subtype":"initialize"`):
+		say(skillsLine)
+	case strings.Contains(line, `"subtype":"get_context_usage"`):
+		say(sizeLine, ContextUsed, ContextWindow)
+	}
 }
 
 func (c *fakeClaude) answerText(opening, text string) int {

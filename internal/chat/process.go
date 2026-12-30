@@ -21,7 +21,7 @@ const (
 	maxPrinted = 4096
 	// pipeWait is how long a child of the ended process may keep its output open.
 	pipeWait = 2 * time.Second
-	// outboxSize is more than a turn needs: its message and a request to stop.
+	// outboxSize is more than a turn needs: its message and the requests of Pegasus.
 	outboxSize = 8
 )
 

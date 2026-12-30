@@ -124,6 +124,15 @@ type Summary struct {
 	UpdatedAt int64 `json:"updatedAt"`
 }
 
+// ContextUse is how much of what the agent can keep in mind a chat takes, in tokens.
+// Claude Code sums up the chat by itself when little is left.
+//
+//	chat.ContextUse{Used: 48000, Window: 200000}
+type ContextUse struct {
+	Used   int `json:"used"`
+	Window int `json:"window"`
+}
+
 // Snapshot is all there is to show of the open chat.
 //
 //	snapshot := chats.Current()
@@ -136,6 +145,8 @@ type Snapshot struct {
 	Turn     Turn     `json:"turn"`
 	Failure  *Failure `json:"failure"`
 	Items    []Item   `json:"items"`
+	// Context is nil until the first answer since the chat was opened.
+	Context *ContextUse `json:"context"`
 	// SessionID is the terminal the user chose for the answer that is given now, and
 	// empty between answers.
 	SessionID session.ID `json:"-"`

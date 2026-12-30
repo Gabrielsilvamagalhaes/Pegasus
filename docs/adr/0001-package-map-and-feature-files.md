@@ -885,6 +885,11 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 - The chat never approves. Its card brings the tab to the front, and the focus stays on the card, so an
   Enter meant for the chat reaches neither the terminal nor a button that approves.
 - The draft is in a store and outlives the panel. It is cleared only once the message was accepted.
+- The ring beside "Send" shows how much of the context is used. After each answer Pegasus asks Claude
+  Code (`get_context_usage`), which knows where it compacts the chat: the window of the model in its
+  `result` can be larger. Between those answers the usage of each message moves the ring. An earlier
+  chat has none until its next answer, as SQLite does not keep it, and neither has a Claude Code that
+  does not know the request.
 
 What is left: the chat cannot choose the model or take files. An agent that has a tab of a host stays in
 it when another tab of that host is chosen later in the same chat. The tests use a stand-in for

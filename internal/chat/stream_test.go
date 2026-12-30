@@ -26,6 +26,25 @@ func TestReadStreamLine(t *testing.T) {
 		"a message begins": {
 			`{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}`, []Event{{Kind: EventRestarted}},
 		},
+		"a message ends": {
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":2,` +
+				`"cache_creation_input_tokens":300,"cache_read_input_tokens":12000,"output_tokens":40}}}`,
+			[]Event{{Kind: EventMeasured, Context: ContextUse{Used: 12342}}},
+		},
+		"a message ends without its size": {
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}`, nil,
+		},
+		"the size of the context": {
+			`{"type":"control_response","response":{"subtype":"success","request_id":"pegasus-context",` +
+				`"response":{"totalTokens":12502,"maxTokens":400000}}}`,
+			[]Event{{Kind: EventMeasured, Context: ContextUse{Used: 12502, Window: 400000}}},
+		},
+		"no size, from an earlier version": {
+			`{"type":"control_response","response":{"subtype":"error","request_id":"pegasus-context","error":"Unsupported"}}`, nil,
+		},
+		"the answer to a stop": {
+			`{"type":"control_response","response":{"subtype":"success","request_id":"pegasus-stop","response":{"still_queued":[]}}}`, nil,
+		},
 		"a piece of text": {
 			`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Ho"}}}`,
 			[]Event{{Kind: EventGrew, Text: "Ho"}},
@@ -105,10 +124,11 @@ func kindsOf(events []Event) []EventKind {
 }
 
 func TestReadStreamLineUnderstandsWhatTheProgramPrinted(t *testing.T) {
-	answer := []EventKind{EventReady, EventRestarted, EventGrew, EventSaid, EventTurnEnded}
+	answer := []EventKind{EventReady, EventRestarted, EventGrew, EventSaid, EventMeasured, EventTurnEnded}
 	for name, want := range map[string][]EventKind{
 		"answer_and_interrupt.jsonl": append([]EventKind{
-			EventReady, EventRestarted, EventCalled, EventAnswered, EventRestarted, EventGrew, EventSaid, EventTurnEnded,
+			EventReady, EventRestarted, EventCalled, EventMeasured, EventAnswered, EventRestarted, EventGrew, EventSaid,
+			EventMeasured, EventTurnEnded,
 		}, answer...),
 		"resumed.jsonl":    answer,
 		"signed_out.jsonl": {EventReady, EventFailed, EventTurnEnded},

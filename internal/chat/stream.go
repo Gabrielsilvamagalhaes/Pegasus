@@ -26,7 +26,9 @@ const (
 	// EventRetrying: a request failed and is repeated.
 	EventRetrying EventKind = "retrying"
 	// EventFailed: a request failed for good.
-	EventFailed    EventKind = "failed"
+	EventFailed EventKind = "failed"
+	// EventMeasured has how much of the context is used.
+	EventMeasured  EventKind = "measured"
 	EventTurnEnded EventKind = "turn_ended"
 )
 
@@ -74,6 +76,8 @@ type Event struct {
 	Answer ToolAnswer
 	// Category is what Claude Code calls the failure, such as "rate_limit".
 	Category string
+	// Context is of EventMeasured. Its Window is 0 where the line does not tell.
+	Context ContextUse
 	// IsError is of EventTurnEnded.
 	IsError bool
 }
@@ -104,6 +108,8 @@ func (l streamLine) events() []Event {
 		return l.assistantEvents()
 	case userType:
 		return l.answerEvents()
+	case "control_response":
+		return l.Response.events()
 	case "result":
 		return []Event{{Kind: EventTurnEnded, Text: l.Result, IsError: l.IsError}}
 	default:
@@ -148,6 +154,14 @@ type streamLine struct {
 	IsError         bool            `json:"is_error"`
 	Result          string          `json:"result"`
 	ToolUseResult   json.RawMessage `json:"tool_use_result"`
+	Response        streamResponse  `json:"response"`
+}
+
+// streamResponse is what Claude Code says to a request of Pegasus.
+type streamResponse struct {
+	RequestID string `json:"request_id"`
+	// Response is of another shape for each request.
+	Response json.RawMessage `json:"response"`
 }
 
 type streamServer struct {
@@ -162,6 +176,16 @@ type streamPiece struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"delta"`
+	Usage streamUsage `json:"usage"`
+}
+
+// streamUsage counts the tokens of one request to the model and its answer. What came
+// from the cache is in the context like the rest.
+type streamUsage struct {
+	Input         int `json:"input_tokens"`
+	CacheCreation int `json:"cache_creation_input_tokens"`
+	CacheRead     int `json:"cache_read_input_tokens"`
+	Output        int `json:"output_tokens"`
 }
 
 type streamMessage struct {
@@ -201,9 +225,32 @@ func (p streamPiece) events() []Event {
 		return []Event{{Kind: EventRestarted}}
 	case p.Type == "content_block_delta" && p.Delta.Type == "text_delta" && p.Delta.Text != "":
 		return []Event{{Kind: EventGrew, Text: p.Delta.Text}}
+	case p.Type == "message_delta":
+		return p.Usage.events()
 	default:
 		return nil
 	}
+}
+
+func (u streamUsage) events() []Event {
+	used := u.Input + u.CacheCreation + u.CacheRead + u.Output
+	if used <= 0 {
+		return nil
+	}
+	return []Event{{Kind: EventMeasured, Context: ContextUse{Used: used}}}
+}
+
+// events reads the answer to contextLine. An earlier Claude Code refuses that request,
+// and then the size stays unknown.
+func (r streamResponse) events() []Event {
+	var read struct {
+		TotalTokens int `json:"totalTokens"`
+		MaxTokens   int `json:"maxTokens"`
+	}
+	if r.RequestID != contextRequest || json.Unmarshal(r.Response, &read) != nil || read.MaxTokens <= 0 {
+		return nil
+	}
+	return []Event{{Kind: EventMeasured, Context: ContextUse{Used: read.TotalTokens, Window: read.MaxTokens}}}
 }
 
 // assistantEvents takes the message of a failed request for the failure, and not for

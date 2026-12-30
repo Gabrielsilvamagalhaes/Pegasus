@@ -337,3 +337,19 @@ func TestCloseEndsAStubbornProcess(t *testing.T) {
 		t.Errorf("Send() after Close(): error = %v", err)
 	}
 }
+
+func TestTheContextIsMeasuredAfterAnAnswerAndIsOfItsChat(t *testing.T) {
+	f := newFixture(t)
+	if got := f.chats.Current().Context; got != nil {
+		t.Errorf("context = %+v before the first answer", got)
+	}
+	f.ask(t, "hello")
+	isMeasured := func(now chat.Snapshot) bool { return now.Context != nil }
+	got := f.waitFor(t, "context", isMeasured)
+	if want := (chat.ContextUse{Used: chattest.ContextUsed, Window: chattest.ContextWindow}); *got.Context != want {
+		t.Errorf("context = %+v, want %+v", *got.Context, want)
+	}
+	if empty := f.chats.New(); empty.Context != nil {
+		t.Errorf("context = %+v in a new chat", empty.Context)
+	}
+}

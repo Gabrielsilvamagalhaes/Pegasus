@@ -124,6 +124,7 @@ async function onOpen(id: ChatId): Promise<void> {
       v-model:draft="store.draft"
       v-model:choice="store.choice"
       :turn="chat.turn"
+      :context="chat.context"
       :is-sending="isBusy"
       :options="options"
       :current="current"

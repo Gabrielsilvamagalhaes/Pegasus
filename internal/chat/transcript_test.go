@@ -215,3 +215,15 @@ func TestTranscriptOfAnEarlierChatHasNothingRunning(t *testing.T) {
 		t.Errorf("items = %+v", talk.items)
 	}
 }
+
+func TestTranscriptKnowsTheContextOnceItsWindowIsKnown(t *testing.T) {
+	talk := asked(t, Event{Kind: EventMeasured, Context: ContextUse{Used: 12000}})
+	if got := talk.contextUse(); got != nil {
+		t.Errorf("context = %+v before the window is known", got)
+	}
+	talk.take(Event{Kind: EventMeasured, Context: ContextUse{Used: 12500, Window: 200000}})
+	talk.take(Event{Kind: EventMeasured, Context: ContextUse{Used: 14000}})
+	if got := talk.contextUse(); got == nil || *got != (ContextUse{Used: 14000, Window: 200000}) {
+		t.Errorf("context = %+v, want the new size in the same window", got)
+	}
+}
