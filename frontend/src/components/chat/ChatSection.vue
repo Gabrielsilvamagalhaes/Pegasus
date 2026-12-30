@@ -3,6 +3,8 @@ import { inject } from 'vue'
 import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { chatServiceKey } from '../../services/chat/chatService'
+import { agentsBarStorageKey } from '../../services/chatagents/agentsBarStorage'
+import { chatAgentsServiceKey } from '../../services/chatagents/chatAgentsService'
 import { claudeCodeServiceKey } from '../../services/claudecode/claudeCodeService'
 import { policyServiceKey } from '../../services/policy/policyService'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
@@ -17,6 +19,8 @@ const approvals = inject(approvalServiceKey, null)
 const access = inject(agentAccessServiceKey, null)
 const clipboard = inject(terminalClipboardKey, null)
 const policies = inject(policyServiceKey, null)
+const agents = inject(chatAgentsServiceKey, null)
+const agentsBar = inject(agentsBarStorageKey, null)
 const panel = useChatPanelStore()
 </script>
 
@@ -29,6 +33,8 @@ const panel = useChatPanelStore()
       :approvals="approvals"
       :access="access"
       :policies="policies"
+      :agents="agents"
+      :agents-bar="agentsBar"
       :clipboard="clipboard"
     />
   </ChatFrame>

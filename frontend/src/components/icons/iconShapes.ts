@@ -5,6 +5,9 @@
  * @example <WindowIcon name="search" />
  */
 export const iconShapes = {
+  agentRows: 'M4 7h16M4 12h16M4 17h10',
+  agents:
+    'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M3 20c0-3.500 2.500-6 6-6s6 2.500 6 6M16 4.500a3.500 3.500 0 0 1 0 6M18 14.500c2 .8 3 2.800 3 5.500',
   archive:
     'M7 3.500h7l4.5 4.500v12.500H7zM14 3.500V8h4.500M10.5 6.500v1M10.5 9.500v1M10.5 12.500v1',
   back: 'M19 12H5M11 6l-6 6 6 6',
@@ -39,6 +42,8 @@ export const iconShapes = {
   image:
     'M5.500 5h13a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM4 16.500l5-5 4 4 2.500-2.500 4.500 4.500M15.500 9h.01',
   leave: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9.5',
+  letterIn: 'M17 7 7 17M15 17H7V9',
+  letterOut: 'M7 17 17 7M9 7h8v8',
   link: 'M9 15 16.5 7.500M10.5 7.500h6v6',
   log: 'M5 6h14M5 12h14M5 18h8',
   maximise: 'M6 6h12v12H6z',

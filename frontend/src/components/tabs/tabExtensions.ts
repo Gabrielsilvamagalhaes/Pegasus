@@ -3,6 +3,7 @@ import type { SessionTab } from '../../types/tabs/tab'
 import AgentTabMark from '../agenttab/AgentTabMark.vue'
 import ApprovalLayer from '../approval/ApprovalLayer.vue'
 import ApprovalMark from '../approval/ApprovalMark.vue'
+import AgentNameMark from '../chatagents/AgentNameMark.vue'
 import CommandStatusMark from '../commandstatus/CommandStatusMark.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
@@ -23,6 +24,7 @@ export type TabExtension = Component<{ tab: SessionTab }>
 export const tabDecorationEntries: readonly TabExtension[] = [
   DisconnectedMark,
   AgentTabMark,
+  AgentNameMark,
   ApprovalMark,
   CommandStatusMark,
 ]

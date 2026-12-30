@@ -49,6 +49,7 @@ func (a *AgentSessions) Connect(owner OwnerID) {
 //
 //	agentSessions.Release(owner)
 func (a *AgentSessions) Release(owner OwnerID) {
+	a.NoteChatTab(owner, "")
 	a.leaveToUser(a.disown(owner))
 }
 

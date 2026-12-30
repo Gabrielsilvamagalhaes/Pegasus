@@ -18,11 +18,12 @@ type shareBook struct {
 	private map[ID]bool
 	// shown is the session on screen, see NoteShownTab.
 	shown ID
-	// ofChat is the session that the user chose in the chat, see NoteChatTab.
-	ofChat ID
+	// ofChat has the session that the user chose in the chat for each agent of it, see
+	// NoteChatTab.
+	ofChat map[OwnerID]ID
 }
 
-func newShareBook() shareBook { return shareBook{private: map[ID]bool{}} }
+func newShareBook() shareBook { return shareBook{private: map[ID]bool{}, ofChat: map[OwnerID]ID{}} }
 
 func (b *shareBook) isPrivate(entry Entry) bool {
 	if isPrivate, isChosen := b.private[entry.SessionID]; isChosen {

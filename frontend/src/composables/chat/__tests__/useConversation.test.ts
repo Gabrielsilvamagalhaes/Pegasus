@@ -77,4 +77,61 @@ describe('useConversation', () => {
     await stop()
     expect(service.calls).toEqual(['open old', 'startNew', 'remove old', 'stop'])
   })
+
+  it('leaves out what another agent writes', async () => {
+    const service = new FakeChatService()
+    const { chat } = follow(service)
+    await flushPromises()
+    for (const listener of service.listeners) {
+      listener({ ...service.chat, agent: 2, revision: 9, growth: null, items: [chatItem()] })
+    }
+    await flushPromises()
+    expect(chat.value).toMatchObject({ agent: 1, revision: 1, items: [] })
+  })
+
+  it('goes to the chat of another agent, whose revisions are lower', async () => {
+    const service = new FakeChatService(chatSnapshot({ revision: 8 }))
+    const { chat, goTo } = follow(service)
+    await flushPromises()
+    const other = chatSnapshot({ agent: 2, revision: 1 })
+    service.chat = { ...other, revision: 2, title: 'What came while it was on its way' }
+    expect(await goTo(async () => other)).toBe(true)
+    await flushPromises()
+    expect(chat.value).toMatchObject({ agent: 2, revision: 2 })
+  })
+
+  it('stays with the last agent the user went to, whichever answers first', async () => {
+    const service = new FakeChatService()
+    const { chat, goTo } = follow(service)
+    await flushPromises()
+    let answer = () => {}
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    const first = goTo(async () => {
+      await slow
+      return chatSnapshot({ agent: 2 })
+    })
+    service.chat = chatSnapshot({ agent: 3 })
+    await goTo(async () => service.chat)
+    answer()
+    await first
+    expect(chat.value?.agent).toBe(3)
+  })
+
+  it('asks again when the user went elsewhere while the chat was on its way', async () => {
+    const service = new FakeChatService()
+    const old = service.chat
+    let answer = () => {}
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    service.current = async () => {
+      service.current = async () => service.chat
+      await slow
+      return old
+    }
+    const { chat, goTo } = follow(service)
+    service.chat = chatSnapshot({ agent: 2 })
+    await goTo(async () => service.chat)
+    answer()
+    await flushPromises()
+    expect(chat.value?.agent).toBe(2)
+  })
 })

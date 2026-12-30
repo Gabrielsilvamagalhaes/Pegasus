@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, toRef, useTemplateRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAllowedHosts } from '../../composables/agentaccess/useAllowedHosts'
 import { useChatApprovals } from '../../composables/chat/useChatApprovals'
 import { useChatPlace } from '../../composables/chat/useChatPlace'
 import { useChatReadiness } from '../../composables/chat/useChatReadiness'
+import { useAgentsBar } from '../../composables/chatagents/useAgentsBar'
+import { useAgentTeam } from '../../composables/chatagents/useAgentTeam'
 import { useFailureText } from '../../composables/useFailureText'
 import type { AgentAccessService } from '../../services/agentaccess/agentAccessService'
 import type { ApprovalService } from '../../services/approval/approvalService'
 import type { ChatService } from '../../services/chat/chatService'
+import type { AgentsBarStorage } from '../../services/chatagents/agentsBarStorage'
+import type { ChatAgentsService } from '../../services/chatagents/chatAgentsService'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { PolicyService } from '../../services/policy/policyService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
@@ -15,6 +20,10 @@ import { useChatStore } from '../../stores/chat/useChatStore'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import type { ChatId } from '../../types/chat/chat'
+import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
+import AgentsBar from '../chatagents/AgentsBar.vue'
+import AgentsBarButtons from '../chatagents/AgentsBarButtons.vue'
+import CloseAgentDialog from '../chatagents/CloseAgentDialog.vue'
 import ChatComposer from './ChatComposer.vue'
 import ChatHeader from './ChatHeader.vue'
 import ChatMessages from './ChatMessages.vue'
@@ -28,9 +37,13 @@ const props = defineProps<{
   approvals: ApprovalService
   access: AgentAccessService
   policies: PolicyService | null
+  agents: ChatAgentsService | null
+  /** Without it the bar of the agents looks as usual each time. */
+  agentsBar: AgentsBarStorage | null
   clipboard: TerminalClipboard
 }>()
 
+const { t } = useI18n()
 const textOf = useFailureText()
 const panel = useChatPanelStore()
 const store = useChatStore()
@@ -41,6 +54,9 @@ const { registration } = claudeCode
 const place = useChatPlace(toRef(store, 'choice'), useAllowedHosts(props.access))
 const { options, current } = place
 const requests = useChatApprovals(props.approvals, chat)
+const agentTeam = useAgentTeam(props.agents, conversation, props.approvals)
+const { team, closing } = agentTeam
+const { bar, toggle: toggleBar, chooseLook } = useAgentsBar(props.agentsBar)
 const messages = useTemplateRef<InstanceType<typeof ChatMessages>>('messages')
 const isListOpen = ref(false)
 
@@ -65,17 +81,27 @@ async function send(text: string): Promise<boolean> {
 }
 async function onSend(): Promise<void> {
   const text = store.draft
-  // What was typed since then stays, and so does everything when nothing was sent.
-  if ((await send(text)) && store.draft === text) store.draft = ''
+  const agent = chat.value?.agent
+  if ((await send(text)) && agent) store.clearDraft(agent, text)
 }
 function onRetry(): void {
-  const asked = chat.value?.items.findLast(({ kind }) => kind === 'user')
-  if (asked) void send(asked.text)
+  const asked = chat.value?.items.findLast(({ kind }) => kind === 'user' || kind === 'from_agent')
+  // What another agent asked must not come again as if the user had.
+  if (asked) void send(asked.kind === 'user' ? asked.text : t('chatagents.retry'))
 }
 function onStartNew(): void {
   isListOpen.value = false
   panel.isFieldWanted = true
   void conversation.startNew()
+}
+function onOpenAgent(): void {
+  isListOpen.value = false
+  panel.isFieldWanted = true
+  void agentTeam.open()
+}
+function onSelectAgent(number: ChatAgentNumber): void {
+  isListOpen.value = false
+  void agentTeam.select(number)
 }
 async function onOpen(id: ChatId): Promise<void> {
   if (!(await conversation.open(id))) return
@@ -92,6 +118,28 @@ async function onOpen(id: ChatId): Promise<void> {
     @toggle-list="isListOpen = !isListOpen"
     @start-new="onStartNew"
     @close="panel.isOpen = false"
+  >
+    <AgentsBarButtons
+      v-if="team"
+      :team="team"
+      :bar="bar"
+      @toggle="toggleBar"
+      @choose-look="chooseLook"
+    />
+  </ChatHeader>
+  <AgentsBar
+    v-if="team && bar.isShown"
+    :team="team"
+    :look="bar.look"
+    @open="onOpenAgent"
+    @select="onSelectAgent"
+    @close="agentTeam.close"
+  />
+  <CloseAgentDialog
+    v-if="closing"
+    :name="closing.name"
+    @keep="agentTeam.keep"
+    @confirm="agentTeam.confirmClose"
   />
   <EarlierChats
     v-if="isListOpen"
@@ -111,14 +159,19 @@ async function onOpen(id: ChatId): Promise<void> {
     @check="check"
   />
   <template v-else-if="chat">
+    <!-- Keyed: each agent has its own end to stay at, and its own answers to read out. -->
     <ChatMessages
       ref="messages"
+      :key="chat.agent"
       :chat="chat"
       :requests="requests"
       :can-retry="!current?.obstacle"
+      :team="team"
       :clipboard="clipboard"
       @retry="onRetry"
       @start-new="onStartNew"
+      @select-agent="onSelectAgent"
+      @go-on="agentTeam.letGoOn"
     />
     <ChatComposer
       v-model:draft="store.draft"
@@ -129,6 +182,7 @@ async function onOpen(id: ChatId): Promise<void> {
       :options="options"
       :current="current"
       :failure-text="failureText"
+      :placeholder="team?.front ? t('chatagents.placeholder', { name: team.front.name }) : ''"
       :read-skills="() => service.skills()"
       @send="onSend"
       @stop="conversation.stop"

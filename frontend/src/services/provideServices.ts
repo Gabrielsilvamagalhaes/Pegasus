@@ -5,6 +5,7 @@ import * as agentChangesBindings from '../../bindings/github.com/Gabrielsilvamag
 import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
+import * as chatAgentsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatagentsservice'
 import * as chatBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as commandHistoryBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandhistoryservice'
@@ -44,6 +45,9 @@ import { auditServiceKey } from './audit/auditService'
 import { createWailsAuditService } from './audit/wailsAuditService'
 import { chatServiceKey } from './chat/chatService'
 import { createWailsChatService } from './chat/wailsChatService'
+import { agentsBarStorageKey, createLocalAgentsBarStorage } from './chatagents/agentsBarStorage'
+import { chatAgentsServiceKey } from './chatagents/chatAgentsService'
+import { createWailsChatAgentsService } from './chatagents/wailsChatAgentsService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { commandHistoryServiceKey } from './commandhistory/commandHistoryService'
@@ -161,6 +165,8 @@ export function provideServices(app: App): void {
   app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))
   app.provide(linkOpenerKey, createWailsLinkOpener(Browser))
   app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))
+  app.provide(chatAgentsServiceKey, createWailsChatAgentsService(chatAgentsBindings, Events))
+  app.provide(agentsBarStorageKey, createLocalAgentsBarStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))
   app.provide(agentChangesServiceKey, createWailsAgentChangesService(agentChangesBindings, Events))

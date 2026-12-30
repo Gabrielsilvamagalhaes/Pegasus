@@ -1,6 +1,6 @@
 {
   "approval": {
-    "title": "The agent wants to run this command as root",
+    "title": "{agent} wants to run this command as root",
     "effect": "It names sudo or a program like it, so it can run with the rights of another user, usually root, and change anything on the host. Pegasus asks about it every time, whatever the policy of the host allows.",
     "password": "If sudo asks for the password, Pegasus types the one you saved for this host, or you type it in the terminal. The agent never gets it.",
     "typedByUser": "If sudo asks for the password, you type it in the terminal, even if one is saved for this host. The agent never gets it.",

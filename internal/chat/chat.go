@@ -31,6 +31,11 @@ const (
 	KindCommand ItemKind = "command"
 	// KindTool is a call of any other tool of Pegasus.
 	KindTool ItemKind = "tool"
+	// KindToAgent is a message to another agent of the chat, whose number is in Tool.
+	KindToAgent ItemKind = "to_agent"
+	// KindFromAgent is a message of another agent, whose number is in Tool, or of
+	// Pegasus itself, with no number.
+	KindFromAgent ItemKind = "from_agent"
 )
 
 // ItemState is how far an item is.
@@ -69,7 +74,8 @@ type Item struct {
 	// transfer.
 	Text string `json:"text"`
 	// Tool is the name of the tool, without the one of the server. For what the user
-	// said it is the skill they chose, or empty.
+	// said it is the skill they chose, or empty, and for KindToAgent and KindFromAgent
+	// the number of the other agent.
 	Tool string `json:"tool"`
 	// SessionID is the terminal the call was for, or empty.
 	SessionID session.ID `json:"sessionId"`
@@ -139,12 +145,14 @@ type ContextUse struct {
 type Snapshot struct {
 	// Revision grows with every change, so that one that was on its way when this was
 	// read is told from a newer one.
-	Revision int64    `json:"revision"`
-	ID       ID       `json:"id"`
-	Title    string   `json:"title"`
-	Turn     Turn     `json:"turn"`
-	Failure  *Failure `json:"failure"`
-	Items    []Item   `json:"items"`
+	Revision int64 `json:"revision"`
+	// Agent is whose chat it is.
+	Agent   AgentNumber `json:"agent"`
+	ID      ID          `json:"id"`
+	Title   string      `json:"title"`
+	Turn    Turn        `json:"turn"`
+	Failure *Failure    `json:"failure"`
+	Items   []Item      `json:"items"`
 	// Context is nil until the first answer since the chat was opened.
 	Context *ContextUse `json:"context"`
 	// SessionID is the terminal the user chose for the answer that is given now, and

@@ -45,7 +45,8 @@ func newChatFixture(t *testing.T) *chatFixture {
 		block: &FakeAgentBlock{}, hosts: &FakeChatHosts{Allowed: []host.Host{{ID: "h1", Details: host.Details{Name: "web-1"}}}},
 		store: &chattest.FakeStore{}, programs: chattest.NewPrograms(t), changes: make(chan struct{}, 1),
 	}
-	chats := chat.NewConversations(f.programs, f.store, t.TempDir())
+	folder := t.TempDir()
+	chats := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(f.programs, f.store, folder) }, nil)
 	chats.OnChanged(func(chat.Change) {
 		select {
 		case f.changes <- struct{}{}:

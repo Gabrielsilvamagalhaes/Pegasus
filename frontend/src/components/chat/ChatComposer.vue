@@ -26,6 +26,7 @@ const props = defineProps<{
   /** Why the last message was not sent, or empty. */
   failureText: string
   readSkills: () => Promise<readonly ChatSkill[]>
+  placeholder?: string
 }>()
 const emit = defineEmits<{ send: []; stop: [] }>()
 /** What else is chosen for the next message, beside its tab. */
@@ -100,8 +101,8 @@ const roundButton = computed(() =>
         v-model="draft"
         name="chat-message"
         rows="2"
-        :placeholder="t('chat.placeholder')"
-        :aria-label="t('chat.field')"
+        :placeholder="placeholder || t('chat.placeholder')"
+        :aria-label="placeholder || t('chat.field')"
         :aria-describedby="note ? noteId : undefined"
         aria-autocomplete="list"
         :aria-controls="isChoosingSkill ? skillsId : undefined"

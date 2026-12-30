@@ -2,13 +2,21 @@
 import { computed } from 'vue'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { ChatItem } from '../../types/chat/chat'
+import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
+import AgentLetter from '../chatagents/AgentLetter.vue'
 import ChatCommandRow from './ChatCommandRow.vue'
 import ChatToolLine from './ChatToolLine.vue'
 import MarkdownText from './MarkdownText.vue'
 
 /** One line of the chat, whatever it is. */
-const props = defineProps<{ item: ChatItem; canShow: boolean; clipboard: TerminalClipboard }>()
-const emit = defineEmits<{ show: [] }>()
+const props = defineProps<{
+  item: ChatItem
+  canShow: boolean
+  /** The agents whose chat a message between agents can open. */
+  openAgents: readonly ChatAgentNumber[]
+  clipboard: TerminalClipboard
+}>()
+const emit = defineEmits<{ show: []; selectAgent: [number: ChatAgentNumber] }>()
 
 /** What the user said, with the skill it begins with apart. */
 const said = computed(() => {
@@ -30,6 +38,12 @@ const said = computed(() => {
     :item="item"
     :can-show="canShow"
     @show="emit('show')"
+  />
+  <AgentLetter
+    v-else-if="item.kind === 'to_agent' || item.kind === 'from_agent'"
+    :item="item"
+    :open-agents="openAgents"
+    @select="emit('selectAgent', $event)"
   />
   <ChatToolLine v-else :item="item" />
 </template>

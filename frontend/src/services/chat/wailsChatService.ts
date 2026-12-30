@@ -64,7 +64,12 @@ function readFailure(sent: SentChatSnapshot['failure']): ChatFailure | null {
   return sent && { kind: known(chatFailureKinds, sent.kind, 'other'), detail: sent.detail }
 }
 
-function readSnapshot<Sent extends SentChatSnapshot>(sent: Sent) {
+/**
+ * Reads a chat as the backend sends it.
+ *
+ * @example readChatSnapshot(await bindings.CurrentChat())
+ */
+export function readChatSnapshot<Sent extends SentChatSnapshot>(sent: Sent) {
   return {
     ...sent,
     turn: known(chatTurns, sent.turn, 'idle'),
@@ -87,15 +92,16 @@ export function createWailsChatService(
   events: ChatEventSource,
 ): ChatService {
   return {
-    current: async () => readSnapshot(await bindings.CurrentChat()),
-    onChanged: (listener) => events.On('chat:changed', ({ data }) => listener(readSnapshot(data))),
+    current: async () => readChatSnapshot(await bindings.CurrentChat()),
+    onChanged: (listener) =>
+      events.On('chat:changed', ({ data }) => listener(readChatSnapshot(data))),
     signIn: async () => readSignIn(await bindings.ChatSignIn()),
     skills: async () => (await bindings.ChatSkills()) ?? [],
     send: async (message) => bindings.SendChatMessage(message),
     stop: async () => bindings.StopChatAnswer(),
-    startNew: async () => readSnapshot(await bindings.StartNewChat()),
+    startNew: async () => readChatSnapshot(await bindings.StartNewChat()),
     earlier: async () => (await bindings.EarlierChats()) ?? [],
-    open: async (id) => readSnapshot(await bindings.OpenEarlierChat(id)),
-    remove: async (id) => readSnapshot(await bindings.DeleteChat(id)),
+    open: async (id) => readChatSnapshot(await bindings.OpenEarlierChat(id)),
+    remove: async (id) => readChatSnapshot(await bindings.DeleteChat(id)),
   }
 }

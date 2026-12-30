@@ -181,13 +181,30 @@ func TestTwoCallsAtOnceGiveOneTab(t *testing.T) {
 func TestTheTabChosenInTheChatGoesBeforeTheOneOnScreen(t *testing.T) {
 	desk := tabDesk(t, echoing)
 	chosen, onScreen := desk.id, desk.openTab(t)
-	desk.NoteChatTab(chosen)
+	desk.NoteChatTab("", chosen)
 	desk.NoteShownTab(onScreen)
 	if got := desk.openFor(t, commandOwner); got != chosen {
 		t.Errorf("Open() = %q, want the tab chosen in the chat", got)
 	}
-	desk.NoteChatTab("")
+	desk.NoteChatTab("", "")
 	if got := desk.openFor(t, otherOwner); got != onScreen {
 		t.Errorf("Open() = %q, want the tab on screen", got)
+	}
+}
+
+func TestEachAgentOfTheChatGetsTheTabChosenForIt(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	first, second := desk.id, desk.openTab(t)
+	desk.NoteShownTab(second)
+	desk.NoteChatTab(commandOwner, first)
+	desk.NoteChatTab(otherOwner, second)
+	if got := desk.openFor(t, commandOwner); got != first {
+		t.Errorf("Open() = %q, want the tab chosen for this agent, %q", got, first)
+	}
+	if got := desk.openFor(t, otherOwner); got != second {
+		t.Errorf("Open() = %q, want the tab chosen for the other agent, %q", got, second)
+	}
+	if owned := desk.OwnedIDs(otherOwner); len(owned) != 1 || owned[0] != second {
+		t.Errorf("OwnedIDs() = %v, want %q alone", owned, second)
 	}
 }

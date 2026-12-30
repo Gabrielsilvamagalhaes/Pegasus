@@ -19,6 +19,11 @@ export interface Conversation {
   open(id: ChatId): Promise<boolean>
   /** Says whether the chat is deleted. */
   remove(id: ChatId): Promise<boolean>
+  /**
+   * Shows the chat that a call brings to the front, such as the one of another agent. The
+   * last call counts, whichever answers first.
+   */
+  goTo(call: () => Promise<ChatSnapshot>): Promise<boolean>
 }
 
 /** Follows the chat of the backend, whatever order its answers and changes come in. */
@@ -26,6 +31,8 @@ function useFollowedChat(service: ChatService) {
   const chat = shallowRef<ChatSnapshot | null>(null)
   const queue = createChatChangeQueue()
   let isLoading = false
+  /** Counts what the user went to, which makes a chat asked for before that an old one. */
+  let visits = 0
 
   function settle(): void {
     if (!chat.value) return
@@ -34,18 +41,29 @@ function useFollowedChat(service: ChatService) {
     if (next.isMissing) void load()
   }
   function show(snapshot: ChatSnapshot): void {
-    if (!chat.value || snapshot.revision >= chat.value.revision) chat.value = snapshot
+    const { agent, revision } = chat.value ?? {}
+    if (snapshot.agent !== agent || snapshot.revision >= (revision ?? 0)) chat.value = snapshot
     settle()
+  }
+  /** Shows a chat the user went to. */
+  function visit(snapshot: ChatSnapshot): void {
+    visits += 1
+    const isOtherAgent = snapshot.agent !== chat.value?.agent
+    show(snapshot)
+    // What changed in it while it was on its way was not kept.
+    if (isOtherAgent) void load()
   }
   async function load(): Promise<void> {
     if (isLoading) return
     isLoading = true
+    const visit = visits
     const loaded = await service.current().catch((error: unknown) => {
       console.info(JSON.stringify({ event: 'chat_unread', reason: String(error) }))
       return null
     })
     isLoading = false
-    if (loaded) show(loaded)
+    if (visit !== visits) void load()
+    else if (loaded) show(loaded)
   }
 
   onScopeDispose(
@@ -55,7 +73,7 @@ function useFollowedChat(service: ChatService) {
     }),
   )
   void load()
-  return { chat, show }
+  return { chat, visit }
 }
 
 /**
@@ -65,9 +83,10 @@ function useFollowedChat(service: ChatService) {
  * @example const { chat, send, stop } = useConversation(service)
  */
 export function useConversation(service: ChatService): Conversation {
-  const { chat, show } = useFollowedChat(service)
+  const { chat, visit } = useFollowedChat(service)
   const failure = shallowRef<CallFailure | null>(null)
   const isBusy = ref(false)
+  let lastCall = 0
 
   async function attempt(call: () => Promise<void>): Promise<boolean> {
     failure.value = null
@@ -86,6 +105,14 @@ export function useConversation(service: ChatService): Conversation {
     isBusy.value = false
     return isDone
   }
+  function goTo(call: () => Promise<ChatSnapshot>): Promise<boolean> {
+    lastCall += 1
+    const own = lastCall
+    return attempt(async () => {
+      const snapshot = await call()
+      if (own === lastCall) visit(snapshot)
+    })
+  }
 
   return {
     chat,
@@ -93,8 +120,9 @@ export function useConversation(service: ChatService): Conversation {
     isBusy,
     send: (message) => exclusively(() => service.send(message)),
     stop: async () => void (await attempt(() => service.stop())),
-    startNew: async () => void (await exclusively(async () => show(await service.startNew()))),
-    open: (id) => exclusively(async () => show(await service.open(id))),
-    remove: (id) => exclusively(async () => show(await service.remove(id))),
+    startNew: async () => void (await exclusively(async () => visit(await service.startNew()))),
+    open: (id) => exclusively(async () => visit(await service.open(id))),
+    remove: (id) => exclusively(async () => visit(await service.remove(id))),
+    goTo,
   }
 }

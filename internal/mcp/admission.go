@@ -60,10 +60,10 @@ func acceptPatiently(ctx context.Context, listener net.Listener) (net.Conn, erro
 
 // admit serves the agent when there is room. Otherwise it says so, and when
 // even too many are being told, it hangs up.
-func (s *Server) admit(ctx context.Context, connection net.Conn) {
+func (s *Server) admit(ctx context.Context, connection net.Conn, door Door) {
 	if s.seats.take() {
 		defer s.seats.free()
-		s.serveClient(ctx, connection)
+		s.serveClient(ctx, connection, door)
 		return
 	}
 	defer func() { _ = connection.Close() }()

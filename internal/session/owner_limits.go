@@ -1,6 +1,9 @@
 package session
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // Limits of one client, beside those of all clients together. They keep one that
 // asks for a lot from leaving nothing to the others: two sessions, and so the two
@@ -63,6 +66,22 @@ func (a *AgentSessions) OwnedCounts() map[OwnerID]int {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	return a.countOwned()
+}
+
+// OwnedIDs returns the live sessions of one client.
+//
+//	sessions := agentSessions.OwnedIDs(owner)
+func (a *AgentSessions) OwnedIDs(owner OwnerID) []ID {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	owned := []ID{}
+	for id := range a.owners {
+		if _, isRunning := a.registry.runningEntry(id); isRunning && a.isOwnedBy(owner, id) {
+			owned = append(owned, id)
+		}
+	}
+	slices.Sort(owned)
+	return owned
 }
 
 // countOwned runs under the mutex.

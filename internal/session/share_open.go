@@ -19,7 +19,7 @@ import (
 // control, and the approval of the first command lets the agent in, unless
 // WithFreeTabsOnly passes such a tab over.
 func (a *AgentSessions) openInTabOfUser(ctx context.Context, owner OwnerID, id host.ID) (opened ID, isOpened bool) {
-	for _, tab := range a.tabsOfUser(id) {
+	for _, tab := range a.tabsOfUser(owner, id) {
 		if wantsFreeTab(ctx) && a.isBusy(tab) {
 			slog.Info("busy_tab_not_shared", "session_id", tab, "host_id", id)
 			continue
@@ -64,8 +64,8 @@ func (a *AgentSessions) isBusy(id ID) bool {
 	return live.terminal.handBackBlock() != NotBlocked
 }
 
-// tabsOfUser returns what openInTabOfUser tries, in that order.
-func (a *AgentSessions) tabsOfUser(id host.ID) []ID {
+// tabsOfUser returns what openInTabOfUser tries for a client, in that order.
+func (a *AgentSessions) tabsOfUser(owner OwnerID, id host.ID) []ID {
 	tabs := []ID{}
 	for _, entry := range slices.Backward(a.registry.List()) {
 		if entry.HostID == id && entry.Opener == OpenerUser {
@@ -73,7 +73,7 @@ func (a *AgentSessions) tabsOfUser(id host.ID) []ID {
 		}
 	}
 	a.mutex.Lock()
-	preferred := []ID{a.sharing.shown, a.sharing.ofChat}
+	preferred := []ID{a.sharing.shown, a.sharing.ofChat[""], a.sharing.ofChat[owner]}
 	a.mutex.Unlock()
 	for _, first := range preferred {
 		if index := slices.Index(tabs, first); index > 0 {
@@ -97,11 +97,18 @@ func (a *AgentSessions) NoteShownTab(id ID) {
 // or that there is none with an empty ID. It goes before the one on screen: the user may
 // look elsewhere before the agent of the chat opens its session.
 //
-//	agentSessions.NoteChatTab(id)
-func (a *AgentSessions) NoteChatTab(id ID) {
+// owner is the agent it was chosen for when the chat has several, and empty for the only
+// one, which is not told from other clients.
+//
+//	agentSessions.NoteChatTab("", id)
+func (a *AgentSessions) NoteChatTab(owner OwnerID, id ID) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
-	a.sharing.ofChat = id
+	if id == "" {
+		delete(a.sharing.ofChat, owner)
+		return
+	}
+	a.sharing.ofChat[owner] = id
 }
 
 // TabAccess is whether agents can use a tab of the user.

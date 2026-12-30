@@ -29,7 +29,7 @@ export interface ChatChangeQueue {
 
 /**
  * Puts the changes in the order of their revisions: each came from the backend on its
- * own, and some while the chat itself was on its way.
+ * own, and some while the chat itself was on its way. Those of other agents are left out.
  *
  * @example const queue = createChatChangeQueue(); queue.add(change); queue.applyTo(chat)
  */
@@ -42,6 +42,8 @@ export function createChatChangeQueue(): ChatChangeQueue {
     applyTo: (start) => {
       let chat = start
       waiting = waiting.filter((change) => {
+        // Of an agent that is not in front. Its chat is read again once it is.
+        if (change.agent !== start.agent) return false
         if (change.revision > chat.revision + 1) return true
         if (change.revision > chat.revision) chat = withChange(chat, change)
         return false

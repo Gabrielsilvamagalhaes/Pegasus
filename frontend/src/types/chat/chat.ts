@@ -1,3 +1,4 @@
+import type { ChatAgentNumber } from '../chatagents/chatAgent'
 import type { HostId } from '../hosts/host'
 import type { TerminalSessionId } from '../terminal/terminal'
 
@@ -5,7 +6,7 @@ import type { TerminalSessionId } from '../terminal/terminal'
 export type ChatId = string
 
 /** What a line of a chat is. ItemKind in internal/chat. */
-export const chatItemKinds = ['user', 'agent', 'command', 'tool'] as const
+export const chatItemKinds = ['user', 'agent', 'command', 'tool', 'to_agent', 'from_agent'] as const
 export type ChatItemKind = (typeof chatItemKinds)[number]
 
 /** How far a line is. ItemState in internal/chat, which explains each. */
@@ -47,7 +48,11 @@ export interface ChatItem {
   state: ChatItemState
   /** What was said, the command, or the file of a transfer. */
   text: string
-  /** The name of the tool, such as `run_command`, or the skill a message of the user begins with. */
+  /**
+   * The name of the tool, such as `run_command`, or the skill a message of the user begins
+   * with. Of a message between agents, the number of the other one, or empty when Pegasus
+   * wrote it.
+   */
   tool: string
   /** The terminal it is about, or empty. */
   sessionId: TerminalSessionId
@@ -69,6 +74,8 @@ export interface ChatContextUse {
 
 /** The open chat. `revision` grows with every change. */
 export interface ChatSnapshot {
+  /** Whose chat it is. Each agent counts the revisions of its own. */
+  agent: ChatAgentNumber
   revision: number
   id: ChatId
   title: string

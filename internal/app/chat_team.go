@@ -1,0 +1,64 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+)
+
+// chatTeam is the mcp.AgentTeam of one agent of the chat. The two packages do not know
+// each other.
+type chatTeam struct{ colleague *chat.Colleague }
+
+// Others implements mcp.AgentTeam.
+func (c chatTeam) Others() []mcp.ListedAgent {
+	listed := []mcp.ListedAgent{}
+	for _, other := range c.colleague.Others() {
+		listed = append(listed, mcp.ListedAgent{Agent: int(other.Number), Work: other.Title, State: string(other.State)})
+	}
+	return listed
+}
+
+// What an agent reads after it wrote to another one.
+const (
+	messageSentText = "The answer begins a later turn of yours. Go on with your own part, or end your turn now."
+	messageHeldText = "The agents wrote to each other for long, so this waits until the user lets them go on. " +
+		"Tell the user in short how far you are and end your turn."
+	agentUnknownText = "No agent %d is open. Call list_agents, or do the work yourself: only the user can open an agent"
+	agentStoppedText = "The user stopped agent %d, which takes no work until they write to it. Do not work around that"
+	agentItselfText  = "That is your own number: write to another agent"
+	messageBlankText = "The message is empty: write what the agent has to do"
+	messageLongText  = "The message has more than %d bytes: shorten it, or put the text in a file on the server"
+)
+
+// Write implements mcp.AgentTeam.
+func (c chatTeam) Write(agent int, message string) (mcp.MessageAgentOutput, error) {
+	delivery, err := c.colleague.Write(chat.AgentNumber(agent), message)
+	switch {
+	case err != nil:
+		return mcp.MessageAgentOutput{}, refusedMessage(agent, err)
+	case delivery == chat.DeliveryHeld:
+		return mcp.MessageAgentOutput{Status: string(delivery), Notice: messageHeldText}, nil
+	default:
+		return mcp.MessageAgentOutput{Status: string(delivery), Notice: messageSentText}, nil
+	}
+}
+
+func refusedMessage(agent int, err error) error {
+	switch {
+	case errors.Is(err, chat.ErrUnknownAgent):
+		return &mcp.AgentError{Message: fmt.Sprintf(agentUnknownText, agent)}
+	case errors.Is(err, chat.ErrAgentStopped):
+		return &mcp.AgentError{Message: fmt.Sprintf(agentStoppedText, agent)}
+	case errors.Is(err, chat.ErrOwnMessage):
+		return &mcp.AgentError{Message: agentItselfText}
+	case errors.Is(err, chat.ErrEmptyMessage):
+		return &mcp.AgentError{Message: messageBlankText}
+	case errors.Is(err, chat.ErrMessageTooLong):
+		return &mcp.AgentError{Message: fmt.Sprintf(messageLongText, chat.MaxAgentMessageBytes)}
+	default:
+		return err
+	}
+}

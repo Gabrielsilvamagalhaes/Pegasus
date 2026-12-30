@@ -60,10 +60,12 @@ type dependencies struct {
 	sudo            *SudoService
 	clientNews      mcp.ClientObserver
 	updates         *UpdateService
-	chats           *chat.Conversations
-	files           *FilesService
-	keyDialog       keyFileDialog
-	hostIcons       *HostIconService
+	chats           *chat.Team
+	// chatAgents is who the agents of the chat are and whether there can be several.
+	chatAgents *ChatAgentsService
+	files      *FilesService
+	keyDialog  keyFileDialog
+	hostIcons  *HostIconService
 	// usedCommands is what the user ran on each host.
 	usedCommands *commandhistory.Repository
 	// agentHistory is what agents changed in files, and agentChanges shows and undoes it.
@@ -102,7 +104,7 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 
 // composeTrayPanel needs the sessions, the approvals, the panic gate and the chats.
 func composeTrayPanel(deps *dependencies, emit func(string, ...any) bool) {
-	deps.panic = NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)
+	deps.panic = NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.StopAll)
 	panel := &trayPanel{
 		sessions: deps.registry, requests: deps.approvals, agent: deps.panic, window: deps.closeGuard, emit: emit,
 	}
@@ -167,7 +169,7 @@ func composeAgentBridge(
 	deps.sudo = newSudoService(*deps, emit)
 	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
 	deps.agentServer = newAgentServer(*deps)
-	deps.chats = composeChats(database, deps.agentSessions, emit)
+	composeChats(deps, database, emit)
 }
 
 // boundServices lists every service the frontend can call.
@@ -188,7 +190,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
-		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.updates),
+		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
 		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.notifier),
 	}
@@ -236,6 +238,7 @@ func registerEvents() {
 // registerNews declares the events that carry nothing: something is to be read again.
 func registerNews() {
 	application.RegisterEvent[application.Void]("agentclients:changed")
+	application.RegisterEvent[application.Void](chatAgentsChanged)
 	application.RegisterEvent[application.Void](updateChanged)
 	application.RegisterEvent[application.Void](agentChangesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)

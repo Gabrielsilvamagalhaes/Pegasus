@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"runtime/debug"
+	"slices"
 	"sync"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -70,6 +71,35 @@ func (s *Server) Clients() []ConnectedClient { return s.clients.list() }
 //
 //	err := server.Serve(ctx, listener)
 func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
+	return s.ServeDoor(ctx, Door{Listener: listener})
+}
+
+// Door is a way in for clients that are told from all others by where they connect, and
+// not by anything they say. Their calls go through the same gates.
+//
+//	err := server.ServeDoor(ctx, mcp.Door{Listener: listener, Name: "agent-2", Tools: tools})
+type Door struct {
+	Listener net.Listener
+	// Name begins the ID of each client that comes through it, which the audit log has.
+	Name string
+	// Tools are for these clients alone, beside those of the Setup.
+	Tools []Tool
+	// Arrived hears of each client before its first call, and may be nil.
+	Arrived func(client ClientID)
+}
+
+func (d Door) newClientID() ClientID {
+	if d.Name == "" {
+		return ClientID(rand.Text())
+	}
+	return ClientID(d.Name + "-" + rand.Text())
+}
+
+// ServeDoor is Serve for the clients of one door.
+//
+//	err := server.ServeDoor(ctx, door)
+func (s *Server) ServeDoor(ctx context.Context, door Door) error {
+	listener := door.Listener
 	ctx, disconnectAll := context.WithCancel(ctx)
 	var serving sync.WaitGroup
 	defer serving.Wait()
@@ -84,20 +114,20 @@ func (s *Server) Serve(ctx context.Context, listener net.Listener) error {
 		if err != nil {
 			return fmt.Errorf("accept an agent connection: %w", err)
 		}
-		serving.Go(func() { s.admit(ctx, connection) })
+		serving.Go(func() { s.admit(ctx, connection, door) })
 	}
 }
 
 // serveClient runs one agent from connection to disconnection. Closing the
 // connection is what cancels the calls in progress: the SDK does not pass the
 // end of ctx on to them.
-func (s *Server) serveClient(ctx context.Context, connection net.Conn) {
+func (s *Server) serveClient(ctx context.Context, connection net.Conn, door Door) {
 	defer context.AfterFunc(ctx, func() { _ = connection.Close() })()
-	client := ClientID(rand.Text())
-	arriving := s.awaitArrival(client, func() { _ = connection.Close() })
+	client := door.newClientID()
+	arriving := s.awaitArrival(client, door, func() { _ = connection.Close() })
 	defer arriving.leave()
 	transport := &mcpsdk.IOTransport{Reader: connection, Writer: connection}
-	session, err := s.toolsFor(client, arriving).Connect(ctx, transport, nil)
+	session, err := s.toolsFor(client, door, arriving).Connect(ctx, transport, nil)
 	if err != nil {
 		slog.Error("agent_handshake_failed", "client_id", client, "error", err.Error())
 		_ = connection.Close()
@@ -109,13 +139,13 @@ func (s *Server) serveClient(ctx context.Context, connection net.Conn) {
 
 // toolsFor builds one SDK server per agent, so a tool call knows its client
 // from the connection it came through and not from anything the agent says.
-func (s *Server) toolsFor(client ClientID, arriving *arrival) *mcpsdk.Server {
+func (s *Server) toolsFor(client ClientID, door Door, arriving *arrival) *mcpsdk.Server {
 	sdk := mcpsdk.NewServer(
 		&mcpsdk.Implementation{Name: serverName, Version: serverVersion},
 		// Empty instead of nil, which would announce a logging capability.
 		&mcpsdk.ServerOptions{Capabilities: &mcpsdk.ServerCapabilities{}},
 	)
-	for _, tool := range s.setup.Tools {
+	for _, tool := range slices.Concat(s.setup.Tools, door.Tools) {
 		tool.install(sdk, client, s.dispatch)
 	}
 	sdk.AddReceivingMiddleware(arriving.noteHandshake, s.passRefusedCalls(client))

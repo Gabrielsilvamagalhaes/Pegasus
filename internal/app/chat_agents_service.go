@@ -1,0 +1,130 @@
+package app
+
+import (
+	"context"
+	"path/filepath"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
+)
+
+// chatAgentsChanged says that ChatAgents would answer something else. It has no data,
+// as "agentclients:changed".
+const chatAgentsChanged = "chat:agents-changed"
+
+// chatAgentSetting is the part of chat.SeveralSetting this service uses.
+type chatAgentSetting interface {
+	Set(ctx context.Context, isSeveral bool) error
+}
+
+// chatAgentTerminals tells in which terminals an agent of the chat works.
+type chatAgentTerminals interface {
+	sessionsOf(number chat.AgentNumber) []session.ID
+}
+
+// ChatAgentsService is the agents of the chat when the user has several, which is an
+// experiment and off by default.
+//
+//	service := NewChatAgentsService(team, setting, doors)
+type ChatAgentsService struct {
+	team      *chat.Team
+	setting   chatAgentSetting
+	terminals chatAgentTerminals
+}
+
+// NewChatAgentsService returns the service.
+//
+//	application.NewService(NewChatAgentsService(team, setting, doors))
+func NewChatAgentsService(team *chat.Team, setting chatAgentSetting, terminals chatAgentTerminals) *ChatAgentsService {
+	return &ChatAgentsService{team: team, setting: setting, terminals: terminals}
+}
+
+// chatAgentTabs is the part of session.AgentSessions that the agents of the chat need.
+type chatAgentTabs interface {
+	NoteChatTab(owner session.OwnerID, id session.ID)
+	OwnedIDs(owner session.OwnerID) []session.ID
+	ownershipNews
+}
+
+// composeChats builds the chats. Their processes run in a folder beside the database.
+func composeChats(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
+	folder, chats := filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "chat"), chat.NewRepository(database)
+	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, filepath.Dir(agentsocket.DefaultPath()))
+	team := chat.NewTeam(func() *chat.Conversations {
+		return chat.NewConversations(newClaudeCodeClient(), chats, folder)
+	}, doors)
+	tell := func() { emit(chatAgentsChanged) }
+	team.OnChanged(func(change chat.Change) {
+		doors.noteTab(change.Agent, change.SessionID)
+		emit(chatChanged, change)
+	})
+	team.OnAgentsChanged(tell)
+	followChatTerminals(deps.agentSessions, tell)
+	setting := chat.NewSeveralSetting(context.Background(), database, team)
+	deps.chats, deps.chatAgents = team, NewChatAgentsService(team, setting, doors)
+}
+
+// followChatTerminals tells when an agent may have got or lost a terminal.
+func followChatTerminals(tabs chatAgentTabs, tell func()) {
+	tabs.OnOwned(tell)
+	tabs.OnClosed(func(session.ClosedByAgent) { tell() })
+}
+
+// ChatAgents returns the agents of the chat with the terminals they work in. A
+// "chat:agents-changed" event follows every change but the end of a session by itself.
+//
+//	status := service.ChatAgents()
+func (c *ChatAgentsService) ChatAgents() chat.Status {
+	status := c.team.Status()
+	for index := range status.Agents {
+		status.Agents[index].Sessions = c.terminals.sessionsOf(status.Agents[index].Number)
+	}
+	return status
+}
+
+// SetSeveralChatAgents turns the experiment on or off. Off closes every agent but the
+// one in front.
+//
+//	err := service.SetSeveralChatAgents(ctx, true)
+func (c *ChatAgentsService) SetSeveralChatAgents(ctx context.Context, isSeveral bool) error {
+	return codeChatAgents(c.setting.Set(ctx, isSeveral))
+}
+
+// OpenChatAgent adds an agent, brings it to the front and returns its empty chat.
+//
+//	snapshot, err := service.OpenChatAgent()
+func (c *ChatAgentsService) OpenChatAgent() (chat.Snapshot, error) {
+	snapshot, err := c.team.OpenAgent()
+	return snapshot, codeChatAgents(err)
+}
+
+// SelectChatAgent brings an agent to the front and returns its chat.
+//
+//	snapshot, err := service.SelectChatAgent(2)
+func (c *ChatAgentsService) SelectChatAgent(number chat.AgentNumber) (chat.Snapshot, error) {
+	snapshot, err := c.team.SelectAgent(number)
+	return snapshot, codeChatAgents(err)
+}
+
+// CloseChatAgent ends an agent, after the user confirmed it when it works, and returns
+// the chat in front.
+//
+//	snapshot, err := service.CloseChatAgent(2)
+func (c *ChatAgentsService) CloseChatAgent(number chat.AgentNumber) (chat.Snapshot, error) {
+	snapshot, err := c.team.CloseAgent(number)
+	return snapshot, codeChatAgents(err)
+}
+
+// LetChatAgentsGoOn delivers what agents that were paused wrote to each other.
+//
+//	service.LetChatAgentsGoOn()
+func (c *ChatAgentsService) LetChatAgentsGoOn() { c.team.GoOn() }
+
+func codeChatAgents(err error) error {
+	if err == nil {
+		return nil
+	}
+	return codeError(err, chatFailureCode)
+}

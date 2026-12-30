@@ -131,3 +131,12 @@ garbage
 		t.Errorf("stdout = %q, %v; want %q", stdout.String(), err, want)
 	}
 }
+
+func TestTheRelayConnectsWhereItIsTold(t *testing.T) {
+	if got := socketOf([]string{"/run/user/7/pegasus/agent-2.sock"}); got != "/run/user/7/pegasus/agent-2.sock" {
+		t.Errorf("socketOf() = %q, want the argument", got)
+	}
+	if got := socketOf(nil); got != agentsocket.DefaultPath() {
+		t.Errorf("socketOf() = %q, want the socket of all agents", got)
+	}
+}

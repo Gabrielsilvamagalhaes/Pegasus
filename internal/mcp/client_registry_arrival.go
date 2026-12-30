@@ -40,9 +40,14 @@ type arrival struct {
 
 // awaitArrival calls hangUp when the agent takes too long. The caller owns the
 // arrival and ends it with leave.
-func (s *Server) awaitArrival(client ClientID, hangUp func()) *arrival {
+func (s *Server) awaitArrival(client ClientID, door Door, hangUp func()) *arrival {
 	arriving := &arrival{
-		connect:    func() { s.clientConnected(client) },
+		connect: func() {
+			s.clientConnected(client)
+			if door.Arrived != nil {
+				tellObserver(client, door.Arrived)
+			}
+		},
 		disconnect: func() { s.clientDisconnected(client) },
 		decided:    make(chan struct{}),
 	}

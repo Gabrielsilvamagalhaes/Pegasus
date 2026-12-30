@@ -9,6 +9,7 @@ import {
 } from '../wailsChatService'
 
 const sentChat: SentChatSnapshot = {
+  agent: 1,
   revision: 3,
   id: 'c1',
   title: 'Disk',

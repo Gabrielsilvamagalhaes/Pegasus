@@ -12,7 +12,10 @@ const (
 	serverName = "pegasus"
 	toolPrefix = "mcp__pegasus__"
 	runCommand = "run_command"
-	connected  = "connected"
+	// messageAgent is the tool of internal/mcp by which agents of the chat write to each
+	// other.
+	messageAgent = "message_agent"
+	connected    = "connected"
 )
 
 // transcript is what was said and done in a chat, and whose turn it is. It is pure:
@@ -54,15 +57,33 @@ func questionItem(text, skill string) Item {
 	return Item{Kind: KindUser, State: StateDone, Text: text, Tool: skill}
 }
 
-// ask begins a turn with the text of the user, and the skill it begins with.
-func (t *transcript) ask(text, skill string) {
-	t.add(questionItem(text, skill))
+// begin begins a turn with what the user or other agents wrote.
+func (t *transcript) begin(written []Item) {
+	for _, item := range written {
+		t.add(item)
+	}
 	t.turn, t.failure, t.refusal = TurnWorking, nil, nil
 }
 
 // isAnswered tells whether the agent ever said or did something.
 func (t *transcript) isAnswered() bool {
-	return slices.ContainsFunc(t.items, func(item Item) bool { return item.Kind != KindUser })
+	return slices.ContainsFunc(t.items, func(item Item) bool { return !item.beginsTurn() })
+}
+
+// beginsTurn tells what was written to the agent from what it said and did.
+func (i Item) beginsTurn() bool { return i.Kind == KindUser || i.Kind == KindFromAgent }
+
+// lastWords returns what the agent said last in the turn that ended, or nothing.
+func (t *transcript) lastWords() string {
+	for _, item := range slices.Backward(t.items) {
+		if item.beginsTurn() {
+			return ""
+		}
+		if item.Kind == KindAgent && item.Text != "" {
+			return item.Text
+		}
+	}
+	return ""
 }
 
 // take adds what one event says. It reports false when Claude Code can do something
@@ -206,10 +227,21 @@ func itemOf(call ToolCall) Item {
 		Kind: KindTool, State: StateRunning, Tool: strings.TrimPrefix(call.Tool, toolPrefix),
 		Text: visibleText(call.Input.RemotePath), SessionID: session.ID(call.Input.SessionID),
 	}
-	if item.Tool == runCommand {
+	switch item.Tool {
+	case runCommand:
 		item.Kind, item.Text = KindCommand, visibleText(call.Input.Command)
+	case messageAgent:
+		item.Kind, item.Text, item.Tool = KindToAgent, shortened(call.Input.Message), call.Input.Agent.String()
 	}
 	return item
+}
+
+// shortened keeps a message that the tool is going to refuse from filling the chat.
+func shortened(text string) string {
+	if len(text) <= MaxAgentMessageBytes {
+		return text
+	}
+	return strings.ToValidUTF8(text[:MaxAgentMessageBytes], "") + "…"
 }
 
 // visibleText writes out what would not be seen or would change how the rest looks.

@@ -150,7 +150,7 @@ func TestAHandshakeAtTheLastMomentIsDecidedOnce(t *testing.T) {
 	for range 200 {
 		clock, server, hungUp := newFakeClientClock(), NewServer(Setup{}), make(chan struct{}, 1)
 		server.setup.Clock = clock
-		arriving := server.awaitArrival("one", func() { hungUp <- struct{}{} })
+		arriving := server.awaitArrival("one", Door{}, func() { hungUp <- struct{}{} })
 		both := sync.WaitGroup{}
 		both.Go(func() { clock.Advance(handshakeLimit) })
 		isClient := arriving.arrive()
@@ -169,7 +169,7 @@ func TestAHandshakeAtTheLastMomentIsDecidedOnce(t *testing.T) {
 func TestAHandshakeAfterTheLimitMakesNoClient(t *testing.T) {
 	clock, observer, hungUp := newFakeClientClock(), newFakeClientObserver(), make(chan struct{}, 2)
 	server := NewServer(Setup{Clock: clock, Observers: []ClientObserver{observer}})
-	arriving := server.awaitArrival("late", func() { hungUp <- struct{}{} })
+	arriving := server.awaitArrival("late", Door{}, func() { hungUp <- struct{}{} })
 	clock.Advance(handshakeLimit)
 	receive(t, hungUp)
 	if arriving.arrive() || server.ClientCount() != 0 {
@@ -184,7 +184,7 @@ func TestAHandshakeAfterTheLimitMakesNoClient(t *testing.T) {
 func TestTheLimitAfterAHandshakeHangsUpOnNobody(t *testing.T) {
 	clock, server, hungUp := newFakeClientClock(), NewServer(Setup{}), make(chan struct{}, 1)
 	server.setup.Clock = clock
-	arriving := server.awaitArrival("early", func() { hungUp <- struct{}{} })
+	arriving := server.awaitArrival("early", Door{}, func() { hungUp <- struct{}{} })
 	if !arriving.arrive() {
 		t.Error("arrive() = false before the limit")
 	}
