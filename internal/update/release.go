@@ -13,7 +13,7 @@ const (
 	repository   = "Gabrielsilvamagalhaes/Pegasus"
 	architecture = "amd64"
 	digestPrefix = "sha256:"
-	// MaxPackageSize is far above the size of a real package, about 10 MB, and
+	// MaxPackageSize is far above the size of a real package, about 26 MB, and
 	// keeps a wrong answer from filling the disk.
 	//
 	//	if size > update.MaxPackageSize { return err }

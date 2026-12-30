@@ -943,7 +943,7 @@ The user can speak to the agent of the chat instead of typing (issue #92). Nothi
 computer, and nothing is sent that they did not see as text.
 
 - The engine is `whisper-cli` of whisper.cpp, a program of its own, built by `build/linux/whisper/build.sh`
-  from a pinned commit. It is in the package, about 8 MB compressed. A process for each phrase loads the
+  from a pinned commit. It is in the package, which it makes about 15 MB larger. A process for each phrase loads the
   model again, which is in the 2 seconds measured, and holds no memory between phrases. It also keeps a
   crash of a graphics driver out of Pegasus.
 - `speechmodel.Catalog` lists the models. Another one is another entry there. Each has a URL pinned to a

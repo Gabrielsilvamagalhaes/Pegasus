@@ -101,3 +101,7 @@ recommends:
 
 scripts:
   postinstall: "./build/linux/nfpm/scripts/postinstall.sh"
+
+# With the speech engine the package is 37 MB with gzip, and 26 with xz.
+deb:
+  compression: xz
