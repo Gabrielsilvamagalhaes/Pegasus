@@ -120,3 +120,14 @@ test('lets both painters go', () => {
   stage.dispose()
   expect([under.isDisposed, over.isDisposed]).toEqual([true, true])
 })
+
+test('a menu that fades when the drawing ends does not stay over the window', () => {
+  const { stage, ghost } = openStage()
+  const menu = placedElement(floating, place)
+  stage.draw(mood, 0.016)
+  menu.remove()
+  stage.draw(mood, 0.05)
+  expect(ghost.hidden).toBe(false)
+  stage.dispose()
+  expect(ghost.hidden).toBe(true)
+})
