@@ -48,6 +48,12 @@ const (
 	AskForkedSkill = "/apart"
 )
 
+// What the fake says of its context when it is asked.
+const (
+	ContextUsed   = 48000
+	ContextWindow = 200000
+)
+
 // Skills are those of the fake, beside a built-in command.
 //
 //	want := chattest.Skills

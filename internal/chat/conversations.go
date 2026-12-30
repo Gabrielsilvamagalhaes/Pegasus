@@ -106,7 +106,7 @@ func (c *Conversations) Current() Snapshot {
 func (c *Conversations) snapshotOf(t *talk) Snapshot {
 	snapshot := Snapshot{
 		Revision: c.revision, ID: t.summary.ID, Title: t.summary.Title,
-		Turn: t.transcript.turn, Failure: t.transcript.failure,
+		Turn: t.transcript.turn, Failure: t.transcript.failure, Context: t.transcript.contextUse(),
 	}
 	if snapshot.Turn != TurnIdle {
 		snapshot.SessionID = t.place.SessionID
@@ -291,6 +291,7 @@ func (c *Conversations) follow(t *talk, event Event) {
 		t.process.kill()
 	case event.Kind == EventTurnEnded:
 		t.process.settle()
+		t.process.send(contextLine())
 	}
 }
 

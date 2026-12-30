@@ -29,6 +29,7 @@ type transcript struct {
 	isReady bool
 	// refusal is the failure of a request, until the turn ends with it or goes on.
 	refusal *Failure
+	context ContextUse
 	changed map[int]bool
 	growth  *Growth
 }
@@ -92,9 +93,27 @@ func (t *transcript) note(event Event) {
 		t.proceed(TurnRetrying)
 	case EventFailed:
 		t.refusal = classifyFailure(event.Category, event.Text)
+	case EventMeasured:
+		t.measure(event.Context)
 	case EventTurnEnded:
 		t.endTurn(t.failureOf(event))
 	}
+}
+
+func (t *transcript) measure(use ContextUse) {
+	t.context.Used = use.Used
+	if use.Window > 0 {
+		t.context.Window = use.Window
+	}
+}
+
+// contextUse is nil until the window is known.
+func (t *transcript) contextUse() *ContextUse {
+	if t.context.Window == 0 {
+		return nil
+	}
+	use := t.context
+	return &use
 }
 
 // checkTools refuses anything but the tools of Pegasus. Nothing else was asked for,

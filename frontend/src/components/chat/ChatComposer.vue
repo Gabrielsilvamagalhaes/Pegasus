@@ -6,9 +6,10 @@ import type { ChatPlaceOption } from '../../composables/chat/useChatPlace'
 import { useGrowingField } from '../../composables/chat/useGrowingField'
 import { useSkillMenu } from '../../composables/chat/useSkillMenu'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
-import type { ChatTurn } from '../../types/chat/chat'
+import type { ChatContextUse, ChatTurn } from '../../types/chat/chat'
 import type { ChatSkill } from '../../types/chat/chatSkill'
 import WindowIcon from '../icons/WindowIcon.vue'
+import ChatContextRing from './ChatContextRing.vue'
 import ChatSkillHint from './ChatSkillHint.vue'
 import ChatSkillMenu from './ChatSkillMenu.vue'
 import ChatTabChoice from './ChatTabChoice.vue'
@@ -16,6 +17,8 @@ import ChatTabChoice from './ChatTabChoice.vue'
 /** Where the user writes to the agent, says where it works, and stops it. */
 const props = defineProps<{
   turn: ChatTurn
+  /** Null until it is known. */
+  context: ChatContextUse | null
   /** Whether a message is on its way. */
   isSending: boolean
   options: readonly ChatPlaceOption[]
@@ -116,6 +119,7 @@ const roundButton = computed(() =>
           :current="current"
         />
         <slot />
+        <ChatContextRing v-if="context" :use="context" />
         <!-- One button in one place: it keeps the focus when its meaning changes. -->
         <button
           type="button"

@@ -32,7 +32,16 @@ export function chatSkill(name: string, over: Partial<ChatSkill> = {}): ChatSkil
 
 /** An empty chat, overridable field by field. */
 export function chatSnapshot(over: Partial<ChatSnapshot> = {}): ChatSnapshot {
-  return { revision: 1, id: 'chat-1', title: '', turn: 'idle', failure: null, items: [], ...over }
+  return {
+    revision: 1,
+    id: 'chat-1',
+    title: '',
+    turn: 'idle',
+    failure: null,
+    context: null,
+    items: [],
+    ...over,
+  }
 }
 
 /**

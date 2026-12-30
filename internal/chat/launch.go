@@ -158,6 +158,17 @@ func interruptLine() []byte {
 	return []byte(`{"type":"control_request","request_id":"pegasus-stop","request":{"subtype":"interrupt"}}` + "\n")
 }
 
+// contextRequest names the request of contextLine in its answer.
+const contextRequest = "pegasus-context"
+
+// contextLine asks how full the context is. The end of a turn tells a window too, but
+// that of the model: Claude Code can compact a chat long before (400K of 1M tokens in
+// 2.1.358). The answer costs no message to the model.
+func contextLine() []byte {
+	return []byte(`{"type":"control_request","request_id":"` + contextRequest +
+		`","request":{"subtype":"get_context_usage"}}` + "\n")
+}
+
 // listRequest is the ID of the request that listLine makes.
 const listRequest = "pegasus-skills"
 

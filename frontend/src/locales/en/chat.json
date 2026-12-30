@@ -86,6 +86,7 @@
     "ended": "Claude Code ended in the middle of the answer.",
     "other": "The answer ended with an error."
   },
+  "context": "Context: {percent}% used, {used} of {window} tokens",
   "place": {
     "label": "Tab the agent works in: {name}",
     "menu": "Tab the agent works in",

@@ -61,6 +61,12 @@ export interface ChatFailure {
   detail: string
 }
 
+/** How much of what the agent can keep in mind a chat takes, in tokens. */
+export interface ChatContextUse {
+  used: number
+  window: number
+}
+
 /** The open chat. `revision` grows with every change. */
 export interface ChatSnapshot {
   revision: number
@@ -68,6 +74,8 @@ export interface ChatSnapshot {
   title: string
   turn: ChatTurn
   failure: ChatFailure | null
+  /** Null until the first answer since the chat was opened. */
+  context: ChatContextUse | null
   items: readonly ChatItem[]
 }
 

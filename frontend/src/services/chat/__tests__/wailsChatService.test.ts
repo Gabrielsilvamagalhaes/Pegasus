@@ -14,6 +14,7 @@ const sentChat: SentChatSnapshot = {
   title: 'Disk',
   turn: 'working',
   failure: null,
+  context: { used: 48000, window: 200000 },
   items: null,
 }
 
@@ -82,7 +83,7 @@ test('passes every call to the backend', async () => {
   await service.stop()
   await service.remove('c9')
   expect(bindings.calls).toEqual(['send hi h1 /srv', 'stop', 'delete c9'])
-  expect((await service.current()).items).toEqual([])
+  expect(await service.current()).toMatchObject({ items: [], context: sentChat.context })
   expect((await service.startNew()).id).toBe('new')
   expect((await service.open('c2')).id).toBe('c2')
   expect(await service.earlier()).toEqual([])
