@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, ref, useId, useTemplateRef } from 'vue'
 import { useMenuKeys } from '../../composables/chat/useMenuKeys'
+import GlassPlate from '../glass/GlassPlate.vue'
 import type { IconName } from '../icons/iconShapes'
 import WindowIcon from '../icons/WindowIcon.vue'
 
@@ -50,16 +51,19 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
       <span>{{ text }}</span>
       <WindowIcon name="chevronDown" :size="12" />
     </button>
-    <div
-      v-if="isOpen"
-      :id="menuId"
-      ref="menu"
-      class="menu"
-      role="menu"
-      :aria-label="menuLabel"
-      @keydown="onMenuKeydown"
-    >
-      <slot :close="close" />
+    <div v-if="isOpen" class="menu" data-glass="over">
+      <GlassPlate />
+      <div
+        :id="menuId"
+        ref="menu"
+        class="options"
+        role="menu"
+        :aria-label="menuLabel"
+        data-glass-rows="[role=menuitemradio]"
+        @keydown="onMenuKeydown"
+      >
+        <slot :close="close" />
+      </div>
     </div>
   </div>
 </template>
@@ -91,14 +95,22 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
   right: 0;
   bottom: calc(100% + 6px);
   left: 0;
-  display: grid;
-  gap: 2px;
-  max-height: 260px;
   padding: 6px;
-  overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-raised);
   box-shadow: 0 8px 24px rgb(18 22 31 / 60%);
+}
+
+/* It scrolls and not the menu, which would cut off its glass. */
+.options {
+  display: grid;
+  gap: 2px;
+  max-height: 246px;
+  overflow-y: auto;
+}
+
+.options :deep(button:focus-visible) {
+  outline-offset: -2px;
 }
 </style>

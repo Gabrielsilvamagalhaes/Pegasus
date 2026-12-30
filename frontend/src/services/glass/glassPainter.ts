@@ -12,6 +12,8 @@ export interface GlassFrame {
   ratio: number
   /** Without the wallpaper around the panes, for what floats over text. */
   isOver: boolean
+  /** Whether the panes darken what is around them. */
+  hasShadow: boolean
 }
 
 /** Draws panes of glass on one canvas. */
@@ -34,6 +36,7 @@ const uniformNames = [
   'time',
   'isLight',
   'isOver',
+  'hasShadow',
   'tint',
   'bend',
   'waves',
@@ -121,6 +124,7 @@ function setFrame(gl: WebGLRenderingContext, at: Uniforms, frame: GlassFrame): v
   gl.uniform1f(at.ratio, frame.ratio)
   gl.uniform1f(at.high, gl.canvas.height)
   gl.uniform1f(at.isOver, frame.isOver ? 1 : 0)
+  gl.uniform1f(at.hasShadow, frame.hasShadow ? 1 : 0)
 }
 
 function setPanes(gl: WebGLRenderingContext, at: Uniforms, panes: readonly GlassPane[]): void {

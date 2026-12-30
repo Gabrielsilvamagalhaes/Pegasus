@@ -45,7 +45,6 @@
   /* What covers a terminal or a list without being a pane of its own. */
   &
     :is(
-      .place > .menu,
       .picker[role="dialog"],
       .reconnect,
       .tip,
@@ -61,7 +60,7 @@
     backdrop-filter: var(--glass-blur);
   }
 
-  & :is(.place > .menu, .picker[role="dialog"], .reconnect, .cm-tooltip) {
+  & :is(.picker[role="dialog"], .reconnect, .cm-tooltip) {
     border-color: transparent;
     border-radius: 18px;
     box-shadow:

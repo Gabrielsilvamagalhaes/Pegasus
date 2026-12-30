@@ -125,7 +125,7 @@ function createFloating(ghost: ReturnType<typeof createGhost>) {
 
 function drawGround(painter: GlassPainter, scene: GlassScene, panes: GlassPane[], ratio: number) {
   const { width, height } = scene
-  painter.paint(scene, panes, { x: 0, y: 0, width, height, ratio, isOver: false })
+  painter.paint(scene, panes, { x: 0, y: 0, width, height, ratio, isOver: false, hasShadow: true })
 }
 
 /**

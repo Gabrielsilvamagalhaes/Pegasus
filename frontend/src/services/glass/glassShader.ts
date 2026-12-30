@@ -12,7 +12,7 @@ export const mostPanes = 18
  */
 export const glassFragmentShader = `precision highp float;
 uniform vec2 size, origin;
-uniform float ratio, high, time, isLight, isOver;
+uniform float ratio, high, time, isLight, isOver, hasShadow;
 // The tint is how see-through the glass is, from 0 to 1 for the most tinted.
 uniform float tint, bend;
 uniform vec3 pointer, ripple, ground, waves[6];
@@ -129,7 +129,8 @@ void main() {
   vec2 p = vec2(gl_FragCoord.x, high - gl_FragCoord.y) / ratio + origin;
   vec2 wave = rippleAt(p);
   vec3 pane = nearest(p);
-  float shade = exp(-max(nearest(p - vec2(0., 7.)).x, 0.) / 13.) * (isLight > .5 ? .2 : .36);
+  float shade = hasShadow * exp(-max(nearest(p - vec2(0., 7.)).x, 0.) / 13.)
+    * (isLight > .5 ? .2 : .36);
   vec3 color = isOver > .5 ? vec3(0.) : wallpaper(p + wave, 1.6) * (1. - shade);
   float alpha = isOver > .5 ? shade : 1.;
   if (pane.x < 1.) {

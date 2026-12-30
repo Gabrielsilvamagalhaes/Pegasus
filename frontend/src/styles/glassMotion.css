@@ -137,7 +137,8 @@
     }
 
     & :is(.tab, li, .entry):not(.active, .current):hover,
-    & [role="menuitem"]:hover:not(:disabled) {
+    & [role="menuitem"]:hover:not(:disabled),
+    & [role="menuitemradio"]:hover {
       background: transparent;
     }
   }

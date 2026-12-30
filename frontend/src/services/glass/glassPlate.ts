@@ -12,7 +12,8 @@ export interface PlateBrush {
 }
 
 /**
- * Draws one pane on a canvas of its own size, which is over the text of others.
+ * Draws one pane on a canvas of its own size, which is over the text of others. Its shadow
+ * needs `room` around it, and is not drawn without.
  *
  * @example drawPlate(brush, scene, pane, plate, 0)
  */
@@ -30,7 +31,8 @@ export function drawPlate(
     width: Math.max(1, width + 2 * room),
     height: Math.max(1, height + 2 * room),
   }
-  painter.paint(scene, [pane], { ...outer, ratio, isOver: true })
+  // Cut off at the edge of the element, a shadow would only be dark corners around the pane.
+  painter.paint(scene, [pane], { ...outer, ratio, isOver: true, hasShadow: room > 0 })
   plate.width = canvas.width
   plate.height = canvas.height
   plate.getContext('2d')?.drawImage(canvas, 0, 0)
