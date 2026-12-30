@@ -93,6 +93,17 @@ test('a menu that closes shrinks and fades', () => {
   expect(stage.draw(mood, 0.016)).toBe(false)
 })
 
+test('only what cuts nothing off has a shadow, which would darken the corners of a dialog', () => {
+  const { stage, over } = openStage()
+  const element = placedElement(floating, place)
+  const still = { ...mood, isStill: true }
+  stage.draw(still, 0.016)
+  expect(over.painted.at(-1)?.frame).toMatchObject({ hasShadow: true, width: place.width + 120 })
+  element.style.overflowY = 'clip'
+  stage.draw(still, 0.016)
+  expect(over.painted.at(-1)?.frame).toMatchObject({ hasShadow: false, width: place.width })
+})
+
 test('nothing swings when less motion is wanted', () => {
   const { stage, over, ghost } = openStage()
   const menu = placedElement(floating, place)

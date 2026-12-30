@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeAgentAccessService } from '../../../services/agentaccess/__tests__/FakeAgentAccessService'
 import { agentAccessServiceKey } from '../../../services/agentaccess/agentAccessService'
@@ -8,6 +9,7 @@ import { FakeChatService } from '../../../services/chat/__tests__/FakeChatServic
 import { chatServiceKey } from '../../../services/chat/chatService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
+import { isGlassShownKey } from '../../../services/glass/isGlassShown'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicyService'
 import { policyServiceKey } from '../../../services/policy/policyService'
@@ -35,6 +37,7 @@ export function chatServices() {
     takeover: new FakeTakeoverService(),
     clipboard: new FakeTerminalClipboard(),
     links: new FakeLinkOpener(),
+    isGlass: ref(false),
   }
 }
 
@@ -65,6 +68,7 @@ export async function mountChat(services = chatServices()) {
         [takeoverServiceKey as symbol]: services.takeover,
         [terminalClipboardKey as symbol]: services.clipboard,
         [linkOpenerKey as symbol]: services.links,
+        [isGlassShownKey as symbol]: services.isGlass,
       },
     },
   })
