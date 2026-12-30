@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/dictation"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/speechmodel"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 )
@@ -19,7 +20,7 @@ var published = bytes.Repeat([]byte("speech"), 100)
 
 func modelOf(id speechmodel.ID) speechmodel.Model {
 	return speechmodel.Model{
-		ID: id, Name: string(id), FileName: string(id) + ".bin", URL: "https://huggingface.co/" + string(id),
+		ID: id, Name: string(id), Engine: dictation.TranscribeCpp, FileName: string(id) + ".bin", URL: "https://huggingface.co/" + string(id),
 		Size: int64(len(published)), Digest: sha256.Sum256(published),
 	}
 }
@@ -74,7 +75,9 @@ type FakeGauge struct {
 	Err  error
 }
 
-func (f FakeGauge) PhraseTime(context.Context, string) (time.Duration, error) { return f.Time, f.Err }
+func (f FakeGauge) PhraseTime(context.Context, dictation.VoiceModel) (time.Duration, error) {
+	return f.Time, f.Err
+}
 
 // shelf is a library with everything it stands on.
 type shelf struct {

@@ -97,11 +97,35 @@ func TestASoundThatIsNoSpeechIsAnEmptyDraft(t *testing.T) {
 	}
 }
 
+// A model whose drafts are as good as its final text writes only what is new.
+func TestFinishTakesTheDraftOfAModelThatNeedsNoSecondLook(t *testing.T) {
+	said, transcriber := tone(0.1, 2*time.Second), &FakeTranscriber{Text: "git pull", Finals: true}
+	voice, _ := hearing(t, &FakeMicrophone{Samples: said}, transcriber)
+	if _, err := voice.SoFar(t.Context(), portuguese); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := voice.Finish(t.Context(), portuguese); err != nil || text != "git pull" || len(transcriber.Phrases) != 1 {
+		t.Errorf("Finish() = %q, %v after %d runs, want the draft after one", text, err, len(transcriber.Phrases))
+	}
+}
+
+func TestFinishWritesAPhraseThatWasTooShortForADraft(t *testing.T) {
+	for _, c := range []struct {
+		loudness float64
+		want     error
+	}{{0.1, nil}, {0, ErrHeardNothing}} {
+		voice, _ := hearing(t, &FakeMicrophone{Samples: tone(c.loudness, time.Second)}, &FakeTranscriber{Text: "ls", Finals: true})
+		if text, err := voice.Finish(t.Context(), portuguese); !errors.Is(err, c.want) || (err == nil && text != "ls") {
+			t.Errorf("Finish() of loudness %v = %q, %v; want %v", c.loudness, text, err, c.want)
+		}
+	}
+}
+
 // The final text must not wait for a draft that nobody needs any more.
 func TestFinishAndCancelEndTheDraftThatIsBeingWritten(t *testing.T) {
 	for name, end := range map[string]func(*Dictation){
 		"Cancel": (*Dictation).Cancel,
-		"Finish": func(voice *Dictation) { _, _ = voice.takeSamples(func() {}) },
+		"Finish": func(voice *Dictation) { _, _ = voice.endRecording(func() {}) },
 	} {
 		transcriber := &FakeTranscriber{IsSlow: true, Begun: make(chan struct{})}
 		voice, _ := hearing(t, &FakeMicrophone{Samples: tone(0.1, 2*time.Second)}, transcriber)

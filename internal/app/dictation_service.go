@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
-	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -31,25 +30,28 @@ func registerDictationEvents() {
 
 // DictationState is what the interface shows about dictation.
 //
-//	DictationState{IsInstalled: true, HasGraphicsCard: true, LongestSeconds: 120}
+//	DictationState{IsInstalled: true, LongestSeconds: 120}
 type DictationState struct {
-	// IsInstalled tells whether this build came with whisper.cpp.
+	// IsInstalled tells whether this build came with a speech engine.
 	IsInstalled bool `json:"isInstalled"`
-	// HasGraphicsCard is false where the processor has to do it all, which is slow.
-	HasGraphicsCard bool                 `json:"hasGraphicsCard"`
-	Languages       []dictation.Language `json:"languages"`
 	// LongestSeconds is how long Pegasus listens at most.
-	LongestSeconds int                `json:"longestSeconds"`
-	Models         []SpeechModelState `json:"models"`
+	LongestSeconds int `json:"longestSeconds"`
+	// Models are those that an engine of this build can run.
+	Models []SpeechModelState `json:"models"`
 }
 
 // SpeechModelState is one model that can be downloaded.
 //
 //	SpeechModelState{Name: "Whisper large-v3-turbo", Phase: speechmodel.PhaseReady, IsInUse: true}
 type SpeechModelState struct {
-	ID            speechmodel.ID    `json:"id"`
-	Name          string            `json:"name"`
-	Version       string            `json:"version"`
+	ID      speechmodel.ID `json:"id"`
+	Name    string         `json:"name"`
+	Version string         `json:"version"`
+	// Engine is the program that runs it.
+	Engine    dictation.EngineName `json:"engine"`
+	Languages []dictation.Language `json:"languages"`
+	// IsSlow tells that this computer lacks the graphics card the model needs.
+	IsSlow        bool              `json:"isSlow"`
 	Phase         speechmodel.Phase `json:"phase"`
 	SizeBytes     int64             `json:"sizeBytes"`
 	ReceivedBytes int64             `json:"receivedBytes"`
@@ -62,7 +64,7 @@ type SpeechModelState struct {
 // speechModels is the part of speechmodel.Library this service uses.
 type speechModels interface {
 	Statuses() []speechmodel.Status
-	PathInUse() (string, error)
+	InUse() (dictation.VoiceModel, error)
 	Download(id speechmodel.ID) error
 	Cancel(id speechmodel.ID) error
 	Remove(id speechmodel.ID) error
@@ -78,10 +80,10 @@ type voiceDictation interface {
 	Cancel()
 }
 
-// speechEngine is the part of dictation.Whisper this service uses.
-type speechEngine interface {
-	IsInstalled() bool
-	HasGraphicsCard(ctx context.Context) bool
+// speechEngines is the part of dictation.Engines this service uses.
+type speechEngines interface {
+	Traits(name dictation.EngineName) dictation.Traits
+	IsSlow(name dictation.EngineName) bool
 }
 
 // hostNames lists the hosts whose names the user may say.
@@ -92,24 +94,19 @@ type hostNames interface {
 // DictationService lets the user speak to the chat. Only the interface calls it: no
 // tool of the agent reaches the microphone.
 //
-//	service := NewDictationService(library, voice, whisper, deps.hosts)
+//	service := NewDictationService(library, voice, engines, deps.hosts)
 type DictationService struct {
-	models speechModels
-	voice  voiceDictation
-	engine speechEngine
-	hosts  hostNames
-	// hasGraphicsCard starts the engine once.
-	hasGraphicsCard func() bool
+	models  speechModels
+	voice   voiceDictation
+	engines speechEngines
+	hosts   hostNames
 }
 
 // NewDictationService returns the service.
 //
-//	application.NewService(NewDictationService(library, voice, whisper, deps.hosts))
-func NewDictationService(models speechModels, voice voiceDictation, engine speechEngine, hosts hostNames) *DictationService {
-	return &DictationService{
-		models: models, voice: voice, engine: engine, hosts: hosts,
-		hasGraphicsCard: sync.OnceValue(func() bool { return engine.HasGraphicsCard(context.Background()) }),
-	}
+//	application.NewService(NewDictationService(library, voice, engines, deps.hosts))
+func NewDictationService(models speechModels, voice voiceDictation, engines speechEngines, hosts hostNames) *DictationService {
+	return &DictationService{models: models, voice: voice, engines: engines, hosts: hosts}
 }
 
 // composeDictation keeps the models beside the database. executable is the path of this
@@ -117,15 +114,15 @@ func NewDictationService(models speechModels, voice voiceDictation, engine speec
 func composeDictation(
 	hosts hostNames, database speechmodel.Database, executable string, emit func(name string, data ...any) bool,
 ) *DictationService {
-	whisper := dictation.FindWhisper(executable)
+	engines := dictation.FindEngines(executable)
 	models := speechmodel.NewLibrary(context.Background(), speechmodel.Catalog(), speechmodel.Parts{
 		Folder:  speechmodel.NewFolder(filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "models")),
 		Source:  speechmodel.NewHuggingFace(update.NewTransport()),
-		Records: speechmodel.NewRecords(database), Gauge: whisper,
+		Records: speechmodel.NewRecords(database), Gauge: engines,
 	})
 	models.OnChanged(func() { emit(dictationChanged) })
-	voice := dictation.New(dictation.SystemMicrophone{}, whisper, func(level float64) { emit(dictationLevel, level) })
-	return NewDictationService(models, voice, whisper, hosts)
+	voice := dictation.New(dictation.SystemMicrophone{}, engines, func(level float64) { emit(dictationLevel, level) })
+	return NewDictationService(models, voice, engines, hosts)
 }
 
 // ServiceShutdown ends the downloads and the recording. Wails calls it.
@@ -142,19 +139,20 @@ func (d *DictationService) ServiceShutdown() error {
 //
 //	state := service.DictationState()
 func (d *DictationService) DictationState() DictationState {
-	state := DictationState{
-		IsInstalled: d.engine.IsInstalled(), Languages: dictation.Languages(),
-		LongestSeconds: int(dictation.LongestRecording.Seconds()),
-	}
-	state.HasGraphicsCard = state.IsInstalled && d.hasGraphicsCard()
+	state := DictationState{LongestSeconds: int(dictation.LongestRecording.Seconds())}
 	for _, status := range d.models.Statuses() {
-		state.Models = append(state.Models, speechModelState(status))
+		if d.engines.Traits(status.Model.Engine).IsInstalled {
+			state.IsInstalled = true
+			state.Models = append(state.Models, d.speechModelState(status))
+		}
 	}
 	return state
 }
 
-func speechModelState(status speechmodel.Status) SpeechModelState {
+func (d *DictationService) speechModelState(status speechmodel.Status) SpeechModelState {
+	engine := status.Model.Engine
 	state := SpeechModelState{
+		Engine: engine, Languages: d.engines.Traits(engine).Languages, IsSlow: d.engines.IsSlow(engine),
 		ID: status.Model.ID, Name: status.Model.Name, Version: status.Model.Version, Phase: status.Phase,
 		SizeBytes: status.Model.Size, ReceivedBytes: status.Received,
 		PhraseMilliseconds: status.PhraseTime.Milliseconds(), IsInUse: status.IsInUse,
@@ -229,11 +227,11 @@ func (d *DictationService) DictationSoFar(ctx context.Context, language dictatio
 }
 
 func (d *DictationService) dictationRequest(ctx context.Context, language dictation.Language) (dictation.Request, error) {
-	path, err := d.models.PathInUse()
+	model, err := d.models.InUse()
 	if err != nil {
 		return dictation.Request{}, err
 	}
-	return dictation.Request{ModelPath: path, Language: language, Names: d.spokenNames(ctx)}, nil
+	return dictation.Request{Model: model, Language: language, Names: d.spokenNames(ctx)}, nil
 }
 
 // spokenNames helps to write the names of the hosts. Without them the rest still works.

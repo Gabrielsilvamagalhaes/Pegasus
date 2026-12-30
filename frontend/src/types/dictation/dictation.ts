@@ -12,6 +12,12 @@ export interface SpeechModel {
   name: string
   /** Tells apart files of one model, such as how it was compressed. */
   version: string
+  /** The program that runs it. */
+  engine: string
+  /** ISO 639-1 codes of what it understands. */
+  languages: string[]
+  /** Whether this computer lacks the graphics card that it needs. */
+  isSlow: boolean
   phase: SpeechModelPhase
   sizeBytes: number
   receivedBytes: number
@@ -24,12 +30,8 @@ export interface SpeechModel {
 
 /** What there is to show about dictation. */
 export interface DictationState {
-  /** Whether this build came with the engine that runs the models. */
+  /** Whether this build came with an engine that runs models. */
   isInstalled: boolean
-  /** Without one the processor does it all, which is slow. */
-  hasGraphicsCard: boolean
-  /** ISO 639-1 codes. */
-  languages: string[]
   /** After this Pegasus stops to listen. */
   longestSeconds: number
   models: SpeechModel[]

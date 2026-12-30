@@ -44,12 +44,24 @@ func (d *draft) update(ctx context.Context, samples []byte, write writer) (strin
 	if d.isOver {
 		return "", ErrCanceled
 	}
+	return d.write(ctx, samples, shortestPiece, write)
+}
+
+// finish returns what is said in all of samples. It writes only what the draft has not
+// heard, so it takes no time when the user was silent at the end.
+func (d *draft) finish(ctx context.Context, samples []byte, write writer) (string, error) {
+	d.mutex.Lock()
+	defer d.mutex.Unlock()
+	return d.write(ctx, samples, 0, write)
+}
+
+func (d *draft) write(ctx context.Context, samples []byte, shortest time.Duration, write writer) (string, error) {
 	for durationOf(samples[d.start:]) > longestPiece {
 		if err := d.settle(ctx, samples, write); err != nil {
 			return "", err
 		}
 	}
-	if err := d.rewriteEnd(ctx, samples, write); err != nil {
+	if err := d.rewriteEnd(ctx, samples, shortest, write); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(strings.Join(append(d.settled[:len(d.settled):len(d.settled)], d.text), " ")), nil
@@ -70,8 +82,8 @@ func (d *draft) settle(ctx context.Context, samples []byte, write writer) error 
 }
 
 // rewriteEnd leaves the text as it is while the user is silent.
-func (d *draft) rewriteEnd(ctx context.Context, samples []byte, write writer) error {
-	if durationOf(samples[d.start:]) < shortestPiece || !hasSpeech(samples[d.end:]) {
+func (d *draft) rewriteEnd(ctx context.Context, samples []byte, shortest time.Duration, write writer) error {
+	if durationOf(samples[d.start:]) < shortest || !hasSpeech(samples[d.end:]) {
 		return nil
 	}
 	text, err := write(ctx, samples[d.start:])
@@ -82,7 +94,7 @@ func (d *draft) rewriteEnd(ctx context.Context, samples []byte, write writer) er
 	return nil
 }
 
-// close waits until the engine is free. Nothing is written after it.
+// close waits until the engine is free. After it only finish writes.
 func (d *draft) close() {
 	d.mutex.Lock()
 	defer d.mutex.Unlock()

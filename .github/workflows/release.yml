@@ -66,7 +66,7 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
 
       # internal/app imports Wails, which needs cgo, GTK 4 and WebKitGTK 6. The last line is
-      # for the speech engine: see build/linux/whisper/build.sh.
+      # for the speech engines: see build.sh in build/linux/whisper and build/linux/transcribe.
       - name: Install system packages
         run: |
           sudo apt-get update

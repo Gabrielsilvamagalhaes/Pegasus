@@ -8,6 +8,9 @@ export function speechModel(changes: Partial<SpeechModel> = {}): SpeechModel {
     id: 'turbo',
     name: 'Whisper large-v3-turbo',
     version: 'q5_0',
+    engine: 'whisper.cpp',
+    languages: ['en', 'pt', 'es'],
+    isSlow: false,
     phase: 'absent',
     sizeBytes: 574_041_195,
     receivedBytes: 0,
@@ -41,8 +44,6 @@ export class FakeDictationService implements DictationService {
   constructor(models: SpeechModel[] = [readyModel()], changes: Partial<DictationState> = {}) {
     this.current = {
       isInstalled: true,
-      hasGraphicsCard: true,
-      languages: ['en', 'pt', 'es'],
       longestSeconds: 120,
       models,
       ...changes,

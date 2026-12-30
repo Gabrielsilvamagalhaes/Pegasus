@@ -131,7 +131,7 @@ func (l *Library) settleFailure(ctx context.Context, model Model, err error) {
 // measure lets the model be used also when its speed cannot be told: the next phrase
 // then says what is wrong.
 func (l *Library) measure(ctx context.Context, model Model) {
-	phraseTime, err := l.parts.Gauge.PhraseTime(ctx, l.parts.Folder.Path(model))
+	phraseTime, err := l.parts.Gauge.PhraseTime(ctx, l.voiceModel(model))
 	if err != nil {
 		slog.Warn("speech_model_not_measured", "model", model.ID, "error", err.Error())
 	} else if err := l.parts.Records.SaveTime(ctx, model.ID, phraseTime); err != nil {

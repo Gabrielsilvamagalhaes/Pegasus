@@ -85,9 +85,8 @@ func (r *recording) close() {
 	r.closing.Do(func() { _ = r.sound.Close() })
 }
 
-// stop ends the recorder and returns what it sent.
-func (r *recording) stop() []byte {
+// stop ends the recorder and waits for the last of its sound.
+func (r *recording) stop() {
 	r.close()
 	<-r.ended
-	return r.heard()
 }

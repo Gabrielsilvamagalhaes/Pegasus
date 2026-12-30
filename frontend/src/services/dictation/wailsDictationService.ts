@@ -7,16 +7,16 @@ import type { CallFailure } from '../callFailure'
 import type { DictationService } from './dictationService'
 
 /** As the backend sends it: the generated types are wider than `SpeechModel`. */
-export type SentSpeechModel = Omit<SpeechModel, 'phase' | 'failure'> & {
+export type SentSpeechModel = Omit<SpeechModel, 'phase' | 'failure' | 'languages'> & {
   phase: string
+  languages: string[] | null
   failure:
     | (Omit<CallFailure, 'params'> & { params?: Record<string, string | undefined> | null })
     | null
 }
 
-/** As the backend sends it: any list may be null. */
-export type SentDictationState = Omit<DictationState, 'languages' | 'models'> & {
-  languages: string[] | null
+/** As the backend sends it: the list may be null. */
+export type SentDictationState = Omit<DictationState, 'models'> & {
   models: SentSpeechModel[] | null
 }
 
@@ -41,10 +41,11 @@ export interface DictationEventSource {
 
 function readModel(sent: SentSpeechModel): SpeechModel {
   const phase = speechModelPhases.find((known) => known === sent.phase) ?? 'absent'
-  if (!sent.failure) return { ...sent, phase, failure: null }
+  const model = { ...sent, phase, languages: sent.languages ?? [] }
+  if (!sent.failure) return { ...model, failure: null }
   const { code, detail, params } = sent.failure
   const texts = Object.entries(params ?? {}).map(([name, value]) => [name, value ?? ''])
-  return { ...sent, phase, failure: { code, detail, params: Object.fromEntries(texts) } }
+  return { ...model, failure: { code, detail, params: Object.fromEntries(texts) } }
 }
 
 /**
@@ -60,7 +61,7 @@ export function createWailsDictationService(
     state: async () => {
       const sent = await bindings.DictationState()
       const models = (sent.models ?? []).map(readModel)
-      return { ...sent, languages: sent.languages ?? [], models }
+      return { ...sent, models }
     },
     onChanged: (listener) => events.On('dictation:changed', () => listener()),
     download: async (modelId) => bindings.DownloadSpeechModel(modelId),

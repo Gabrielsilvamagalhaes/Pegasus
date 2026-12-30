@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-// Language is the ISO 639-1 code of a language that Whisper understands.
+// Language is the ISO 639-1 code of a language that a model understands.
 //
 //	const spoken dictation.Language = "pt"
 type Language string

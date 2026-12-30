@@ -9,11 +9,13 @@ import { useComposerDictation } from '../../composables/dictation/useComposerDic
 import { dictationPreferencesStorageKey } from '../../services/dictation/dictationPreferencesStorage'
 import { dictationServiceKey } from '../../services/dictation/dictationService'
 import type { ChatPlaceChoice } from '../../stores/chat/useChatStore'
-import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import type { ChatContextUse, ChatTurn } from '../../types/chat/chat'
 import type { ChatSkill } from '../../types/chat/chatSkill'
+import CorrectedWords from '../dictation/CorrectedWords.vue'
+import DictateButton from '../dictation/DictateButton.vue'
 import DictatedWords from '../dictation/DictatedWords.vue'
-import DictationPanel from '../dictation/DictationPanel.vue'
+import DictationNotice from '../dictation/DictationNotice.vue'
+import FormingWords from '../dictation/FormingWords.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import ChatContextRing from './ChatContextRing.vue'
 import ChatSkillHint from './ChatSkillHint.vue'
@@ -47,16 +49,16 @@ const field = useTemplateRef<HTMLTextAreaElement>('field')
 useGrowingField(field, () => draft.value)
 useChatFieldFocus(field)
 // Optional: without the service, or a speech model, the chat has no microphone.
-const { isOffered, isOpen: isDictating, panel: dictation, checks, ...voice } = useComposerDictation(
-  inject(dictationServiceKey, null),
-  inject(dictationPreferencesStorageKey, null),
-  draft,
-  field,
-)
-const shortcuts = useShortcutStore()
-const dictateTitle = computed(() => {
-  const [keys] = shortcuts.bindings.dictate
-  return keys ? t('dictation.startKeys', { keys }) : t('dictation.start')
+const { isOffered, isHearing, isSendWanted, voice, checks, corrected, ...dictation } =
+  useComposerDictation(
+    inject(dictationServiceKey, null),
+    inject(dictationPreferencesStorageKey, null),
+    draft,
+    field,
+  )
+const spokenHint = computed(() => {
+  if (voice.value.step === 'starting') return t('dictation.starting')
+  return t(voice.value.spoken === null ? 'dictation.speakFirst' : 'dictation.speakNow')
 })
 const {
   isOpen: isChoosingSkill,
@@ -75,21 +77,31 @@ const obstacleText = computed(() =>
     : '',
 )
 const note = computed(() => props.failureText || obstacleText.value)
+/** Where nothing is written before the end, only the end tells whether there is a text. */
+const hasSpoken = computed(() => voice.value.step === 'listening' && voice.value.spoken !== '')
+const isFree = computed(() => !isAnswering.value && !props.isSending && !obstacleText.value)
 const canSend = computed(
-  () =>
-    draft.value.trim() !== '' && !isAnswering.value && !props.isSending && !obstacleText.value,
+  () => (draft.value.trim() !== '' || hasSpoken.value) && isFree.value && !isSendWanted.value,
 )
+const sendDraft = () => {
+  if (draft.value.trim() && isFree.value) emit('send')
+}
 
 function onFieldKeydown(event: KeyboardEvent): void {
   if (skillMenu.takeKey(event) || event.key !== 'Enter') return
   // An input method ends a word with Enter, and Shift makes a line.
   if (event.shiftKey || event.isComposing) return
   event.preventDefault()
-  if (canSend.value && !event.repeat) emit('send')
+  if (canSend.value && !event.repeat) dictation.sendAll(sendDraft)
 }
 function onRoundButtonClick(): void {
   if (isAnswering.value) emit('stop')
-  else if (canSend.value) emit('send')
+  else if (canSend.value) dictation.sendAll(sendDraft)
+}
+function onEscape(event: KeyboardEvent): void {
+  if (voice.value.step === 'idle' || event.defaultPrevented) return
+  event.stopPropagation()
+  dictation.cancel()
 }
 const roundButton = computed(() =>
   isAnswering.value
@@ -101,16 +113,7 @@ const roundButton = computed(() =>
 <template>
   <div class="around">
     <p v-if="note" :id="noteId" role="status" :class="{ failure: failureText }">{{ note }}</p>
-    <form class="composer" @submit.prevent>
-      <DictationPanel
-        v-if="isDictating"
-        v-bind="dictation"
-        @finish="voice.finish"
-        @cancel="voice.cancel"
-        @again="voice.start"
-      />
-      <!-- Hidden and not gone: the field keeps its text and its place in it. -->
-      <div v-show="!isDictating">
+    <form class="composer" @submit.prevent @keydown.esc="onEscape">
         <ChatSkillMenu
           v-if="isChoosingSkill"
           :id="skillsId"
@@ -123,6 +126,16 @@ const roundButton = computed(() =>
           @retry="skillMenu.read"
         />
         <ChatSkillHint v-if="skillHint" :draft="draft" :hint="skillHint" />
+        <FormingWords
+          v-if="isHearing"
+          :typed="draft.trimEnd()"
+          :spoken="voice.spoken ?? ''"
+          :hint="spokenHint"
+        />
+        <!-- Hidden and not gone: the field keeps its text and its place in it. With v-show it
+           would come back only after useGrowingField measured it. -->
+        <div :style="{ display: isHearing ? 'none' : undefined }" class="written">
+        <CorrectedWords v-if="corrected.length" :parts="corrected" :field="field" />
         <textarea
           ref="field"
           v-model="draft"
@@ -139,7 +152,15 @@ const roundButton = computed(() =>
           @keydown="onFieldKeydown"
           @blur="skillMenu.close"
         />
-        <DictatedWords v-if="checks.length" :words="checks" @select="voice.select" />
+        </div>
+        <DictationNotice
+          v-if="voice.failureText || voice.waitText"
+          :failure-text="voice.failureText"
+          :wait-text="voice.waitText"
+          @cancel="dictation.cancel"
+          @again="dictation.start"
+        />
+        <DictatedWords v-if="checks.length" :words="checks" @select="dictation.select" />
         <div class="under">
           <ChatTabChoice
             v-model="choice"
@@ -152,17 +173,14 @@ const roundButton = computed(() =>
           <slot name="engine" />
           <div class="end">
             <ChatContextRing v-if="context" :use="context" />
-            <button
+            <DictateButton
               v-if="isOffered"
-              type="button"
-              class="microphone"
-              name="start-dictation"
-              :aria-label="t('dictation.start')"
-              :title="dictateTitle"
-              @click="voice.start"
-            >
-              <WindowIcon name="microphone" :size="18" />
-            </button>
+              :step="voice.step"
+              :level="voice.level"
+              :animation="voice.animation"
+              @start="dictation.start"
+              @finish="dictation.finish"
+            />
             <!-- One button in one place: it keeps the focus when its meaning changes. -->
             <button
               type="button"
@@ -178,7 +196,6 @@ const roundButton = computed(() =>
             </button>
           </div>
         </div>
-      </div>
     </form>
   </div>
 </template>
@@ -211,8 +228,14 @@ const roundButton = computed(() =>
   border-color: var(--you);
 }
 
-/* The frame shows the focus. Above its limit the field scrolls. */
+.written {
+  position: relative;
+}
+
+/* The frame shows the focus. Above its limit the field scrolls. FormingWords.vue and
+   CorrectedWords.vue have the same measures. */
 textarea {
+  position: relative;
   display: block;
   min-height: 56px;
   max-height: min(200px, 30vh);
@@ -250,16 +273,11 @@ textarea {
 }
 
 .end {
+  position: relative;
   display: flex;
   gap: 6px;
+  min-width: 0;
   margin-left: auto;
-}
-
-.microphone {
-  width: 30px;
-  min-height: 30px;
-  padding: 0;
-  border-color: transparent;
 }
 
 .round {

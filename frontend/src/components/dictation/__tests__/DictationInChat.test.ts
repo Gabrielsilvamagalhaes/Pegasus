@@ -37,13 +37,14 @@ test('has a microphone only while a model is here', async () => {
   expect(named('start-dictation').exists()).toBe(true)
 })
 
-test('joins what was said to the draft, and never sends it', async () => {
+test('writes what was said into the message, and never sends it', async () => {
   const { dictation, chat, field, click, named, wrapper } = await mountVoiceChat()
   dictation.said = 'is port 5422 open on web-prod-1?'
   await field().setValue('Tell me:')
   await click('start-dictation')
   expect(document.activeElement).toBe(named('finish-dictation').element)
   expect(field().isVisible()).toBe(false)
+  expect(wrapper.get('.forming').text()).toContain('Tell me:')
   dictation.hear(1)
   await flushPromises()
   expect(wrapper.get('.meter').attributes('style')).toContain('--voice: 1.00')
@@ -78,7 +79,7 @@ test('ends with Escape and leaves the draft alone', async () => {
   const { dictation, field, click, wrapper } = await mountVoiceChat()
   await field().setValue('typed')
   await click('start-dictation')
-  await wrapper.get('.dictation').trigger('keydown', { key: 'Escape' })
+  await wrapper.get('[name=finish-dictation]').trigger('keydown', { key: 'Escape' })
   await flushPromises()
   expect(field().element.value).toBe('typed')
   expect(document.activeElement).toBe(field().element)
@@ -86,26 +87,30 @@ test('ends with Escape and leaves the draft alone', async () => {
 })
 
 test('says why there is no text, and tries again', async () => {
-  const { dictation, click, wrapper } = await mountVoiceChat()
+  const { dictation, click, named, wrapper } = await mountVoiceChat()
   dictation.failures.finish = new Error('', {
     cause: { code: 'dictation.heard_nothing', detail: '' },
   })
   await click('start-dictation')
   await click('finish-dictation')
-  expect(wrapper.get('.dictation [role=alert]').text()).toBe('Pegasus heard nothing.')
+  expect(wrapper.get('[role=alert]').text()).toBe('Pegasus heard nothing.')
   await click('retry-dictation')
-  expect(wrapper.get('.dictation').text()).toContain('Listening')
+  expect(wrapper.find('[role=alert]').exists()).toBe(false)
+  expect(named('finish-dictation').exists()).toBe(true)
 })
 
-test('says how long a slow computer takes', async () => {
+test('says how long a slow computer takes, and lets the user drop it', async () => {
   const slow = new FakeDictationService([readyModel({ phraseMilliseconds: 18_000 })])
-  const { dictation, click, wrapper } = await mountVoiceChat(slow)
+  const { dictation, click, field, wrapper } = await mountVoiceChat(slow)
   await click('start-dictation')
+  expect(wrapper.get('.forming').text()).toContain('Your words appear when you finish.')
   dictation.hold = new Promise(() => {})
   await click('finish-dictation')
-  expect(wrapper.get('.dictation').text()).toContain('About 18 seconds on this computer')
-  // Escape still reaches the panel, though the button that had the focus is gone.
-  expect(document.activeElement).toBe(wrapper.get('.dictation').element)
+  expect(wrapper.text()).toContain('About 18 seconds on this computer')
+  expect(document.activeElement).toBe(field().element)
+  await click('cancel-dictation')
+  expect(wrapper.text()).not.toContain('About 18 seconds')
+  expect(dictation.calls).toEqual(['start', 'finish pt', 'cancel'])
 })
 
 test('turns the microphone off when the chat closes', async () => {
@@ -115,37 +120,82 @@ test('turns the microphone off when the chat closes', async () => {
   expect(dictation.calls).toEqual(['start', 'cancel'])
 })
 
-test('writes the words while the user speaks, and marks the last one as a guess', async () => {
-  const { dictation, field, click, named, wrapper } = await mountVoiceChat()
+/** Holds the final text back until `release` is called. */
+function holdFinalText(dictation: FakeDictationService) {
+  let release = () => {}
+  dictation.hold = new Promise((resolve) => {
+    release = resolve
+  })
+  return async () => {
+    release()
+    await flushPromises()
+  }
+}
+
+test('forms the words in the field, and marks the last one as a guess', async () => {
+  const { dictation, click, wrapper } = await mountVoiceChat()
+  await click('start-dictation')
+  expect(wrapper.get('.forming').text()).toBe('Speak now')
+  await click('finish-dictation')
   dictation.heardSoFar = 'git pull'
   await click('start-dictation')
-  const words = () => wrapper.findAll('.word').map((word) => [word.text(), word.classes('guess')])
-  expect(words()).toEqual([
+  expect(wrapper.findAll('.word').map((word) => [word.text(), word.classes('guess')])).toEqual([
     ['git', false],
     ['pull', true],
   ])
-  dictation.hold = new Promise(() => {})
-  await click('finish-dictation')
-  expect(words()).toEqual([
-    ['git', false],
-    ['pull', false],
-  ])
-  expect(wrapper.get('.dictation [role=status]').text()).toBe('Checking the text')
-  expect(named('finish-dictation').attributes('aria-disabled')).toBe('true')
-  expect(field().element.value).toBe('')
 })
 
-test('invites to speak, and without a graphics card shows no words', async () => {
-  const { click, wrapper } = await mountVoiceChat()
+test('frees the field at once, and corrects the text in it later', async () => {
+  const { dictation, field, click, wrapper } = await mountVoiceChat()
+  dictation.heardSoFar = 'git pool'
+  dictation.said = 'git pull on prod-01'
   await click('start-dictation')
-  expect(wrapper.get('.dictation').text()).toContain('Your words appear here')
-  wrapper.unmount()
-  setActivePinia(createPinia())
-  const plain = await mountVoiceChat(
-    new FakeDictationService([readyModel()], { hasGraphicsCard: false }),
-  )
-  await plain.click('start-dictation')
-  expect(plain.wrapper.get('.dictation').text()).not.toContain('Your words appear here')
+  const release = holdFinalText(dictation)
+  await click('finish-dictation')
+  expect([field().element.value, field().isVisible()]).toEqual(['git pool', true])
+  await field().setValue('git pool, please')
+  await release()
+  expect(field().element.value).toBe('git pull on prod-01, please')
+  expect(wrapper.findAll('mark').map((mark) => mark.text())).toEqual(['pull', 'on', 'prod-01'])
+})
+
+test('sends what is there without waiting for a better text', async () => {
+  const { dictation, chat, field, click } = await mountVoiceChat()
+  dictation.heardSoFar = 'git pull'
+  await click('start-dictation')
+  const release = holdFinalText(dictation)
+  await click('finish-dictation')
+  await field().trigger('keydown', { key: 'Enter' })
+  await release()
+  expect(chat.sent.map(({ text }) => text)).toEqual(['git pull'])
+  expect(field().element.value).toBe('')
+  expect(dictation.calls).toEqual(['start', 'finish pt', 'cancel'])
+})
+
+test('sends everything that was said when the user sends while speaking', async () => {
+  const { dictation, chat, field, click } = await mountVoiceChat()
+  dictation.heardSoFar = 'git'
+  dictation.said = 'git pull'
+  await field().setValue('Run')
+  await click('start-dictation')
+  const release = holdFinalText(dictation)
+  await click('chat-send')
+  await click('chat-send')
+  expect(chat.sent).toEqual([])
+  await release()
+  expect(chat.sent.map(({ text }) => text)).toEqual(['Run git pull'])
+  expect(dictation.calls).toEqual(['start', 'finish pt'])
+})
+
+test('sends nothing when the last words could not be written', async () => {
+  const { dictation, chat, field, click, wrapper } = await mountVoiceChat()
+  dictation.heardSoFar = 'git pull'
+  dictation.failures.finish = new Error('no memory')
+  await click('start-dictation')
+  await click('chat-send')
+  expect(chat.sent).toEqual([])
+  expect(field().element.value).toBe('git pull')
+  expect(wrapper.find('[role=alert]').exists()).toBe(true)
 })
 
 test('starts and finishes with the keys', async () => {
@@ -153,7 +203,7 @@ test('starts and finishes with the keys', async () => {
   expect(wrapper.get('[name=start-dictation]').attributes('title')).toBe('Dictate (Ctrl+Shift+M)')
   useChatPanelStore().dictate()
   await flushPromises()
-  expect(wrapper.get('.dictation').text()).toContain('Listening')
+  expect(wrapper.get('[name=finish-dictation]').attributes('title')).toBe('Finish (Ctrl+Shift+M)')
   useChatPanelStore().dictate()
   await flushPromises()
   expect(field().element.value).toBe('git pull')

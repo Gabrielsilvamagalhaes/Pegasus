@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/dictation"
 )
 
 // Phase is what a model on this computer is at.
@@ -48,16 +50,17 @@ type Source interface {
 	Open(ctx context.Context, model Model, from int64) (body io.ReadCloser, start int64, err error)
 }
 
-// SpeedGauge measures how long a short phrase takes with the model at path.
+// SpeedGauge measures how long a short phrase takes with a model. dictation.Engines
+// implements it.
 //
-//	var gauge speechmodel.SpeedGauge = whisper
+//	var gauge speechmodel.SpeedGauge = engines
 type SpeedGauge interface {
-	PhraseTime(ctx context.Context, path string) (time.Duration, error)
+	PhraseTime(ctx context.Context, model dictation.VoiceModel) (time.Duration, error)
 }
 
 // Parts are what a Library works with.
 //
-//	parts := speechmodel.Parts{Folder: folder, Source: source, Records: records, Gauge: whisper}
+//	parts := speechmodel.Parts{Folder: folder, Source: source, Records: records, Gauge: engines}
 type Parts struct {
 	Folder  *Folder
 	Source  Source
@@ -168,18 +171,22 @@ func (l *Library) inUse() *entry {
 	return first
 }
 
-// PathInUse returns the file of the model to write speech down with. The error is
-// ErrNotDownloaded when there is none.
+// InUse returns the model to write speech down with. The error is ErrNotDownloaded when
+// there is none.
 //
-//	path, err := library.PathInUse()
-func (l *Library) PathInUse() (string, error) {
+//	model, err := library.InUse()
+func (l *Library) InUse() (dictation.VoiceModel, error) {
 	l.mutex.Lock()
 	defer l.mutex.Unlock()
 	found := l.inUse()
 	if found == nil {
-		return "", ErrNotDownloaded
+		return dictation.VoiceModel{}, ErrNotDownloaded
 	}
-	return l.parts.Folder.Path(found.model), nil
+	return l.voiceModel(found.model), nil
+}
+
+func (l *Library) voiceModel(model Model) dictation.VoiceModel {
+	return dictation.VoiceModel{Engine: model.Engine, Path: l.parts.Folder.Path(model)}
 }
 
 // Choose makes a downloaded model the one in use.

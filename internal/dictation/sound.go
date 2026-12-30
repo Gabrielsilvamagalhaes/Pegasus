@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The sound is what whisper.cpp works with: one channel of 16-bit samples.
+// The sound is what the engines work with: one channel of 16-bit samples.
 const (
 	sampleRate     = 16_000
 	bytesPerSample = 2

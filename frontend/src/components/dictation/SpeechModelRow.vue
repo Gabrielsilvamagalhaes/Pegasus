@@ -7,14 +7,11 @@ import type { SpeechModel } from '../../types/dictation/dictation'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /** One speech model: what it is, what it is at, and what can be done with it. */
-const props = defineProps<{ model: SpeechModel; isSlow: boolean }>()
+const props = defineProps<{ model: SpeechModel }>()
 const emit = defineEmits<{ download: []; cancel: []; remove: []; use: [] }>()
 
 const { t } = useI18n()
-const { status, download } = useSpeechModelText(
-  () => props.model,
-  () => props.isSlow,
-)
+const { about, status, download } = useSpeechModelText(() => props.model)
 const percent = computed(() => receivedPercent(props.model))
 const canDownload = computed(() => ['absent', 'partial'].includes(props.model.phase))
 const hasBar = computed(() => !['absent', 'ready'].includes(props.model.phase))
@@ -31,7 +28,7 @@ const hasBar = computed(() => !['absent', 'ready'].includes(props.model.phase))
             <WindowIcon name="done" :size="14" />{{ t('dictation.models.inUse') }}
           </span>
         </div>
-        <span class="about">{{ t('dictation.models.about', { version: model.version }) }}</span>
+        <span class="about">{{ about }}</span>
         <span role="status" :class="{ failure: model.failure }">{{ status }}</span>
       </div>
       <button

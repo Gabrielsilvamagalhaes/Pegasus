@@ -76,11 +76,16 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   commands run in your terminal. You choose its model and effort below the message. Chats are kept in
   plain text on this computer.
 - Dictation in the chat (off until you download a model): speak instead of typing. In **Settings**,
-  under Preferences, you download Whisper large-v3-turbo (574 MB), choose your language and the
-  animation. **Ctrl+Shift+M** starts and finishes it. With a graphics card you see your words while you
-  speak. [whisper.cpp](https://github.com/ggml-org/whisper.cpp) runs it on this computer, so your
-  voice goes nowhere, and the text waits in the message until you send it. A phrase takes about 2
-  seconds on a graphics card with Vulkan, and 10 or more without one.
+  under Preferences, you download a model and choose your language and the animation.
+  **Ctrl+Shift+M** starts and finishes it. Your words form in the message while you speak, commands and
+  paths are spelled as you type them (`/var/log`, `prod-01`), and nothing is sent until you send it. The
+  models run on this computer, so your voice goes nowhere:
+  - Whisper large-v3-turbo (574 MB, with [whisper.cpp](https://github.com/ggml-org/whisper.cpp)) knows the
+    names of your hosts, so it is the better one for many names. A phrase takes about 2 seconds on a
+    graphics card with Vulkan, and 10 or more without one, where the words only come at the end.
+  - Cohere Transcribe 2.0 nano (527 MB, with
+    [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)) needs no graphics card. A phrase
+    takes about 1 second.
 - Several agents in the chat (experimental, off by default): up to four that share work and write to each
   other, each with its own terminal. You see every message, and each command still follows the policy.
 - **Stop agent** refuses every request of every agent until you allow them again. Commands that
@@ -111,7 +116,7 @@ The package installs:
 | --- | --- |
 | `/usr/bin/pegasus` | The application, also in the application menu as Pegasus |
 | `/usr/bin/pegasus-mcp` | The relay that Claude Code runs to reach the application |
-| `/usr/lib/pegasus/whisper/` | whisper.cpp, which writes down what you dictate |
+| `/usr/lib/pegasus/whisper/`, `/usr/lib/pegasus/transcribe/` | whisper.cpp and transcribe.cpp, which write down what you dictate |
 | `/usr/share/applications/dev.pegasus.app.desktop` | The menu entry |
 | `/usr/share/icons/hicolor/<size>/apps/pegasus.png` | The icon |
 
@@ -179,7 +184,7 @@ The speech engine, for `wails3 package` and for dictation in a build of your own
 | `wails3 build` | Builds `bin/pegasus`, bindings and frontend included, and `bin/pegasus-mcp` |
 | `wails3 task run` | Runs the build |
 | `wails3 dev` | Runs with hot reload |
-| `wails3 task linux:whisper` | Builds whisper.cpp into `bin/whisper`, once for each version. Without it Settings says that there is no dictation |
+| `wails3 task linux:speech-engines` | Builds whisper.cpp into `bin/whisper` and transcribe.cpp into `bin/transcribe`, once for each version. Settings only offers the models of the engines that are there |
 | `wails3 package` | Builds `bin/pegasus.deb`, with the version in `PEGASUS_VERSION` |
 | `wails3 task generate:bindings` | Generates `frontend/bindings` from the Go services |
 | `wails3 task check` | Runs every format, lint and unit test command |

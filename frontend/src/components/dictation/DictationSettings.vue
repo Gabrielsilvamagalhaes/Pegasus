@@ -6,11 +6,10 @@ import { dictationPreferencesStorageKey } from '../../services/dictation/dictati
 import type { DictationService } from '../../services/dictation/dictationService'
 import { useDictationPreferencesStore } from '../../stores/dictation/useDictationPreferencesStore'
 import { useSpeechModelsStore } from '../../stores/dictation/useSpeechModelsStore'
-import WindowIcon from '../icons/WindowIcon.vue'
 import DictationChoices from './DictationChoices.vue'
 import SpeechModelRow from './SpeechModelRow.vue'
 
-/** Gets the model for dictation, which does not come with Pegasus, and sets it up. */
+/** Gets the models for dictation, which do not come with Pegasus, and sets it up. */
 const props = defineProps<{ service: DictationService }>()
 
 const { t } = useI18n()
@@ -18,7 +17,6 @@ const textOf = useFailureText()
 useDictationPreferencesStore().keepIn(inject(dictationPreferencesStorageKey, null))
 const { state, inUse, failure, ...models } = useSpeechModelsStore().modelsOf(props.service)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
-const isSlow = computed(() => state.value?.hasGraphicsCard === false)
 </script>
 
 <template>
@@ -29,13 +27,6 @@ const isSlow = computed(() => state.value?.hasGraphicsCard === false)
     </div>
     <p v-if="!state.isInstalled">{{ t('dictation.notInstalled') }}</p>
     <template v-else>
-      <div v-if="isSlow && !inUse" class="slow">
-        <WindowIcon name="warning" :size="18" />
-        <div>
-          <strong>{{ t('dictation.slow.title') }}</strong>
-          <p>{{ t('dictation.slow.text') }}</p>
-        </div>
-      </div>
       <div class="models">
         <h3>{{ t('dictation.models.title') }}</h3>
         <ul>
@@ -43,7 +34,6 @@ const isSlow = computed(() => state.value?.hasGraphicsCard === false)
             v-for="model in state.models"
             :key="model.id"
             :model="model"
-            :is-slow="isSlow"
             @download="models.download(model.id)"
             @cancel="models.cancelDownload(model.id)"
             @remove="models.remove(model.id)"
@@ -52,7 +42,7 @@ const isSlow = computed(() => state.value?.hasGraphicsCard === false)
         </ul>
       </div>
       <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
-      <DictationChoices v-if="inUse" :languages="state.languages" />
+      <DictationChoices v-if="inUse" :languages="inUse.languages" />
     </template>
   </section>
 </template>
@@ -65,28 +55,6 @@ const isSlow = computed(() => state.value?.hasGraphicsCard === false)
 
 .heading p {
   color: var(--text-muted);
-}
-
-.slow {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 11px 12px;
-  border: 1px solid var(--agent);
-  border-radius: var(--radius);
-  background: var(--surface-approval);
-}
-
-.slow svg {
-  color: var(--agent);
-}
-
-.slow strong {
-  font-weight: 600;
-}
-
-.slow p {
-  color: var(--text-approval);
 }
 
 .models {

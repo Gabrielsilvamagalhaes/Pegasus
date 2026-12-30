@@ -84,15 +84,29 @@ test('says how much space is missing', async () => {
   expect(wrapper.get('[name=download-speech-model]').text()).toBe('Try again')
 })
 
-test('warns before the download where there is no graphics card', async () => {
-  const service = new FakeDictationService([speechModel()], { hasGraphicsCard: false })
+test('warns before the download of a model that needs a graphics card', async () => {
+  const nano = { id: 'nano', name: 'Cohere', engine: 'transcribe.cpp' }
+  const service = new FakeDictationService([speechModel({ isSlow: true }), speechModel(nano)])
   const { wrapper } = await mountSettings(service)
-  expect(wrapper.text()).toContain('Dictation would be slow here')
-  expect(wrapper.get('[name=download-speech-model]').text()).toBe('Download anyway')
-  service.become({ models: [readyModel({ phraseMilliseconds: 18_200 })] })
+  const rows = () => wrapper.findAll('li').map((row) => row.text())
+  expect(rows()[0]).toContain('Pegasus found no graphics card it can use')
+  expect(rows()[0]).toContain('Download anyway')
+  expect(rows()[1]).toContain('does not need the graphics card')
+  expect(rows()[1]).not.toContain('Download anyway')
+  service.become({ models: [readyModel({ isSlow: true, phraseMilliseconds: 18_200 })] })
   await flushPromises()
-  expect(wrapper.text()).toContain('Slow here: a short phrase takes about 18 seconds.')
-  expect(wrapper.text()).not.toContain('Dictation would be slow here')
+  expect(rows()[0]).toContain('Slow here: a short phrase takes about 18 seconds.')
+})
+
+test('offers the languages of the model in use', async () => {
+  const { wrapper } = await mountSettings(
+    new FakeDictationService([
+      readyModel({ isInUse: false }),
+      readyModel({ id: 'nano', languages: ['pt', 'vi'] }),
+    ]),
+  )
+  const names = wrapper.findAll('[name=dictation-language] option').map((option) => option.text())
+  expect(names).toEqual(['Portuguese', 'Vietnamese'])
 })
 
 test('keeps the language and the animation', async () => {

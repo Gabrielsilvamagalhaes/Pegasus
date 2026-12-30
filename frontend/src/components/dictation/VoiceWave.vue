@@ -94,7 +94,7 @@ path {
   }
 }
 
-/* It stays still: the clock beside it shows that Pegasus listens. */
+/* It stays still: the button beside it shows that Pegasus listens. */
 @media (prefers-reduced-motion: reduce) {
   svg {
     animation: none;

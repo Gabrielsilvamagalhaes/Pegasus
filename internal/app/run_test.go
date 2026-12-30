@@ -29,13 +29,15 @@ func TestMainWindowHasNoTitleBarOfTheSystem(t *testing.T) {
 	}
 }
 
-// Dictation looks for the engine beside the application or in /usr/lib/pegasus.
-func TestPackageInstallsTheSpeechEngineWhereDictationLooks(t *testing.T) {
+// Dictation looks for each engine beside the application or in /usr/lib/pegasus.
+func TestPackageInstallsTheSpeechEnginesWhereDictationLooks(t *testing.T) {
 	packaged, err := os.ReadFile("../../build/linux/nfpm/nfpm.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `dst: "/usr/lib/pegasus/whisper/"`; !strings.Contains(string(packaged), want) {
-		t.Errorf("the package has no %s", want)
+	for _, want := range []string{`dst: "/usr/lib/pegasus/whisper/"`, `dst: "/usr/lib/pegasus/transcribe/"`} {
+		if !strings.Contains(string(packaged), want) {
+			t.Errorf("the package has no %s", want)
+		}
 	}
 }

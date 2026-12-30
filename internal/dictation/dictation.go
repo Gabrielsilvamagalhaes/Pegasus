@@ -1,10 +1,10 @@
 // Package dictation turns what the user says into text on this computer: it records the
-// microphone and runs whisper.cpp. The sound stays in memory and is dropped once it is
+// microphone and runs a speech engine. The sound stays in memory and is dropped once it is
 // written down.
 //
-//	dictation := dictation.New(dictation.SystemMicrophone{}, whisper, showLevel)
+//	dictation := dictation.New(dictation.SystemMicrophone{}, engines, showLevel)
 //	err := dictation.Start()
-//	text, err := dictation.Finish(ctx, dictation.Request{ModelPath: path, Language: "pt"})
+//	text, err := dictation.Finish(ctx, dictation.Request{Model: model, Language: "pt"})
 package dictation
 
 import (
@@ -44,20 +44,21 @@ type Microphone interface {
 	Listen(ctx context.Context) (io.ReadCloser, error)
 }
 
-// Transcriber writes speech down. *Whisper implements it.
+// Transcriber writes speech down. Engines implements it.
 //
-//	text, err := transcriber.Transcribe(ctx, modelPath, phrase)
+//	text, err := transcriber.Transcribe(ctx, model, phrase)
 type Transcriber interface {
-	Transcribe(ctx context.Context, modelPath string, phrase Phrase) (string, error)
+	Transcribe(ctx context.Context, model VoiceModel, phrase Phrase) (string, error)
+	Traits(engine EngineName) Traits
 }
 
 // Request is how to write down what was recorded. Names are the servers of the user.
 //
-//	request := dictation.Request{ModelPath: path, Language: "pt", Names: []string{"prod-01"}}
+//	request := dictation.Request{Model: model, Language: "pt", Names: []string{"prod-01"}}
 type Request struct {
-	ModelPath string
-	Language  Language
-	Names     []string
+	Model    VoiceModel
+	Language Language
+	Names    []string
 	// isDraft is set for a text that is written again when more was said.
 	isDraft bool
 }
@@ -65,7 +66,7 @@ type Request struct {
 // Dictation is one microphone and what is being said into it. There is one dictation at
 // a time. It is safe for concurrent use.
 //
-//	dictation := dictation.New(dictation.SystemMicrophone{}, whisper, showLevel)
+//	dictation := dictation.New(dictation.SystemMicrophone{}, engines, showLevel)
 //	defer dictation.Cancel()
 type Dictation struct {
 	microphone  Microphone
@@ -81,7 +82,7 @@ type Dictation struct {
 // New returns a dictation that is not listening. onLevel hears how loud the voice is,
 // from 0 to 1, about twenty times a second.
 //
-//	dictation := dictation.New(dictation.SystemMicrophone{}, whisper, showLevel)
+//	dictation := dictation.New(dictation.SystemMicrophone{}, engines, showLevel)
 func New(microphone Microphone, transcriber Transcriber, onLevel func(level float64)) *Dictation {
 	return &Dictation{microphone: microphone, transcriber: transcriber, onLevel: onLevel, cancel: func() {}}
 }
@@ -129,11 +130,18 @@ func (d *Dictation) Finish(ctx context.Context, request Request) (string, error)
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	samples, err := d.takeSamples(cancel)
+	ended, err := d.endRecording(cancel)
 	if err != nil {
 		return "", err
 	}
-	return d.writeDown(ctx, samples, request)
+	if !d.transcriber.Traits(request.Model.Engine).IsDraftFinal {
+		return d.writeDown(ctx, ended.heard(), request)
+	}
+	text, err := ended.draft.finish(ctx, ended.heard(), d.pieceWriter(request))
+	if err == nil && text == "" {
+		return "", ErrHeardNothing
+	}
+	return text, err
 }
 
 // SoFar returns what was said until now, while the dictation goes on listening. The last
@@ -155,20 +163,25 @@ func (d *Dictation) SoFar(ctx context.Context, request Request) (string, error) 
 	defer cancel()
 	defer context.AfterFunc(current.listening, cancel)()
 	request.isDraft = true
-	return current.draft.update(ctx, current.heard(), func(ctx context.Context, samples []byte) (string, error) {
+	return current.draft.update(ctx, current.heard(), d.pieceWriter(request))
+}
+
+// pieceWriter writes pieces of a draft down, where silence is no failure.
+func (d *Dictation) pieceWriter(request Request) writer {
+	return func(ctx context.Context, samples []byte) (string, error) {
 		text, err := d.writeDown(ctx, samples, request)
 		if errors.Is(err, ErrHeardNothing) {
 			return "", nil
 		}
 		return text, err
-	})
+	}
 }
 
 func (d *Dictation) writeDown(ctx context.Context, samples []byte, request Request) (string, error) {
 	if !hasSpeech(samples) {
 		return "", ErrHeardNothing
 	}
-	output, err := d.transcriber.Transcribe(ctx, request.ModelPath, Phrase{
+	output, err := d.transcriber.Transcribe(ctx, request.Model, Phrase{
 		Sound: waveOf(samples), Length: durationOf(samples), Language: request.Language, Prompt: promptOf(request.Names),
 		IsDraft: request.isDraft,
 	})
@@ -179,25 +192,25 @@ func (d *Dictation) writeDown(ctx context.Context, samples []byte, request Reque
 		return "", fmt.Errorf("write down what was said: %w", err)
 	}
 	if text := spokenText(output); text != "" {
-		return text, nil
+		return inWriting(text, request.Names), nil
 	}
 	return "", ErrHeardNothing
 }
 
-// takeSamples ends the recording. From then on Cancel calls cancel.
-func (d *Dictation) takeSamples(cancel context.CancelFunc) ([]byte, error) {
+// endRecording stops to listen. From then on Cancel calls cancel.
+func (d *Dictation) endRecording(cancel context.CancelFunc) (*recording, error) {
 	d.mutex.Lock()
-	current, endRecording := d.recording, d.cancel
+	current, stopListening := d.recording, d.cancel
 	if current == nil {
 		d.mutex.Unlock()
 		return nil, ErrNotListening
 	}
 	d.recording, d.cancel = nil, cancel
 	d.mutex.Unlock()
-	samples := current.stop()
-	endRecording()
+	current.stop()
+	stopListening()
 	current.draft.close()
-	return samples, nil
+	return current, nil
 }
 
 // Cancel ends the dictation at any step and drops what was said.
