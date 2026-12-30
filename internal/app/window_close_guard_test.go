@@ -86,6 +86,19 @@ func TestConfirmCloseWithoutAWindowDoesNothing(_ *testing.T) {
 	newWindowCloseGuard(&FakeSessionLister{}, &FakeWindowTray{}, &mainWindowRaiser{}, (&FakeEmitter{}).emit).ConfirmClose()
 }
 
+func TestWindowWithUnappliedChangesAsksWithoutAnySession(t *testing.T) {
+	guard, window, emitter := guardedWindow()
+	guard.NoteUnappliedChanges(3)
+	window.close()
+	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != (CloseRequested{UnappliedChanges: 3}) {
+		t.Fatalf("closed = %t, events = %v, want it open and asked once", window.Closed, emitter.Data)
+	}
+	guard.NoteUnappliedChanges(0)
+	if window.close(); !window.Closed {
+		t.Error("window stayed open with every change applied")
+	}
+}
+
 func TestWindowWithUnsavedFilesAsksWithoutAnySession(t *testing.T) {
 	guard, window, emitter := guardedWindow()
 	guard.NoteUnsavedFiles(2)
@@ -143,5 +156,15 @@ func TestQuittingAsksInTheWindowWhenItWouldEndSomething(t *testing.T) {
 	}
 	if guard.ConfirmClose(); !window.Closed {
 		t.Error("the window stayed open once quitting was confirmed")
+	}
+}
+
+func TestQuittingAsksWhileDatabaseChangesWait(t *testing.T) {
+	guard, window, _, emitter := trayedWindow()
+	guard.NoteUnappliedChanges(2)
+	guard.requestQuit()
+	want := CloseRequested{UnappliedChanges: 2}
+	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != want {
+		t.Errorf("closed = %t, events = %v; want it open and %v", window.Closed, emitter.Data, want)
 	}
 }

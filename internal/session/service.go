@@ -109,7 +109,7 @@ func (s *Service) Open(ctx context.Context, request OpenRequest) (ID, error) {
 }
 
 func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
-	connection, err := s.connect(ctx, request)
+	connection, err := logIn(ctx, s.dialer, request.Target, request.Credentials)
 	if err != nil {
 		return "", err
 	}
@@ -187,18 +187,19 @@ func (s *Service) CloseAll() {
 	s.closeLanes()
 }
 
-func (s *Service) connect(ctx context.Context, request OpenRequest) (ssh.Connection, error) {
+// logIn dials with one credential after another until the server accepts one.
+func logIn(ctx context.Context, dialer SSHDialer, target ssh.Target, source CredentialSource) (ssh.Connection, error) {
 	var rejection error
 	for attempt := 1; attempt <= maxAuthAttempts; attempt++ {
-		ask := CredentialRequest{Target: request.Target, Attempt: attempt, Rejection: rejection}
-		credential, err := request.Credentials.Credential(ctx, ask)
+		ask := CredentialRequest{Target: target, Attempt: attempt, Rejection: rejection}
+		credential, err := source.Credential(ctx, ask)
 		if rejection != nil && errors.Is(err, ErrNoMoreCredentials) {
 			return nil, rejection
 		}
 		if err != nil {
-			return nil, fmt.Errorf("get credential for %s: %w", request.Target.Endpoint, err)
+			return nil, fmt.Errorf("get credential for %s: %w", target.Endpoint, err)
 		}
-		connection, err := s.dialer.Dial(ctx, request.Target, credential)
+		connection, err := dialer.Dial(ctx, target, credential)
 		if !errors.Is(err, ssh.ErrAuthRejected) {
 			return connection, err
 		}

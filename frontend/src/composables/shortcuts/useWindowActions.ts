@@ -6,6 +6,7 @@ import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../stores/window/usePanelStore'
 import { narrowWindow, useSidebarStore } from '../../stores/window/useSidebarStore'
 import type { TabId } from '../../types/tabs/tab'
+import { useViewClosing } from '../tabs/useViewClosing'
 import type { WindowShortcutRuns } from './useWindowShortcuts'
 
 /** The tabs as the sidebar lists them: those of the sessions and then the views. */
@@ -39,11 +40,11 @@ function useTabStep(): (step: 1 | -1) => void {
 /** Closes what is in front: never a session that the settings or a view hides. */
 function useFrontClosing(closeTab: (tabId: TabId) => void): () => void {
   const tabs = useTabStore()
-  const viewTabs = useViewTabStore()
+  const closeView = useViewClosing()
   const settings = useSettingsStore()
   return () => {
     if (settings.isOpen) settings.close()
-    else if (tabs.activeViewId) viewTabs.close(tabs.activeViewId)
+    else if (tabs.activeViewId) closeView(tabs.activeViewId)
     else if (tabs.activeTabId) closeTab(tabs.activeTabId)
   }
 }

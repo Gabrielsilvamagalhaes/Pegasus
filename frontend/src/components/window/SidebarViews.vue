@@ -5,7 +5,7 @@ import { type SidebarView, useSidebarStore } from '../../stores/window/useSideba
 /** Chooses what the sidebar shows. */
 const { t } = useI18n()
 const sidebar = useSidebarStore()
-const views: readonly SidebarView[] = ['sessions', 'files']
+const views: readonly SidebarView[] = ['sessions', 'files', 'databases']
 </script>
 
 <template>

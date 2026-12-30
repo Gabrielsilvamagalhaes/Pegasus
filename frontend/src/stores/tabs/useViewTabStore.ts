@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { type ShallowRef, shallowRef } from 'vue'
+import type { ConnectionId } from '../../types/database/connection'
 import type { ViewId, ViewTab, WindowView } from '../../types/tabs/viewTab'
 import { useTabStore } from './useTabStore'
 
@@ -13,14 +14,25 @@ export interface ViewTabStore {
   close(viewId: ViewId): void
 }
 
+/**
+ * The ID of the view of a connection to a database.
+ *
+ * @example viewTabs.close(databaseViewId(link.id))
+ */
+export function databaseViewId(connectionId: ConnectionId): ViewId {
+  return `database ${connectionId}`
+}
+
 function idOf(view: WindowView): ViewId {
+  if (view.kind === 'database') return databaseViewId(view.connectionId)
   if (view.kind !== 'monitoring') return view.kind
   const { user, address, port } = view.server
   return `monitoring ${user}@${address}:${port}`
 }
 
 /**
- * Approvals, the audit log and the monitoring of servers, each in a tab of its own.
+ * Approvals, the audit log, the monitoring of servers and the open databases, each in a
+ * tab of its own.
  *
  * @example useViewTabStore().open({ kind: 'audit' })
  */

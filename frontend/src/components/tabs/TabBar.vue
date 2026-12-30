@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { useTabClosing } from '../../composables/files/useTabClosing'
+import { useViewClosing } from '../../composables/tabs/useViewClosing'
 import { injectRequired } from '../../services/injectRequired'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
@@ -19,6 +20,7 @@ const service = injectRequired(terminalServiceKey)
 const store = useTabStore()
 const viewTabs = useViewTabStore()
 const closeTab = useTabClosing(service)
+const closeView = useViewClosing()
 </script>
 
 <template>
@@ -53,7 +55,7 @@ const closeTab = useTabClosing(service)
         :view="view"
         :active="view.viewId === store.activeViewId"
         @activate="store.showView(view.viewId)"
-        @close="viewTabs.close(view.viewId)"
+        @close="closeView(view.viewId)"
       />
     </div>
   </section>

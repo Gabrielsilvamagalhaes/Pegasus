@@ -83,6 +83,12 @@
     backdrop-filter: blur(12px);
   }
 
+  /* The rows of a table scroll under it. */
+  & .grid-heading {
+    background: color-mix(in srgb, var(--solid-raised) 82%, transparent);
+    backdrop-filter: blur(12px);
+  }
+
   /* On the text of the terminal, which must not show through. */
   & .typed-ahead {
     background: var(--solid-surface);

@@ -41,3 +41,11 @@ test('says how many files would lose their text, also without a session', async 
   expect(wrapper.text()).toContain('2 files are not saved.')
   expect(wrapper.text()).not.toContain('still active')
 })
+
+test('says how many changes of a database would be lost', async () => {
+  const { closing, wrapper } = mountDialog()
+  await closing.noteUnappliedChanges(1)
+  closing.requestClose(0)
+  await flushPromises()
+  expect(wrapper.text()).toContain('1 change of a database is not applied.')
+})

@@ -5,6 +5,7 @@ import type { CloseRequestListener, WindowCloseService } from '../windowCloseSer
 export class FakeWindowCloseService implements WindowCloseService {
   confirmed = 0
   unsavedFiles = 0
+  unappliedChanges = 0
   private listeners = new Set<CloseRequestListener>()
 
   onCloseRequested(listener: CloseRequestListener): Unsubscribe {
@@ -20,7 +21,14 @@ export class FakeWindowCloseService implements WindowCloseService {
     this.unsavedFiles = count
   }
 
+  async noteUnappliedChanges(count: number): Promise<void> {
+    this.unappliedChanges = count
+  }
+
   requestClose(activeSessions: number): void {
-    for (const listener of this.listeners) listener(activeSessions, this.unsavedFiles)
+    const { unsavedFiles, unappliedChanges } = this
+    for (const listener of this.listeners) {
+      listener({ activeSessions, unsavedFiles, unappliedChanges })
+    }
   }
 }

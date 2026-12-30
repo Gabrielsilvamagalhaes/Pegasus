@@ -2,8 +2,11 @@
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWaitingRequests } from '../../composables/approval/useWaitingRequests'
+import { useDatabasePlace } from '../../composables/database/useDatabasePlace'
 import { approvalServiceKey } from '../../services/approval/approvalService'
+import { useDatabaseStore } from '../../stores/database/useDatabaseStore'
 import type { ViewTab } from '../../types/tabs/viewTab'
+import MysqlLogo from '../icons/MysqlLogo.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import TabRow from './TabRow.vue'
 
@@ -19,11 +22,19 @@ const icons = {
 
 const { t } = useI18n()
 const waiting = useWaitingRequests(inject(approvalServiceKey, null))
-const title = computed(() =>
-  props.view.kind === 'monitoring' ? props.view.server.name : t(`activity.${props.view.kind}.title`),
+const databases = useDatabaseStore()
+const { detailOf } = useDatabasePlace()
+const connection = computed(() =>
+  props.view.kind === 'database' ? databases.find(props.view.connectionId) : null,
 )
+const title = computed(() => {
+  const { view } = props
+  if (view.kind === 'database') return connection.value?.name ?? ''
+  return view.kind === 'monitoring' ? view.server.name : t(`activity.${view.kind}.title`)
+})
 const detail = computed(() => {
   const { kind } = props.view
+  if (kind === 'database') return connection.value ? detailOf(connection.value) : ''
   if (kind === 'monitoring') return t('activity.monitoring.title')
   return t(`activity.${kind}.detail`, waiting.value.length)
 })
@@ -38,7 +49,8 @@ const detail = computed(() => {
     @close="emit('close')"
   >
     <template #detail><span class="detail">{{ detail }}</span></template>
-    <WindowIcon class="symbol" :name="icons[view.kind]" :size="18" />
+    <MysqlLogo v-if="view.kind === 'database'" class="symbol" />
+    <WindowIcon v-else class="symbol" :name="icons[view.kind]" :size="18" />
   </TabRow>
 </template>
 

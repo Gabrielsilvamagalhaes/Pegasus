@@ -50,7 +50,7 @@ const servers = computed((): PlacedMenuItem[] =>
 )
 
 function pageItem(
-  kind: Exclude<WindowView['kind'], 'monitoring'>,
+  kind: Exclude<WindowView['kind'], 'monitoring' | 'database'>,
   icon: 'check' | 'fileDifference' | 'log',
 ): PlacedMenuItem {
   return {

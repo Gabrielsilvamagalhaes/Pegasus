@@ -161,6 +161,17 @@ func TestARestartWaitsForTextThatIsNotSaved(t *testing.T) {
 	}
 }
 
+func TestARestartWaitsForChangesOfADatabase(t *testing.T) {
+	guard, window, _ := guardedWindow()
+	guard.NoteUnappliedChanges(2)
+	updater := &FakeUpdater{Current: update.Status{Phase: update.PhaseInstalled}}
+	service := NewUpdateService(updater, &FakeCheckSetting{}, &FakeSessionLister{}, guard)
+	coded, isCoded := errors.AsType[*CodedError](service.RestartPegasus(0))
+	if !isCoded || coded.Code != codeUpdateUnappliedChanges || coded.Params["count"] != "2" || window.Closed {
+		t.Errorf("RestartPegasus() error = %v, closed = %t; want it refused", coded, window.Closed)
+	}
+}
+
 func TestThereIsNoRestartWithoutAnInstalledUpdate(t *testing.T) {
 	service, window := updateServiceOver(&FakeUpdater{Current: update.Status{Phase: update.PhaseInstalling}}, 0)
 	if err := service.RestartPegasus(0); err == nil || window.Closed || service.wantsRestart() {

@@ -4,6 +4,9 @@ import ChatSection from '../components/chat/ChatSection.vue'
 import ChatToggle from '../components/chat/ChatToggle.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
+import DatabaseEditorLayer from '../components/database/DatabaseEditorLayer.vue'
+import DatabaseSection from '../components/database/DatabaseSection.vue'
+import UnappliedChangesDialog from '../components/database/UnappliedChangesDialog.vue'
 import DockerSection from '../components/docker/DockerSection.vue'
 import DockerToggle from '../components/docker/DockerToggle.vue'
 import FilesSection from '../components/files/FilesSection.vue'
@@ -47,6 +50,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'workspace', content: TerminalWorkspace },
   { region: 'workspace', content: ViewLayer },
   { region: 'workspace', content: HostWorkspaceLayer },
+  { region: 'workspace', content: DatabaseEditorLayer },
   { region: 'workspace', content: SettingsLayer },
   { region: 'workspace', content: HostKeyPrompt },
   { region: 'workspace', content: CredentialLayer },
@@ -61,6 +65,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'sidebar', content: TabBar, view: 'sessions' },
   { region: 'sidebar', content: HostList, view: 'sessions' },
   { region: 'sidebar', content: FilesSection, view: 'files' },
+  { region: 'sidebar', content: DatabaseSection, view: 'databases' },
   { region: 'sidebar', content: SettingsRow },
   { region: 'sidebar', content: UpdateSection },
   { region: 'side', content: ChatSection },
@@ -69,4 +74,5 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'notices', content: WindowShortcuts },
   { region: 'notices', content: CredentialNotice },
   { region: 'notices', content: UnsavedTabDialog },
+  { region: 'notices', content: UnappliedChangesDialog },
 ]

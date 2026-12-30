@@ -17,6 +17,8 @@ type CloseRequested struct {
 	ActiveSessions int `json:"activeSessions"`
 	// UnsavedFiles counts the open files whose text would be lost.
 	UnsavedFiles int `json:"unsavedFiles"`
+	// UnappliedChanges counts the changes of database rows that would be lost.
+	UnappliedChanges int `json:"unappliedChanges"`
 }
 
 // sessionLister says which sessions are live. *session.Registry implements it.
@@ -44,8 +46,9 @@ type windowTray interface {
 }
 
 // WindowCloseGuard decides what closing the window does. It goes to the system tray
-// (issue #41), or, where it cannot, stays open while sessions are live or files are
-// not saved, until the user confirms. It is bound to the frontend.
+// (issue #41), or, where it cannot, stays open while sessions are live, files are not
+// saved or changes of a database are not applied, until the user confirms. It is bound
+// to the frontend.
 //
 //	guard := newWindowCloseGuard(registry, tray, raiser, wails.Event.Emit)
 type WindowCloseGuard struct {
@@ -59,6 +62,7 @@ type WindowCloseGuard struct {
 	window    closingWindow
 	confirmed bool
 	unsaved   int
+	unapplied int
 }
 
 func newWindowCloseGuard(
@@ -103,7 +107,11 @@ func (g *WindowCloseGuard) onWindowClosing(keep func()) {
 
 // losses is what quitting now would end.
 func (g *WindowCloseGuard) losses() CloseRequested {
-	return CloseRequested{ActiveSessions: len(g.sessions.List()), UnsavedFiles: g.UnsavedFiles()}
+	return CloseRequested{
+		ActiveSessions:   len(g.sessions.List()),
+		UnsavedFiles:     g.UnsavedFiles(),
+		UnappliedChanges: g.UnappliedChanges(),
+	}
 }
 
 func (g *WindowCloseGuard) showWindow() { g.shown.raise() }
@@ -136,6 +144,25 @@ func (g *WindowCloseGuard) UnsavedFiles() int {
 	g.mutex.Lock()
 	defer g.mutex.Unlock()
 	return g.unsaved
+}
+
+// NoteUnappliedChanges tells how many changes of database rows wait to be applied. The
+// interface calls it whenever that changes.
+//
+//	guard.NoteUnappliedChanges(3)
+func (g *WindowCloseGuard) NoteUnappliedChanges(count int) {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	g.unapplied = max(count, 0)
+}
+
+// UnappliedChanges returns what NoteUnappliedChanges was told last.
+//
+//	if guard.UnappliedChanges() > 0 { askFirst() }
+func (g *WindowCloseGuard) UnappliedChanges() int {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	return g.unapplied
 }
 
 // ConfirmClose closes the window for good, which quits Pegasus and ends its sessions.

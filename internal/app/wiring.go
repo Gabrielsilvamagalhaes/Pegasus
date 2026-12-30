@@ -15,6 +15,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/commandhistory"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/database"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
@@ -44,9 +45,12 @@ type dependencies struct {
 	hostSecrets   *vault.HostSecrets
 	prompts       *credentialPrompts
 	hostSessions  *session.HostSessions
-	hostTrials    *session.HostTrials
-	agentSessions *session.AgentSessions
-	approvals     *approval.Queue
+	// databases is for the user alone.
+	databases       *DatabaseService
+	databaseDialogs databaseDialogs
+	hostTrials      *session.HostTrials
+	agentSessions   *session.AgentSessions
+	approvals       *approval.Queue
 	// approvalTimeout and approvalNotices belong to approvals.
 	approvalTimeout *approval.TimeoutSetting
 	approvalNotices *approvalNotices
@@ -75,11 +79,11 @@ type dependencies struct {
 // the one of this build, empty in a development build.
 func composeDependencies(wails *application.App, raiser *mainWindowRaiser, version string) dependencies {
 	deps := dependencies{notifier: NewDesktopNotifier(notifications.New()), keyDialog: wailsKeyFileDialog{wails}}
+	deps.databaseDialogs = wailsDatabaseDialogs{wailsFileDialogs{wails}}
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := newDatabase()
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
-	deps.knownHosts = ssh.NewKnownHostStore(database)
-	deps.hostKeyPrompt = newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
+	deps.knownHosts, deps.hostKeyPrompt = ssh.NewKnownHostStore(database), newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
 	dialer := newSSHDialer(ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt).AlsoTrusting(userKnownHosts()))
 	deps.registry = session.NewRegistry(dialer, deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
@@ -118,7 +122,7 @@ func composeTrayPanel(deps *dependencies, emit func(string, ...any) bool) {
 func newDatabase() *sqlitedb.Database {
 	return sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(), commandhistory.Migrations(),
-		forward.Migrations(), chat.Migrations(),
+		forward.Migrations(), chat.Migrations(), database.Migrations(),
 		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(),
 	)
 }
@@ -139,6 +143,7 @@ func composeCredentials(
 	keys := session.NewHostKeys(deps.hosts, files, deps.hostSecrets, deps.prompts, passwords)
 	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, files, deps.hostSecrets)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
+	deps.databases = composeDatabases(database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, deps.databaseDialogs, emit)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 	announceControl(deps.agentSessions, emit)
@@ -181,7 +186,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
@@ -224,6 +229,7 @@ func registerEvents() {
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
+	application.RegisterEvent[DatabaseEnded](databaseEnded)
 	registerNews()
 }
 
