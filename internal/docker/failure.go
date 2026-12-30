@@ -24,6 +24,10 @@ const (
 	Unreadable FailureKind = "unreadable"
 	// InvalidID means that a container was not named by its ID. Nothing ran.
 	InvalidID FailureKind = "invalid_id"
+	// InvalidImage means that an image was not named as Docker names one. Nothing ran.
+	InvalidImage FailureKind = "invalid_image"
+	// ImageChanged means that a tag is on another image than the one the user saw. It stays.
+	ImageChanged FailureKind = "image_changed"
 	// UserRefused means that sudo did not let the logged in user act as the one in Message.
 	UserRefused FailureKind = "user_refused"
 	// InvalidUser means that Message is no name of an account. Nothing ran.

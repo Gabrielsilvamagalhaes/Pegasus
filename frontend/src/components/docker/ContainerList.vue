@@ -9,10 +9,10 @@ import type { TerminalClipboard } from '../../services/terminal/terminalClipboar
 import type { TerminalService } from '../../services/terminal/terminalService'
 import type { Container, ContainerSearch } from '../../types/docker/docker'
 import type { SessionTab } from '../../types/tabs/tab'
-import ContainerFailure from './ContainerFailure.vue'
 import ContainerFilter from './ContainerFilter.vue'
 import ContainerGroup from './ContainerGroup.vue'
 import ContainerRow from './ContainerRow.vue'
+import DockerFailure from './DockerFailure.vue'
 
 /** The containers of a server by project, and what the user can do to them. */
 const props = defineProps<{
@@ -33,6 +33,11 @@ const { working, failed, change, open } = useContainerActions(props.service, {
   refresh: () => props.refresh(),
   openTab: useContainerTab(props.service, props.terminal, () => props.tab),
 })
+const failedTitle = computed(() => {
+  if (!failed.value) return ''
+  const { asked, name } = failed.value
+  return t(`docker.failed.${asked}`, { name: name || t('docker.containers.alone') })
+})
 const emptyText = computed(() => {
   if (groups.value.length) return ''
   return t(props.containers.length ? 'docker.containers.noMatch' : 'docker.containers.empty')
@@ -46,7 +51,12 @@ function onGroupToggle(project: string): void {
 <template>
   <div class="list">
     <ContainerFilter v-if="containers.length" v-model="search" :containers="containers" />
-    <ContainerFailure v-if="failed" :failed="failed" @dismiss="failed = null" />
+    <DockerFailure
+      v-if="failed"
+      :title="failedTitle"
+      :failure="failed.failure"
+      @dismiss="failed = null"
+    />
     <p v-if="emptyText">{{ emptyText }}</p>
     <ContainerGroup
       v-for="group in groups"

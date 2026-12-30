@@ -28,7 +28,7 @@ onMounted(() => keep.value?.focus())
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  padding: 4px 10px 10px 27px;
+  padding: 4px 10px 10px var(--confirm-start, 27px);
 }
 
 span {
