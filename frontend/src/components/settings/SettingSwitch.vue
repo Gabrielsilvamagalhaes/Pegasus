@@ -10,6 +10,8 @@ const props = defineProps<{
   checked: boolean
   disabled?: boolean
 }>()
+/** What stands behind the label, such as a badge. */
+defineSlots<{ default?(): unknown }>()
 const emit = defineEmits<{ change: [checked: boolean] }>()
 
 function onBoxChange(event: Event): void {
@@ -24,7 +26,7 @@ function onBoxChange(event: Event): void {
   <label>
     <input type="checkbox" :name="name" :checked="checked" :disabled="disabled" @change="onBoxChange" />
     <span class="text">
-      <span>{{ label }}</span>
+      <span class="label">{{ label }}<slot /></span>
       <span v-if="note" class="note">{{ note }}</span>
     </span>
   </label>
@@ -45,6 +47,13 @@ input {
 .text {
   display: grid;
   gap: 2px;
+}
+
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
 }
 
 .note {

@@ -4,9 +4,13 @@ import { useI18n } from 'vue-i18n'
 import { useSessionReveal } from '../../composables/chat/useSessionReveal'
 import { useSpokenAnswer } from '../../composables/chat/useSpokenAnswer'
 import { useStickToEnd } from '../../composables/chat/useStickToEnd'
+import type { AgentTeam } from '../../composables/chatagents/useAgentViews'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { ChatItem, ChatSnapshot } from '../../types/chat/chat'
+import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
+import AgentsPauseNote from '../chatagents/AgentsPauseNote.vue'
+import EmptyAgentHint from '../chatagents/EmptyAgentHint.vue'
 import ChatApproval from './ChatApproval.vue'
 import ChatFailureNote from './ChatFailure.vue'
 import ChatItemLine from './ChatItemLine.vue'
@@ -16,9 +20,16 @@ const props = defineProps<{
   chat: ChatSnapshot
   requests: readonly ApprovalRequest[]
   canRetry: boolean
+  /** The agents, when the chat has several. */
+  team: AgentTeam | null
   clipboard: TerminalClipboard
 }>()
-const emit = defineEmits<{ retry: []; startNew: [] }>()
+const emit = defineEmits<{
+  retry: []
+  startNew: []
+  selectAgent: [number: ChatAgentNumber]
+  goOn: []
+}>()
 
 const { t } = useI18n()
 const { canReveal, reveal } = useSessionReveal()
@@ -26,7 +37,9 @@ const spoken = useSpokenAnswer(toRef(props, 'chat'))
 const goToEnd = useStickToEnd(useTemplateRef<HTMLElement>('log'), () => [
   props.chat.revision,
   props.requests.length,
+  props.team?.isPaused,
 ])
+const openAgents = computed(() => props.team?.views.map(({ number }) => number) ?? [])
 
 /** A command that waits shows as its request, not twice. */
 const isAsked = ({ kind, state, sessionId }: ChatItem) =>
@@ -53,15 +66,20 @@ defineExpose({ goToEnd })
   <!-- What is being written is not read out piece by piece: the status below says it whole. -->
   <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: without it the keyboard cannot scroll the list -->
   <div ref="log" class="log" role="log" aria-live="off" tabindex="0" :aria-label="t('chat.messages')">
-    <p v-if="!chat.items.length" class="hint">{{ t('chat.hint') }}</p>
+    <template v-if="!chat.items.length">
+      <EmptyAgentHint v-if="team" :team="team" />
+      <p v-else class="hint">{{ t('chat.hint') }}</p>
+    </template>
     <ChatItemLine
       v-for="item in items"
       :key="item.position"
       :class="item.kind"
       :item="item"
       :can-show="canReveal(item.sessionId)"
+      :open-agents="openAgents"
       :clipboard="clipboard"
       @show="reveal(item.sessionId)"
+      @select-agent="emit('selectAgent', $event)"
     />
     <ChatApproval
       v-for="request in requests"
@@ -79,6 +97,7 @@ defineExpose({ goToEnd })
       @retry="emit('retry')"
       @start-new="emit('startNew')"
     />
+    <AgentsPauseNote v-if="team?.isPaused" @go-on="emit('goOn')" />
   </div>
   <p class="spoken" role="status">{{ spoken }}</p>
 </template>

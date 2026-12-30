@@ -31,7 +31,7 @@ func stateOf(answer ToolAnswer, kind ItemKind) ItemState {
 		return StateDone
 	case kind == KindCommand && !isKnown:
 		return StateUnfinished
-	case kind == KindTool && (!isKnown || state == StateStillRunning || state == StateUnfinished):
+	case kind != KindCommand && (!isKnown || state == StateStillRunning || state == StateUnfinished):
 		return StateDone
 	default:
 		return state

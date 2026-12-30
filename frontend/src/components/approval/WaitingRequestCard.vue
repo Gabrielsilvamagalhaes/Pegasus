@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSessionAgentName } from '../../composables/chatagents/useSessionAgentName'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { SessionTab } from '../../types/tabs/tab'
 import ApprovalText from './ApprovalText.vue'
@@ -12,6 +13,12 @@ const emit = defineEmits<{ show: [] }>()
 
 const { t } = useI18n()
 const view = computed(() => viewOfKind(props.request.kind))
+const agentName = useSessionAgentName(() => props.request.sessionId)
+const title = computed(() =>
+  t(view.value?.title ?? 'approval.unknownKind', {
+    agent: agentName.value || t('approval.agent'),
+  }),
+)
 const name = computed(() => props.tab.label || t('tabs.bar.target', { ...props.tab }))
 </script>
 
@@ -19,7 +26,7 @@ const name = computed(() => props.tab.label || t('tabs.bar.target', { ...props.t
   <article :data-request="request.id">
     <div class="heading">
       <h2>{{ name }}</h2>
-      <p>{{ t(view?.title ?? 'approval.unknownKind') }}</p>
+      <p>{{ title }}</p>
       <button
         type="button"
         class="small"

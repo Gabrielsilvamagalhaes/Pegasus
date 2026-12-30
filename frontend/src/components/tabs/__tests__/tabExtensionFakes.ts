@@ -5,6 +5,12 @@ import {
   FakeApprovalService,
 } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
+import { FakeChatService } from '../../../services/chat/__tests__/FakeChatService'
+import {
+  chatAgent,
+  FakeChatAgentsService,
+} from '../../../services/chatagents/__tests__/FakeChatAgentsService'
+import { chatAgentsServiceKey } from '../../../services/chatagents/chatAgentsService'
 import { FakeCommandStatusService } from '../../../services/commandstatus/__tests__/FakeCommandStatusService'
 import { commandStatusServiceKey } from '../../../services/commandstatus/commandStatusService'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
@@ -35,6 +41,9 @@ export function tabExtensionFakes(): Record<symbol, object> {
     [agentTabServiceKey as symbol]: new FakeAgentTabService(),
     [approvalServiceKey as symbol]: new FakeApprovalService([
       approvalRequest('ls', { sessionId: 'agent-a-null' }),
+    ]),
+    [chatAgentsServiceKey as symbol]: new FakeChatAgentsService(new FakeChatService(), [
+      chatAgent(1, { sessions: ['agent-a-null'] }),
     ]),
     [commandStatusServiceKey as symbol]: new FakeCommandStatusService([
       { sessionId: 'agent-a-null', waiting: true },

@@ -9,6 +9,12 @@ import {
   FakeApprovalService,
 } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
+import { FakeChatService } from '../../../services/chat/__tests__/FakeChatService'
+import {
+  chatAgent,
+  FakeChatAgentsService,
+} from '../../../services/chatagents/__tests__/FakeChatAgentsService'
+import { chatAgentsServiceKey } from '../../../services/chatagents/chatAgentsService'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
 import {
@@ -54,6 +60,7 @@ afterEach(() => vi.restoreAllMocks())
 async function mountWindow(
   waiting = [approvalRequest('ls')],
   takeover = new FakeTakeoverService(),
+  others: Record<symbol, object> = {},
 ) {
   const { terminal, screens, provide } = terminalFakes()
   const approvals = new FakeApprovalService(waiting)
@@ -66,6 +73,7 @@ async function mountWindow(
     [approvalServiceKey as symbol]: approvals,
     [credentialServiceKey as symbol]: credentials,
     [takeoverServiceKey as symbol]: takeover,
+    ...others,
   }
   const wrapper = mount(
     defineComponent(() => () => parts.map((part) => h(part))),
@@ -113,6 +121,15 @@ test('asks in the tab of the agent, with the exact command', async () => {
   expect(panels.map((panel) => panel.find('.approval').exists())).toEqual([false, true])
   expect(wrapper.get('.approval h2').text()).toBe('The agent wants to run this command')
   expect(wrapper.get('.approval pre').element.textContent).toBe('rm -rf  build ')
+})
+
+test('names the agent of the chat that asks, when there are several', async () => {
+  const agents = [chatAgent(1), chatAgent(3, { sessions: ['agents'] })]
+  const { wrapper } = await mountWindow([approvalRequest('ls')], undefined, {
+    [chatAgentsServiceKey as symbol]: new FakeChatAgentsService(new FakeChatService(), agents),
+  })
+  expect(wrapper.get('.approval h2').text()).toBe('Agent 3 wants to run this command')
+  expect(wrapper.text()).toContain('Agent 3 types here.')
 })
 
 test('says why it asks on a host where it asks about nothing else', async () => {

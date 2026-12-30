@@ -49,6 +49,9 @@ type ToolInput struct {
 	SessionID  string `json:"session_id"`
 	Command    string `json:"command"`
 	RemotePath string `json:"remote_path"`
+	// Agent and Message are of message_agent.
+	Agent   AgentNumber `json:"agent"`
+	Message string      `json:"message"`
 }
 
 // ToolAnswer is what a tool of Pegasus returned.

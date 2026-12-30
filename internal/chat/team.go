@@ -1,0 +1,315 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strconv"
+	"sync"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+)
+
+// AgentNumber tells the agents of the chat apart, from 1 to MaxAgents. 0 is nobody.
+//
+//	snapshot, err := team.SelectAgent(chat.AgentNumber(2))
+type AgentNumber int
+
+// String returns the number, and nothing for nobody.
+//
+//	chat.AgentNumber(2).String() // "2"
+func (n AgentNumber) String() string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(int(n))
+}
+
+// name is what the agents call each other. 0 stands for Pegasus.
+func (n AgentNumber) name() string {
+	if n == 0 {
+		return "Pegasus"
+	}
+	return "Agent " + n.String()
+}
+
+const (
+	// MaxAgents is how many agents the chat can have. Each spends the plan of the user.
+	MaxAgents = 4
+	// MaxUnattendedMessages is how many messages the agents send each other before they
+	// wait for the user, who may not be watching.
+	MaxUnattendedMessages = 20
+	// MaxAgentMessageBytes is the longest message between agents.
+	MaxAgentMessageBytes = 16 * 1024
+)
+
+// What the user cannot do with the agents.
+var (
+	// ErrOneAgentOnly means that the user did not turn on several agents.
+	ErrOneAgentOnly = errors.New("the chat has one agent: expected several agents to be turned on")
+	// ErrTooManyAgents means that there are MaxAgents.
+	ErrTooManyAgents = errors.New("too many agents in the chat")
+	// ErrUnknownAgent means that no open agent has the number.
+	ErrUnknownAgent = errors.New("no such agent in the chat")
+	// ErrLastAgent means that the chat would be left without one.
+	ErrLastAgent = errors.New("the last agent of the chat stays open")
+)
+
+// DoorKeeper lets the process of an agent in as that agent and no other, when the user
+// has several.
+//
+//	door, err := keeper.OpenDoor(colleague)
+type DoorKeeper interface {
+	OpenDoor(colleague *Colleague) (Door, error)
+}
+
+// Door is a socket for one agent.
+//
+//	defer door.Close()
+type Door interface {
+	// Socket is the path that the relay connects to.
+	Socket() string
+	// Close waits for the last call that came through it.
+	Close()
+}
+
+// Team is the agents of the chat, one of them in front of the user. Each has a chat and
+// a process of its own. There is one agent until SetSeveral, and then it is as if there
+// were no team: nothing reaches its process that did not before.
+//
+//	team := chat.NewTeam(newChats, doors)
+//	defer team.Close()
+type Team struct {
+	newChats func() *Conversations
+	doors    DoorKeeper
+	onChange func(Change)
+	onAgents func()
+
+	// serial orders what the user does with the agents. mu guards the state. It is taken
+	// while a Conversations tells of a change, so none is called while it is held.
+	serial    sync.Mutex
+	mu        sync.Mutex
+	isSeveral bool
+	seats     []*seat
+	front     *seat
+	// unattended counts the messages between agents since the user last wrote.
+	unattended int
+	// isPaused is set when they reached MaxUnattendedMessages.
+	isPaused bool
+	// isHalted is set by StopAll, until the user writes again.
+	isHalted bool
+
+	// news wakes the goroutine that carries the letters, which ends with quit.
+	news    chan struct{}
+	quit    context.CancelFunc
+	carrier sync.WaitGroup
+}
+
+// seat is one agent.
+type seat struct {
+	number AgentNumber
+	chats  *Conversations
+	// door is nil until the first process that is one of several. Only the start of a
+	// process and the end of the seat touch it, one after the other.
+	door Door
+	// shown is the last that was heard of its chat, without the items.
+	shown Snapshot
+	// isStopped is set when the user stopped its answer. Only they can wake it then.
+	isStopped bool
+	// hasEnded is set from the end of a turn until its answers are sent.
+	hasEnded bool
+	inbox    []letter
+	// awaits has the agents it asked, and owes the ones that asked it.
+	awaits, owes map[AgentNumber]bool
+}
+
+// NewTeam returns a team of one agent, with nothing started. newChats makes the chats of
+// one agent, all over the same store.
+//
+//	team := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(programs, store, folder) }, doors)
+func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
+	ctx, quit := context.WithCancel(context.Background())
+	t := &Team{
+		newChats: newChats, doors: doors, onChange: func(Change) {}, onAgents: func() {},
+		news: make(chan struct{}, 1), quit: quit,
+	}
+	t.front = t.newSeat(1)
+	t.seats = []*seat{t.front}
+	t.carrier.Go(func() { t.carryLetters(ctx) })
+	return t
+}
+
+func (t *Team) newSeat(number AgentNumber) *seat {
+	s := &seat{number: number, chats: t.newChats(), awaits: map[AgentNumber]bool{}, owes: map[AgentNumber]bool{}}
+	s.chats.agent = number
+	s.chats.join = func() (membership, error) { return t.join(s) }
+	s.chats.OnChanged(func(change Change) { t.hear(s, change) })
+	s.shown = s.chats.Current()
+	return s
+}
+
+// OnChanged sets who hears of the changes in the chats of all agents, in order for each.
+// It must not block nor call the Team. Call it before anything else.
+//
+//	team.OnChanged(func(change chat.Change) { emit("chat:changed", change) })
+func (t *Team) OnChanged(listener func(Change)) { t.onChange = listener }
+
+// OnAgentsChanged sets who hears that Status would answer something else. The same rules
+// count as for OnChanged.
+//
+//	team.OnAgentsChanged(func() { emit("chat:agents-changed") })
+func (t *Team) OnAgentsChanged(listener func()) { t.onAgents = listener }
+
+// join opens the door of an agent before its first process that needs one, and closes it
+// before the first that does not.
+func (t *Team) join(s *seat) (membership, error) {
+	t.mu.Lock()
+	isSeveral := t.isSeveral
+	t.mu.Unlock()
+	if !isSeveral {
+		s.closeDoor()
+		return membership{}, nil
+	}
+	if s.door == nil {
+		door, err := t.doors.OpenDoor(&Colleague{team: t, seat: s})
+		if err != nil {
+			return membership{}, err
+		}
+		s.door = door
+	}
+	return membership{number: s.number, socket: s.door.Socket()}, nil
+}
+
+func (s *seat) closeDoor() {
+	if s.door != nil {
+		s.door.Close()
+		s.door = nil
+	}
+}
+
+// hear takes a change of one chat.
+func (t *Team) hear(s *seat, change Change) {
+	t.mu.Lock()
+	hasEnded := s.shown.Turn != TurnIdle && change.Turn == TurnIdle
+	isNews := s.shown.Turn != change.Turn || s.shown.Title != change.Title
+	s.hasEnded = s.hasEnded || hasEnded
+	s.shown = change.Snapshot
+	s.shown.Items = nil
+	t.mu.Unlock()
+	t.onChange(change)
+	if isNews {
+		t.onAgents()
+	}
+	if hasEnded {
+		t.wake()
+	}
+}
+
+// AgentState is what an agent of the chat does.
+//
+//	if agent.State == chat.AgentWaiting { sayForWhom(agent.WaitsFor) }
+type AgentState string
+
+// The states of an agent. That one waits for an approval is known to the approvals.
+const (
+	// AgentReady: nobody asked it anything yet.
+	AgentReady   AgentState = "ready"
+	AgentWorking AgentState = "working"
+	// AgentWaiting: it goes on when the agents of WaitsFor answered.
+	AgentWaiting AgentState = "waiting"
+	AgentDone    AgentState = "done"
+	// AgentStopped: the user stopped it.
+	AgentStopped AgentState = "stopped"
+	// AgentFailed: its last answer ended early.
+	AgentFailed AgentState = "failed"
+	// AgentPaused: it has messages that wait for the user to let the agents go on.
+	AgentPaused AgentState = "paused"
+)
+
+// Agent is one agent as the user sees it.
+//
+//	chat.Agent{Number: 2, Title: "Compare with web-prod-2", State: chat.AgentWorking}
+type Agent struct {
+	Number AgentNumber `json:"number"`
+	// Title is the one of its chat, and empty before the first message.
+	Title    string        `json:"title"`
+	State    AgentState    `json:"state"`
+	WaitsFor []AgentNumber `json:"waitsFor"`
+	// Sessions are the terminals it works in, which the Team does not know.
+	Sessions []session.ID `json:"sessions"`
+}
+
+// Status is all agents of the chat.
+//
+//	if team.Status().IsPaused { askTheUser() }
+type Status struct {
+	// IsSeveral is whether the user turned on several agents.
+	IsSeveral bool        `json:"isSeveral"`
+	IsPaused  bool        `json:"isPaused"`
+	Front     AgentNumber `json:"front"`
+	Max       int         `json:"max"`
+	// Agents are in the order of their numbers.
+	Agents []Agent `json:"agents"`
+}
+
+// Status returns the agents of the chat.
+//
+//	status := team.Status()
+func (t *Team) Status() Status {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	status := Status{IsSeveral: t.isSeveral, IsPaused: t.isPaused, Front: t.front.number, Max: MaxAgents, Agents: []Agent{}}
+	for _, s := range t.seats {
+		status.Agents = append(status.Agents, Agent{
+			Number: s.number, Title: s.shown.Title, State: t.stateOf(s), WaitsFor: numbersIn(s.awaits), Sessions: []session.ID{},
+		})
+	}
+	return status
+}
+
+// stateOf runs under mu.
+func (t *Team) stateOf(s *seat) AgentState {
+	switch failure := s.shown.Failure; {
+	case s.shown.Turn != TurnIdle:
+		return AgentWorking
+	case failure != nil && failure.Kind == FailureStopped:
+		return AgentStopped
+	case t.isPaused && len(s.inbox) > 0:
+		return AgentPaused
+	case failure != nil:
+		return AgentFailed
+	default:
+		return s.restingState()
+	}
+}
+
+// restingState is the one of an agent whose last turn ended well.
+func (s *seat) restingState() AgentState {
+	switch {
+	case len(s.awaits) > 0:
+		return AgentWaiting
+	case s.shown.Title == "":
+		return AgentReady
+	default:
+		return AgentDone
+	}
+}
+
+func numbersIn(set map[AgentNumber]bool) []AgentNumber {
+	numbers := make([]AgentNumber, 0, len(set))
+	for number := range set {
+		numbers = append(numbers, number)
+	}
+	slices.Sort(numbers)
+	return numbers
+}
+
+// seatOf runs under mu and returns nil when nobody has the number.
+func (t *Team) seatOf(number AgentNumber) *seat {
+	for _, s := range t.seats {
+		if s.number == number {
+			return s
+		}
+	}
+	return nil
+}

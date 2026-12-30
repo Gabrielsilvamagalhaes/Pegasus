@@ -8,6 +8,7 @@ import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeServ
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
 import AgentClientsSection from '../agentclients/AgentClientsSection.vue'
+import SeveralAgentsSection from '../chatagents/SeveralAgentsSection.vue'
 import ClaudeMark from '../icons/ClaudeMark.vue'
 import ClaudeCodeNotice from './ClaudeCodeNotice.vue'
 import ClaudeCodeReplace from './ClaudeCodeReplace.vue'
@@ -106,6 +107,7 @@ const recoveries = useClaudeCodeRecoveries(failure, lostEntries)
         />
       </ClaudeCodeNotice>
     </section>
+    <SeveralAgentsSection />
     <AgentClientsSection />
   </div>
 </template>

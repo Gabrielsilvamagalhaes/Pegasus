@@ -40,18 +40,20 @@ var chatEnvironment = []string{
 
 // chatArguments leaves Claude Code nothing but the tools of Pegasus, and the way to
 // sign in as the user has it.
-func chatArguments(id ID, isEarlier bool, relay string) ([]string, error) {
-	servers, err := json.Marshal(map[string]map[string]relayCommand{"mcpServers": {serverName: {Command: relay, Args: []string{}}}})
+func chatArguments(chat launch, relay string) ([]string, error) {
+	servers, err := json.Marshal(map[string]map[string]relayCommand{
+		"mcpServers": {serverName: {Command: relay, Args: chat.member.relayArguments()}},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("write the MCP configuration of the chat: %w", err)
 	}
 	session := "--session-id"
-	if isEarlier {
+	if chat.isEarlier {
 		session = "--resume"
 	}
 	return append(bareArguments(),
 		"--include-partial-messages", "--mcp-config", string(servers), "--allowedTools", "mcp__"+serverName,
-		"--append-system-prompt", systemPrompt, session, string(id),
+		"--append-system-prompt", systemPrompt+chat.member.prompt(), session, string(chat.id),
 	), nil
 }
 
@@ -63,14 +65,22 @@ func bareArguments() []string {
 	}
 }
 
+// launch is the chat a process is started for.
+type launch struct {
+	id ID
+	// isEarlier is whether Claude Code has the chat already.
+	isEarlier bool
+	member    membership
+}
+
 type relayCommand struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 }
 
 // launchSpec describes the process of a chat, without anybody to hear of it.
-func launchSpec(id ID, isEarlier bool, programs claudecode.Programs, directory string) (processSpec, error) {
-	args, err := chatArguments(id, isEarlier, programs.Relay)
+func launchSpec(chat launch, programs claudecode.Programs, directory string) (processSpec, error) {
+	args, err := chatArguments(chat, programs.Relay)
 	if err != nil {
 		return processSpec{}, err
 	}

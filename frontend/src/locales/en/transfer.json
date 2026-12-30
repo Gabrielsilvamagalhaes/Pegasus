@@ -1,5 +1,5 @@
 {
-  "title": "The agent wants to copy a file",
+  "title": "{agent} wants to copy a file",
   "direction": {
     "upload": "Upload from this computer to {host}",
     "download": "Download from {host} to this computer"
@@ -18,7 +18,7 @@
   "overwrites": "A file is already there and will be overwritten.",
   "newFile": "A new file: nothing is overwritten.",
   "edit": {
-    "title": "The agent wants to change a file",
+    "title": "{agent} wants to change a file",
     "host": "Edit on {host}",
     "change": "Change this file of the host:",
     "create": "Create this file on the host:"

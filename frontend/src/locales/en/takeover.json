@@ -1,6 +1,6 @@
 {
   "agent": {
-    "title": "The agent types here.",
+    "title": "{agent} types here.",
     "summary": "Press any key to take over."
   },
   "user": {

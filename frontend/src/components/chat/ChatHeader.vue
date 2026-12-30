@@ -5,6 +5,8 @@ import WindowIcon from '../icons/WindowIcon.vue'
 /** The title of the chat and the ways to another one. They never move. */
 defineProps<{ title: string; isListOpen: boolean }>()
 const emit = defineEmits<{ toggleList: []; startNew: []; close: [] }>()
+/** More buttons, before the ways to another chat. */
+defineSlots<{ default?(): unknown }>()
 
 const { t } = useI18n()
 </script>
@@ -12,6 +14,7 @@ const { t } = useI18n()
 <template>
   <header>
     <h2 :title="title">{{ title || t('chat.title') }}</h2>
+    <slot />
     <button
       type="button"
       class="icon"
@@ -48,6 +51,7 @@ const { t } = useI18n()
 
 <style scoped>
 header {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;

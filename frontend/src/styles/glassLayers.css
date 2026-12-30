@@ -2,6 +2,8 @@
 /* Glass that no shader draws: over text, and everywhere without a graphics card. */
 
 [data-material="glass"] {
+  --glass-menu: color-mix(in srgb, var(--solid-raised) 70%, transparent);
+
   /* A menu or a dialog. GlassPlate.vue is its pane. */
   & [data-glass="over"] {
     border-color: transparent;
@@ -170,6 +172,8 @@
  * would be what a menu in it is placed by.
  */
 [data-material="glass"][data-glass-drawn="false"] {
+  --glass-menu: color-mix(in srgb, var(--solid-raised) 90%, transparent);
+
   & .glass-plate {
     display: none;
   }
@@ -222,5 +226,15 @@
       background: var(--solid-surface) !important;
       backdrop-filter: none !important;
     }
+  }
+}
+
+[data-material="glass"] {
+  /*
+   * WebKitGTK does not blur what is under some menus, as those of the chat, while the
+   * wallpaper is drawn by the shader. Then this keeps that text from mixing with theirs.
+   */
+  & .menu[data-glass="over"] > .glass-frost {
+    background: var(--glass-menu);
   }
 }

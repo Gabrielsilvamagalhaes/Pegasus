@@ -7,10 +7,11 @@ import WindowIcon from '../icons/WindowIcon.vue'
 
 /**
  * A chip under the field of the chat that shows what is chosen, and opens a menu over the
- * composer to choose something else. The options are `menuitemradio` buttons.
+ * composer to choose something else. The options are `menuitemradio` buttons. Without a
+ * `text` it is an icon in the header of the chat, and the menu opens below that.
  */
-defineProps<{ name: string; text: string; label: string; menuLabel: string; icon?: IconName }>()
-defineSlots<{ default(props: { close: () => void }): unknown }>()
+defineProps<{ name: string; text?: string; label: string; menuLabel: string; icon?: IconName }>()
+defineSlots<{ default(props: { close: () => void }): unknown; heading?(): unknown }>()
 
 const menuId = useId()
 const isOpen = ref(false)
@@ -39,20 +40,24 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
     <button
       ref="chip"
       type="button"
-      class="chip quiet"
+      :class="text ? 'chip quiet' : 'icon'"
       :name="name"
       aria-haspopup="menu"
       :aria-expanded="isOpen"
       :aria-controls="menuId"
       :aria-label="label"
+      :title="text ? undefined : label"
       @click="onChipClick"
     >
-      <WindowIcon v-if="icon" :name="icon" :size="14" />
-      <span>{{ text }}</span>
-      <WindowIcon name="chevronDown" :size="12" />
+      <WindowIcon v-if="icon" :name="icon" :size="text ? 14 : 17" />
+      <template v-if="text">
+        <span>{{ text }}</span>
+        <WindowIcon name="chevronDown" :size="12" />
+      </template>
     </button>
-    <div v-if="isOpen" class="menu" data-glass="over">
+    <div v-if="isOpen" class="menu" :class="{ below: !text }" data-glass="over">
       <GlassPlate />
+      <p v-if="$slots.heading" class="heading"><slot name="heading" /></p>
       <div
         :id="menuId"
         ref="menu"
@@ -82,6 +87,11 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
   font: 400 12px / 1.4 var(--font-terminal);
 }
 
+.icon[aria-expanded="true"] {
+  background: var(--surface-selected);
+  color: var(--text);
+}
+
 .chip span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -100,6 +110,23 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
   border-radius: 10px;
   background: var(--surface-raised);
   box-shadow: 0 8px 24px rgb(18 22 31 / 60%);
+}
+
+.below {
+  top: calc(100% - 4px);
+  right: 8px;
+  bottom: auto;
+  left: auto;
+  width: min(264px, 100%);
+}
+
+.heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 8px 6px;
+  color: var(--text-muted);
+  font: 600 12.5px / 1.4 var(--font-ui);
 }
 
 /* It scrolls and not the menu, which would cut off its glass. */

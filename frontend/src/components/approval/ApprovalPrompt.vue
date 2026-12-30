@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettledOnScreen } from '../../composables/approval/useSettledOnScreen'
+import { useSessionAgentName } from '../../composables/chatagents/useSessionAgentName'
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { ApprovalRequest } from '../../types/approval/approval'
@@ -41,9 +42,11 @@ const canApprove = computed(
     !props.answering &&
     !props.request.isApproved,
 )
+const agentName = useSessionAgentName(() => props.request.sessionId)
 const title = computed(() => {
   if (view.value && props.request.isApproved) return t('approval.onceFree.title')
-  return t(view.value?.title ?? 'approval.unknownKind')
+  const agent = agentName.value || t('approval.agent')
+  return t(view.value?.title ?? 'approval.unknownKind', { agent })
 })
 const failureText = computed(() => (props.failure ? textOf(props.failure) : ''))
 const titleId = computed(() => `approval-${props.request.id}`)

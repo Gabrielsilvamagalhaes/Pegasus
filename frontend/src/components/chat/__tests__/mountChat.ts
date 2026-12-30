@@ -7,6 +7,8 @@ import { FakeApprovalService } from '../../../services/approval/__tests__/FakeAp
 import { approvalServiceKey } from '../../../services/approval/approvalService'
 import { FakeChatService } from '../../../services/chat/__tests__/FakeChatService'
 import { chatServiceKey } from '../../../services/chat/chatService'
+import type { FakeChatAgentsService } from '../../../services/chatagents/__tests__/FakeChatAgentsService'
+import { chatAgentsServiceKey } from '../../../services/chatagents/chatAgentsService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
 import { isGlassShownKey } from '../../../services/glass/isGlassShown'
@@ -30,6 +32,8 @@ import ChatSection from '../ChatSection.vue'
 export function chatServices() {
   return {
     chat: new FakeChatService(),
+    /** Null as in a window without the experiment. */
+    agents: null as FakeChatAgentsService | null,
     claudeCode: new FakeClaudeCodeService({ state: 'registered' }),
     approvals: new FakeApprovalService(),
     access: new FakeAgentAccessService(['b']),
@@ -61,6 +65,7 @@ export async function mountChat(services = chatServices()) {
       plugins: [createTranslations()],
       provide: {
         [chatServiceKey as symbol]: services.chat,
+        [chatAgentsServiceKey as symbol]: services.agents,
         [claudeCodeServiceKey as symbol]: services.claudeCode,
         [approvalServiceKey as symbol]: services.approvals,
         [agentAccessServiceKey as symbol]: services.access,

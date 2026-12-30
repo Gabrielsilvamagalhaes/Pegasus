@@ -1,0 +1,65 @@
+{
+  "title": "Agents",
+  "bar": "Agents bar",
+  "experimental": "Experimental",
+  "name": "Agent {number}",
+  "pegasus": "Pegasus",
+  "nothingAsked": "Nothing asked yet",
+  "whole": "{name}: {job}. {state}",
+  "open": "Open agent",
+  "limit": "{max} is the limit",
+  "closeOne": "Close {name}",
+  "show": "Show the agents bar",
+  "hide": "Hide the agents bar",
+  "showAsking": "Show the agents bar: {name} needs your approval",
+  "states": {
+    "ready": "Ready",
+    "working": "Working",
+    "waiting": "Waits for {names}",
+    "asking": "Needs your approval",
+    "done": "Done",
+    "stopped": "You stopped it",
+    "failed": "Ended with an error",
+    "paused": "Paused"
+  },
+  "look": {
+    "title": "Look of the agents bar",
+    "full": {
+      "name": "Full list",
+      "note": "The work and the state of each agent"
+    },
+    "minimal": {
+      "name": "Minimal",
+      "note": "One line, more room for the chat"
+    }
+  },
+  "letter": {
+    "to": "To {name}",
+    "from": "From {name}",
+    "open": "Open the chat of {name}"
+  },
+  "empty": {
+    "ask": "Ask {name} about the server in the tab below.",
+    "mates": "It can write to {names}, and they to it. Or leave it empty and let them give it work.",
+    "mate": "It can write to {names}, and {names} to it. Or leave it empty and wait for work from there."
+  },
+  "placeholder": "Message to {name}",
+  "retry": "Go on.",
+  "pause": {
+    "text": "The agents sent each other 20 messages since you last wrote. They wait, so that they do not use up your plan.",
+    "goOn": "Let them go on"
+  },
+  "closing": {
+    "title": "Close {name}?",
+    "text": "It is still working. What it does now ends. Its chat stays in Earlier chats.",
+    "keep": "Keep it",
+    "confirm": "Close"
+  },
+  "tab": "{name} works in this tab",
+  "setting": {
+    "title": "Chat",
+    "label": "Several agents in the chat",
+    "note": "Open up to four agents that share work and write to each other. Each one uses your Claude plan.",
+    "off": "Turning this off closes every agent but the one in front. Their chats stay in Earlier chats."
+  }
+}

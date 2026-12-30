@@ -3,14 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	"path/filepath"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
-	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 )
 
 // chatChanged is the event with what is new in the open chat.
@@ -27,6 +25,10 @@ const (
 	codeChatUnknown        ErrorCode = "chat.unknown_chat"
 	codeChatNotStarted     ErrorCode = "chat.not_started"
 	codeChatStorage        ErrorCode = "chat.storage"
+	codeChatOneAgent       ErrorCode = "chat.one_agent"
+	codeChatTooManyAgents  ErrorCode = "chat.too_many_agents"
+	codeChatUnknownAgent   ErrorCode = "chat.unknown_agent"
+	codeChatLastAgent      ErrorCode = "chat.last_agent"
 	codeChatSkillsUnread   ErrorCode = "chat.skills_unread"
 )
 
@@ -63,7 +65,7 @@ type ChatMessage struct {
 //
 //	service := NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())
 type ChatService struct {
-	chats  *chat.Conversations
+	chats  *chat.Team
 	hosts  chatHosts
 	block  chatBlock
 	signIn chatSignIn
@@ -72,23 +74,8 @@ type ChatService struct {
 // NewChatService returns the service.
 //
 //	application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient()))
-func NewChatService(chats *chat.Conversations, hosts chatHosts, block chatBlock, signIn chatSignIn) *ChatService {
+func NewChatService(chats *chat.Team, hosts chatHosts, block chatBlock, signIn chatSignIn) *ChatService {
 	return &ChatService{chats: chats, hosts: hosts, block: block, signIn: signIn}
-}
-
-// chatTabs is the part of session.AgentSessions that hears where the chat works.
-type chatTabs interface{ NoteChatTab(id session.ID) }
-
-// composeChats builds the chats. Their processes run in a folder beside the
-// database.
-func composeChats(database *sqlitedb.Database, tabs chatTabs, emit func(string, ...any) bool) *chat.Conversations {
-	folder := filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "chat")
-	chats := chat.NewConversations(newClaudeCodeClient(), chat.NewRepository(database), folder)
-	chats.OnChanged(func(change chat.Change) {
-		tabs.NoteChatTab(change.SessionID)
-		emit(chatChanged, change)
-	})
-	return chats
 }
 
 // CurrentChat returns the open chat.
@@ -120,7 +107,7 @@ func (c *ChatService) SendChatMessage(ctx context.Context, message ChatMessage) 
 	// Someone who stopped the agent while the message was on its way meant this
 	// answer too.
 	if c.block.Status().Blocked {
-		c.chats.Stop()
+		c.chats.StopAll()
 	}
 	return nil
 }
@@ -199,7 +186,7 @@ func (c *ChatService) DeleteChat(ctx context.Context, id chat.ID) (chat.Snapshot
 	return snapshot, nil
 }
 
-// ServiceShutdown ends the process of the open chat and waits for it. Wails calls
+// ServiceShutdown ends the process of every agent of the chat and waits for them. Wails calls
 // it.
 //
 //	err := service.ServiceShutdown()
@@ -220,6 +207,10 @@ var chatCodes = []struct {
 	{chat.ErrMessageTooLong, codeChatTooLong},
 	{chat.ErrUnknownChat, codeChatUnknown},
 	{chat.ErrNotStarted, codeChatNotStarted},
+	{chat.ErrOneAgentOnly, codeChatOneAgent},
+	{chat.ErrTooManyAgents, codeChatTooManyAgents},
+	{chat.ErrUnknownAgent, codeChatUnknownAgent},
+	{chat.ErrLastAgent, codeChatLastAgent},
 	{chat.ErrSkillsUnread, codeChatSkillsUnread},
 }
 

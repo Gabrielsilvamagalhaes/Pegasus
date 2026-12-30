@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useSessionAgentName } from '../../composables/chatagents/useSessionAgentName'
 import { useHandBack } from '../../composables/takeover/useHandBack'
 import { useTerminalControl } from '../../composables/takeover/useTerminalControl'
 import { useFailureText } from '../../composables/useFailureText'
@@ -20,6 +21,10 @@ const control = useTerminalControl(service, props.sessionId, props.shared ? 'use
 const { handingBack, failure, handBack } = useHandBack(service, props.sessionId)
 
 const isOpen = ref(false)
+const agentName = useSessionAgentName(() => props.sessionId)
+const title = computed(() =>
+  t(`takeover.${holder.value}.title`, { agent: agentName.value || t('approval.agent') }),
+)
 
 const holder = computed(() => (control.value.agentGone ? 'gone' : control.value.controller))
 const blocked = computed(() => (holder.value === 'user' ? control.value.blocked : ''))
@@ -43,7 +48,7 @@ const detail = computed(() =>
       <PegasusMark v-if="holder === 'agent'" simple :size="17" />
       <WindowIcon v-else name="user" :size="17" />
     </template>
-    <strong>{{ t(`takeover.${holder}.title`) }}</strong> {{ summary }}
+    <strong>{{ title }}</strong> {{ summary }}
     <template v-if="isOpen && holder === 'user'">{{ detail }}</template>
     <template v-if="holder === 'user'" #actions>
       <!-- What the agent gets with the terminal is more than fits in the line. -->

@@ -1,6 +1,7 @@
 {
+  "agent": "The agent",
   "command": {
-    "title": "The agent wants to run this command"
+    "title": "{agent} wants to run this command"
   },
   "reasons": {
     "hidden_command": "This host lets the agent run commands without asking, but this line can build a command that Pegasus does not see, such as sudo: from a variable, a pattern, a substitution or a text that the shell runs.",
@@ -11,7 +12,7 @@
     "input_line_edited": "Keys such as Up, Tab or Backspace changed this line, so Pegasus cannot tell what Enter sends. If a shell reads it, that can be a command with sudo.",
     "input_hidden_command": "If a shell reads it, this text can build a command that Pegasus does not see, such as sudo: from a quote, a variable, a pattern or a substitution. In another program it can be a plain answer."
   },
-  "unknownKind": "The agent asks for something this version of Pegasus cannot show. You can only deny it.",
+  "unknownKind": "{agent} asks for something this version of Pegasus cannot show. You can only deny it.",
   "approve": "Approve once",
   "deny": "Deny",
   "message": "Message to the agent, if you deny it",

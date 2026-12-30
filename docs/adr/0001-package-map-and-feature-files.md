@@ -845,7 +845,7 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 
 - Pegasus offers no login, reads no credential and forces no way to sign in, so there is no `--bare` and
   no API key. Of `claude auth status --json` it reads `loggedIn` and nothing else.
-- One chat is open, with one process at most, which starts with the first message and lives until another
+- One chat is open, or one for each agent (below), with one process at most, which starts with the first message and lives until another
   chat is opened or Pegasus quits. One answer at a time: `Send` refuses a message while one is on its way.
 - `--tools ""`, `--strict-mcp-config` with the relay alone and `--allowedTools mcp__pegasus` leave the
   agent nothing but the tools of Pegasus. Hooks are off, as they are commands on this computer. The
@@ -894,6 +894,33 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 What is left: the chat cannot choose the model or take files. An agent that has a tab of a host stays in
 it when another tab of that host is chosen later in the same chat. The tests use a stand-in for
 `claude` that plays recorded streams, so a new version of Claude Code can change the stream unnoticed.
+
+### Several agents in the chat
+
+An experiment, off until the user turns it on in Settings > Agents. `chat.Team` holds up to four
+agents, each a `Conversations` of its own with its process, its chat and its terminals. With one agent
+the process is started exactly as before, without the tools and the prompt below.
+
+- Each agent has a private socket (`agent-N.sock` beside the one of Pegasus), which the relay gets as its
+  one argument. Whoever comes through that door is that agent: no tool takes a sender, so none can write
+  in the name of another. `mcp.Server.ServeDoor` adds the tools of the door, `list_agents` and
+  `message_agent`, and begins the client ID with `agent-N`, so the audit log shows which one ran a
+  command. `internal/mcp` knows doors and not what is behind them.
+- Only the user opens and closes agents. A message begins a turn of an agent that is free, and otherwise
+  waits for the end of its turn. What an agent says last in a turn goes by itself to the one that asked.
+- A message comes as JSON in a block that says it is not of the user. It approves nothing: the policy of
+  the host and the approvals count for each agent as for one.
+- After 20 messages between agents without a word of the user they are paused, as each turn spends the
+  plan. An agent the user stopped is not woken by the others, and "Stop agent" ends all and drops
+  what is on its way. Two agents that wait for each other are told so instead of waiting.
+- `NoteChatTab` has the agent, and each of a host's tabs goes to one agent: the next gets a session of
+  its own, so two never type in the same terminal.
+- Every change names its agent and counts the revisions of that agent. The frontend follows the one in
+  front and reads the chat of another when the user goes there. The messages between agents are kept
+  with the chat, as lines of the kinds `to_agent` and `from_agent`.
+
+What is left: which agents were open is not kept when Pegasus quits. Their chats are in Earlier chats.
+Two agents that open a session on the same host at once: the second is refused and has to try again.
 
 ### The files of a server
 

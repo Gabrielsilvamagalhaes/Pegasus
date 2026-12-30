@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,8 @@ type talk struct {
 	// isRefused is set when the process was killed for what it could do. Nothing it
 	// still says counts.
 	isRefused bool
+	// isStale is set when the next message needs a process that is started anew.
+	isStale bool
 	// place is where the last message sent the agent.
 	place Place
 }
@@ -60,7 +63,11 @@ type Conversations struct {
 	patience  patience
 	now       func() time.Time
 	onChange  func(Change)
-	shelf     skillShelf
+	// agent and join are set by the Team these are part of. join tells how the next
+	// process is one of several.
+	agent AgentNumber
+	join  func() (membership, error)
+	shelf skillShelf
 
 	// serial orders what the user asks for. mu guards the state and is never held
 	// while a process is waited for: its last words need it.
@@ -79,6 +86,7 @@ func NewConversations(programs ProgramFinder, store Store, directory string) *Co
 	return &Conversations{
 		programs: programs, store: store, directory: directory, patience: defaultPatience,
 		now: time.Now, onChange: func(Change) {}, open: newTalk(),
+		agent: 1, join: func() (membership, error) { return membership{}, nil },
 	}
 }
 
@@ -105,7 +113,7 @@ func (c *Conversations) Current() Snapshot {
 
 func (c *Conversations) snapshotOf(t *talk) Snapshot {
 	snapshot := Snapshot{
-		Revision: c.revision, ID: t.summary.ID, Title: t.summary.Title,
+		Revision: c.revision, Agent: c.agent, ID: t.summary.ID, Title: t.summary.Title,
 		Turn: t.transcript.turn, Failure: t.transcript.failure, Context: t.transcript.contextUse(),
 	}
 	if snapshot.Turn != TurnIdle {
@@ -124,6 +132,36 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 	if err := checkText(message.Text); err != nil {
 		return err
 	}
+	// Reading the skills can take seconds, which a refused message is not worth.
+	if _, err := c.idleTalk(); err != nil {
+		return err
+	}
+	first, err := c.openingOf(ctx, message)
+	if err != nil {
+		return err
+	}
+	return c.beginTurn(ctx, first)
+}
+
+// openingOf is what a message of the user begins its turn with.
+func (c *Conversations) openingOf(ctx context.Context, message Message) (opening, error) {
+	skill := c.chosenSkill(ctx, message.Text)
+	line, err := messageLine(message, skill)
+	asked := questionItem(message.Text, skill)
+	return opening{written: []Item{asked}, place: &message.Place, line: line}, err
+}
+
+// opening is what a turn begins with. It has at least one item.
+type opening struct {
+	written []Item
+	// place is nil when the agent stays where it was sent before.
+	place *Place
+	// line is all of it for Claude Code.
+	line []byte
+}
+
+// beginTurn runs under serial.
+func (c *Conversations) beginTurn(ctx context.Context, first opening) error {
 	t, err := c.idleTalk()
 	if err != nil {
 		return err
@@ -132,11 +170,7 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 	if err != nil {
 		return err
 	}
-	asked, err := c.questionOf(ctx, message)
-	if err != nil {
-		return err
-	}
-	return c.begin(ctx, t, spec, c.summaryAfter(t, message.Text), asked)
+	return c.begin(ctx, t, spec, c.summaryAfter(t, first.written[0].Text), first)
 }
 
 // summaryAfter is the summary of the chat once the text is sent.
@@ -147,20 +181,6 @@ func (c *Conversations) summaryAfter(t *talk, text string) Summary {
 		summary.Title = titleOf(text)
 	}
 	return summary
-}
-
-// question is a message that is ready to be sent.
-type question struct {
-	Message
-	// skill is the one the message begins with, or empty.
-	skill string
-	line  []byte
-}
-
-func (c *Conversations) questionOf(ctx context.Context, message Message) (question, error) {
-	skill := c.chosenSkill(ctx, message.Text)
-	line, err := messageLine(message, skill)
-	return question{Message: message, skill: skill, line: line}, err
 }
 
 func checkText(text string) error {
@@ -174,10 +194,10 @@ func checkText(text string) error {
 }
 
 // idleTalk returns the open chat when the user can send, without a process that was
-// refused.
+// refused or is out of date.
 func (c *Conversations) idleTalk() (*talk, error) {
 	c.mu.Lock()
-	t, isRefused := c.open, c.open.isRefused
+	t, isUnfit := c.open, c.open.isRefused || c.open.isStale
 	isClosed, turn := c.isClosed, t.transcript.turn
 	c.mu.Unlock()
 	switch {
@@ -185,7 +205,7 @@ func (c *Conversations) idleTalk() (*talk, error) {
 		return nil, fmt.Errorf("%w: Pegasus is closing", ErrNotStarted)
 	case turn != TurnIdle:
 		return nil, ErrAnswering
-	case isRefused:
+	case isUnfit:
 		c.endProcess(t)
 	}
 	return t, nil
@@ -196,9 +216,14 @@ func (c *Conversations) specFor(t *talk) (processSpec, error) {
 	if err != nil {
 		return processSpec{}, err
 	}
+	joined, err := c.join()
+	if err != nil {
+		return processSpec{}, fmt.Errorf("%w: %w", ErrNotStarted, err)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	spec, err := launchSpec(t.summary.ID, t.isKnown, programs, c.directory)
+	t.isStale = false
+	spec, err := launchSpec(launch{id: t.summary.ID, isEarlier: t.isKnown, member: joined}, programs, c.directory)
 	if err != nil {
 		return processSpec{}, fmt.Errorf("%w: %w", ErrNotStarted, err)
 	}
@@ -211,9 +236,9 @@ func (c *Conversations) specFor(t *talk) (processSpec, error) {
 // begin saves before it sends: what was sent and forgotten could not be gone on
 // with.
 func (c *Conversations) begin(
-	ctx context.Context, t *talk, spec processSpec, summary Summary, asked question,
+	ctx context.Context, t *talk, spec processSpec, summary Summary, first opening,
 ) error {
-	if err := c.store.Save(ctx, summary, []Item{c.nextQuestion(t, asked)}); err != nil {
+	if err := c.store.Save(ctx, summary, c.numbered(t, first.written)); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -225,19 +250,29 @@ func (c *Conversations) begin(
 	if err := t.start(spec); err != nil {
 		return err
 	}
-	t.summary, t.place = summary, asked.Place
-	t.transcript.ask(asked.Text, asked.skill)
+	t.summary = summary
+	t.open(first)
 	c.publish(t)
-	t.process.send(asked.line)
+	t.process.send(first.line)
 	return nil
 }
 
-func (c *Conversations) nextQuestion(t *talk, asked question) Item {
+func (t *talk) open(first opening) {
+	if first.place != nil {
+		t.place = *first.place
+	}
+	t.transcript.begin(first.written)
+}
+
+// numbered gives the items the positions they get in the chat.
+func (c *Conversations) numbered(t *talk, written []Item) []Item {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	item := questionItem(asked.Text, asked.skill)
-	item.Position = len(t.transcript.items)
-	return item
+	numbered := slices.Clone(written)
+	for index := range numbered {
+		numbered[index].Position = len(t.transcript.items) + index
+	}
+	return numbered
 }
 
 // start does nothing while the process of the last message still runs.
