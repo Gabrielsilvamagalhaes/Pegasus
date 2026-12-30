@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 import { approvalServiceKey } from '../../services/approval/approvalService'
+import { trayServiceKey } from '../../services/tray/trayService'
 import { updateServiceKey } from '../../services/update/updateService'
 import ApprovalNoticesChoice from '../approval/ApprovalNoticesChoice.vue'
 import TerminalPreferenceFields from '../terminal/TerminalPreferenceFields.vue'
+import WindowClosingChoice from '../tray/WindowClosingChoice.vue'
 import UpdatePreferences from '../update/UpdatePreferences.vue'
 
 /** Everything here counts as soon as it is changed: there is nothing to save. */
 // Optional: a window built without a service leaves its part out.
 const approvals = inject(approvalServiceKey, null)
+const tray = inject(trayServiceKey, null)
 const updates = inject(updateServiceKey, null)
 </script>
 
 <template>
   <div class="preferences">
+    <WindowClosingChoice v-if="tray" :service="tray" />
     <TerminalPreferenceFields />
     <ApprovalNoticesChoice v-if="approvals" :service="approvals" />
     <UpdatePreferences v-if="updates" :service="updates" />

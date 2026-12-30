@@ -18,6 +18,10 @@ import (
 // FakeRaisableWindow records what was asked of it, in order.
 type FakeRaisableWindow struct{ Calls []string }
 
+func (f *FakeRaisableWindow) Show() { f.Calls = append(f.Calls, "show") }
+
+func (f *FakeRaisableWindow) Hide() { f.Calls = append(f.Calls, "hide") }
+
 func (f *FakeRaisableWindow) UnMinimise() { f.Calls = append(f.Calls, "unminimise") }
 
 func (f *FakeRaisableWindow) Focus() { f.Calls = append(f.Calls, "focus") }
@@ -35,7 +39,20 @@ func TestASecondLaunchRaisesTheMainWindow(t *testing.T) {
 	}
 }
 
+func TestOnlyAHiddenWindowIsShownAgain(t *testing.T) {
+	raiser, window := &mainWindowRaiser{}, &FakeRaisableWindow{}
+	raiser.watch(window)
+	raiser.hide()
+	raiser.raise()
+	raiser.raise()
+	want := []string{"hide", "show", "unminimise", "focus", "unminimise", "focus"}
+	if !slices.Equal(window.Calls, want) {
+		t.Errorf("window calls = %v, want %v", window.Calls, want)
+	}
+}
+
 func TestASecondLaunchBeforeTheWindowExistsDoesNothing(_ *testing.T) {
+	(&mainWindowRaiser{}).hide()
 	singleInstanceOptions(&mainWindowRaiser{}).OnSecondInstanceLaunch(application.SecondInstanceData{})
 }
 

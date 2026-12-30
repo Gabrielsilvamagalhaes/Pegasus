@@ -3,7 +3,13 @@
  * A box to tick that shows what is saved. A press only asks for a change: the box follows
  * once `checked` does, which it may never do.
  */
-const props = defineProps<{ name: string; label: string; note?: string; checked: boolean }>()
+const props = defineProps<{
+  name: string
+  label: string
+  note?: string
+  checked: boolean
+  disabled?: boolean
+}>()
 const emit = defineEmits<{ change: [checked: boolean] }>()
 
 function onBoxChange(event: Event): void {
@@ -16,7 +22,7 @@ function onBoxChange(event: Event): void {
 
 <template>
   <label>
-    <input type="checkbox" :name="name" :checked="checked" @change="onBoxChange" />
+    <input type="checkbox" :name="name" :checked="checked" :disabled="disabled" @change="onBoxChange" />
     <span class="text">
       <span>{{ label }}</span>
       <span v-if="note" class="note">{{ note }}</span>

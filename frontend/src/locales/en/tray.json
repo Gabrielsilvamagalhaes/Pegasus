@@ -1,0 +1,9 @@
+{
+  "title": "Closing the window",
+  "keepRunning": "Keep Pegasus running in the system tray",
+  "note": "Sessions, forwarded ports and the agent go on after you close the window. To end them, choose Quit Pegasus in the menu of the icon.",
+  "unavailable": "This desktop has no system tray, so closing the window quits Pegasus.",
+  "errors": {
+    "not_saved": "What closing the window does could not be saved: {detail}"
+  }
+}

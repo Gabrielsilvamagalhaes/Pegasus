@@ -31,12 +31,27 @@ type closingWindow interface {
 	close()
 }
 
-// WindowCloseGuard keeps the window open while sessions are live or files are not
-// saved, until the user confirms. It is bound to the frontend.
+// shownWindow puts the main window away and back. *mainWindowRaiser implements it.
+type shownWindow interface {
+	hide()
+	raise()
+}
+
+// windowTray is where a closed window can go. *TrayService implements it.
+type windowTray interface {
+	takesWindow() bool
+	noteWindowHidden()
+}
+
+// WindowCloseGuard decides what closing the window does. It goes to the system tray
+// (issue #41), or, where it cannot, stays open while sessions are live or files are
+// not saved, until the user confirms. It is bound to the frontend.
 //
-//	guard := newWindowCloseGuard(registry, wails.Event.Emit)
+//	guard := newWindowCloseGuard(registry, tray, raiser, wails.Event.Emit)
 type WindowCloseGuard struct {
 	sessions sessionLister
+	tray     windowTray
+	shown    shownWindow
 	// emit is (*application.EventManager).Emit, whose data is untyped.
 	emit func(name string, data ...any) bool
 
@@ -46,13 +61,17 @@ type WindowCloseGuard struct {
 	unsaved   int
 }
 
-func newWindowCloseGuard(sessions sessionLister, emit func(string, ...any) bool) *WindowCloseGuard {
-	return &WindowCloseGuard{sessions: sessions, emit: emit}
+func newWindowCloseGuard(
+	sessions sessionLister, tray windowTray, shown shownWindow, emit func(string, ...any) bool,
+) *WindowCloseGuard {
+	return &WindowCloseGuard{sessions: sessions, tray: tray, shown: shown, emit: emit}
 }
 
 // guardWindowClose guards the windows created from now on.
-func guardWindowClose(wails *application.App, sessions sessionLister) *WindowCloseGuard {
-	guard := newWindowCloseGuard(sessions, wails.Event.Emit)
+func guardWindowClose(
+	wails *application.App, sessions sessionLister, tray windowTray, shown shownWindow,
+) *WindowCloseGuard {
+	guard := newWindowCloseGuard(sessions, tray, shown, wails.Event.Emit)
 	wails.Window.OnCreate(func(created application.Window) {
 		guard.watch(wailsClosingWindow{window: created})
 	})
@@ -67,12 +86,37 @@ func (g *WindowCloseGuard) watch(window closingWindow) {
 }
 
 func (g *WindowCloseGuard) onWindowClosing(keep func()) {
-	active, unsaved := len(g.sessions.List()), g.UnsavedFiles()
-	if active+unsaved == 0 || g.isConfirmed() {
+	if g.isConfirmed() {
 		return
 	}
-	keep()
-	g.emit("window:close-requested", CloseRequested{ActiveSessions: active, UnsavedFiles: unsaved})
+	if g.tray.takesWindow() {
+		keep()
+		g.shown.hide()
+		g.tray.noteWindowHidden()
+		return
+	}
+	if losses := g.losses(); losses != (CloseRequested{}) {
+		keep()
+		g.emit("window:close-requested", losses)
+	}
+}
+
+// losses is what quitting now would end.
+func (g *WindowCloseGuard) losses() CloseRequested {
+	return CloseRequested{ActiveSessions: len(g.sessions.List()), UnsavedFiles: g.UnsavedFiles()}
+}
+
+func (g *WindowCloseGuard) showWindow() { g.shown.raise() }
+
+// requestQuit quits, or asks in the window first when that would end something.
+func (g *WindowCloseGuard) requestQuit() {
+	losses := g.losses()
+	if losses == (CloseRequested{}) {
+		g.ConfirmClose()
+		return
+	}
+	g.shown.raise()
+	g.emit("window:close-requested", losses)
 }
 
 // NoteUnsavedFiles tells how many open files have text that is not saved. The interface
@@ -94,7 +138,7 @@ func (g *WindowCloseGuard) UnsavedFiles() int {
 	return g.unsaved
 }
 
-// ConfirmClose closes the window the user agreed to close, ending its sessions.
+// ConfirmClose closes the window for good, which quits Pegasus and ends its sessions.
 //
 //	guard.ConfirmClose()
 func (g *WindowCloseGuard) ConfirmClose() {

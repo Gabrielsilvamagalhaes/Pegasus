@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { inject, nextTick, useTemplateRef, watch } from 'vue'
+import { inject, nextTick, onBeforeUnmount, useTemplateRef, watch } from 'vue'
 import { useHostLayerCover } from '../../composables/hosts/useHostLayerCover'
 import { agentChangesServiceKey } from '../../services/agentchanges/agentChangesService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { auditServiceKey } from '../../services/audit/auditService'
 import { monitoringServiceKey } from '../../services/monitoring/monitoringService'
+import { trayServiceKey } from '../../services/tray/trayService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import AgentChangesView from '../../views/agentchanges/AgentChangesView.vue'
@@ -21,6 +22,11 @@ const monitoring = inject(monitoringServiceKey, null)
 
 const tabs = useTabStore()
 const viewTabs = useViewTabStore()
+// The system tray only tells that a request waits: it is read and answered here.
+const stopWaiting = inject(trayServiceKey, null)?.onRequestsWanted(() =>
+  viewTabs.open({ kind: 'approvals' }),
+)
+onBeforeUnmount(() => stopWaiting?.())
 const isHostInFront = useHostLayerCover()
 const layer = useTemplateRef<HTMLElement>('layer')
 

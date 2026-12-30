@@ -17,6 +17,8 @@ import { auditServiceKey } from '../../../services/audit/auditService'
 import { FakeMonitoringService } from '../../../services/monitoring/__tests__/FakeMonitoringService'
 import { monitoringServiceKey } from '../../../services/monitoring/monitoringService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { FakeTrayService } from '../../../services/tray/__tests__/FakeTrayService'
+import { trayServiceKey } from '../../../services/tray/trayService'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TabBar from '../../tabs/TabBar.vue'
@@ -29,6 +31,7 @@ export async function mountActivity() {
   const agentChanges = new FakeAgentChangesService([agentChange()])
   const audit = new FakeAuditService([auditEntry()])
   const monitoring = new FakeMonitoringService()
+  const tray = new FakeTrayService()
   const { terminal, provide } = terminalFakes()
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -38,6 +41,7 @@ export async function mountActivity() {
     [agentChangesServiceKey as symbol]: agentChanges,
     [auditServiceKey as symbol]: audit,
     [monitoringServiceKey as symbol]: monitoring,
+    [trayServiceKey as symbol]: tray,
   }
   const window = defineComponent(() => () => [h(ActivityMenu), h(TabBar), h(ViewLayer)])
   const wrapper = mount(window, {
@@ -57,5 +61,5 @@ export async function mountActivity() {
     await click('[name=toggle-activity]')
     await click(`[role=menuitem][name="${item}"]`)
   }
-  return { wrapper, approvals, agentChanges, audit, monitoring, terminal, tabs, click, open }
+  return { wrapper, approvals, agentChanges, audit, monitoring, tray, terminal, tabs, click, open }
 }

@@ -59,6 +59,19 @@ test('sends Ctrl+C only when asked to', async () => {
   expect(panic.offering.value).toBe(false)
 })
 
+test('follows a stop from the system tray, and offers Ctrl+C', async () => {
+  const service = new FakePanicService()
+  const panic = start(service)
+  await flushPromises()
+  service.stopFromTray()
+  await flushPromises()
+  expect([panic.status.value.blocked, panic.offering.value]).toEqual([true, true])
+  panic.offering.value = false
+  service.stopFromTray()
+  await flushPromises()
+  expect(panic.offering.value).toBe(false)
+})
+
 test('stays blocked when unblocking fails', async () => {
   const service = new FakePanicService()
   service.failures = { unblock: new Error('disk full') }

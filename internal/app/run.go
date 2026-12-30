@@ -51,12 +51,12 @@ func runWindow(assets fs.FS, version string) (wantsRestart bool, err error) {
 		return false, refuseToStart(wails, err)
 	}
 	defer func() { _ = claim.Close() }()
-	deps := composeDependencies(wails, version)
+	deps := composeDependencies(wails, raiser, version)
 	for _, service := range boundServices(deps) {
 		wails.RegisterService(service)
 	}
 	window := wails.Window.NewWithOptions(mainWindowOptions())
-	raiser.watch(window)
+	raiser.watch(wailsRaisableWindow{window})
 	defer revealOnceLoaded(window, longestHidden)()
 	slog.Info("app_started", "version", version)
 	if err := wails.Run(); err != nil {

@@ -45,6 +45,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/region` | Finds where a server is hosted, from its provider or its address | |
 | `internal/ipcountry` | Country of an IP address, from tables made of DB-IP Lite by `go generate` | |
 | `internal/sshconfig` | Reads the hosts of `~/.ssh/config`, writes nothing | |
+| `internal/systemtray` | Whether the desktop shows tray icons, and what closing the window does | godbus |
 | `internal/update` | Finds, checks and installs a newer release | |
 
 A package that other packages fake ships its fakes in `<package>test`, as `sshtest` and
@@ -79,7 +80,7 @@ to the issue that owns the file.
 | File | List | Line |
 | --- | --- | --- |
 | `internal/app/wiring.go` | `type dependencies struct` | a field for a shared core object |
-| `internal/app/wiring.go` | `composeDependencies(wails *application.App, version string) dependencies` | how to build it |
+| `internal/app/wiring.go` | `composeDependencies(wails *application.App, raiser *mainWindowRaiser, version string) dependencies` | how to build it |
 | `internal/app/wiring.go` | `boundServices(deps dependencies) []application.Service` | `application.NewService(NewHostService(deps.hosts)),` |
 | `internal/app/wiring.go` | `registerEvents()` | `application.RegisterEvent[HostChanged]("host:changed")` |
 | `internal/app/wiring.go` | `composeAgentBridge`, for a kind of request the user can approve for good | `deps.approvals.KeepAnswers(approval.CommandKind, mcp.NewAllowlistAnswers(deps.registry, deps.hosts))` |
@@ -957,6 +958,25 @@ notice can be put off until Pegasus opens again.
   session of its own, so it finishes even if Pegasus quits: `Updater.Close` waits two seconds at most.
 - The running process stays the old version until the restart, which ends no more sessions than the user
   was told. `app.Run` gives up the claim to be the only Pegasus, and only then replaces the process.
+
+### Closing the window and the system tray
+
+Closing the window hides it (issue #41). The webview lives on, and with it the terminals and their output,
+so nothing has to be put back when the window returns.
+
+- `WindowCloseGuard` decides. The window hides only when the user did not turn that off and the desktop
+  shows tray icons at that moment: `systemtray.Desktop` asks the StatusNotifier watcher at each closing,
+  with a limit of one second. Without an icon a hidden window could be lost, so closing it then quits, and
+  asks first when that ends sessions or loses unsaved files.
+- **Quit Pegasus** in the menu asks the same question, in the window. A second launch shows a hidden window.
+- The menu stops the agent at once, as the button does. Allowing it again asks in the window: the desktop
+  draws the menu, so nothing in it can ask twice.
+- The icon and the menu tell counts and states only. No name of a host, no command and no path reaches
+  the desktop through them.
+- `trayPanel` holds what the icon shows and does, without Wails. `wailsTrayIcon` draws it, on the main
+  thread. It exists only with a session bus, because Wails ends the application when it changes an icon
+  that has none.
+- The images are the `.png` in `internal/app/trayicons`, each drawn from the `.svg` beside it.
 
 ### Settings and keyboard shortcuts
 
