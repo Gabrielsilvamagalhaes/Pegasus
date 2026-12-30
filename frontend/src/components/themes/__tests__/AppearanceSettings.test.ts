@@ -8,8 +8,11 @@ import {
 } from '../../../services/files/__tests__/FakeFileIcons'
 import { fileIconSetKey } from '../../../services/files/icons/fileIconSet'
 import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
+import { FakeGlassLookStorage } from '../../../services/glass/__tests__/FakeGlassLookStorage'
+import { defaultGlassLook, glassLookStorageKey } from '../../../services/glass/glassLookStorage'
 import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
 import { themeStorageKey } from '../../../services/themes/themeStorage'
+import { useGlassLookStore } from '../../../stores/glass/useGlassLookStore'
 import { useThemeStore } from '../../../stores/themes/useThemeStore'
 import AppearanceSettings from '../AppearanceSettings.vue'
 
@@ -19,7 +22,9 @@ enableAutoUnmount(afterEach)
 async function mountAppearance() {
   const themes = new FakeThemeStorage()
   const fileIcons = new FakeFileIconStorage()
+  const glassLook = new FakeGlassLookStorage()
   const provide = {
+    [glassLookStorageKey as symbol]: glassLook,
     [themeStorageKey as symbol]: themes,
     [fileIconStorageKey as symbol]: fileIcons,
     [fileIconSetKey as symbol]: new FakeFileIconSet().load,
@@ -34,7 +39,7 @@ async function mountAppearance() {
   }
   const type = (name: string, text: string) => wrapper.get(`[name=${name}]`).setValue(text)
   const typedIn = (name: string) => wrapper.get<HTMLInputElement>(`[name=${name}]`).element.value
-  return { themes, fileIcons, wrapper, click, type, typedIn }
+  return { themes, fileIcons, glassLook, wrapper, click, type, typedIn }
 }
 
 test('the clicked theme and file icons count at once', async () => {
@@ -67,6 +72,36 @@ test('a copy of liquid glass stays of glass', async () => {
   await click('save-theme')
   expect(themes.saved.own).toMatchObject([{ name: 'My Liquid Glass', material: 'glass' }])
   expect(wrapper.find('[name=glass-light]').exists()).toBe(false)
+})
+
+test('the look of the glass is chosen where a theme of glass is', async () => {
+  const { glassLook, wrapper, click, type } = await mountAppearance()
+  expect(wrapper.find('[name=glass-tint]').exists()).toBe(false)
+  await click('theme-liquid-glass')
+  expect(wrapper.get('[name=reset-glass]').attributes('disabled')).toBeDefined()
+  await click('wallpaper-aurora')
+  await click('glass-motion-calm')
+  await type('glass-tint', '80')
+  await type('glass-bend', '10')
+  await wrapper.get('[name=glass-drifts]').setValue(false)
+  expect(glassLook.saved).toEqual({
+    tint: 80,
+    bend: 10,
+    motion: 'calm',
+    wallpaper: 'aurora',
+    drifts: false,
+  })
+  expect(wrapper.get('[name=wallpaper-aurora]').attributes('aria-pressed')).toBe('true')
+  await click('reset-glass')
+  expect(glassLook.saved).toEqual(defaultGlassLook)
+})
+
+test('says when the computer draws less of the glass', async () => {
+  const { wrapper, click } = await mountAppearance()
+  await click('theme-liquid-glass')
+  useGlassLookStore().effort = 'none'
+  await flushPromises()
+  expect(wrapper.get('[role=status]').text()).toContain('simpler glass')
 })
 
 test('customizes a copy, and keeps it on Save', async () => {

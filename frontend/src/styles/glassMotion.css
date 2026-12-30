@@ -192,6 +192,19 @@
   }
 }
 
+[data-material="glass"][data-glass-motion="calm"] {
+  --glass-spring: var(--glass-soft);
+}
+
+[data-material="glass"][data-glass-motion="off"] {
+  & *,
+  & *::before,
+  & *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   [data-material="glass"] {
     & *,

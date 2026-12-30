@@ -13,20 +13,15 @@ export const mostPanes = 18
 export const glassFragmentShader = `precision highp float;
 uniform vec2 size, origin;
 uniform float ratio, high, time, isLight, isOver;
-uniform vec3 pointer, ripple, ground;
+// The tint is how see-through the glass is, from 0 to 1 for the most tinted.
+uniform float tint, bend;
+uniform vec3 pointer, ripple, ground, waves[6];
 uniform vec4 panes[${mostPanes}], looks[${mostPanes}];
 uniform int count;
 
-// How see-through the glass is, from 0 to 1 for the most tinted.
-const float tint = .35;
-
 vec3 hue(int i) {
-  if (i == 0) return vec3(.039, .102, .345);
-  if (i == 1) return vec3(.071, .247, .706);
-  if (i == 2) return vec3(.122, .561, .839);
-  if (i == 3) return vec3(.416, .294, .878);
-  if (i == 4) return vec3(.827, .353, .612);
-  return vec3(.078, .157, .435);
+  for (int j = 0; j < 6; j++) if (j == i) return waves[j];
+  return waves[0];
 }
 
 // Five waves over each other. A larger softness is a wallpaper seen through frost.
@@ -85,9 +80,9 @@ vec3 readable(vec3 c, float most) {
 }
 
 float mostLight(float kind) {
-  if (kind < .5) return mix(.1, .05, tint);
-  if (kind < 1.5) return mix(.073, .028, tint);
-  if (kind < 2.5) return mix(.043, .012, tint);
+  if (kind < .5) return mix(.09, .05, tint);
+  if (kind < 1.5) return mix(.052, .028, tint);
+  if (kind < 2.5) return mix(.032, .012, tint);
   return mix(.075, .03, tint);
 }
 
@@ -109,7 +104,7 @@ vec2 rippleAt(vec2 p) {
 vec3 glassAt(vec2 p, vec3 pane, vec2 slope, vec2 wave, float rim) {
   bool isCap = pane.y < .5;
   float lens = 1. - sqrt(max(1. - rim * rim, 0.));
-  vec2 bent = -slope * lens * (isCap ? 46. : 88.) + wave * 1.4;
+  vec2 bent = -slope * lens * bend * (isCap ? 46. : 88.) + wave * 1.4;
   float frost = isCap ? mix(12., 2., rim) : mix(mix(20., 54., tint), 2.5, rim);
   // Red bends less than blue, as in a prism.
   vec3 seen = vec3(wallpaper(p + bent * .9, frost).r, wallpaper(p + bent, frost).g,

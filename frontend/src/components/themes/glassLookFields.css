@@ -1,0 +1,50 @@
+section {
+  display: grid;
+  gap: 16px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+}
+
+h2 {
+  flex: 1;
+}
+
+.note {
+  color: var(--text-muted);
+}
+
+/* Drawn by the webview, without the frame of a text field. */
+input[type="range"] {
+  flex: 0 1 220px;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--you);
+}
+
+output {
+  width: 28px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.motions {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+}
+
+.motions button {
+  min-height: 28px;
+  border-radius: 999px;
+}
+
+.motions button[aria-pressed="true"] {
+  background: var(--surface-selected);
+}

@@ -2,6 +2,7 @@
 import { nextTick, useTemplateRef, watch } from 'vue'
 import { useThemeStore } from '../../stores/themes/useThemeStore'
 import FileIconChoice from './FileIconChoice.vue'
+import GlassLookFields from './GlassLookFields.vue'
 import ThemeEditor from './ThemeEditor.vue'
 import ThemeGallery from './ThemeGallery.vue'
 
@@ -25,6 +26,7 @@ watch(
     <ThemeEditor v-if="store.draft" :draft="store.draft" />
     <div v-else class="gallery">
       <ThemeGallery />
+      <GlassLookFields v-if="store.chosen.material === 'glass'" />
       <FileIconChoice />
     </div>
   </div>
@@ -36,7 +38,7 @@ watch(
   gap: 22px;
 }
 
-.gallery > :last-child {
+.gallery > :not(:first-child) {
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }

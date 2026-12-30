@@ -27,6 +27,12 @@ export interface GlassScene {
   /** Seconds that the wallpaper has moved. */
   time: number
   isLight: boolean
+  /** From 0 for clear glass to 1 for the most tinted. */
+  tint: number
+  /** How much the edges bend, 1 being as much as real glass seems to. */
+  bend: number
+  /** The colors of the wallpaper: see wallpaperNumbers. */
+  waves: readonly number[]
   /** The ground of the terminal in the theme, as red, green and blue from 0 to 1. */
   ground: readonly [number, number, number]
   /** Where the light of the pointer is, and how strong from 0 to 1. */

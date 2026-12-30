@@ -36,22 +36,29 @@
 }
 
 /* The wallpaper, until it is drawn and where it cannot be. */
-:root[data-material="glass"] body {
-  background:
-    radial-gradient(58% 70% at 8% 104%, #0f8fa8, #0d6f98 38%, transparent 39%),
-    radial-gradient(70% 78% at 30% 118%, #2f6df0, #2a55d8 52%, transparent 53%),
-    radial-gradient(60% 90% at 92% 112%, #7a4be8, #5a35c4 46%, transparent 47%),
-    radial-gradient(60% 80% at 0% 0%, #1f7fd6, #1b53ad 60%, transparent 61%),
-    linear-gradient(160deg, #1a3f94, #241f66);
+:root[data-material="glass"] {
+  --wall-ground: var(--wall-0, #0a1a58);
+  --wall-first: var(--wall-1, #123fb4);
+  --wall-second: var(--wall-2, #1f8fd6);
+  --wall-third: var(--wall-3, #6a4be0);
+  --wall-fourth: var(--wall-5, #14286f);
 }
 
-:root[data-material="glass"][data-light="light"] body {
+:root[data-material="glass"][data-light="light"] {
+  --wall-ground: color-mix(in srgb, var(--wall-0, #0a1a58), #fff 60%);
+  --wall-first: color-mix(in srgb, var(--wall-1, #123fb4), #fff 60%);
+  --wall-second: color-mix(in srgb, var(--wall-2, #1f8fd6), #fff 60%);
+  --wall-third: color-mix(in srgb, var(--wall-3, #6a4be0), #fff 60%);
+  --wall-fourth: color-mix(in srgb, var(--wall-5, #14286f), #fff 60%);
+}
+
+:root[data-material="glass"] body {
   background:
-    radial-gradient(58% 70% at 8% 104%, #8fe6e4, #7fd3ea 38%, transparent 39%),
-    radial-gradient(70% 78% at 30% 118%, #8fb6ff, #a3c2ff 52%, transparent 53%),
-    radial-gradient(60% 90% at 92% 112%, #c0a6ff, #cdb9ff 46%, transparent 47%),
-    radial-gradient(60% 80% at 0% 0%, #a9dcff, #b9d4ff 60%, transparent 61%),
-    linear-gradient(160deg, #cfe2ff, #e2dbff);
+    radial-gradient(58% 70% at 8% 104%, var(--wall-second) 38%, transparent 39%),
+    radial-gradient(70% 78% at 30% 118%, var(--wall-first) 52%, transparent 53%),
+    radial-gradient(60% 90% at 92% 112%, var(--wall-third) 46%, transparent 47%),
+    radial-gradient(60% 80% at 0% 0%, var(--wall-fourth) 60%, transparent 61%),
+    linear-gradient(160deg, var(--wall-first), var(--wall-ground));
 }
 
 [data-material="glass"] {

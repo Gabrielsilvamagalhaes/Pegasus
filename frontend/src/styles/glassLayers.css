@@ -167,7 +167,7 @@
     z-index: -1;
     inset: 0;
     border-radius: inherit;
-    background: color-mix(in srgb, var(--solid-surface) 60%, transparent);
+    background: color-mix(in srgb, var(--solid-surface) 68%, transparent);
     box-shadow: var(--glass-edge);
     backdrop-filter: blur(16px) saturate(1.7);
     content: "";
