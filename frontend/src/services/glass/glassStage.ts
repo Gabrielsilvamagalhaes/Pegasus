@@ -163,6 +163,8 @@ export function createGlassStage(
       return leaving.draw(brush, scene, seconds) || isMoving
     },
     dispose: () => {
+      // The drawing can end while a pane is on its way out, which would stay over the window.
+      ghost.hidden = true
       under.dispose()
       over.dispose()
     },
