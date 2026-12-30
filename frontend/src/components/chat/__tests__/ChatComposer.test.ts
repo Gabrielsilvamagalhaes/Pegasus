@@ -70,7 +70,14 @@ it('works in the chosen tab, and says why it cannot in another', async () => {
   expect(wrapper.find('[role=menu]').exists()).toBe(false)
   await field().trigger('keydown', { key: 'Enter' })
   expect(chat.sent).toEqual([
-    { text: 'Is it full?', hostId: 'b', directory: '', sessionId: 's-web' },
+    {
+      text: 'Is it full?',
+      hostId: 'b',
+      directory: '',
+      sessionId: 's-web',
+      model: '',
+      effort: '',
+    },
   ])
 })
 

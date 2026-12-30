@@ -43,6 +43,7 @@ import { approvalServiceKey } from './approval/approvalService'
 import { createWailsApprovalService } from './approval/wailsApprovalService'
 import { auditServiceKey } from './audit/auditService'
 import { createWailsAuditService } from './audit/wailsAuditService'
+import { chatEngineStorageKey, createLocalChatEngineStorage } from './chat/chatEngineStorage'
 import { chatServiceKey } from './chat/chatService'
 import { createWailsChatService } from './chat/wailsChatService'
 import { agentsBarStorageKey, createLocalAgentsBarStorage } from './chatagents/agentsBarStorage'
@@ -159,6 +160,7 @@ export function provideServices(app: App): void {
   )
   app.provide(shortcutStorageKey, createLocalShortcutStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
+  app.provide(chatEngineStorageKey, createLocalChatEngineStorage(window.localStorage))
   app.provide(dockerWidthStorageKey, createLocalDockerWidthStorage(window.localStorage))
   app.provide(openingStorageKey, createLocalOpeningStorage(window.localStorage))
   app.provide(windowOpeningKey, createWindowOpening(document))

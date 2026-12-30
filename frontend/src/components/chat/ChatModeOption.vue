@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import WindowIcon from '../icons/WindowIcon.vue'
 
-/** One mode in the menu, with what it means. */
-defineProps<{ title: string; note: string; checked: boolean }>()
+/** One mode or model in the menu, with what it means. */
+withDefaults(
+  defineProps<{ title: string; note: string; checked: boolean; name?: string }>(),
+  { name: 'chat-mode-option' },
+)
 const emit = defineEmits<{ pick: [] }>()
 </script>
 
@@ -11,13 +14,13 @@ const emit = defineEmits<{ pick: [] }>()
     type="button"
     class="quiet"
     role="menuitemradio"
-    name="chat-mode-option"
+    :name="name"
     :aria-checked="checked"
     @click="emit('pick')"
   >
     <span class="lines">
       <span>{{ title }}</span>
-      <span class="note">{{ note }}</span>
+      <span v-if="note" class="note">{{ note }}</span>
     </span>
     <WindowIcon v-if="checked" name="done" :size="14" />
   </button>

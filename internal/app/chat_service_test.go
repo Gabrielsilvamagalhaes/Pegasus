@@ -25,10 +25,16 @@ func (f *FakeChatHosts) ListAgentAllowed(context.Context) ([]host.Host, error) {
 	return f.Allowed, f.Err
 }
 
-// FakeChatSignIn answers with its value.
-type FakeChatSignIn claudecode.SignIn
+// FakeChatAccount answers with its fields, and has no models when Err is set.
+type FakeChatAccount struct {
+	Signed claudecode.SignIn
+	Listed []claudecode.Model
+	Err    error
+}
 
-func (f FakeChatSignIn) SignIn(context.Context) claudecode.SignIn { return claudecode.SignIn(f) }
+func (f *FakeChatAccount) SignIn(context.Context) claudecode.SignIn { return f.Signed }
+
+func (f *FakeChatAccount) Models(context.Context) ([]claudecode.Model, error) { return f.Listed, f.Err }
 
 type chatFixture struct {
 	service  *ChatService
@@ -36,6 +42,7 @@ type chatFixture struct {
 	hosts    *FakeChatHosts
 	store    *chattest.FakeStore
 	programs *chattest.FakePrograms
+	account  *FakeChatAccount
 	changes  chan struct{}
 }
 
@@ -44,6 +51,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 	f := &chatFixture{
 		block: &FakeAgentBlock{}, hosts: &FakeChatHosts{Allowed: []host.Host{{ID: "h1", Details: host.Details{Name: "web-1"}}}},
 		store: &chattest.FakeStore{}, programs: chattest.NewPrograms(t), changes: make(chan struct{}, 1),
+		account: &FakeChatAccount{Signed: claudecode.SignedOut},
 	}
 	folder := t.TempDir()
 	chats := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(f.programs, f.store, folder) }, nil)
@@ -53,7 +61,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 		default:
 		}
 	})
-	f.service = NewChatService(chats, f.hosts, f.block, FakeChatSignIn(claudecode.SignedOut))
+	f.service = NewChatService(chats, f.hosts, f.block, f.account)
 	t.Cleanup(func() { _ = f.service.ServiceShutdown() })
 	return f
 }
@@ -111,6 +119,30 @@ func TestChatServiceGoesOnWithAndDeletesEarlierChats(t *testing.T) {
 	}
 }
 
+func TestChatServiceListsTheModelsAndSendsTheChosenOne(t *testing.T) {
+	f := newChatFixture(t)
+	f.account.Listed = []claudecode.Model{{Name: "Opus 5.6"}, {Value: "sonnet", Name: "Sonnet 5.6"}}
+	models, err := f.service.ChatModels(t.Context())
+	if err != nil || len(models) != 2 {
+		t.Fatalf("ChatModels() = %+v, %v", models, err)
+	}
+	if err := f.service.SendChatMessage(t.Context(), ChatMessage{Text: "hi", Model: "sonnet", Effort: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	f.waitFor(t, isChatIdle)
+	if args := strings.Join(f.programs.Started(t)[0], " "); !strings.HasSuffix(args, "--model sonnet --effort low") {
+		t.Errorf("claude was started with %q", args)
+	}
+	f.account.Err = claudecode.ErrModelsUnread
+	if _, err := f.service.ChatModels(t.Context()); codeOf(err) != codeChatModels {
+		t.Errorf("without models: error %v", err)
+	}
+	f.account.Err = &claudecode.CLIMissingError{Err: errors.New("not found")}
+	if _, err := f.service.ChatModels(t.Context()); codeOf(err) != "claudecode.cli_missing" {
+		t.Errorf("without claude: error %v", err)
+	}
+}
+
 func TestChatServiceListsTheSkills(t *testing.T) {
 	f := newChatFixture(t)
 	if skills, err := f.service.ChatSkills(t.Context()); err != nil || len(skills) != len(chattest.Skills) {
@@ -137,6 +169,9 @@ func TestChatServiceCodesEveryRefusal(t *testing.T) {
 	}
 	if _, err := f.service.OpenEarlierChat(ctx, "nowhere"); codeOf(err) != codeChatUnknown {
 		t.Errorf("unknown chat: error %v", err)
+	}
+	if got := send(ChatMessage{Text: "hi", Model: "--help"}); got != codeChatEngine {
+		t.Errorf("model that is an option: code %q", got)
 	}
 	f.programs.Err = &claudecode.CLIMissingError{Err: errors.New("not found")}
 	if got := send(ChatMessage{Text: "hi"}); got != "claudecode.cli_missing" {

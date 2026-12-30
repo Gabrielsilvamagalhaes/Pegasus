@@ -7,6 +7,7 @@ import type {
   ChatSummary,
   ClaudeSignIn,
 } from '../../../types/chat/chat'
+import type { ChatModel } from '../../../types/chat/chatEngine'
 import type { ChatSkill } from '../../../types/chat/chatSkill'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ChatService } from '../chatService'
@@ -45,6 +46,17 @@ export function chatSnapshot(over: Partial<ChatSnapshot> = {}): ChatSnapshot {
   }
 }
 
+/** The default, two models with levels of effort and one without. */
+export function chatModels(): ChatModel[] {
+  const efforts = ['low', 'medium', 'high', 'xhigh', 'max']
+  return [
+    { value: '', name: 'Opus 5.6', note: '', efforts },
+    { value: 'opus', name: 'Opus 5.6', note: 'For complex work', efforts },
+    { value: 'sonnet', name: 'Sonnet 5.6', note: 'For simpler tasks', efforts },
+    { value: 'haiku', name: 'Haiku 4.5', note: 'For quick answers', efforts: [] },
+  ]
+}
+
 /**
  * Keeps one chat in memory and lets a test play the agent with `change`. Set `error` to
  * make the next calls that can fail reject with it.
@@ -72,6 +84,12 @@ export class FakeChatService implements ChatService {
   async signIn(): Promise<ClaudeSignIn> {
     this.calls.push('signIn')
     return this.signedIn
+  }
+
+  async models(): Promise<ChatModel[]> {
+    this.calls.push('models')
+    if (this.error) throw this.error
+    return chatModels()
   }
 
   async skills(): Promise<ChatSkill[]> {

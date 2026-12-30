@@ -36,6 +36,9 @@ type CommandRunner interface {
 	// Run returns what the program printed on stdout and stderr, also when it
 	// fails.
 	Run(ctx context.Context, path string, args ...string) (string, error)
+	// Ask writes input to the program and returns what it printed on stdout, also
+	// when it fails.
+	Ask(ctx context.Context, path, input string, args ...string) (string, error)
 }
 
 // Client runs the registration commands.

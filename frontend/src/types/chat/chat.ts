@@ -1,6 +1,7 @@
 import type { ChatAgentNumber } from '../chatagents/chatAgent'
 import type { HostId } from '../hosts/host'
 import type { TerminalSessionId } from '../terminal/terminal'
+import type { ChatEngine } from './chatEngine'
 
 /** Identifies a chat. The backend creates it. */
 export type ChatId = string
@@ -33,6 +34,7 @@ export const chatFailureKinds = [
   'limit_reached',
   'offline',
   'overloaded',
+  'model_unavailable',
   'not_connected',
   'foreign_tool',
   'forgotten',
@@ -100,8 +102,8 @@ export interface ChatSummary {
   updatedAt: number
 }
 
-/** What the user sends. `hostId` is empty when no tab is chosen. */
-export interface ChatMessage {
+/** What the user sends, and what answers it. `hostId` is empty when no tab is chosen. */
+export interface ChatMessage extends ChatEngine {
   text: string
   hostId: HostId
   directory: string

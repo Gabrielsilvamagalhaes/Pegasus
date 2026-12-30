@@ -14,6 +14,8 @@ import (
 const (
 	// outputLimit bounds what is kept of the output of a command.
 	outputLimit = 4096
+	// answerLimit is for Ask. Claude Code lists its commands and skills there too.
+	answerLimit = 4 * 1024 * 1024
 	// pipeWait is how long a child of a finished or killed command may keep
 	// the output open.
 	pipeWait = 2 * time.Second
@@ -36,22 +38,38 @@ func (ExecRunner) LookPath(name string) (string, error) { return exec.LookPath(n
 //
 //	output, err := claudecode.ExecRunner{}.Run(ctx, path, "mcp", "get", "pegasus")
 func (ExecRunner) Run(ctx context.Context, path string, args ...string) (string, error) {
-	folder, err := os.MkdirTemp("", "pegasus-claude-*")
-	if err != nil {
-		return "", fmt.Errorf("create a folder to run %s in: %w", path, err)
-	}
-	defer func() { _ = os.RemoveAll(folder) }()
 	output := &boundedOutput{limit: outputLimit}
 	command := exec.CommandContext(ctx, path, args...)
+	command.Stdout, command.Stderr = output, output
+	err := runInEmptyFolder(command)
+	return output.String(), err
+}
+
+// Ask runs the program like Run, with input on its stdin, and drops its stderr.
+//
+//	output, err := claudecode.ExecRunner{}.Ask(ctx, path, "{}\n", "-p")
+func (ExecRunner) Ask(ctx context.Context, path, input string, args ...string) (string, error) {
+	output := &boundedOutput{limit: answerLimit}
+	command := exec.CommandContext(ctx, path, args...)
+	command.Stdin, command.Stdout = strings.NewReader(input), output
+	err := runInEmptyFolder(command)
+	return output.String(), err
+}
+
+func runInEmptyFolder(command *exec.Cmd) error {
+	folder, err := os.MkdirTemp("", "pegasus-claude-*")
+	if err != nil {
+		return fmt.Errorf("create a folder to run %s in: %w", command.Path, err)
+	}
+	defer func() { _ = os.RemoveAll(folder) }()
 	command.Dir, command.WaitDelay = folder, pipeWait
 	killWithChildren(command)
-	command.Stdout, command.Stderr = output, output
 	err = command.Run()
 	// ErrWaitDelay means the program succeeded and left a child behind.
 	if errors.Is(err, exec.ErrWaitDelay) {
-		err = nil
+		return nil
 	}
-	return output.String(), err
+	return err
 }
 
 // killWithChildren gives the command a process group of its own and makes the

@@ -885,6 +885,16 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 - The composer can switch the host of the chosen tab between auto mode and asking. It writes the policy
   of the host, so it counts for every agent there and shows in its settings. Auto mode asks first, with
   its risks. Going back takes the level from before, which the window remembers, or else the allowlist.
+- The composer also chooses the model and the effort. Claude Code lists them itself: `claudecode.Client.Models`
+  asks a short-lived `claude` over the control requests of its stream (`initialize`, `get_settings`), which
+  needs no sign-in and sends no message. Pegasus names no model of its own, so a new one shows up with a
+  new Claude Code. "Default" passes nothing, so the settings of Claude Code on this computer count.
+- A choice counts for every chat from the next message on, and local storage of the window keeps it. Claude
+  Code takes both at its start (`--model`, `--effort`), so `Conversations` ends an idle process that has
+  other ones and goes on with `--resume`. `CLAUDE_CODE_EFFORT_LEVEL` outranks `--effort`, so a chosen effort
+  is set there too. An account that may not use the model gets `model_unavailable`, not another model.
+  With several agents, `Team` gives the choice of the last message to all of them, as one can be woken by
+  another before the user writes to it.
 - The chat never approves. Its card brings the tab to the front, and the focus stays on the card, so an
   Enter meant for the chat reaches neither the terminal nor a button that approves.
 - The draft is in a store and outlives the panel. It is cleared only once the message was accepted.
@@ -894,7 +904,7 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   chat has none until its next answer, as SQLite does not keep it, and neither has a Claude Code that
   does not know the request.
 
-What is left: the chat cannot choose the model or take files. An agent that has a tab of a host stays in
+What is left: the chat cannot take files. An agent that has a tab of a host stays in
 it when another tab of that host is chosen later in the same chat. The tests use a stand-in for
 `claude` that plays recorded streams, so a new version of Claude Code can change the stream unnoticed.
 

@@ -10,12 +10,14 @@ import { useAgentTeam } from '../../composables/chatagents/useAgentTeam'
 import { useFailureText } from '../../composables/useFailureText'
 import type { AgentAccessService } from '../../services/agentaccess/agentAccessService'
 import type { ApprovalService } from '../../services/approval/approvalService'
+import type { ChatEngineStorage } from '../../services/chat/chatEngineStorage'
 import type { ChatService } from '../../services/chat/chatService'
 import type { AgentsBarStorage } from '../../services/chatagents/agentsBarStorage'
 import type { ChatAgentsService } from '../../services/chatagents/chatAgentsService'
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { PolicyService } from '../../services/policy/policyService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
+import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
@@ -25,6 +27,7 @@ import AgentsBar from '../chatagents/AgentsBar.vue'
 import AgentsBarButtons from '../chatagents/AgentsBarButtons.vue'
 import CloseAgentDialog from '../chatagents/CloseAgentDialog.vue'
 import ChatComposer from './ChatComposer.vue'
+import ChatEngineChoice from './ChatEngineChoice.vue'
 import ChatHeader from './ChatHeader.vue'
 import ChatMessages from './ChatMessages.vue'
 import ChatModeChoice from './ChatModeChoice.vue'
@@ -33,6 +36,7 @@ import EarlierChats from './EarlierChats.vue'
 
 const props = defineProps<{
   service: ChatService
+  engineStorage: ChatEngineStorage | null
   claudeCode: ClaudeCodeService
   approvals: ApprovalService
   access: AgentAccessService
@@ -47,6 +51,8 @@ const { t } = useI18n()
 const textOf = useFailureText()
 const panel = useChatPanelStore()
 const store = useChatStore()
+const engines = useChatEngineStore()
+engines.keepIn(props.engineStorage)
 const claudeCode = useClaudeCodeStore().registrationOf(props.claudeCode)
 const { chat, failure, isBusy, ...conversation } = store.conversationOf(props.service)
 const { stage, isChecking, check } = useChatReadiness(claudeCode, props.service)
@@ -74,7 +80,7 @@ const setupFailure = computed(() =>
 )
 
 async function send(text: string): Promise<boolean> {
-  const isSent = await conversation.send({ text, ...place.address() })
+  const isSent = await conversation.send({ text, ...place.address(), ...engines.engine })
   await nextTick()
   if (isSent) messages.value?.goToEnd()
   return isSent
@@ -193,6 +199,7 @@ async function onOpen(id: ChatId): Promise<void> {
         :host-id="workingHostId"
         :host-name="current.name"
       />
+      <template #engine><ChatEngineChoice :service="service" /></template>
     </ChatComposer>
   </template>
 </template>

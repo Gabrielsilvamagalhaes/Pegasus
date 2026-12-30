@@ -29,8 +29,8 @@ const props = defineProps<{
   placeholder?: string
 }>()
 const emit = defineEmits<{ send: []; stop: [] }>()
-/** What else is chosen for the next message, beside its tab. */
-defineSlots<{ default?(): unknown }>()
+/** What else is chosen for the next message, beside its tab, and what answers it. */
+defineSlots<{ default?(): unknown; engine?(): unknown }>()
 const draft = defineModel<string>('draft', { required: true })
 const choice = defineModel<ChatPlaceChoice>('choice', { required: true })
 
@@ -120,20 +120,24 @@ const roundButton = computed(() =>
           :current="current"
         />
         <slot />
-        <ChatContextRing v-if="context" :use="context" />
-        <!-- One button in one place: it keeps the focus when its meaning changes. -->
-        <button
-          type="button"
-          class="round"
-          name="chat-send"
-          :class="{ answering: isAnswering }"
-          :aria-disabled="roundButton.off"
-          :aria-label="roundButton.label"
-          :title="roundButton.label"
-          @click="onRoundButtonClick"
-        >
-          <WindowIcon :name="roundButton.icon" />
-        </button>
+        <span class="break" />
+        <slot name="engine" />
+        <div class="end">
+          <ChatContextRing v-if="context" :use="context" />
+          <!-- One button in one place: it keeps the focus when its meaning changes. -->
+          <button
+            type="button"
+            class="round"
+            name="chat-send"
+            :class="{ answering: isAnswering }"
+            :aria-disabled="roundButton.off"
+            :aria-label="roundButton.label"
+            :title="roundButton.label"
+            @click="onRoundButtonClick"
+          >
+            <WindowIcon :name="roundButton.icon" />
+          </button>
+        </div>
       </div>
     </form>
   </div>
@@ -145,6 +149,7 @@ const roundButton = computed(() =>
   flex: none;
   gap: 8px;
   margin: 0 10px 10px;
+  container: composer / inline-size;
 }
 
 .around > p {
@@ -182,14 +187,32 @@ textarea {
 .under {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 3px 6px;
   align-items: center;
   padding: 4px 6px 6px;
+}
+
+/* Where it works, then what answers. In a wide chat all of it fits in one line. It is a
+   line without height, so the gap above and below it counts twice. */
+.break {
+  flex-basis: 100%;
+}
+
+@container composer (min-width: 440px) {
+  .break {
+    display: none;
+  }
 }
 
 /* It gives way to the mode: a name can be cut, whether the agent asks cannot. */
 .tab {
   flex: 1 1 0;
+}
+
+.end {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .round {

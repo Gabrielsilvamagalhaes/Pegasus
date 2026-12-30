@@ -16,7 +16,7 @@ const emit = defineEmits<{ retry: []; startNew: [] }>()
 
 const { t } = useI18n()
 /** These have a text that says it all. The others need the words of Claude Code. */
-const explained = ['stopped', 'signed_out', 'offline', 'forgotten', 'foreign_tool', 'not_connected']
+const explained = ['stopped', 'signed_out', 'offline', 'forgotten', 'foreign_tool', 'not_connected', 'model_unavailable']
 const detail = computed(() =>
   explained.includes(props.failure.kind) ? '' : props.failure.detail,
 )

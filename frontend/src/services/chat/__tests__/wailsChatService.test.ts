@@ -31,12 +31,16 @@ class FakeChatBindings implements ChatBindings {
     return this.signIn
   }
 
+  async ChatModels() {
+    return [{ value: 'haiku', name: 'Haiku 5.5', note: '', efforts: null }]
+  }
+
   async ChatSkills() {
     return null
   }
 
-  async SendChatMessage({ text, hostId, directory }: ChatMessage) {
-    this.calls.push(`send ${text} ${hostId} ${directory}`)
+  async SendChatMessage({ text, hostId, directory, model, effort }: ChatMessage) {
+    this.calls.push(`send ${text} ${hostId} ${directory} ${model} ${effort}`)
   }
 
   async StopChatAnswer() {
@@ -80,14 +84,16 @@ function setUp() {
 
 test('passes every call to the backend', async () => {
   const { bindings, service } = setUp()
-  await service.send({ text: 'hi', hostId: 'h1', directory: '/srv', sessionId: '' })
+  const engine = { model: 'haiku', effort: 'low' }
+  await service.send({ text: 'hi', hostId: 'h1', directory: '/srv', sessionId: '', ...engine })
   await service.stop()
   await service.remove('c9')
-  expect(bindings.calls).toEqual(['send hi h1 /srv', 'stop', 'delete c9'])
+  expect(bindings.calls).toEqual(['send hi h1 /srv haiku low', 'stop', 'delete c9'])
   expect(await service.current()).toMatchObject({ items: [], context: sentChat.context })
   expect((await service.startNew()).id).toBe('new')
   expect((await service.open('c2')).id).toBe('c2')
   expect(await service.earlier()).toEqual([])
+  expect((await service.models())[0]?.efforts).toEqual([])
 })
 
 test('reads whether the user is signed in, and doubts what it does not know', async () => {

@@ -48,6 +48,8 @@ type talk struct {
 	isStale bool
 	// place is where the last message sent the agent.
 	place Place
+	// engine is what the process was started with.
+	engine Engine
 }
 
 // Conversations holds the one open chat and the earlier ones. A chat has at most one
@@ -68,6 +70,8 @@ type Conversations struct {
 	agent AgentNumber
 	join  func() (membership, error)
 	shelf skillShelf
+	// engine is what the next process is started with.
+	engine Engine
 
 	// serial orders what the user asks for. mu guards the state and is never held
 	// while a process is waited for: its last words need it.
@@ -129,9 +133,10 @@ func (c *Conversations) snapshotOf(t *talk) Snapshot {
 func (c *Conversations) Send(ctx context.Context, message Message) error {
 	c.serial.Lock()
 	defer c.serial.Unlock()
-	if err := checkText(message.Text); err != nil {
+	if err := checkMessage(message); err != nil {
 		return err
 	}
+	c.choose(message.Engine)
 	// Reading the skills can take seconds, which a refused message is not worth.
 	if _, err := c.idleTalk(); err != nil {
 		return err
@@ -183,21 +188,22 @@ func (c *Conversations) summaryAfter(t *talk, text string) Summary {
 	return summary
 }
 
-func checkText(text string) error {
-	if strings.TrimSpace(text) == "" {
+func checkMessage(message Message) error {
+	if strings.TrimSpace(message.Text) == "" {
 		return ErrEmptyMessage
 	}
-	if len(text) > MaxMessageBytes {
-		return fmt.Errorf("%w: %d bytes: expected at most %d", ErrMessageTooLong, len(text), MaxMessageBytes)
+	if len(message.Text) > MaxMessageBytes {
+		return fmt.Errorf("%w: %d bytes: expected at most %d", ErrMessageTooLong, len(message.Text), MaxMessageBytes)
 	}
-	return nil
+	return message.Engine.check()
 }
 
 // idleTalk returns the open chat when the user can send, without a process that was
-// refused or is out of date.
+// refused or is out of date. Claude Code gets the engine at its start, and the next
+// process goes on with the same chat.
 func (c *Conversations) idleTalk() (*talk, error) {
 	c.mu.Lock()
-	t, isUnfit := c.open, c.open.isRefused || c.open.isStale
+	t, isUnfit := c.open, c.open.isRefused || c.open.isStale || c.open.engine != c.engine
 	isClosed, turn := c.isClosed, t.transcript.turn
 	c.mu.Unlock()
 	switch {
@@ -223,7 +229,8 @@ func (c *Conversations) specFor(t *talk) (processSpec, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	t.isStale = false
-	spec, err := launchSpec(launch{id: t.summary.ID, isEarlier: t.isKnown, member: joined}, programs, c.directory)
+	chat := launch{id: t.summary.ID, isEarlier: t.isKnown, member: joined, engine: c.engine}
+	spec, err := launchSpec(chat, programs, c.directory)
 	if err != nil {
 		return processSpec{}, fmt.Errorf("%w: %w", ErrNotStarted, err)
 	}
@@ -284,7 +291,7 @@ func (t *talk) start(spec processSpec) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotStarted, err)
 	}
-	t.process = started
+	t.process, t.engine = started, spec.engine
 	return nil
 }
 

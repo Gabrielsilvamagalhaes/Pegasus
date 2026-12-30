@@ -27,6 +27,8 @@ type FakeCommandRunner struct {
 	// change what the next one finds.
 	AfterRun map[string]func()
 	Ran      []string
+	// Answer is what Ask returns.
+	Answer Reply
 }
 
 // LookPath answers from Paths.
@@ -37,6 +39,13 @@ func (f *FakeCommandRunner) LookPath(name string) (string, error) {
 		return path, nil
 	}
 	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
+// Ask answers with Answer.
+//
+//	output, err := runner.Ask(ctx, "/bin/claude", "{}\n", "-p")
+func (f *FakeCommandRunner) Ask(context.Context, string, string, ...string) (string, error) {
+	return f.Answer.Output, f.Answer.Err
 }
 
 // Run records the command and answers from Replies.
