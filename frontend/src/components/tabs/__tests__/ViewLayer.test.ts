@@ -34,3 +34,15 @@ test('a view under the host editor takes no input', async () => {
   await flushPromises()
   expect(wrapper.get('.view-layer').attributes('inert')).toBeDefined()
 })
+
+test('the system tray shows the requests that wait', async () => {
+  const { wrapper, tray, tabs } = await mountActivity()
+  tray.wantRequests()
+  await flushPromises()
+  expect(tabs.activeViewId).toBe('approvals')
+  expect(wrapper.get('[data-view-panel=approvals]').text()).toContain('ls')
+  wrapper.unmount()
+  tabs.leaveView()
+  tray.wantRequests()
+  expect(tabs.activeViewId).toBeNull()
+})

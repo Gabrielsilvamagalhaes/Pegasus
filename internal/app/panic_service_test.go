@@ -71,3 +71,15 @@ func TestPanicServiceCodesEveryFailure(t *testing.T) {
 		}
 	}
 }
+
+func TestPanicServiceTellsOfEveryChange(t *testing.T) {
+	block, told := &FakeAgentBlock{Err: errors.New("disk full")}, []bool{}
+	service := NewPanicService(block, FakeAgentInterrupter{})
+	service.withNews(func() { told = append(told, service.PanicStatus().Blocked) })
+	_ = service.BlockAgent(t.Context())
+	block.Err = nil
+	_ = service.UnblockAgent(t.Context())
+	if len(told) != 2 || !told[0] || told[1] {
+		t.Errorf("told = %v, want blocked, then not", told)
+	}
+}

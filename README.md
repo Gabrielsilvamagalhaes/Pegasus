@@ -9,6 +9,10 @@ As an SSH client:
 
 - Connects to a saved host or to an address you type, each session in a tab of its own. Saved hosts
   have tags to filter by, and Ctrl+Shift+P finds hosts, tabs and actions. A lost connection can be opened again in its tab, as a new session.
+- Keeps running in the system tray when you close the window, so sessions, forwarded ports and the agent
+  go on. The menu of the icon opens Pegasus, shows what waits for your approval, stops the agent and quits.
+  **Settings**, in **Preferences**, turns this off. GNOME shows such icons only with an extension, which
+  Ubuntu has and Debian does not: without one, closing the window quits.
 - Treats each command and its output as one block in bash and zsh, 5.1 or later: one that failed is red
   and shows its exit code, those of the agent have a gold edge, and a button copies the output. For
   that it adds invisible marks to the prompt,
@@ -116,7 +120,8 @@ curl -fLO "https://github.com/Gabrielsilvamagalhaes/Pegasus/releases/download/v$
 sudo apt install "./pegasus_${version}_amd64.deb"
 ```
 
-Then close Pegasus, which ends its sessions, and open it again.
+Then choose **Quit Pegasus** in the menu of its icon in the system tray, which ends its sessions, and
+open it again. On a desktop without a system tray, close the window.
 
 Hosts, settings and the audit log are in `~/.local/share/pegasus` and saved passwords in the system
 keyring: an update leaves both alone. `sudo apt upgrade` does not update Pegasus, because it comes
@@ -131,7 +136,8 @@ With the `claude` command installed, open **Settings** in Pegasus and press **Co
 claude mcp add --scope user pegasus -- /usr/bin/pegasus-mcp
 ```
 
-Claude Code reaches Pegasus only while the application is open. Restart a Claude Code session that
+Claude Code reaches Pegasus only while the application runs, with its window open or in the system
+tray. Restart a Claude Code session that
 was already running so that it sees the new server.
 
 ## Toolchain

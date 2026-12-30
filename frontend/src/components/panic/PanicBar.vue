@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { usePanic } from '../../composables/panic/usePanic'
 import { useFailureText } from '../../composables/useFailureText'
@@ -20,6 +20,14 @@ const interruptedText = computed(() =>
   interrupted.value === null
     ? ''
     : t('panic.interrupted', { count: interrupted.value }, interrupted.value),
+)
+
+// The tray only brings the user to the question. It comes before the one about Ctrl+C,
+// which can still be on its way after a stop from the tray.
+onBeforeUnmount(
+  props.service.onAllowWanted(() => {
+    confirming.value = true
+  }),
 )
 
 function onStopClick(): void {
@@ -80,22 +88,22 @@ function onAllowConfirm(): void {
          one never turns into another. -->
     <div v-if="status.blocked" class="actions" data-row="actions">
       <PanicQuestion
-        v-if="offering"
-        key="offer"
-        :question="t('panic.offer')"
-        :accept="t('panic.interrupt')"
-        :refuse="t('panic.leave')"
-        @accept="panic.interrupt()"
-        @refuse="offering = false"
-      />
-      <PanicQuestion
-        v-else-if="confirming"
+        v-if="confirming"
         key="confirm"
         :question="t('panic.confirm')"
         :accept="t('panic.confirmAllow')"
         :refuse="t('panic.keepBlocked')"
         @accept="onAllowConfirm"
         @refuse="confirming = false"
+      />
+      <PanicQuestion
+        v-else-if="offering"
+        key="offer"
+        :question="t('panic.offer')"
+        :accept="t('panic.interrupt')"
+        :refuse="t('panic.leave')"
+        @accept="panic.interrupt()"
+        @refuse="offering = false"
       />
       <button v-else key="allow" type="button" name="panic-allow" @mousedown.prevent @click="confirming = true">
         {{ t('panic.allow') }}

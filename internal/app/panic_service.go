@@ -36,13 +36,19 @@ type PanicService struct {
 	sessions agentInterrupter
 	// stopAnswer ends what the agent of the chat says. It must not block.
 	stopAnswer func()
+	// onChanged hears of every change of the block, also of one that was not saved.
+	onChanged func()
 }
+
+// panicChanged says that PanicStatus would answer something else. The window and the
+// tray both stop the agent, and each has to show what the other did.
+const panicChanged = "panic:changed"
 
 // NewPanicService returns the service over the gate and the sessions.
 //
 //	application.NewService(NewPanicService(deps.panicGate, deps.registry))
 func NewPanicService(block agentBlock, sessions agentInterrupter) *PanicService {
-	return &PanicService{block: block, sessions: sessions, stopAnswer: func() {}}
+	return &PanicService{block: block, sessions: sessions, stopAnswer: func() {}, onChanged: func() {}}
 }
 
 // withAnswers makes the button end the answer in the chat too.
@@ -50,6 +56,9 @@ func (p *PanicService) withAnswers(stop func()) *PanicService {
 	p.stopAnswer = stop
 	return p
 }
+
+// withNews has listener told of every change. It must not block.
+func (p *PanicService) withNews(listener func()) { p.onChanged = listener }
 
 // PanicStatus returns whether the agent is blocked.
 //
@@ -61,6 +70,7 @@ func (p *PanicService) PanicStatus() mcp.PanicStatus { return p.block.Status() }
 //
 //	err := service.BlockAgent(ctx)
 func (p *PanicService) BlockAgent(ctx context.Context) error {
+	defer p.onChanged()
 	p.stopAnswer()
 	if err := p.block.Block(ctx); err != nil {
 		return &CodedError{Code: codePanicBlockNotSaved, Detail: err.Error()}
@@ -72,6 +82,7 @@ func (p *PanicService) BlockAgent(ctx context.Context) error {
 //
 //	err := service.UnblockAgent(ctx)
 func (p *PanicService) UnblockAgent(ctx context.Context) error {
+	defer p.onChanged()
 	if err := p.block.Unblock(ctx); err != nil {
 		return &CodedError{Code: codePanicUnblockNotSaved, Detail: err.Error()}
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/systemtray"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/update"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
@@ -64,11 +65,15 @@ type dependencies struct {
 	// agentHistory is what agents changed in files, and agentChanges shows and undoes it.
 	agentHistory *agentchange.History
 	agentChanges *AgentChangesService
+	// tray is where the window goes when it is closed, and panel is its icon there.
+	tray  *TrayService
+	panel *trayPanel
+	panic *PanicService
 }
 
 // composeDependencies builds the core objects, in dependency order. version is
 // the one of this build, empty in a development build.
-func composeDependencies(wails *application.App, version string) dependencies {
+func composeDependencies(wails *application.App, raiser *mainWindowRaiser, version string) dependencies {
 	deps := dependencies{notifier: NewDesktopNotifier(notifications.New()), keyDialog: wailsKeyFileDialog{wails}}
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := newDatabase()
@@ -80,12 +85,33 @@ func composeDependencies(wails *application.App, version string) dependencies {
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.hostIcons = composeHostIcons(wails, deps.registry, deps.hosts)
-	deps.closeGuard, deps.files = guardWindowClose(wails, deps.registry), composeWailsFiles(wails, deps.registry)
+	deps.tray, deps.files = composeTray(&deps, database), composeWailsFiles(wails, deps.registry)
+	deps.closeGuard = guardWindowClose(wails, deps.registry, deps.tray, raiser)
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
 	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
 	deps.forwards = composeForwards(database, deps.registry, wails.Event.Emit)
 	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
+	composeTrayPanel(&deps, wails.Event.Emit)
+	offerTrayIcon(wails, deps.panel)
 	return deps
+}
+
+// composeTrayPanel needs the sessions, the approvals, the panic gate and the chats.
+func composeTrayPanel(deps *dependencies, emit func(string, ...any) bool) {
+	deps.panic = NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)
+	panel := &trayPanel{
+		sessions: deps.registry, requests: deps.approvals, agent: deps.panic, window: deps.closeGuard, emit: emit,
+	}
+	deps.panic.withNews(func() {
+		emit(panicChanged)
+		panel.noteChange()
+	})
+	deps.registry.OnOpened(func(session.Entry) { panel.noteChange() })
+	deps.registry.OnEnded(panel.noteChange)
+	deps.approvals.OnAsked(func(approval.Pending) { panel.noteChange() })
+	deps.approvals.OnApproved(func(approval.Pending) { panel.noteChange() })
+	deps.approvals.OnSettled(func(approval.ID) { panel.noteChange() })
+	deps.panel = panel
 }
 
 // newDatabase returns the database of the user with the tables of every package.
@@ -93,7 +119,7 @@ func newDatabase() *sqlitedb.Database {
 	return sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(), commandhistory.Migrations(),
 		forward.Migrations(), chat.Migrations(),
-		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(),
+		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(),
 	)
 }
 
@@ -157,7 +183,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
-		application.NewService(NewPanicService(deps.panicGate, deps.registry).withAnswers(deps.chats.Stop)), application.NewService(deps.updates),
+		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
 		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.notifier),
 	}
@@ -207,6 +233,9 @@ func registerNews() {
 	application.RegisterEvent[application.Void](updateChanged)
 	application.RegisterEvent[application.Void](agentChangesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)
+	application.RegisterEvent[application.Void](panicChanged)
+	application.RegisterEvent[application.Void](trayRequestsWanted)
+	application.RegisterEvent[application.Void](trayAllowWanted)
 }
 
 // userKnownHosts holds the keys the user confirmed with ssh (issue #31).

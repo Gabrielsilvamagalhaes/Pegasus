@@ -1,4 +1,4 @@
-import { onMounted, type Ref, ref } from 'vue'
+import { onBeforeUnmount, onMounted, type Ref, ref } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { PanicService } from '../../services/panic/panicService'
 import type { PanicStatus } from '../../types/panic/panic'
@@ -76,6 +76,15 @@ export function usePanic(service: PanicService): Panic {
     })
   }
 
+  // The system tray stops the agent too, and what then runs on is asked here.
+  async function follow(): Promise<void> {
+    const wasBlocked = status.value.blocked
+    await refresh()
+    if (status.value.blocked && !wasBlocked) offering.value = true
+  }
+
+  // One that fails leaves what is shown: whoever made the change reads again.
+  onBeforeUnmount(service.onChanged(() => void follow().catch(() => {})))
   onMounted(() => attempt(refresh))
 
   return { status, offering, interrupted, failure, press, unblock, interrupt }

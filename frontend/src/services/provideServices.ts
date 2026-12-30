@@ -26,6 +26,7 @@ import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as sudoBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sudoservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
+import * as trayBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/trayservice'
 import * as updateBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/updateservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
@@ -108,6 +109,8 @@ import { terminalServiceKey } from './terminal/terminalService'
 import { createWailsTerminalService } from './terminal/wailsTerminalService'
 import { openXtermScreen } from './terminal/xtermScreen'
 import { createLocalThemeStorage, themeStorageKey } from './themes/themeStorage'
+import { trayServiceKey } from './tray/trayService'
+import { createWailsTrayService } from './tray/wailsTrayService'
 import { updateServiceKey } from './update/updateService'
 import { createWailsUpdateService } from './update/wailsUpdateService'
 import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatWidthStorage'
@@ -171,7 +174,7 @@ export function provideServices(app: App): void {
   app.provide(glassLookStorageKey, createLocalGlassLookStorage(window.localStorage))
   app.provide(createGlassPainterKey, createWebglGlassPainter)
   app.provide(monitoringServiceKey, createWailsMonitoringService(monitoringBindings))
-  app.provide(panicServiceKey, createWailsPanicService(panicBindings))
+  app.provide(panicServiceKey, createWailsPanicService(panicBindings, Events))
   app.provide(policyServiceKey, createWailsPolicyService(policyBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))
@@ -184,6 +187,7 @@ export function provideServices(app: App): void {
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
   app.provide(sudoServiceKey, createWailsSudoService(sudoBindings, Events))
   app.provide(auditServiceKey, createWailsAuditService(auditBindings))
+  app.provide(trayServiceKey, createWailsTrayService(trayBindings, Events))
   app.provide(updateServiceKey, createWailsUpdateService(updateBindings, Events))
   app.provide(
     credentialServiceKey,

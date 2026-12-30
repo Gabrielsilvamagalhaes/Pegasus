@@ -69,6 +69,7 @@ type Registry struct {
 	live      map[ID]*Entry
 	order     []ID
 	listeners []func(Entry)
+	onEnded   []func()
 	// ends holds one channel per running session, closed when it ends.
 	ends map[ID]chan struct{}
 }
@@ -97,6 +98,15 @@ func (r *Registry) OnOpened(listener func(Entry)) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	r.listeners = append(r.listeners, listener)
+}
+
+// OnEnded calls listener whenever a session left List, from now on. It must not block.
+//
+//	registry.OnEnded(func() { showCount(len(registry.List())) })
+func (r *Registry) OnEnded(listener func()) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.onEnded = append(r.onEnded, listener)
 }
 
 // Open opens a session as Service.Open does and registers where it came from.
@@ -189,10 +199,18 @@ func (r *Registry) SessionEnded(ctx context.Context, id ID, reason EndReason) {
 	// First: the next observer may hold the end back, and tunnels must not wait.
 	r.announceEnd(id)
 	r.next.SessionEnded(ctx, id, reason)
+	for _, listener := range r.forget(id) {
+		listener()
+	}
+}
+
+// forget returns who to tell.
+func (r *Registry) forget(id ID) []func() {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	delete(r.live, id)
 	r.order = slices.DeleteFunc(r.order, func(other ID) bool { return other == id })
+	return slices.Clone(r.onEnded)
 }
 
 // runningEntry leaves out a session whose shell ended while the next observer

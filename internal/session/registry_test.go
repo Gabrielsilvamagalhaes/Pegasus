@@ -84,6 +84,18 @@ func TestRegistryListsOldestFirstAndForgetsEndedSessions(t *testing.T) {
 	}
 }
 
+func TestRegistryTellsOfAnEndOnceTheSessionIsGone(t *testing.T) {
+	observer := sessiontest.NewFakeObserver()
+	registry, shell := newRegistry(t, observer)
+	left := make(chan int, 1)
+	registry.OnEnded(func() { left <- len(registry.List()) })
+	openRegistered(t, registry, session.Origin{Opener: session.OpenerUser})
+	shell.Exit()
+	if count := <-left; count != 0 {
+		t.Errorf("sessions listed at the end = %d, want 0", count)
+	}
+}
+
 func TestRegistryKeepsASessionWhoseEndIsHeldBack(t *testing.T) {
 	observer := &HeldEndObserver{
 		FakeObserver: sessiontest.NewFakeObserver(),

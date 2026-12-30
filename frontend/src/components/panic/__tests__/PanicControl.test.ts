@@ -69,6 +69,19 @@ test('the agent is allowed again only after a confirmation', async () => {
   expect(has('panic-stop')).toBe(true)
 })
 
+test('allowing the agent from the system tray asks here first', async () => {
+  const service = new FakePanicService()
+  const { wrapper, click } = await mountControl(service)
+  service.stopFromTray()
+  // Before the window read that the agent is stopped.
+  service.wantAllowed()
+  await flushPromises()
+  expect(wrapper.text()).toContain('Let the agent act on your hosts again?')
+  expect(service.current.blocked).toBe(true)
+  await click('panic-accept')
+  expect(service.current.blocked).toBe(false)
+})
+
 test('the button works while the state is still loading', async () => {
   const service = new FakePanicService()
   service.statusGate = new Promise(() => {})

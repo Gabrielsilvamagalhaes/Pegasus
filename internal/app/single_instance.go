@@ -36,15 +36,19 @@ const (
 
 // raisableWindow is the part of the Wails window a second launch drives.
 type raisableWindow interface {
+	Show()
+	Hide()
 	UnMinimise()
 	Focus()
 }
 
-// mainWindowRaiser brings the main window to the front on a second launch. The
-// window comes later: Wails wants the callback before any window exists.
+// mainWindowRaiser brings the main window to the front, on a second launch or from
+// the system tray, and hides it. The window comes later: Wails wants the callback
+// before any window exists.
 type mainWindowRaiser struct {
-	mutex  sync.Mutex
-	window raisableWindow
+	mutex    sync.Mutex
+	window   raisableWindow
+	isHidden bool
 }
 
 func (r *mainWindowRaiser) watch(window raisableWindow) {
@@ -53,18 +57,41 @@ func (r *mainWindowRaiser) watch(window raisableWindow) {
 	r.window = window
 }
 
-// raise does not call Show: the window shows by itself once it loads (see
-// revealOnceLoaded), and on one that is still starting Show would run it a second time.
+// hide takes the window off the screen. All that it shows goes on.
+func (r *mainWindowRaiser) hide() {
+	if window, _ := r.setHidden(true); window != nil {
+		window.Hide()
+	}
+}
+
+// raise calls Show only for a window that hide took away: one that is new shows by
+// itself once it loads (see revealOnceLoaded), and while it is still starting Show would
+// run it a second time.
 func (r *mainWindowRaiser) raise() {
-	r.mutex.Lock()
-	window := r.window
-	r.mutex.Unlock()
+	window, wasHidden := r.setHidden(false)
 	if window == nil {
 		return
+	}
+	if wasHidden {
+		window.Show()
 	}
 	window.UnMinimise()
 	window.Focus()
 }
+
+func (r *mainWindowRaiser) setHidden(isHidden bool) (window raisableWindow, wasHidden bool) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	wasHidden, r.isHidden = r.isHidden, isHidden
+	return r.window, wasHidden
+}
+
+// wailsRaisableWindow adapts a Wails window, whose calls return the window.
+type wailsRaisableWindow struct{ application.Window }
+
+func (w wailsRaisableWindow) Show() { w.Window.Show() }
+
+func (w wailsRaisableWindow) Hide() { w.Window.Hide() }
 
 // singleInstanceOptions ignores what the second launch sends: any program of
 // the user can send it, and Pegasus takes no arguments.
