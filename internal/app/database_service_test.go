@@ -75,13 +75,13 @@ func (f *FakeDatabaseClient) Stop(_ context.Context, tab mysql.TabID) {
 }
 func (f *FakeDatabaseClient) CloseTab(tab mysql.TabID) { f.ClosedTabs = append(f.ClosedTabs, tab) }
 
-func (f *FakeDatabaseClient) SaveRows(_ context.Context, _ mysql.TableRef, _ mysql.Selection, to io.Writer) error {
-	_, _ = io.WriteString(to, "id\n1\n")
+func (f *FakeDatabaseClient) SaveRows(_ context.Context, _ mysql.TableRef, _ mysql.Selection, format mysql.FileFormat, to io.Writer) error {
+	_, _ = io.WriteString(to, string(format)+" of a table")
 	return f.Err
 }
 
-func (f *FakeDatabaseClient) SaveResult(_ context.Context, _ mysql.TabID, _ mysql.Query, to io.Writer) error {
-	_, _ = io.WriteString(to, "n\n1\n")
+func (f *FakeDatabaseClient) SaveResult(_ context.Context, _ mysql.TabID, _ mysql.Query, format mysql.FileFormat, to io.Writer) error {
+	_, _ = io.WriteString(to, string(format)+" of a query")
 	return f.Err
 }
 
@@ -109,11 +109,18 @@ func (f *FakeDatabaseOpener) openDatabase(
 	return databaseLink{client: f.Client, ended: f.Ended, close: func() { f.Closed++ }}, nil
 }
 
-// FakeDatabaseDialogs answers every question with Path.
-type FakeDatabaseDialogs struct{ Path string }
+// FakeDatabaseDialogs answers every question with Path, and keeps the names it was offered.
+type FakeDatabaseDialogs struct {
+	Path    string
+	Offered []string
+}
 
-func (f *FakeDatabaseDialogs) chooseTarget(string) (string, error) { return f.Path, nil }
-func (f *FakeDatabaseDialogs) chooseCertificate() (string, error)  { return f.Path, nil }
+func (f *FakeDatabaseDialogs) chooseTarget(name string) (string, error) {
+	f.Offered = append(f.Offered, name)
+	return f.Path, nil
+}
+
+func (f *FakeDatabaseDialogs) chooseCertificate() (string, error) { return f.Path, nil }
 
 type databaseDesk struct {
 	*DatabaseService
@@ -317,21 +324,24 @@ func TestRowsAreSavedOnlyWhenComplete(t *testing.T) {
 	desk := newDatabaseDesk(t)
 	desk.connect(t)
 	ctx, id, orders := t.Context(), desk.saved.ID, mysql.TableRef{Database: "shop", Name: "orders"}
-	if saved, err := desk.SaveTableRows(ctx, id, orders, mysql.Selection{}); saved || err != nil {
-		t.Errorf("SaveTableRows() without a place = %t, %v", saved, err)
+	if saved, err := desk.SaveTableRows(ctx, id, orders, mysql.Selection{}, mysql.JSONFile); saved != "" || err != nil {
+		t.Errorf("SaveTableRows() without a place = %q, %v", saved, err)
 	}
-	desk.dialogs.Path = filepath.Join(t.TempDir(), "orders.csv")
-	if saved, err := desk.SaveTableRows(ctx, id, orders, mysql.Selection{}); !saved || err != nil {
-		t.Errorf("SaveTableRows() = %t, %v", saved, err)
+	desk.dialogs.Path = filepath.Join(t.TempDir(), "mine.json")
+	if saved, err := desk.SaveTableRows(ctx, id, orders, mysql.Selection{}, mysql.JSONFile); saved != "mine.json" || err != nil {
+		t.Errorf("SaveTableRows() = %q, %v", saved, err)
 	}
 	desk.opener.Client.Err = &mysql.Failure{Kind: mysql.ConnectionLost}
-	if saved, err := desk.SaveQueryRows(ctx, id, "q", mysql.Query{}); saved || err == nil {
-		t.Errorf("SaveQueryRows() of a lost connection = %t, %v", saved, err)
+	if saved, err := desk.SaveQueryRows(ctx, id, "q", mysql.Query{}, mysql.CSVFile); saved != "" || err == nil {
+		t.Errorf("SaveQueryRows() of a lost connection = %q, %v", saved, err)
 	}
 	content, err := os.ReadFile(desk.dialogs.Path)
 	files, _ := os.ReadDir(filepath.Dir(desk.dialogs.Path))
-	if err != nil || string(content) != "id\n1\n" || len(files) != 1 {
+	if err != nil || string(content) != "json of a table" || len(files) != 1 {
 		t.Errorf("the file holds %q, %v, among %d files", content, err, len(files))
+	}
+	if want := []string{"orders.json", "orders.json", "query.csv"}; !reflect.DeepEqual(desk.dialogs.Offered, want) {
+		t.Errorf("the names offered are %v, want %v", desk.dialogs.Offered, want)
 	}
 	if path, err := desk.ChooseDatabaseCertificate(); err != nil || path != desk.dialogs.Path {
 		t.Errorf("ChooseDatabaseCertificate() = %q, %v", path, err)

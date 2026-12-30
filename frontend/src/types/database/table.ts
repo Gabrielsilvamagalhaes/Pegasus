@@ -81,6 +81,9 @@ export interface RowSelection {
   descending: boolean
 }
 
+/** How saved rows are written: a line for each row, or a list with an object for each. */
+export type FileFormat = 'csv' | 'json'
+
 /** A value with the name of its column. */
 export interface ColumnValue extends CellValue {
   column: string

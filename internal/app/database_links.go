@@ -32,8 +32,8 @@ type databaseClient interface {
 	Run(ctx context.Context, tab mysql.TabID, query mysql.Query) (mysql.Result, error)
 	Stop(ctx context.Context, tab mysql.TabID)
 	CloseTab(tab mysql.TabID)
-	SaveRows(ctx context.Context, ref mysql.TableRef, selection mysql.Selection, to io.Writer) error
-	SaveResult(ctx context.Context, tab mysql.TabID, query mysql.Query, to io.Writer) error
+	SaveRows(ctx context.Context, ref mysql.TableRef, selection mysql.Selection, format mysql.FileFormat, to io.Writer) error
+	SaveResult(ctx context.Context, tab mysql.TabID, query mysql.Query, format mysql.FileFormat, to io.Writer) error
 	Close()
 }
 

@@ -80,10 +80,11 @@ describe('a query', () => {
 
     await click('load-more')
     await click('save-all')
+    await click('save-all-json')
 
     expect(service.given('run').at(-1)?.[2]).toMatchObject({ limit: 2000 })
-    expect(service.given('saveResult')).toHaveLength(1)
-    expect(wrapper.get('footer').text()).toContain('Saved as CSV.')
+    expect(service.given('saveResult').map((given) => given[3])).toEqual(['json'])
+    expect(wrapper.get('footer').text()).toContain('Saved query.json.')
   })
 
   it('can be stopped', async () => {

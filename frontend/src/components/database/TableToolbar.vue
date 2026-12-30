@@ -3,16 +3,17 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { TableEditing } from '../../composables/database/useTableEditing'
 import type { TableDocument } from '../../types/database/document'
-import type { RowSelection } from '../../types/database/table'
+import type { FileFormat, RowSelection } from '../../types/database/table'
 import WindowIcon from '../icons/WindowIcon.vue'
 import RowFilterFields from './RowFilterFields.vue'
+import SaveRowsMenu from './SaveRowsMenu.vue'
 
 /** What the user can do with an open table. */
 const props = defineProps<{ table: TableDocument; editing: TableEditing; canRead: boolean }>()
 const emit = defineEmits<{
   select: [choice: Partial<RowSelection>]
   reload: []
-  save: []
+  save: [format: FileFormat]
   copy: []
 }>()
 
@@ -56,16 +57,13 @@ const canDelete = computed(() => canEdit.value && pickedRow.value !== null)
         <WindowIcon name="plus" :size="15" />
         {{ t('database.table.addRow') }}
       </button>
-      <button
-        type="button"
+      <SaveRowsMenu
         name="save-rows"
+        :text="t('database.saving.saveAs')"
         :disabled="!canRead"
         :title="t('database.table.saveTitle')"
-        @click="emit('save')"
-      >
-        <WindowIcon name="download" :size="15" />
-        {{ t('database.table.save') }}
-      </button>
+        @save="(format) => emit('save', format)"
+      />
     </template>
     <button v-else type="button" name="copy-create" :disabled="!canRead" @click="emit('copy')">
       <WindowIcon name="copy" :size="15" />

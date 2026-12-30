@@ -50,9 +50,7 @@
     "deleteRow": "Delete row",
     "keepRow": "Keep row",
     "addRow": "Add row",
-    "save": "Save as CSV",
-    "saveTitle": "Save all rows of the filter as CSV",
-    "saved": "Saved as CSV.",
+    "saveTitle": "Save all rows of the filter",
     "empty": "This table has no rows.",
     "noMatch": "No row matches the filter.",
     "noKey": "This table has no primary key, so its rows cannot be changed here. A query still can.",
@@ -125,7 +123,6 @@
     "stop": "Stop query",
     "hint": "{keys} runs the query, or only what you selected.",
     "text": "Query",
-    "save": "Save as CSV",
     "result": "Result of the query",
     "nothing": "The result shows here.",
     "running": "Running…",
@@ -135,8 +132,18 @@
     "stopped": "You stopped the query.",
     "cut": "Showing the first {count} rows",
     "cutText": "Pegasus stops reading there, so that a large table does not fill the memory.",
-    "more": "Load {count} more",
-    "saveAll": "Save all as CSV"
+    "more": "Load {count} more"
+  },
+  "saving": {
+    "saveAs": "Save as",
+    "saveAll": "Save all as",
+    "menu": "Kind of file",
+    "close": "Close the menu",
+    "csv": "CSV",
+    "csvDetail": "A line for each row, for a spreadsheet",
+    "json": "JSON",
+    "jsonDetail": "A list with an object for each row",
+    "saved": "Saved {name}."
   },
   "everyRow": {
     "delete": "Delete every row of {table}?",
