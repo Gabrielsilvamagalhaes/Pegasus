@@ -9,6 +9,7 @@ import {
   speechModel,
 } from '../../../services/dictation/__tests__/FakeDictationService'
 import { dictationPreferencesStorageKey } from '../../../services/dictation/dictationPreferencesStorage'
+import { chooseOption, offeredTexts } from '../../dropdown/__tests__/dropdownInTests'
 import DictationSettings from '../DictationSettings.vue'
 
 beforeEach(() => setActivePinia(createPinia()))
@@ -105,15 +106,13 @@ test('offers the languages of the model in use', async () => {
       readyModel({ id: 'nano', languages: ['pt', 'vi'] }),
     ]),
   )
-  const names = wrapper.findAll('[name=dictation-language] option').map((option) => option.text())
-  expect(names).toEqual(['Portuguese', 'Vietnamese'])
+  expect(await offeredTexts(wrapper, 'dictation-language')).toEqual(['Portuguese', 'Vietnamese'])
 })
 
 test('keeps the language and the animation', async () => {
   const { wrapper, storage, click } = await mountSettings(new FakeDictationService())
-  const language = wrapper.get<HTMLSelectElement>('[name=dictation-language]')
-  expect(language.element.selectedOptions[0]?.text).toBe('Portuguese')
-  await language.setValue('es')
+  expect(wrapper.get('[name=dictation-language]').text()).toBe('Portuguese')
+  await chooseOption(wrapper, 'dictation-language', 'Spanish')
   expect(wrapper.get('[data-animation]').attributes('data-animation')).toBe('wave')
   await click('voice-bars')
   expect(wrapper.get('[data-animation]').attributes('data-animation')).toBe('bars')
