@@ -2,6 +2,9 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { connection, databaseError } from '../../../services/database/__tests__/databaseFixtures'
+import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
+import { useHostStore } from '../../../stores/hosts/useHostStore'
+import { chooseOption } from '../../dropdown/__tests__/dropdownInTests'
 import { mountDatabases } from './mountDatabases'
 
 describe('the form of a database connection', () => {
@@ -70,10 +73,26 @@ describe('the form of a database connection', () => {
     expect(wrapper.get('.editor [role=alert]').text()).toContain('Type the user of MySQL.')
   })
 
+  it('counts a chosen host as a change, which the last test says nothing of', async () => {
+    useHostStore().hosts = savedHosts()
+    const { wrapper, service, click } = await mountDatabases([
+      connection({ reach: 'server', hostId: 'a' }),
+    ])
+    await click('edit-connection')
+    await click('test-database')
+    expect(wrapper.find('.tested').exists()).toBe(true)
+
+    await chooseOption(wrapper, 'database-host', 'web-1')
+
+    expect(wrapper.find('.tested').exists()).toBe(false)
+    await click('test-database')
+    expect(service.given('test').at(-1)).toContainEqual(expect.objectContaining({ hostId: 'b' }))
+  })
+
   it('takes a certificate of the user', async () => {
     const { wrapper, click } = await mountDatabases([connection()])
     await click('edit-connection')
-    await wrapper.get('[name=database-encryption]').setValue('own_certificate')
+    await chooseOption(wrapper, 'database-encryption', 'TLS, with a certificate of your own')
 
     await click('choose-certificate')
 
