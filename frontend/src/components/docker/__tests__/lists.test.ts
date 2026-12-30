@@ -5,6 +5,7 @@ import {
   dockerError,
   FakeDockerService,
 } from '../../../services/docker/__tests__/FakeDockerService'
+import dockerList from '../dockerList.css?raw'
 import { mountDocker } from './mountDocker'
 
 enableAutoUnmount(afterEach)
@@ -112,4 +113,10 @@ test('a list that cannot be read says why', async () => {
   docker.volumes = () => Promise.reject(dockerError('unreadable'))
   await click('[name=docker-volumes]')
   expect(wrapper.get('[role=alert]').text()).toContain('Pegasus cannot read')
+})
+
+// A box with 25 images was cut at the end of the panel, and nothing scrolled. No unit test
+// can see that, so this holds on to what prevents it.
+test('a list is as tall as its rows, for the panel to scroll', () => {
+  expect(dockerList).toMatch(/\.list \{[^}]*grid-auto-rows: max-content;[^}]*overflow: auto;/)
 })
