@@ -59,6 +59,7 @@ onMounted(focusSelected)
       <div
         ref="tabList"
         class="tabs"
+        data-glass-thumb="line"
         role="tablist"
         :aria-label="t('settings.title')"
         @keydown.right.prevent="onTabArrow(1)"

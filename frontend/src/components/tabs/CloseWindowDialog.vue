@@ -3,6 +3,7 @@ import { onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { injectRequired } from '../../services/injectRequired'
 import { windowCloseServiceKey } from '../../services/tabs/windowCloseService'
+import GlassPlate from '../glass/GlassPlate.vue'
 
 const { t } = useI18n()
 const service = injectRequired(windowCloseServiceKey)
@@ -20,7 +21,8 @@ onBeforeUnmount(stopListening)
 </script>
 
 <template>
-  <dialog ref="dialog">
+  <dialog ref="dialog" data-glass="over">
+    <GlassPlate />
     <p v-if="activeSessions">{{ t('tabs.closeWindow.question', activeSessions) }}</p>
     <p v-if="unsavedFiles">{{ t('tabs.closeWindow.unsaved', unsavedFiles) }}</p>
     <div class="actions">

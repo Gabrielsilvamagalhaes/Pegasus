@@ -26,7 +26,7 @@ onBeforeUnmount(() => stopListening?.())
 <template>
   <AboveModal v-if="frame" :width="controlsWidth" :right="headerEdge">
     <!-- mousedown.prevent: a click leaves the focus where it is, as in the terminal. -->
-    <div class="controls" :style="{ width: `${controlsWidth}px` }">
+    <div class="controls" data-glass="cap" :style="{ width: `${controlsWidth}px` }">
       <button
         type="button"
         class="icon"

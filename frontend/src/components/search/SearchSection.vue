@@ -14,7 +14,7 @@ const keys = computed(() => shortcuts.bindings.search[0] ?? '')
 </script>
 
 <template>
-  <button type="button" name="open-search" :aria-label="t('search.open')" @click="isOpen = true">
+  <button type="button" name="open-search" data-glass="cap" :aria-label="t('search.open')" @click="isOpen = true">
     <WindowIcon name="search" />
     <span>{{ t('search.open') }}</span>
     <kbd v-if="keys">{{ keys }}</kbd>

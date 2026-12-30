@@ -30,6 +30,7 @@ watch(
     type="button"
     class="quiet"
     name="toggle-chat"
+    data-glass="cap"
     :aria-expanded="chat.isOpen"
     :aria-label="t('chat.title')"
     :title="t('chat.title')"

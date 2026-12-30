@@ -75,6 +75,7 @@ function onActivityClick({ currentTarget }: MouseEvent): void {
     type="button"
     class="quiet toggle"
     name="toggle-activity"
+    data-glass="cap"
     aria-haspopup="menu"
     :aria-expanded="!!place"
     :aria-label="label"

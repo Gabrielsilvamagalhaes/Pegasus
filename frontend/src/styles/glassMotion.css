@@ -1,0 +1,204 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: over what scripts set on the elements */
+/* How glass moves. The panes themselves move with springRect.ts, which these agree with. */
+[data-material="glass"] {
+  --glass-spring: linear(
+    0,
+    0.064,
+    0.212,
+    0.394,
+    0.574,
+    0.732,
+    0.859,
+    0.951,
+    1.012,
+    1.047,
+    1.063,
+    1.065,
+    1.058,
+    1.048,
+    1.036,
+    1.024,
+    1.014,
+    1.007,
+    1.002,
+    0.998,
+    0.996,
+    0.996,
+    0.996,
+    0.996,
+    0.997,
+    0.998,
+    1
+  );
+  --glass-soft: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+  /* Pressed glass gives way. */
+  & :is([data-glass="cap"]:not(.controls, .stopped), .primary, .small, .icon) {
+    transition:
+      transform 0.5s var(--glass-spring),
+      background-color 0.2s;
+  }
+
+  & [data-glass="cap"]:not(.controls, .stopped):hover {
+    transform: scale(1.05);
+  }
+
+  & :is([data-glass="cap"]:not(.controls, .stopped), .primary, .small, .icon):active {
+    transform: scale(0.92);
+    transition-duration: 0.12s;
+  }
+
+  /* The thumb under what is chosen: placeThumbs in slidingMarks.ts sets its edges. */
+  & [data-glass-thumb] {
+    position: relative;
+    isolation: isolate;
+
+    & :is([aria-pressed="true"], .shown) {
+      background: transparent;
+    }
+
+    &::before {
+      position: absolute;
+      z-index: -1;
+      top: 2px;
+      right: var(--thumb-right);
+      bottom: 2px;
+      left: var(--thumb-left);
+      border-radius: 999px;
+      background: var(--glass-thumb);
+      box-shadow:
+        inset 0 1px 0 var(--glass-rim),
+        0 3px 9px -2px var(--glass-shade);
+      content: "";
+      opacity: 0;
+    }
+
+    &[data-glass-chosen]::before {
+      opacity: 1;
+    }
+
+    &[data-glass-go="right"]::before {
+      transition:
+        right 0.3s var(--glass-soft),
+        left 0.62s var(--glass-spring) 0.03s;
+    }
+
+    &[data-glass-go="left"]::before {
+      transition:
+        left 0.3s var(--glass-soft),
+        right 0.62s var(--glass-spring) 0.03s;
+    }
+  }
+
+  & [data-glass-thumb="line"] {
+    & [aria-selected="true"] {
+      border-color: transparent;
+    }
+
+    &::before {
+      top: auto;
+      bottom: 0;
+      height: 3px;
+      background: var(--you);
+      box-shadow: none;
+    }
+  }
+
+  /* The light under the pointer runs from row to row: lightRow in slidingMarks.ts. */
+  & [data-glass-rows] {
+    isolation: isolate;
+
+    &::after {
+      position: absolute;
+      z-index: -1;
+      top: 0;
+      right: 0;
+      left: 0;
+      height: var(--row-height);
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--text) 9%, transparent);
+      box-shadow: inset 0 1px 0 var(--glass-rim-far);
+      content: "";
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(var(--row-top));
+      transition: opacity 0.2s;
+    }
+
+    &[data-glass-lit]::after {
+      opacity: 1;
+    }
+
+    &[data-glass-lit="moving"]::after {
+      transition:
+        opacity 0.2s,
+        transform 0.42s var(--glass-spring),
+        height 0.3s var(--glass-soft);
+    }
+
+    & :is(.tab, li, .entry):not(.active, .current):hover,
+    & [role="menuitem"]:hover:not(:disabled) {
+      background: transparent;
+    }
+  }
+
+  & [data-glass-rows]:not(.menu) {
+    position: relative;
+  }
+
+  & .menu[data-glass-rows]::after {
+    right: 8px;
+    left: 8px;
+    border-radius: 14px;
+  }
+
+  /* The knob stretches while it is pressed. */
+  & [role="switch"] .knob {
+    border-radius: 6px;
+    transition:
+      left 0.5s var(--glass-spring),
+      width 0.3s var(--glass-soft);
+  }
+
+  & [role="switch"]:active .knob {
+    width: 17px;
+  }
+
+  & [role="switch"][aria-checked="true"]:active .knob {
+    left: 9px;
+  }
+
+  /* What opens is there before its text. */
+  & [data-glass="over"] > :not(.glass-plate, .glass-frost) {
+    animation: glass-clears 0.32s ease-out;
+  }
+
+  & :is(.host-layer, .view-layer > .place, .credential-layer) {
+    animation: glass-arrives 0.5s var(--glass-spring);
+  }
+}
+
+@keyframes glass-clears {
+  from {
+    opacity: 0;
+    filter: blur(7px);
+  }
+}
+
+@keyframes glass-arrives {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-material="glass"] {
+    & *,
+    & *::before,
+    & *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}

@@ -39,12 +39,13 @@ function readColors<Name extends string>(
 
 function readTheme(saved: unknown): Theme | null {
   if (typeof saved !== 'object' || saved === null) return null
-  const { id, name, window, terminal }: Record<string, unknown> = { ...saved }
+  const { id, name, window, terminal, material }: Record<string, unknown> = { ...saved }
   const windowColors = readColors(window, windowColorNames)
   const terminalColors = readColors(terminal, terminalColorNames)
   if (typeof id !== 'string' || typeof name !== 'string') return null
   if (!windowColors || !terminalColors) return null
-  return { id, name, window: windowColors, terminal: terminalColors }
+  const theme: Theme = { id, name, window: windowColors, terminal: terminalColors }
+  return material === 'glass' ? { ...theme, material } : theme
 }
 
 /**

@@ -34,6 +34,7 @@ function onHandleDoubleClick(): void {
   <section
     ref="frame"
     class="frame"
+    data-glass="content"
     :class="{ dragging: isDragging }"
     :aria-label="t('files.editor.tabs')"
     :style="{ '--share': `${split.share}%` }"

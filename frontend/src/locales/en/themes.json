@@ -16,7 +16,14 @@
     "tokyo-night": "Tokyo Night",
     "catppuccin-mocha": "Catppuccin Mocha",
     "gruvbox-dark": "Gruvbox Dark",
-    "solarized-light": "Solarized Light"
+    "solarized-light": "Solarized Light",
+    "liquid-glass": "Liquid Glass",
+    "liquid-glass-light": "Liquid Glass"
+  },
+  "glass": {
+    "title": "Dark or light glass",
+    "dark": "Dark",
+    "light": "Light"
   },
   "fileIcons": {
     "title": "File icons",

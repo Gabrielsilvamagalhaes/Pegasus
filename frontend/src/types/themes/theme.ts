@@ -32,6 +32,9 @@ export type TerminalColorName = (typeof terminalColorNames)[number]
 
 export type ThemeId = string
 
+/** What the panes of the window are made of. Without one they are plain color. */
+export type ThemeMaterial = 'glass'
+
 /** The colors of the whole window and of what runs in its terminals. */
 export interface Theme {
   id: ThemeId
@@ -39,6 +42,7 @@ export interface Theme {
   name: string
   window: Record<WindowColorName, HexColor>
   terminal: Record<TerminalColorName, HexColor>
+  material?: ThemeMaterial
 }
 
 /** The variables of styles/base.css that a theme sets. */

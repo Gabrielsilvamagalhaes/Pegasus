@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from 'vue'
+import GlassPlate from '../glass/GlassPlate.vue'
 import type { IconName } from '../icons/iconShapes'
 import WindowIcon from '../icons/WindowIcon.vue'
 
@@ -99,8 +100,11 @@ function onMenuKey(event: KeyboardEvent): void {
     tabindex="-1"
     :aria-label="label"
     :style="{ left: `${place.left}px`, top: `${place.top}px` }"
+    data-glass="over"
+    data-glass-rows="[role=menuitem]"
     @keydown="onMenuKey"
   >
+    <GlassPlate />
     <template
       v-for="{ name, text, isDangerous, startsGroup, icon, detail, heading, run } in items"
       :key="name"

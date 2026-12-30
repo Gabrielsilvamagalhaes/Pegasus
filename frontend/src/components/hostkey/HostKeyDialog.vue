@@ -5,6 +5,7 @@ import { useStrayInputGuard } from '../../composables/hostkey/useStrayInputGuard
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 import type { HostKeyQuestion } from '../../types/hostkey/hostKey'
+import GlassPlate from '../glass/GlassPlate.vue'
 import { endpointText } from './endpointText'
 
 const props = defineProps<{
@@ -40,8 +41,10 @@ function onEscape(): void {
     data-part-of-connecting
     aria-labelledby="host-key-title"
     aria-describedby="host-key-explanation"
+    data-glass="over"
     @cancel.prevent="onEscape"
   >
+    <GlassPlate />
     <h1 id="host-key-title">{{ t('hostkey.question.title') }}</h1>
     <p id="host-key-explanation">{{ t('hostkey.question.explanation', { endpoint }) }}</p>
     <dl>

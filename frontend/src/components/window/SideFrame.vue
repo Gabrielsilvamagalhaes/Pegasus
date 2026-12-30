@@ -62,7 +62,7 @@ function onHandleDoubleClick(): void {
       @keydown="onHandleKey"
       @dblclick="onHandleDoubleClick"
     />
-    <div class="content"><slot /></div>
+    <div class="content" data-glass="content"><slot /></div>
   </aside>
 </template>
 

@@ -18,12 +18,15 @@ function builtIn(id: ThemeId, window: string, terminal: string): Theme {
   }
 }
 
+/** The same theme in both lights. They share one card: see ThemeGallery.vue. */
+export const glassThemeIds = { dark: 'liquid-glass', light: 'liquid-glass-light' } as const
+
 /** What Pegasus looks like until the user chooses. */
 export const pegasusThemeId: ThemeId = 'pegasus'
 
 /**
  * The themes that come with Pegasus. The terminal of the first has the default colors of
- * xterm.js, and the last six follow the palettes of the projects they are named after.
+ * xterm.js, and the six after Pegasus Light follow the palettes of the projects they are named after.
  * Some colors of their windows are lighter or darker than there, where a text could not be
  * read: see __tests__/builtInThemes.test.ts. So are the bright ones of Solarized Light, which
  * are greys there: a terminal writes bold text, such as the folders of ls, in them.
@@ -79,6 +82,24 @@ export const builtInThemes: readonly Theme[] = [
     '073642 dc322f 859900 b58900 268bd2 d33682 2aa198 657b83 ' +
       '586e75 cb4b16 6c7a00 946f00 1f74b0 6c71c4 1f857c 073642',
   ),
+  {
+    ...builtIn(
+      glassThemeIds.dark,
+      '101827 26324a f5f7fc 8cc4ff ffc266 ffa19a',
+      '2b3650 ff7b72 5fe08a ffd84d 74b8ff d9a1ff 74dcff dfe5f2 ' +
+        '8490ac ff958d 86eda8 ffe27d 9accff e5bfff 9ee7ff ffffff',
+    ),
+    material: 'glass',
+  },
+  {
+    ...builtIn(
+      glassThemeIds.light,
+      'fbfcff e6ecf8 131a2a 0050b8 7d4400 b01c16',
+      '131a2a b01c16 1d6b32 7a5200 0050b8 84309a 046873 55607a ' +
+        '55607a c42a22 24773b 875b00 1660c9 9340aa 0b7480 131a2a',
+    ),
+    material: 'glass',
+  },
 ]
 
 /** The tones that were chosen by hand, in place of those that themeTones.ts works out. */
@@ -96,4 +117,7 @@ export const builtInTones: Readonly<Record<ThemeId, Partial<ThemeTones>>> = {
     '--code-string': '#a5d6b0',
     '--code-value': '#cbb8f2',
   },
+  // Quieter text would be lost where the wallpaper shines through the glass.
+  [glassThemeIds.dark]: { '--text-muted': '#ccd5e8' },
+  [glassThemeIds.light]: { '--text-muted': '#434d66' },
 }

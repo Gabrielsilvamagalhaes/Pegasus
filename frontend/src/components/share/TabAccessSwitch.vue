@@ -73,8 +73,7 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 }
 
 [aria-checked='true'] .knob {
-  right: 2px;
-  left: auto;
+  left: 14px;
   background: var(--text-on-color);
 }
 </style>

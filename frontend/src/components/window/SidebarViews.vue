@@ -9,7 +9,7 @@ const views: readonly SidebarView[] = ['sessions', 'files']
 </script>
 
 <template>
-  <fieldset class="views" :aria-label="t('window.views.title')">
+  <fieldset class="views" data-glass-thumb :aria-label="t('window.views.title')">
     <button
       v-for="view in views"
       :key="view"

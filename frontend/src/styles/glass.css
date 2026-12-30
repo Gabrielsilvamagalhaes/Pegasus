@@ -1,0 +1,231 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: over what scripts set on the elements */
+/*
+ * What a theme of glass changes. services/glass/ draws the wallpaper and the panes under
+ * the window, where `data-glass` is. Everything here is under data-material="glass", so
+ * other themes know nothing of it.
+ */
+@import "./glassLayers.css";
+@import "./glassMotion.css";
+
+/* The theme sets the variables on the element itself, so these need !important. */
+:root[data-material="glass"] {
+  --surface: color-mix(in srgb, var(--text) 7%, transparent) !important;
+  --surface-raised: color-mix(in srgb, var(--text) 7%, transparent) !important;
+  --surface-selected: color-mix(in srgb, var(--text) 10%, transparent) !important;
+  --border: color-mix(in srgb, var(--text) 17%, transparent) !important;
+  --field-border: color-mix(in srgb, var(--text) 50%, transparent) !important;
+  /* Over text, which it blurs. */
+  --glass-over: color-mix(in srgb, var(--solid-raised) 74%, transparent);
+  --glass-blur: blur(24px) saturate(1.6);
+  --glass-rim: rgb(255 255 255 / 62%);
+  --glass-rim-far: rgb(255 255 255 / 14%);
+  --glass-shade: rgb(2 6 18 / 42%);
+  --glass-thumb: linear-gradient(rgb(255 255 255 / 24%), rgb(255 255 255 / 11%));
+  --glass-edge:
+    inset 1.4px 1.4px 1px -0.6px var(--glass-rim), inset -1.4px -1.4px 1px -0.6px var(--glass-rim),
+    inset 0 0 0 1px var(--glass-rim-far);
+  --radius: 12px;
+}
+
+:root[data-material="glass"][data-light="light"] {
+  --field-border: color-mix(in srgb, var(--text) 62%, transparent) !important;
+  --glass-rim: rgb(255 255 255 / 96%);
+  --glass-rim-far: rgb(255 255 255 / 45%);
+  --glass-shade: rgb(30 50 100 / 24%);
+  --glass-thumb: linear-gradient(#fff, rgb(255 255 255 / 66%));
+}
+
+/* The wallpaper, until it is drawn and where it cannot be. */
+:root[data-material="glass"] body {
+  background:
+    radial-gradient(58% 70% at 8% 104%, #0f8fa8, #0d6f98 38%, transparent 39%),
+    radial-gradient(70% 78% at 30% 118%, #2f6df0, #2a55d8 52%, transparent 53%),
+    radial-gradient(60% 90% at 92% 112%, #7a4be8, #5a35c4 46%, transparent 47%),
+    radial-gradient(60% 80% at 0% 0%, #1f7fd6, #1b53ad 60%, transparent 61%),
+    linear-gradient(160deg, #1a3f94, #241f66);
+}
+
+:root[data-material="glass"][data-light="light"] body {
+  background:
+    radial-gradient(58% 70% at 8% 104%, #8fe6e4, #7fd3ea 38%, transparent 39%),
+    radial-gradient(70% 78% at 30% 118%, #8fb6ff, #a3c2ff 52%, transparent 53%),
+    radial-gradient(60% 90% at 92% 112%, #c0a6ff, #cdb9ff 46%, transparent 47%),
+    radial-gradient(60% 80% at 0% 0%, #a9dcff, #b9d4ff 60%, transparent 61%),
+    linear-gradient(160deg, #cfe2ff, #e2dbff);
+}
+
+[data-material="glass"] {
+  /* The title bar, with capsules. Closer than this, the shader lets two run together. */
+  & .shell {
+    border-color: transparent;
+
+    & > header {
+      gap: 12px;
+      min-height: 48px;
+      padding: 8px 10px;
+    }
+
+    & > header button.icon {
+      width: 32px;
+      min-height: 32px;
+    }
+
+    & > header .start {
+      flex-basis: 254px;
+    }
+  }
+
+  & [data-glass="cap"] {
+    min-height: 32px;
+    border-color: transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text);
+  }
+
+  & [data-glass-tone="danger"] {
+    /* panicWidth in headerPlaces.ts. */
+    padding-inline: 11px;
+    color: color-mix(in srgb, var(--danger) 35%, var(--text));
+  }
+
+  & .controls {
+    height: 32px;
+  }
+
+  /* controlsWidth in headerPlaces.ts, which three buttons as wide as the others pass. */
+  & .shell > header .controls button {
+    width: 30px;
+    border-radius: 999px;
+  }
+
+  /* 5px more than headerEdge in headerPlaces.ts: nothing moves when a dialog opens. */
+  & .over-modal {
+    top: 8px;
+    margin-right: 5px;
+  }
+
+  /* And the wider gap before the buttons of the window. */
+  & .over-modal:has([data-glass-tone="danger"]) {
+    margin-right: 11px;
+  }
+
+  /* The panes. */
+  & [data-region="sidebar"] {
+    flex-basis: 256px;
+    margin: 0 0 10px 10px;
+    padding: 10px 6px 8px;
+    border-radius: 22px;
+  }
+
+  & .main {
+    margin: 0 10px 10px;
+    border: 0;
+    border-radius: 22px;
+    background: transparent;
+  }
+
+  & .side-panel {
+    margin: 0 10px 10px 0;
+  }
+
+  & .side-panel > .content {
+    border-color: transparent;
+    border-radius: 22px;
+    background: transparent;
+  }
+
+  & .report {
+    border-color: transparent;
+    border-radius: 22px;
+    background: transparent;
+  }
+
+  /* Two panes, with the wallpaper between them. */
+  & .panel > .frame {
+    margin-bottom: 10px;
+    border: 0;
+    border-radius: 22px;
+
+    & > .strip {
+      height: 46px;
+      padding: 6px 10px;
+      background: transparent;
+    }
+  }
+
+  & .terminal .pane,
+  & .terminal-with-blocks,
+  & .bar {
+    border: 0;
+    background: transparent;
+  }
+
+  /* The text keeps off the round corners. */
+  & .terminal .pane {
+    padding: 12px 8px 6px;
+  }
+
+  /* What is covered would show through. */
+  & :is(.workspace, .host-layer, .view-layer, .credential-layer)[inert],
+  & main:has(> .view-layer:not([style*="display: none"])) .workspace {
+    visibility: hidden;
+  }
+
+  & :is(.host-layer, .view-layer, .credential-layer) {
+    background: transparent;
+  }
+
+  /* Round, as what is of glass is. */
+  &
+    :is(
+      .views,
+      .views button,
+      button[name="reconnect"],
+      [data-glass-thumb]:not([data-glass-thumb="line"]) > button,
+      .fact,
+      .primary,
+      .small,
+      button.icon
+    ),
+  & :where(button:not([class])) {
+    border-radius: 999px;
+  }
+}
+
+/* The edge of the window is the edge of the glass there, as in the other themes. */
+@media (max-width: 760px) {
+  [data-material="glass"] {
+    & .shell > header .start {
+      flex-basis: auto;
+    }
+
+    & .shell > header {
+      gap: 9px;
+    }
+
+    & .over-modal:has([data-glass-tone="danger"]) {
+      margin-right: 8px;
+    }
+
+    & .main,
+    & .side-panel {
+      margin: 0 8px 8px;
+    }
+
+    & .side-panel {
+      width: calc(100% - 16px);
+    }
+
+    & [data-region="sidebar"].over {
+      inset: 0 auto 8px 0;
+      margin: 0 0 0 8px;
+      border: 0;
+      background: transparent;
+    }
+
+    & .shell .body > .beside {
+      background: rgb(2 6 18 / 35%);
+    }
+  }
+}

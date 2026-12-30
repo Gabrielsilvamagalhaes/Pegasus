@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { downloadedPercent, megabytes } from '../../composables/update/updateProgress'
 import type { UpdateToastKind } from '../../composables/update/updateToast'
 import type { UpdateState } from '../../types/update/update'
+import GlassPlate from '../glass/GlassPlate.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /** Tells of an update in a corner of the window. It never takes the focus. */
@@ -52,7 +53,8 @@ const hasLater = computed(() => props.kind !== 'downloading' && props.kind !== '
   <!-- A screen reader hears of what changes in here, and it is there before that. It hears
        the title alone: the download would have it talk without an end. -->
   <p class="said" role="status">{{ title }}</p>
-  <section v-if="kind" class="update-toast" :data-kind="kind" :aria-label="title">
+  <section v-if="kind" class="update-toast" data-glass="over" :data-kind="kind" :aria-label="title">
+    <GlassPlate />
     <WindowIcon class="icon" :class="kind" :name="icon" :size="20" />
     <div class="content">
       <div class="text">

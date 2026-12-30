@@ -64,7 +64,7 @@ onMounted(() => store.load(service))
     <HostFilter v-if="store.hosts.length" />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <p v-if="emptyText" class="empty">{{ emptyText }}</p>
-    <ul>
+    <ul data-glass-rows="li">
       <HostListItem
         v-for="host in store.visibleHosts"
         :key="host.id"
