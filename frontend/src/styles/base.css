@@ -53,6 +53,11 @@ body,
   margin: 0;
 }
 
+/* What scrolls is in the window. The window itself never does, and shows no scroll bar. */
+html {
+  overflow: hidden;
+}
+
 body {
   background: var(--surface-raised);
   color: var(--text);

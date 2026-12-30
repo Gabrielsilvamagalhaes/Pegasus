@@ -170,8 +170,11 @@ progress {
   gap: 8px;
 }
 
+/* Fixed: it is under the whole window, which an absolute place would make 1px taller. */
 .said {
-  position: absolute;
+  position: fixed;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   overflow: hidden;

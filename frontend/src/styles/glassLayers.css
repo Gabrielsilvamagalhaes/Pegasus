@@ -98,12 +98,37 @@
   }
 
   /* Over the name of its row. */
-  & [data-glass-rows] :is(.tab > .close, .entry > .more, li > .actions) {
+  & [data-glass-rows] :is(.tab > .close, .entry > .more) {
     background: color-mix(in srgb, var(--solid-raised) 88%, transparent);
   }
 
   & .tab > .close.icon {
     border-radius: 999px;
+  }
+
+  /* It fades before the buttons that cover it, or it would show through them. A mask cuts
+     off the outline of the focus too, so there it stays. */
+  & [data-glass-rows] li:is(:hover, :focus-within) > .connect:not(:focus-visible) {
+    mask-image: linear-gradient(to left, transparent 58px, #000 76px);
+  }
+
+  /* The buttons of a host: a capsule, as those of the window are. */
+  & [data-glass-rows] li > .actions {
+    border-radius: 999px;
+    background: linear-gradient(rgb(255 255 255 / 16%), rgb(255 255 255 / 4%)), var(--glass-over);
+    box-shadow:
+      var(--glass-edge),
+      0 4px 12px -4px var(--glass-shade);
+    backdrop-filter: var(--glass-blur);
+
+    & > button:hover {
+      background: var(--glass-thumb);
+      box-shadow: inset 0 1px 0 var(--glass-rim);
+    }
+
+    & > button[name="delete"]:hover {
+      color: color-mix(in srgb, var(--danger) 35%, var(--text));
+    }
   }
 }
 
