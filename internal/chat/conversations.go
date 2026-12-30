@@ -60,6 +60,7 @@ type Conversations struct {
 	patience  patience
 	now       func() time.Time
 	onChange  func(Change)
+	shelf     skillShelf
 
 	// serial orders what the user asks for. mu guards the state and is never held
 	// while a process is waited for: its last words need it.
@@ -120,8 +121,7 @@ func (c *Conversations) snapshotOf(t *talk) Snapshot {
 func (c *Conversations) Send(ctx context.Context, message Message) error {
 	c.serial.Lock()
 	defer c.serial.Unlock()
-	line, err := checkedLine(message)
-	if err != nil {
+	if err := checkText(message.Text); err != nil {
 		return err
 	}
 	t, err := c.idleTalk()
@@ -132,22 +132,45 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 	if err != nil {
 		return err
 	}
+	asked, err := c.questionOf(ctx, message)
+	if err != nil {
+		return err
+	}
+	return c.begin(ctx, t, spec, c.summaryAfter(t, message.Text), asked)
+}
+
+// summaryAfter is the summary of the chat once the text is sent.
+func (c *Conversations) summaryAfter(t *talk, text string) Summary {
 	summary := t.summary
 	summary.UpdatedAt = c.now().UnixMilli()
 	if summary.Title == "" {
-		summary.Title = titleOf(message.Text)
+		summary.Title = titleOf(text)
 	}
-	return c.begin(ctx, t, spec, summary, message, line)
+	return summary
 }
 
-func checkedLine(message Message) ([]byte, error) {
-	if strings.TrimSpace(message.Text) == "" {
-		return nil, ErrEmptyMessage
+// question is a message that is ready to be sent.
+type question struct {
+	Message
+	// skill is the one the message begins with, or empty.
+	skill string
+	line  []byte
+}
+
+func (c *Conversations) questionOf(ctx context.Context, message Message) (question, error) {
+	skill := c.chosenSkill(ctx, message.Text)
+	line, err := messageLine(message, skill)
+	return question{Message: message, skill: skill, line: line}, err
+}
+
+func checkText(text string) error {
+	if strings.TrimSpace(text) == "" {
+		return ErrEmptyMessage
 	}
-	if len(message.Text) > MaxMessageBytes {
-		return nil, fmt.Errorf("%w: %d bytes: expected at most %d", ErrMessageTooLong, len(message.Text), MaxMessageBytes)
+	if len(text) > MaxMessageBytes {
+		return fmt.Errorf("%w: %d bytes: expected at most %d", ErrMessageTooLong, len(text), MaxMessageBytes)
 	}
-	return messageLine(message)
+	return nil
 }
 
 // idleTalk returns the open chat when the user can send, without a process that was
@@ -188,9 +211,9 @@ func (c *Conversations) specFor(t *talk) (processSpec, error) {
 // begin saves before it sends: what was sent and forgotten could not be gone on
 // with.
 func (c *Conversations) begin(
-	ctx context.Context, t *talk, spec processSpec, summary Summary, message Message, line []byte,
+	ctx context.Context, t *talk, spec processSpec, summary Summary, asked question,
 ) error {
-	if err := c.store.Save(ctx, summary, []Item{c.nextQuestion(t, message.Text)}); err != nil {
+	if err := c.store.Save(ctx, summary, []Item{c.nextQuestion(t, asked)}); err != nil {
 		return err
 	}
 	c.mu.Lock()
@@ -202,17 +225,19 @@ func (c *Conversations) begin(
 	if err := t.start(spec); err != nil {
 		return err
 	}
-	t.summary, t.place = summary, message.Place
-	t.transcript.ask(message.Text)
+	t.summary, t.place = summary, asked.Place
+	t.transcript.ask(asked.Text, asked.skill)
 	c.publish(t)
-	t.process.send(line)
+	t.process.send(asked.line)
 	return nil
 }
 
-func (c *Conversations) nextQuestion(t *talk, text string) Item {
+func (c *Conversations) nextQuestion(t *talk, asked question) Item {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return Item{Position: len(t.transcript.items), Kind: KindUser, State: StateDone, Text: text}
+	item := questionItem(asked.Text, asked.skill)
+	item.Position = len(t.transcript.items)
+	return item
 }
 
 // start does nothing while the process of the last message still runs.

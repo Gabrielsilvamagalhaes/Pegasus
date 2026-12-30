@@ -12,6 +12,7 @@ import {
   chatItemStates,
   chatTurns,
 } from '../../types/chat/chat'
+import type { ChatSkill } from '../../types/chat/chatSkill'
 import type { ChatService } from './chatService'
 
 /** As the backend sends them: the generated types are wider than ours. */
@@ -31,6 +32,7 @@ export type SentChatChange = SentChatSnapshot & Pick<ChatChange, 'growth'>
 export interface ChatBindings {
   CurrentChat(): PromiseLike<SentChatSnapshot>
   ChatSignIn(): PromiseLike<string>
+  ChatSkills(): PromiseLike<ChatSkill[] | null>
   SendChatMessage(message: ChatMessage): PromiseLike<void>
   StopChatAnswer(): PromiseLike<void>
   StartNewChat(): PromiseLike<SentChatSnapshot>
@@ -88,6 +90,7 @@ export function createWailsChatService(
     current: async () => readSnapshot(await bindings.CurrentChat()),
     onChanged: (listener) => events.On('chat:changed', ({ data }) => listener(readSnapshot(data))),
     signIn: async () => readSignIn(await bindings.ChatSignIn()),
+    skills: async () => (await bindings.ChatSkills()) ?? [],
     send: async (message) => bindings.SendChatMessage(message),
     stop: async () => bindings.StopChatAnswer(),
     startNew: async () => readSnapshot(await bindings.StartNewChat()),

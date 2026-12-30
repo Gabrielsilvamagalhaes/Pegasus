@@ -85,23 +85,54 @@ type Event struct {
 //	events := chat.ReadStreamLine([]byte(`{"type":"result","subtype":"success"}`))
 func ReadStreamLine(line []byte) []Event {
 	var read streamLine
-	if err := json.Unmarshal(line, &read); err != nil || read.ParentToolUseID != nil {
+	if err := json.Unmarshal(line, &read); err != nil {
 		return nil
 	}
-	switch read.Type {
+	if read.ParentToolUseID != nil {
+		return read.forkedEvents()
+	}
+	return read.events()
+}
+
+func (l streamLine) events() []Event {
+	switch l.Type {
 	case "system":
-		return read.systemEvents()
+		return l.systemEvents()
 	case "stream_event":
-		return read.Event.events()
+		return l.Event.events()
 	case "assistant":
-		return read.assistantEvents()
+		return l.assistantEvents()
 	case userType:
-		return read.answerEvents()
+		return l.answerEvents()
 	case "result":
-		return []Event{{Kind: EventTurnEnded, Text: read.Result, IsError: read.IsError}}
+		return []Event{{Kind: EventTurnEnded, Text: l.Result, IsError: l.IsError}}
 	default:
 		return nil
 	}
+}
+
+// forkedEvents are those of a skill that runs apart ("context: fork"). What it calls is
+// shown and checked like any other call. Its texts are not for the user: Claude Code says
+// the last one again as the answer.
+func (l streamLine) forkedEvents() []Event {
+	switch l.Type {
+	case "assistant":
+		return onlyCalls(l.assistantEvents())
+	case userType:
+		return l.answerEvents()
+	default:
+		return nil
+	}
+}
+
+func onlyCalls(events []Event) []Event {
+	var calls []Event
+	for _, event := range events {
+		if event.Kind == EventCalled {
+			calls = append(calls, event)
+		}
+	}
+	return calls
 }
 
 // streamLine has the fields of every type of line that Pegasus reads.

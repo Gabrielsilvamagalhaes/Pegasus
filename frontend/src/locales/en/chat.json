@@ -5,7 +5,7 @@
   "startNew": "New chat",
   "messages": "Messages",
   "hint": "Ask about the server in the tab below. What the agent runs shows in its terminal.",
-  "placeholder": "Ask about this server",
+  "placeholder": "Ask about this server, or type / for skills",
   "field": "Message to the agent",
   "send": "Send",
   "stop": "Stop this answer",
@@ -109,6 +109,19 @@
       "note": "Every agent does everything on {host} without asking you."
     }
   },
+  "skills": {
+    "title": "Skills",
+    "own": "Your skills",
+    "plugin": "From the plugin {plugin}",
+    "use": "to use",
+    "escape": "Esc",
+    "close": "to close",
+    "reading": "Reading your skills…",
+    "empty": "You have no skills yet. Put one in ~/.claude/skills, or install a plugin in Claude Code, and it shows here.",
+    "unmatched": "No skill matches {draft}. Sent as it is, it is a normal message.",
+    "unread": "Your skills could not be read.",
+    "retry": "Try again"
+  },
   "earlier": {
     "title": "Earlier chats",
     "empty": "There are no earlier chats.",
@@ -126,6 +139,7 @@
     "too_long": "The message is too long. Shorten it, or put the text in a file on the server.",
     "unknown_chat": "This chat no longer exists.",
     "not_started": "Claude Code could not be started: {detail}",
+    "skills_unread": "Claude Code did not list your skills: {detail}",
     "storage": "The chat could not be saved or read, so nothing was sent: {detail}"
   }
 }

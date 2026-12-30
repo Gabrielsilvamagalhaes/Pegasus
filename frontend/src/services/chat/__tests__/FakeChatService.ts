@@ -7,6 +7,7 @@ import type {
   ChatSummary,
   ClaudeSignIn,
 } from '../../../types/chat/chat'
+import type { ChatSkill } from '../../../types/chat/chatSkill'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ChatService } from '../chatService'
 
@@ -24,6 +25,11 @@ export function chatItem(over: Partial<ChatItem> = {}): ChatItem {
   }
 }
 
+/** A skill of the user, overridable field by field. */
+export function chatSkill(name: string, over: Partial<ChatSkill> = {}): ChatSkill {
+  return { name, plugin: '', description: '', argumentHint: '', ...over }
+}
+
 /** An empty chat, overridable field by field. */
 export function chatSnapshot(over: Partial<ChatSnapshot> = {}): ChatSnapshot {
   return { revision: 1, id: 'chat-1', title: '', turn: 'idle', failure: null, items: [], ...over }
@@ -37,6 +43,7 @@ export class FakeChatService implements ChatService {
   error: Error | null = null
   signedIn: ClaudeSignIn = 'signed_in'
   summaries: ChatSummary[] = []
+  taught: ChatSkill[] = []
   readonly sent: ChatMessage[] = []
   readonly calls: string[] = []
   readonly listeners = new Set<(change: ChatChange) => void>()
@@ -55,6 +62,12 @@ export class FakeChatService implements ChatService {
   async signIn(): Promise<ClaudeSignIn> {
     this.calls.push('signIn')
     return this.signedIn
+  }
+
+  async skills(): Promise<ChatSkill[]> {
+    this.calls.push('skills')
+    if (this.error) throw this.error
+    return this.taught
   }
 
   async send(message: ChatMessage): Promise<void> {

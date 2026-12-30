@@ -20,6 +20,15 @@ const (
 		`"input":{"session_id":"s1","command":"hostname"}}]},"parent_tool_use_id":null}`
 	answerLine = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1",` +
 		`"content":"{\"status\":\"completed\",\"exit_code\":1}"}]},"parent_tool_use_id":null}`
+	forkedCallLine = `{"type":"assistant","message":{"content":[{"type":"text","text":"apart"},{"type":"tool_use","id":"toolu_1",` +
+		`"name":"mcp__pegasus__run_command","input":{"session_id":"s1","command":"hostname"}}]},"parent_tool_use_id":"forked-command-apart"}`
+	forkedAnswerLine = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1",` +
+		`"content":"{\"status\":\"completed\",\"exit_code\":0}"}]},"parent_tool_use_id":"forked-command-apart"}`
+	skillsLine = `{"type":"control_response","response":{"subtype":"success","request_id":"pegasus-skills","response":{"commands":[` +
+		`{"name":"disk-check","description":"Find what fills a disk (user)","argumentHint":"[path]","source":"user","descriptionEnding":" (user)"},` +
+		`{"name":"superpowers:brainstorming","description":"(superpowers) Think first","argumentHint":""},` +
+		`{"name":"clear","description":"Clear the context","argumentHint":"[name]","builtin":true},` +
+		`{"name":"apart","description":"Work apart (user)","argumentHint":"","source":"user","descriptionEnding":" (user)"}]}}}`
 	limitLine = `{"type":"assistant","message":{"content":[{"type":"text","text":"You've hit your session limit"}]},"error":"rate_limit"}`
 	endLine   = `{"type":"result","subtype":"success","is_error":false,"result":""}`
 	failLine  = `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit"}`
@@ -38,6 +47,12 @@ func quoted(text string) string {
 
 // answer returns the exit code when the process ends with this message, else 0.
 func (c *fakeClaude) answer(line string) int {
+	if strings.Contains(line, `"subtype":"initialize"`) {
+		say(skillsLine)
+		return 0
+	}
+	// What Claude Code reads as a command.
+	isCommand := strings.Contains(line, `"client_composed":false`)
 	place, text, isMessage := readMessage(line)
 	if !isMessage {
 		return 0
@@ -50,30 +65,42 @@ func (c *fakeClaude) answer(line string) int {
 	}
 	say(initLine, ownTool)
 	say(startOf)
-	return c.answerText(place, text)
+	return c.answerText(verbOf(isCommand)+place, text)
 }
 
-func (c *fakeClaude) answerText(place, text string) int {
+func (c *fakeClaude) answerText(opening, text string) int {
 	switch text {
+	case AskForkedSkill:
+		say(forkedCallLine + "\n" + forkedAnswerLine)
+		sayText("It is web-prod-1.")
 	case AskCommand:
-		say(callLine)
-		say(answerLine)
+		say(callLine + "\n" + answerLine)
 		say(startOf)
 		sayText("It is web-prod-1.")
 	case AskSlow, AskDeaf, AskStone:
 		return c.answerSlowly(text)
 	case AskLimit:
-		say(limitLine)
-		say(failLine)
+		say(limitLine + "\n" + failLine)
 		return 0
 	case AskCrash:
-		_, _ = fmt.Fprintln(os.Stderr, "out of memory")
-		return crashCode
+		return crash()
 	default:
-		sayText("You said: " + place + "|" + text)
+		sayText(opening + "|" + text)
 	}
 	say(endLine)
 	return 0
+}
+
+func crash() int {
+	_, _ = fmt.Fprintln(os.Stderr, "out of memory")
+	return crashCode
+}
+
+func verbOf(isCommand bool) string {
+	if isCommand {
+		return "You used: "
+	}
+	return "You said: "
 }
 
 func sayText(text string) {

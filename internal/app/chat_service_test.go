@@ -110,6 +110,18 @@ func TestChatServiceGoesOnWithAndDeletesEarlierChats(t *testing.T) {
 	}
 }
 
+func TestChatServiceListsTheSkills(t *testing.T) {
+	f := newChatFixture(t)
+	if skills, err := f.service.ChatSkills(t.Context()); err != nil || len(skills) != len(chattest.Skills) {
+		t.Errorf("ChatSkills() = %+v, %v", skills, err)
+	}
+	ended, end := context.WithCancel(t.Context())
+	end()
+	if _, err := f.service.ChatSkills(ended); codeOf(err) != codeChatSkillsUnread {
+		t.Errorf("without an answer: error %v", err)
+	}
+}
+
 func TestChatServiceCodesEveryRefusal(t *testing.T) {
 	f, ctx := newChatFixture(t), context.Background()
 	send := func(message ChatMessage) ErrorCode { return codeOf(f.service.SendChatMessage(ctx, message)) }

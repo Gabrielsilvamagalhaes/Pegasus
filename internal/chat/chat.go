@@ -68,7 +68,8 @@ type Item struct {
 	// Text is what was said, the command with nothing hidden in it, or the file of a
 	// transfer.
 	Text string `json:"text"`
-	// Tool is the name of the tool, without the one of the server.
+	// Tool is the name of the tool, without the one of the server. For what the user
+	// said it is the skill they chose, or empty.
 	Tool string `json:"tool"`
 	// SessionID is the terminal the call was for, or empty.
 	SessionID session.ID `json:"sessionId"`

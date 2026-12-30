@@ -49,9 +49,13 @@ func settledState(state ItemState) ItemState {
 	return state
 }
 
-// ask begins a turn with the text of the user.
-func (t *transcript) ask(text string) {
-	t.add(Item{Kind: KindUser, State: StateDone, Text: text})
+func questionItem(text, skill string) Item {
+	return Item{Kind: KindUser, State: StateDone, Text: text, Tool: skill}
+}
+
+// ask begins a turn with the text of the user, and the skill it begins with.
+func (t *transcript) ask(text, skill string) {
+	t.add(questionItem(text, skill))
 	t.turn, t.failure, t.refusal = TurnWorking, nil, nil
 }
 

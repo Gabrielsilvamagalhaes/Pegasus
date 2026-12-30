@@ -153,7 +153,7 @@ func TestOneProcessAnswersAllMessagesOfAChat(t *testing.T) {
 	args := strings.Join(started[0], " ")
 	for _, want := range []string{
 		"--input-format stream-json", "--strict-mcp-config", `"command":"/opt/pegasus/pegasus-mcp"`,
-		"--allowedTools mcp__pegasus ", "--disable-slash-commands", `{"disableAllHooks":true}`,
+		"--allowedTools mcp__pegasus ", `{"disableAllHooks":true,"disableSkillShellExecution":true}`,
 		"--session-id " + string(f.chats.Current().ID),
 	} {
 		if !strings.Contains(args, want) {

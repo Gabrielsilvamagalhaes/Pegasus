@@ -847,10 +847,18 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 - One chat is open, with one process at most, which starts with the first message and lives until another
   chat is opened or Pegasus quits. One answer at a time: `Send` refuses a message while one is on its way.
 - `--tools ""`, `--strict-mcp-config` with the relay alone and `--allowedTools mcp__pegasus` leave the
-  agent nothing but the tools of Pegasus. Hooks are off, as they are commands on this computer, and so
-  are slash commands. The folder it runs in is an empty one of Pegasus. Because these switches belong to
-  another program, the first line of the stream is checked: a tool that is not of Pegasus ends the
-  process before anything it says counts (`foreign_tool`).
+  agent nothing but the tools of Pegasus. Hooks are off, as they are commands on this computer. The
+  folder it runs in is an empty one of Pegasus. Because these switches belong to another program, the
+  first line of the stream is checked: a tool that is not of Pegasus ends the process before anything it
+  says counts (`foreign_tool`).
+- A message can begin with a skill of the user (`/name`). `Conversations.Skills` asks a short-lived
+  `claude` for the commands, without a model, and leaves out the built-in ones, which are about its own
+  terminal. Claude Code reads a command only in a message that begins with a listed skill
+  (`client_composed`), so `/var is full` and `/clear` are plain text. A skill is instructions and gives no
+  tool: `disableSkillShellExecution` keeps its `!` lines from running on this computer, and
+  `CLAUDE_CODE_DISABLE_ATTACHMENTS` keeps `@path`, in a skill or in the name of a directory on a server,
+  from sending a file of this computer to the model. The agent therefore reads the `SKILL.md` and none of
+  the files beside it. A skill with `context: fork` runs apart, and its calls show like any other.
 - A call can wait for an approval without a limit, so the environment raises the timeouts of Claude Code
   (`MCP_TOOL_TIMEOUT`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).
 - Each message carries the host and the directory of the chosen tab, in a block before the text and as
