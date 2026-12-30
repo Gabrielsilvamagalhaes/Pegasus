@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
+import { chooseOption } from '../../../components/dropdown/__tests__/dropdownInTests'
 import { createTranslations } from '../../../locales/createTranslations'
 import {
   agentChange,
@@ -130,7 +131,7 @@ test('a new change does not take the place of the one that is shown', async () =
 
 test('filters by host', async () => {
   const { wrapper } = await show([nginx, backup])
-  await wrapper.get('[name=changes-host]').setValue('db')
+  await chooseOption(wrapper, 'changes-host', 'db-1')
   expect(wrapper.findAll('[data-change]')).toHaveLength(1)
   expect(wrapper.get('article h2').text()).toBe('/opt/backup.sh')
 })

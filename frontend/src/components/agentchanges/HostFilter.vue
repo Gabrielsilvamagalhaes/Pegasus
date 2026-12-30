@@ -1,26 +1,35 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ChangedHost } from '../../composables/agentchanges/useAgentChanges'
+import DropdownField from '../dropdown/DropdownField.vue'
 
 /** Shows the changes of one host, or of every host when the value is empty. */
-defineProps<{ hosts: ChangedHost[] }>()
+const props = defineProps<{ hosts: ChangedHost[] }>()
 const hostId = defineModel<string>({ required: true })
 
 const { t } = useI18n()
+const options = computed(() => [
+  { value: '', text: t('agentchanges.everyHost') },
+  ...props.hosts.map(({ id, name }) => ({ value: id, text: name })),
+])
 </script>
 
 <template>
-  <label>
+  <div class="host-filter">
     {{ t('agentchanges.host') }}
-    <select v-model="hostId" name="changes-host">
-      <option value="">{{ t('agentchanges.everyHost') }}</option>
-      <option v-for="host in hosts" :key="host.id" :value="host.id">{{ host.name }}</option>
-    </select>
-  </label>
+    <DropdownField
+      name="changes-host"
+      :label="t('agentchanges.host')"
+      :options="options"
+      :value="hostId"
+      @choose="hostId = $event"
+    />
+  </div>
 </template>
 
 <style scoped>
-label {
+.host-filter {
   display: flex;
   gap: 10px;
   align-items: center;

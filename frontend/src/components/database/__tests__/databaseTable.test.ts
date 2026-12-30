@@ -7,6 +7,7 @@ import {
   orderRows,
   ordersShape,
 } from '../../../services/database/__tests__/databaseFixtures'
+import { chooseOption } from '../../dropdown/__tests__/dropdownInTests'
 import { mountDatabases } from './mountDatabases'
 
 const customer = 1
@@ -54,7 +55,7 @@ describe('an open table', () => {
 
   it('filters once the user stops typing, and clears it', async () => {
     const { wrapper, click } = await openedOrders()
-    await wrapper.get('[name=filter-column]').setValue('status')
+    await chooseOption(wrapper, 'filter-column', 'status')
     // Not the clock: Vue drops a click that came before its listener.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const field = wrapper.get<HTMLInputElement>('[name=filter-value]')

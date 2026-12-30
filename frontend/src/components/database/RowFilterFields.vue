@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { Comparison, RowSelection, TableColumn } from '../../types/database/table'
+import DropdownField from '../dropdown/DropdownField.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /** Chooses the rows by one column. The value counts once the user stops typing. */
@@ -21,6 +22,10 @@ const pause = 400
 
 const { t } = useI18n()
 const column = computed(() => props.selection.column || props.columns[0]?.name || '')
+const columnOptions = computed(() => props.columns.map(({ name }) => ({ value: name, text: name })))
+const comparisonOptions = computed(() =>
+  comparisons.map((value) => ({ value, text: t(`database.table.comparisons.${value}`) })),
+)
 const needsValue = computed(() => props.selection.comparison !== 'is_null')
 const isFiltered = computed(() => !needsValue.value || props.selection.value !== '')
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -40,33 +45,27 @@ function onValueChange(event: Event): void {
   const { value } = event.target as HTMLInputElement
   if (value !== props.selection.value) choose({ value })
 }
-
-function onComparisonChange(event: Event): void {
-  choose({ comparison: (event.target as HTMLSelectElement).value as Comparison })
-}
 onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
   <div class="filter">
-    <select
+    <DropdownField
+      class="column"
       name="filter-column"
-      :aria-label="t('database.table.column')"
+      :label="t('database.table.column')"
+      :options="columnOptions"
       :value="column"
-      @change="choose({ column: ($event.target as HTMLSelectElement).value })"
-    >
-      <option v-for="{ name } in columns" :key="name" :value="name">{{ name }}</option>
-    </select>
-    <select
+      @choose="choose({ column: $event })"
+    />
+    <DropdownField
+      class="comparison"
       name="filter-comparison"
-      :aria-label="t('database.table.comparison')"
+      :label="t('database.table.comparison')"
+      :options="comparisonOptions"
       :value="selection.comparison"
-      @change="onComparisonChange"
-    >
-      <option v-for="comparison in comparisons" :key="comparison" :value="comparison">
-        {{ t(`database.table.comparisons.${comparison}`) }}
-      </option>
-    </select>
+      @choose="choose({ comparison: $event })"
+    />
     <input
       v-if="needsValue"
       name="filter-value"
@@ -93,6 +92,8 @@ onBeforeUnmount(() => clearTimeout(timer))
 
 <style scoped>
 .filter {
+  --dropdown-height: 32px;
+
   display: flex;
   flex: 1 1 260px;
   gap: 6px;
@@ -100,18 +101,17 @@ onBeforeUnmount(() => clearTimeout(timer))
   min-width: 0;
 }
 
-select,
 input {
   min-width: 0;
   min-height: 32px;
 }
 
-select {
+.column {
   flex: 0 1 130px;
 }
 
-select + select {
-  flex-basis: 116px;
+.comparison {
+  flex: 0 1 132px;
 }
 
 input {

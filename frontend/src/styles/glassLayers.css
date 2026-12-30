@@ -40,6 +40,29 @@
     }
   }
 
+  /* The open list of a dropdown. The light under the pointer marks its line then. */
+  & .menu > .options[role="listbox"] {
+    & > .option {
+      border-radius: 14px;
+    }
+
+    & > .option svg {
+      color: var(--text);
+    }
+
+    &::after {
+      border-radius: 14px;
+    }
+
+    &.pointed > .option {
+      background: transparent;
+    }
+
+    &:not(.pointed)::after {
+      opacity: 0;
+    }
+  }
+
   /* Its thumb is clear glass, and not the color that the text of other themes is on. */
   & .efforts [aria-pressed="true"] {
     color: var(--text);

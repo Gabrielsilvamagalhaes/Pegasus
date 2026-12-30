@@ -121,7 +121,7 @@
   background: transparent;
 }
 
-:where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+:where(input:not([type="checkbox"], [type="radio"]), textarea) {
   width: 100%;
   min-width: 0;
   min-height: 36px;
@@ -137,10 +137,6 @@
   padding: 9px 12px;
   font: 400 13px / 1.5 var(--font-terminal);
   resize: vertical;
-}
-
-:where(select) {
-  width: auto;
 }
 
 :where(input[type="checkbox"], input[type="radio"]) {
