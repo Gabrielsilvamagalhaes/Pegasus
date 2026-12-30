@@ -1,67 +1,61 @@
 package dictation
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strconv"
-	"strings"
-	"syscall"
+	"sync"
 	"time"
 )
 
 const (
 	engineName = "whisper-cli"
-	sampleName = "sample.wav"
 	// shortSound fits in shortContext. Whisper always works through its whole context,
 	// which stands for 30 seconds, so half of it takes about half the time.
 	shortSound   = 15 * time.Second
 	shortContext = "768"
 	// A draft of a beginning gets less, to show the first words soon: 1.1 seconds in place
 	// of 1.6 with an Intel Iris Xe. With less than this Whisper repeats itself.
-	draftSound   = 4 * time.Second
-	draftContext = "512"
-	// quickRun is a first run after which a second one is worth its time.
-	quickRun       = 10 * time.Second
-	probePatience  = 10 * time.Second
-	complaintLimit = 2000
+	draftSound    = 4 * time.Second
+	draftContext  = "512"
+	probePatience = 10 * time.Second
 )
 
-// ErrNoEngine means that this build of Pegasus came without whisper.cpp.
-var ErrNoEngine = errors.New("whisper.cpp is not installed with this Pegasus")
-
-// Whisper writes speech down with whisper-cli of whisper.cpp, a process for each
-// phrase: between two of them it takes no memory.
+// Whisper writes speech down with whisper-cli of whisper.cpp.
 //
 //	whisper := dictation.FindWhisper("/usr/bin/pegasus")
-type Whisper struct{ folder string }
+type Whisper struct {
+	program
+	// isSlow starts the engine once.
+	isSlow func() bool
+}
 
-// FindWhisper looks for the engine of the Pegasus at executable: beside a build, and in
-// /usr/lib/pegasus for the package. Every use of one that is not there is ErrNoEngine.
+// FindWhisper looks for the engine of the Pegasus at executable. Every use of one that is
+// not there is ErrNoEngine.
 //
 //	whisper := dictation.FindWhisper("/usr/bin/pegasus")
 func FindWhisper(executable string) *Whisper {
-	beside := filepath.Dir(executable)
-	for _, folder := range []string{
-		filepath.Join(beside, "whisper"), filepath.Join(filepath.Dir(beside), "lib", "pegasus", "whisper"),
-	} {
-		if info, err := os.Stat(filepath.Join(folder, engineName)); err == nil && info.Mode().IsRegular() {
-			return &Whisper{folder: folder}
-		}
-	}
-	return &Whisper{}
+	whisper := &Whisper{program: findProgram(executable, "whisper", engineName)}
+	whisper.isSlow = sync.OnceValue(func() bool { return !whisper.HasGraphicsCard(context.Background()) })
+	return whisper
 }
 
-// IsInstalled tells whether there is an engine.
+// Traits tells that the end is worth writing again: with the whole recording and more
+// tries Whisper corrects words of its drafts.
 //
-//	if whisper.IsInstalled() { offerModels() }
-func (w *Whisper) IsInstalled() bool { return w.folder != "" }
+//	languages := whisper.Traits().Languages
+func (w *Whisper) Traits() Traits {
+	return Traits{IsInstalled: w.IsInstalled(), Languages: Languages()}
+}
+
+// IsSlow tells whether there is no graphics card that whisper.cpp can use: the processor
+// alone needs 10 seconds and more for a phrase.
+//
+//	if whisper.IsSlow() { warn() }
+func (w *Whisper) IsSlow() bool { return w.isSlow() }
 
 var foundCards = regexp.MustCompile(`ggml_vulkan: Found [1-9]\d* Vulkan devices`)
 
@@ -125,60 +119,12 @@ func (w *Whisper) Transcribe(ctx context.Context, modelPath string, phrase Phras
 	return w.run(ctx, phrase.Sound, arguments...)
 }
 
-// threads leaves half of the processor to everything else.
-func threads() int { return min(8, max(2, runtime.NumCPU()/2)) }
-
-// PhraseTime measures how long a short phrase takes with the model at modelPath. The
-// first run also prepares the graphics card, so a second one counts, unless the
-// computer is so slow that this makes no difference.
+// PhraseTime measures how long a short phrase takes with the model at modelPath.
 //
 //	phraseTime, err := whisper.PhraseTime(ctx, modelPath)
 func (w *Whisper) PhraseTime(ctx context.Context, modelPath string) (time.Duration, error) {
-	sound, err := os.ReadFile(filepath.Join(w.folder, sampleName))
-	if err != nil {
-		return 0, fmt.Errorf("read the sample to measure with: %w", err)
-	}
-	phrase := Phrase{Sound: sound, Length: durationOf(sound), Language: "en"}
-	taken := time.Duration(0)
-	for range 2 {
-		start := time.Now()
-		if _, err := w.Transcribe(ctx, modelPath, phrase); err != nil {
-			return 0, err
-		}
-		if taken = time.Since(start); taken > quickRun {
-			break
-		}
-	}
-	return taken, nil
+	return w.timeOf(func(sample Phrase) error {
+		_, err := w.Transcribe(ctx, modelPath, sample)
+		return err
+	})
 }
-
-// engineError is a run of the engine that failed, with what it wrote.
-type engineError struct {
-	reason error
-	output string
-}
-
-func (e *engineError) Error() string {
-	return fmt.Sprintf("run %s: %v: %s", engineName, e.reason, strings.TrimSpace(e.output))
-}
-
-func (e *engineError) Unwrap() error { return e.reason }
-
-func (w *Whisper) run(ctx context.Context, input []byte, arguments ...string) (string, error) {
-	if !w.IsInstalled() {
-		return "", ErrNoEngine
-	}
-	command := exec.CommandContext(ctx, filepath.Join(w.folder, engineName), arguments...)
-	command.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
-	var text, complaints bytes.Buffer
-	command.Stdin, command.Stdout, command.Stderr = bytes.NewReader(input), &text, &complaints
-	if err := command.Run(); err != nil {
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		}
-		return "", &engineError{reason: err, output: endOf(complaints.String())}
-	}
-	return text.String(), nil
-}
-
-func endOf(output string) string { return output[max(0, len(output)-complaintLimit):] }

@@ -12,8 +12,6 @@ class FakeDictationBindings implements DictationBindings {
   calls: string[] = []
   sent: SentDictationState = {
     isInstalled: true,
-    hasGraphicsCard: false,
-    languages: null,
     longestSeconds: 120,
     models: null,
   }
@@ -40,18 +38,23 @@ class FakeDictationEvents implements DictationEventSource {
 test('reads lists that are null and phases it does not know', async () => {
   const bindings = new FakeDictationBindings()
   const service = createWailsDictationService(bindings, new FakeDictationEvents())
-  expect(await service.state()).toMatchObject({ languages: [], models: [] })
+  expect(await service.state()).toMatchObject({ models: [] })
   const failure = { code: 'dictation.dropped', detail: 'reset', params: { received: '212' } }
   bindings.sent = {
     ...bindings.sent,
     models: [
       { ...speechModel(), phase: 'partial', failure },
-      { ...speechModel(), phase: 'melting', failure: { code: 'dictation.unknown', detail: '' } },
+      {
+        ...speechModel(),
+        languages: null,
+        phase: 'melting',
+        failure: { code: 'dictation.unknown', detail: '' },
+      },
     ],
   }
   const { models } = await service.state()
   expect(models[0]).toMatchObject({ phase: 'partial', failure })
-  expect(models[1]).toMatchObject({ phase: 'absent', failure: { params: {} } })
+  expect(models[1]).toMatchObject({ languages: [], phase: 'absent', failure: { params: {} } })
 })
 
 test('calls the function of each button', async () => {

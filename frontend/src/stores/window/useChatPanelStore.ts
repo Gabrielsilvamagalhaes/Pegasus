@@ -44,7 +44,7 @@ export const useChatPanelStore = defineStore('chatPanel', (): ChatPanelStore => 
     toggle: () => setOpen(!isOpen.value),
     show: () => setOpen(true),
     dictate: () => {
-      // An open chat keeps the focus where it is, also in the panel of the dictation.
+      // An open chat keeps the focus where it is, also while it listens.
       if (!isOpen.value) setOpen(true)
       isDictationWanted.value = true
       clearTimeout(forgetting)

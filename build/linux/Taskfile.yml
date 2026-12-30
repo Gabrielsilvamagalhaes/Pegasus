@@ -5,7 +5,7 @@ tasks:
     summary: Creates the .deb package in bin/
     deps:
       - task: :build
-      - whisper
+      - speech-engines
       - generate:icons
       - generate:dotdesktop
     env:
@@ -14,10 +14,12 @@ tasks:
     cmds:
       - wails3 tool package -name "{{.APP_NAME}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
 
-  whisper:
-    summary: Builds the speech engine of the dictation into bin/whisper, once for each version
+  speech-engines:
+    summary: Builds the engines of the dictation into bin/whisper and bin/transcribe, once for each version
+    # One after the other: each compiles on every core.
     cmds:
       - '"{{.ROOT_DIR}}/build/linux/whisper/build.sh" "{{.ROOT_DIR}}/bin/whisper"'
+      - '"{{.ROOT_DIR}}/build/linux/transcribe/build.sh" "{{.ROOT_DIR}}/bin/transcribe"'
 
   generate:icons:
     summary: Generates the hicolor PNG icons from build/appicon.png and build/appicon-small.png

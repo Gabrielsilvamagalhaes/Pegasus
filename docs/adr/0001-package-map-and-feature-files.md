@@ -942,24 +942,40 @@ Two agents that open a session on the same host at once: the second is refused a
 The user can speak to the agent of the chat instead of typing (issue #92). Nothing they say leaves the
 computer, and nothing is sent that they did not see as text.
 
-- The engine is `whisper-cli` of whisper.cpp, a program of its own, built by `build/linux/whisper/build.sh`
-  from a pinned commit. It is in the package, which it makes about 15 MB larger. A process for each phrase loads the
-  model again, which is in the 2 seconds measured, and holds no memory between phrases. It also keeps a
-  crash of a graphics driver out of Pegasus.
-- `speechmodel.Catalog` lists the models. Another one is another entry there. Each has a URL pinned to a
-  commit, a size and a SHA-256. A file with another digest is deleted and never run.
+- There are two engines, programs of their own that are built from pinned commits: `whisper-cli` of
+  whisper.cpp (`build/linux/whisper`), and `phrase-writer`, a small program of ours on top of transcribe.cpp
+  (`build/linux/transcribe`). Both are in the package. Each phrase is a process, which loads the model
+  again: that is in the times below. In return no memory is held between phrases, and a crash of a
+  graphics driver stays out of Pegasus.
+- `speechmodel.Catalog` lists the models, and each names its engine. Another model of a known engine is
+  another entry there. `dictation.Engines` finds the engine, and `dictation.Traits` tells what sets them
+  apart. Each model has a URL pinned to a commit, a size and a SHA-256. A file with another digest is
+  deleted and never run. Models whose engine did not come with the build are not offered.
+- Whisper large-v3-turbo takes the names of the hosts as vocabulary and needs a graphics card. Cohere
+  Transcribe 2.0 nano takes no vocabulary and runs on the processor in 0.5 to 1 second for a phrase.
+  With ten recorded phrases about servers the first one had seven right. So did the second one with
+  `inWriting`, which was written after hearing those phrases, and four without it.
+- `inWriting` spells what was said as it is typed: `slash var slash log` is `/var/log`, `Prod 01` is
+  `prod-01` when a host has that name, and `tail menos f` is `tail -f`. It only changes names that are
+  known, paths below a folder that every Linux has, and options behind a known command.
 - A download goes on after the settings close, and from where it ended after an error or a restart. When it
   is done, `speechmodel.Library` times one phrase of a sample that comes with the engine, so the seconds in
   the settings are those of this computer.
 - The recording goes from `parec` or `arecord` through memory to the engine, 2 minutes at most, and never
-  to a file or a log. The names of the saved hosts go with it as vocabulary, to the engine only.
+  to a file or a log. The names of the saved hosts go to the engine only.
 - While the user speaks, the interface asks for the text so far again and again (`Dictation.SoFar`), and
-  each answer is a run of the same engine: about 1.1 seconds for a beginning and 1.6 after that, measured
-  with an Intel Iris Xe. Sound older than 14 seconds is settled at a pause and not written again, so the
-  time does not grow with the speech. One run at a time uses the graphics card, and Finish ends it and
-  writes the whole recording once more: that text is the one that counts. Without a graphics card, or where
-  a phrase takes more than 5 seconds, the text only comes at the end.
-- The language is always the one the user chose. Whisper guesses wrong on short phrases.
+  each answer is a run of the same engine. For Whisper that is about 1.1 seconds for a beginning and 1.6
+  after that, measured with an Intel Iris Xe. Sound older than 14 seconds is settled at a pause and not
+  written again, so the time does not grow with the speech. One run at a time uses the computer, and
+  Finish ends it. Where a model needs a graphics card and there is none, or a phrase takes more than 5
+  seconds, the text only comes at the end.
+- The words form in the message itself. When the user finishes, the text so far is in the field at once
+  and the field is theirs. The final text takes its place there, unless they changed that part or sent the
+  message. For Whisper it is the whole recording written once more. For Cohere a draft is as good as a
+  final text (`Traits.IsDraftFinal`), so only what the draft has not heard is written. Whoever sends
+  while speaking sends everything they said: the message waits for the final text.
+- The language is always the one the user chose, out of those of the model. Whisper guesses wrong on
+  short phrases.
 - The text joins the draft and is never sent by itself. Words with a digit are listed below it, because a
   wrong port or address does harm. The rules for commands stay as they are: the agent asks as for typed text.
 

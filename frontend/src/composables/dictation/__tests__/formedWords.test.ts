@@ -26,6 +26,18 @@ test('forms a word again when it was another one', () => {
   ])
 })
 
+test('marks a word that was corrected, and leaves those behind it alone', () => {
+  const first = formedWords([], 'open the pot now')
+  const next = formedWords(first, 'open the port now please')
+  expect(next.map(({ isCorrected }) => isCorrected)).toEqual([false, false, true, false, false])
+  expect(next[2]?.letters.map(({ wait }) => wait)).toEqual([0, 0, 0, 0])
+  expect(next[3]).toEqual(first[3])
+  expect(next[4]?.letters[0]?.wait).toBe(0)
+  const later = formedWords(next, 'open the port now please again')
+  expect(later[2]).toEqual(next[2])
+  expect(new Set(later.map(({ key }) => key)).size).toBe(6)
+})
+
 test('has every letter there before the next text comes', () => {
   expect(Math.max(...waits('a'.repeat(200)).flat())).toBeLessThan(900)
   expect(waits('  ')).toEqual([])

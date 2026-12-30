@@ -7,24 +7,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/dictation"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/speechmodel"
 )
 
 func TestADownloadedModelIsMeasuredAndUsed(t *testing.T) {
 	s := newShelf(t, &FakeSource{Content: published})
-	if _, err := s.PathInUse(); !errors.Is(err, speechmodel.ErrNotDownloaded) {
-		t.Errorf("PathInUse() before = %v, want ErrNotDownloaded", err)
+	if _, err := s.InUse(); !errors.Is(err, speechmodel.ErrNotDownloaded) {
+		t.Errorf("InUse() before = %v, want ErrNotDownloaded", err)
 	}
 	s.download("one")
 	status := s.await("one", speechmodel.PhaseReady)
 	if status.PhraseTime != 1900*time.Millisecond || !status.IsInUse || status.Received != status.Model.Size {
 		t.Errorf("status = %+v, want it measured, in use and whole", status)
 	}
-	path, err := s.PathInUse()
-	if err != nil || path != s.folder.Path(modelOf("one")) {
-		t.Errorf("PathInUse() = %q, %v", path, err)
+	model, err := s.InUse()
+	if want := (dictation.VoiceModel{Engine: dictation.TranscribeCpp, Path: s.folder.Path(modelOf("one"))}); err != nil || model != want {
+		t.Errorf("InUse() = %+v, %v; want %+v", model, err, want)
 	}
-	if got, err := os.ReadFile(path); err != nil || !slices.Equal(got, published) {
+	if got, err := os.ReadFile(model.Path); err != nil || !slices.Equal(got, published) {
 		t.Errorf("the file has %d bytes, %v; want the published ones", len(got), err)
 	}
 	s.restart()

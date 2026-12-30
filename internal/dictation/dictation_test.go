@@ -53,12 +53,16 @@ type FakeTranscriber struct {
 	Err     error
 	IsSlow  bool
 	Begun   chan struct{}
-	Model   string
+	Model   VoiceModel
 	Phrases []Phrase
+	// Finals is IsDraftFinal of its models.
+	Finals bool
 }
 
-func (f *FakeTranscriber) Transcribe(ctx context.Context, modelPath string, phrase Phrase) (string, error) {
-	f.Model, f.Phrases = modelPath, append(f.Phrases, phrase)
+func (f *FakeTranscriber) Traits(EngineName) Traits { return Traits{IsDraftFinal: f.Finals} }
+
+func (f *FakeTranscriber) Transcribe(ctx context.Context, model VoiceModel, phrase Phrase) (string, error) {
+	f.Model, f.Phrases = model, append(f.Phrases, phrase)
 	if f.IsSlow {
 		close(f.Begun)
 		<-ctx.Done()
@@ -83,7 +87,7 @@ func hearing(t *testing.T, microphone *FakeMicrophone, transcriber *FakeTranscri
 	return voice, levels
 }
 
-var portuguese = Request{ModelPath: "/models/turbo.bin", Language: "pt", Names: []string{"prod-01"}}
+var portuguese = Request{Model: VoiceModel{Engine: WhisperCpp, Path: "/models/turbo.bin"}, Language: "pt", Names: []string{"prod-01"}}
 
 func TestWhatWasSaidIsWrittenDown(t *testing.T) {
 	said := append(tone(0, time.Second/10), tone(0.1, time.Second/10)...)
@@ -98,8 +102,8 @@ func TestWhatWasSaidIsWrittenDown(t *testing.T) {
 	}
 	microphone.Closed.Wait()
 	phrase := transcriber.Phrases[0]
-	if transcriber.Model != portuguese.ModelPath || phrase.Language != "pt" || phrase.Length != time.Second/5 {
-		t.Errorf("transcribed %+v with %s", phrase, transcriber.Model)
+	if transcriber.Model != portuguese.Model || phrase.Language != "pt" || phrase.Length != time.Second/5 {
+		t.Errorf("transcribed %+v with %+v", phrase, transcriber.Model)
 	}
 	if !bytes.Equal(phrase.Sound, waveOf(said)) || phrase.Prompt != promptOf(portuguese.Names) {
 		t.Error("the engine did not get the whole sound and the names")
@@ -185,7 +189,8 @@ func TestPegasusStopsToListenAtTheLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-started.ended
-	if got := durationOf(started.stop()); got != LongestRecording {
+	started.stop()
+	if got := durationOf(started.heard()); got != LongestRecording {
 		t.Errorf("recorded %s, want %s", got, LongestRecording)
 	}
 }

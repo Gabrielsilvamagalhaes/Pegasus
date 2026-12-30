@@ -11,16 +11,22 @@ import (
 	"time"
 )
 
-// installEngine puts a script in place of whisper-cli, in the layout of the package, and
-// returns the path of its Pegasus and the folder of the engine.
+// installEngine puts a script in place of whisper-cli: see installProgram.
 func installEngine(t *testing.T, script string) (executable, folder string) {
 	t.Helper()
+	return installProgram(t, "whisper", engineName, script)
+}
+
+// installProgram puts a script in place of an engine, in the layout of the package, and
+// returns the path of its Pegasus and the folder of the engine.
+func installProgram(t *testing.T, folderName, name, script string) (executable, folder string) {
+	t.Helper()
 	root := t.TempDir()
-	folder = filepath.Join(root, "lib", "pegasus", "whisper")
+	folder = filepath.Join(root, "lib", "pegasus", folderName)
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string]string{engineName: "#!/bin/sh\n" + script, sampleName: "sample"} {
+	for name, content := range map[string]string{name: "#!/bin/sh\n" + script, sampleName: "sample"} {
 		if err := os.WriteFile(filepath.Join(folder, name), []byte(content), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -108,6 +114,9 @@ func TestTheGraphicsCardIsRead(t *testing.T) {
 		executable, _ := installEngine(t, "echo '"+output+"' >&2; exit 3")
 		if got := FindWhisper(executable).HasGraphicsCard(t.Context()); got != want {
 			t.Errorf("HasGraphicsCard() with %q = %t, want %t", output, got, want)
+		}
+		if got := FindWhisper(executable).IsSlow(); got == want {
+			t.Errorf("IsSlow() with %q = %t, want %t", output, got, !want)
 		}
 	}
 }

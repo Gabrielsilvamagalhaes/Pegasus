@@ -25,10 +25,14 @@ contents:
     file_info:
       mode: 0755
 
-  # The speech engine, whisper.cpp, with its license. internal/dictation looks for it there. The
-  # voice models are not in the package: the user downloads one in Settings.
+  # The speech engines, whisper.cpp and transcribe.cpp, with their licenses. internal/dictation
+  # looks for them there. The voice models are not in the package: the user downloads one in Settings.
   - src: "./bin/whisper/"
     dst: "/usr/lib/pegasus/whisper/"
+    type: tree
+
+  - src: "./bin/transcribe/"
+    dst: "/usr/lib/pegasus/transcribe/"
     type: tree
 
   - src: "./build/linux/icons-small/16x16.png"

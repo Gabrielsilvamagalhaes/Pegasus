@@ -1,39 +1,46 @@
 <script setup lang="ts">
-import { nextTick, shallowRef, useTemplateRef, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import { type FormedWord, formedWords } from '../../composables/dictation/formedWords'
 
-/** What the user said until now. New words form letter by letter. */
+/**
+ * Looks like the field of the chat while the user speaks: what they typed, and behind it
+ * what they said until now. New words form letter by letter.
+ */
 const props = defineProps<{
-  text: string
-  /** Whether the user is done: then the last word is no guess any more. */
-  isWhole: boolean
+  typed: string
+  spoken: string
+  /** Stands there while nothing was said. */
+  hint: string
 }>()
 
-const { t } = useI18n()
 const root = useTemplateRef<HTMLElement>('root')
 const words = shallowRef<FormedWord[]>([])
+const goToEnd = () => {
+  if (root.value) root.value.scrollTop = root.value.scrollHeight
+}
 watch(
-  () => props.text,
-  async (text) => {
-    words.value = formedWords(words.value, text)
+  () => props.spoken,
+  async (spoken) => {
+    words.value = formedWords(words.value, spoken)
     await nextTick()
-    if (root.value) root.value.scrollTop = root.value.scrollHeight
+    goToEnd()
   },
   { immediate: true },
 )
+onMounted(goToEnd)
 </script>
 
 <template>
-  <p ref="root" class="spoken">
-    <span v-if="!words.length" class="hint">{{ t('dictation.speakNow') }}</span>
+  <p ref="root" class="forming">
+    <span v-if="typed" class="typed">{{ `${typed} ` }}</span>
+    <span v-if="!words.length" class="hint">{{ hint }}</span>
     <!-- A screen reader gets words, not letters. -->
-    <span class="unseen">{{ text }}</span>
+    <span class="unseen">{{ spoken }}</span>
     <span
       v-for="(word, place) in words"
       :key="word.key"
       class="word"
-      :class="{ guess: !isWhole && place === words.length - 1 }"
+      :class="{ guess: place === words.length - 1, corrected: word.isCorrected }"
       aria-hidden="true"
     ><span
       v-for="(letter, n) in word.letters"
@@ -45,17 +52,20 @@ watch(
 </template>
 
 <style scoped>
-/* Two lines at first, as the field. A long text scrolls and shows its end. */
-.spoken {
+/* The measures of the field in ChatComposer.vue, so that nothing moves. */
+.forming {
   position: relative;
-  min-height: 47px;
-  max-height: min(152px, 30vh);
-  margin: 0 0 -5px;
-  /* Room for letters on their way up, which would otherwise make it scroll. */
-  padding-bottom: 5px;
+  min-height: 56px;
+  max-height: min(200px, 30vh);
+  margin: 0;
+  padding: 10px 12px 4px;
   overflow-y: auto;
-  font-size: 14px;
-  line-height: 1.5;
+  font: 400 13px / 1.5 var(--font-ui);
+}
+
+.typed {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .hint,
@@ -67,6 +77,7 @@ watch(
   display: inline-block;
   max-width: 100%;
   margin-right: 0.28em;
+  border-radius: 4px;
   overflow-wrap: anywhere;
   transition: color 0.4s;
 }
@@ -74,6 +85,14 @@ watch(
 .letter {
   display: inline-block;
   animation: form 0.38s cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+.corrected {
+  animation: fade 0.9s ease-out;
+}
+
+.corrected .letter {
+  animation: none;
 }
 
 .unseen {
@@ -92,11 +111,18 @@ watch(
   }
 }
 
+@keyframes fade {
+  from {
+    background: color-mix(in srgb, var(--you) 35%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .word {
     transition: none;
   }
 
+  .corrected,
   .letter {
     animation: none;
   }

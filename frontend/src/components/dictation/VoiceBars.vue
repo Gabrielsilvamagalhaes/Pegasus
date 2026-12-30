@@ -40,7 +40,7 @@ span {
   }
 }
 
-/* They stay still: the clock beside them shows that Pegasus listens. */
+/* They stay still: the button beside them shows that Pegasus listens. */
 @media (prefers-reduced-motion: reduce) {
   span {
     height: calc(var(--height) * 0.6);
