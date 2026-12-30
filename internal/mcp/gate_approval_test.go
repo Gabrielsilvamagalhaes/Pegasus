@@ -17,6 +17,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
@@ -148,29 +149,27 @@ func TestAlwaysAllowIsForOneHost(t *testing.T) {
 	desk.approved(t, "make deploy")
 }
 
-func TestAlwaysAllowIsNotOfferedForWhatNoEntryCanStandFor(t *testing.T) {
-	desk := newApprovalDesk(t)
-	for command, want := range map[string]string{
-		"make\nrm x": "policy.line_not_plain", "make \x1b[2K": "policy.line_not_plain", " make": "policy.line_not_plain",
-		"make | sh": "policy.line_not_plain", "make " + strings.Repeat("x", 200): "policy.line_too_long",
-		"systemctl": "policy.line_stands_for_more",
+// Whatever an agent can run the user can allow for good, and then it allows only that.
+func TestAlwaysAllowIsOfferedForEveryCommand(t *testing.T) {
+	longest := "make " + strings.Repeat("x", session.MaxCommandBytes-5)
+	for command, near := range map[string]string{
+		"make\nrm x": "make\\nrm x", "make \x1b[2K": "make", " make": "make", "make | sh": "make | bash",
+		`id; . /etc/os-release; echo "$PRETTY_NAME"`: `id; . /etc/os-release; echo "$NAME"`,
+		"systemctl": "systemctl restart x", longest: longest[1:],
 	} {
+		desk := newApprovalDesk(t)
 		results := desk.start(t.Context(), command)
 		asked := receive(t, desk.asked)
-		var refusal, answer *policy.Refusal
-		if !errors.As(asked.NoAlways, &refusal) || refusal.FailureCode() != want {
-			t.Errorf("%.20q: NoAlways = %v, want %s", command, asked.NoAlways, want)
+		if asked.NoAlways != nil {
+			t.Errorf("%.20q: NoAlways = %v, want it offered", command, asked.NoAlways)
 		}
-		// The interface is not what holds the line.
-		if err := desk.approvals.AnswerAlways(t.Context(), asked.ID); !errors.As(err, &answer) || len(results) != 0 {
-			t.Errorf("%.20q: AnswerAlways() error = %v, want it refused and the request to wait", command, err)
-		}
-		if err := desk.approvals.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}); err != nil {
-			t.Error(err)
-		}
+		desk.always(t, asked.ID)
 		receive(t, results)
+		if output := desk.run(t, command); output.Status != StatusCompleted || len(desk.asked) != 0 {
+			t.Errorf("%.20q: %s with %d questions, want it run at once", command, output.Status, len(desk.asked))
+		}
+		desk.approved(t, near)
 	}
-	desk.expectList(t)
 }
 
 func TestAlwaysAllowIsNotOfferedWhereItWouldChangeNothing(t *testing.T) {

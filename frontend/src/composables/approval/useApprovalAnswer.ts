@@ -38,9 +38,9 @@ export function useApprovalAnswer(
   const failed = shallowRef<FailedAnswer[]>([])
   const reasonFor = (isCurrent: boolean) =>
     computed(() => failed.value.find(({ id }) => (id === current()) === isCurrent)?.reason ?? null)
-  async function send(call: (id: ApprovalId) => Promise<void>): Promise<void> {
+  async function send(call: (id: ApprovalId) => Promise<void>, isLast = false): Promise<void> {
     const id = current()
-    if (id === null || answered.value === id) return
+    if (id === null || (answered.value === id && !isLast)) return
     answered.value = id
     failed.value = failed.value.filter((earlier) => earlier.id !== id)
     try {
@@ -56,7 +56,8 @@ export function useApprovalAnswer(
     lateFailure: reasonFor(false),
     approveOnce: () => send((id) => service.approveOnce(id)),
     alwaysAllow: () => send((id) => service.alwaysAllow(id)),
-    deny: (message) => send((id) => service.deny(id, message)),
+    // Also after an approval, while the request still waits for its terminal.
+    deny: (message) => send((id) => service.deny(id, message), true),
     dismissLateFailure: () => {
       const shown = failed.value.find(({ id }) => id !== current())
       failed.value = failed.value.filter((failure) => failure !== shown)

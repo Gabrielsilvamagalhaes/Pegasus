@@ -197,6 +197,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | --- | --- | --- |
 | Audit | #16 | Records `call.Input`, calls `next`, then records `call.Decision()` and the outcome. How a command ends it hears from the session, see `session.CommandObserver` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
+| Free tab | | On a host in auto mode, has `open_session` pass over a tab of the user that is busy, so the agent opens a session of its own |
 | Takeover | #19 | Has the user asked about every `run_command` while they have the terminal, and answers `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
@@ -228,8 +229,14 @@ paths can be off limits, and the saved sudo password is typed under the same con
 section says that something is asked about at every level, auto mode answers that question.
 
 - The audit says `allowed_by_policy`, as nobody approved anything (`approval.Decision.IsByPolicy`).
-- The user is still asked when the policy cannot be read, when the host has another login than the session,
-  and about a command while they have the terminal, since only they can give it back.
+- The user is still asked when the policy cannot be read, and when the host has another login than the
+  session.
+- A command for a terminal that the user has is approved at once, and runs as soon as that terminal is at a
+  clean prompt. Until then it stands in the queue as approved (`Request.IsApproved`), with nothing for the
+  user to answer but a denial. If they turn auto mode off meanwhile, they are asked. Before, auto mode asked
+  about every such command, and nobody could approve it while a program of the user ran.
+- `open_session` gives the agent a tab of the user only when that is at a clean prompt (`NewFreeTabGate`).
+  Beside a busy one it opens a session of its own, so it does not wait for a program of the user to end.
 - It is for one account on one server. A trigger turns it off when the address, the port or the user of the
   host changes, and the user has to accept the risks again (`AutoModeDialog`).
 - Before, the level still asked about sudo, inputs, transfers and hidden commands, and `root` could not have
@@ -241,9 +248,14 @@ section says that something is asked about at every level, auto mode answers tha
 `Decision` with `Approved`, `Denied`, `Expired` or `Withdrawn`. The interface answers by ID, and an
 answer is good for that request only. `DenyAll` denies whatever waits. Limits: one request per
 session and eight in all, and a time to answer that the user sets from 1 to 60 minutes, five by
-default. After a denial without a message the session can request nothing for a minute. After a request that nobody
+default, or to no limit (`approval.NoTimeout`). After a denial without a message the session can request nothing for a minute. After a request that nobody
 answered or the agent dropped, the same one cannot come back for a minute, and a drop also pauses
 the session for ten seconds.
+
+A request that gives the terminal back can be approved while that is busy: a program runs, or a line is not
+finished. The approval then counts from the moment the prompt is clean, and nothing is typed before. Until
+then the request stays, does not expire and can still be denied (`approval/early_approval.go`). Pegasus never
+types into a program of the user, whatever was approved.
 
 `Queue.WithdrawInput` takes a request about an input back without a pause, because its screen is gone.
 
@@ -263,15 +275,22 @@ request was carried out: whoever asked calls `Decision.Conclude`, and until then
 from it. When nothing shows that it ran, nothing is kept. So the call of the window returns late, and
 what it says can be about a request that has left the screen.
 
-For a command, what is kept is the exact command as one entry of the allowlist of the host.
-`policy.Policy.WithLine` decides whether an entry can stand for it. It cannot when the command
+For a command, what is kept is the exact command as one entry of the allowlist of the host. Any command that
+can run can be kept, whatever its length (up to `session.MaxCommandBytes`) and syntax, except one that can run
+as another user (`policy.InvokesOtherUser`): `mcp.NewSudoGate` asks about that one every time. A command that
+is no line as it stands is kept as a quoted Go string: one with line ends or controls, or a bare name of the
+default list, which stands for more than itself (`policy/entry.go`). A quote at the start is reserved for
+those, so no two commands share an entry, and an entry allows its own bytes only.
 
-- has quotes or shell syntax, or is longer than 200 characters;
-- is a bare name of the default list, which stands for more than itself;
+The same text can still run something else later. `policy.MayVary` tells when, and the window warns of it beside
+the button: the command
+
 - starts with a builtin or word of bash or zsh that can run other text or change what a later line
   means, such as `fc`, `eval`, `alias`, `cd` or `export` (`policy/shell_words.go`);
-- names a shell without a script or with its history as one, feeds a history file to any program, or
-  can run as another user (`policy.InvokesOtherUser`).
+- names a shell without a script or with its history as one, or feeds a history file to any program;
+- can build a command that is not in its text (`policy.MayHideCommand`).
+
+The user decided this: before, such commands could not be kept, and every one of them held up the agent.
 
 It is not offered where the host asks about every command. An entry off the default list allows its
 own bytes and no pipeline with it. It is for the login it was allowed for: a trigger takes these
@@ -285,7 +304,7 @@ the agent reads it in `user_message`, a field in the output schema of every tool
 `Queue.FollowControl` withdraws the request of a terminal that the user takes, without a pause, and
 the agent reads `user_in_control`. A command that the agent asks for while the user has the terminal is
 another matter: its request says `ReturnsTerminal`, stays when the user types, and its approval gives the
-terminal back.
+terminal back, at once or when the prompt is clean.
 
 `session.VisibleCommand` turns the text into parts that hide nothing: line ends, controls, escape
 sequences, bidirectional marks and invisible letters are escaped and highlighted. The prompt never
@@ -441,8 +460,8 @@ user and the agent".
   never dropped before the agent got it: the result of the next command brings it otherwise.
   `read_screen` has it too from the hand-back on, and does not count as having brought it.
 - While the user has the terminal, they are asked about every command, whatever the policy of the host
-  says, and nothing can be approved before the prompt is clean. If it is not clean anymore at the moment
-  of the approval, nothing is typed and the agent reads `user_in_control`. An input and a file transfer are
+  says, except in auto mode. An approval counts once the prompt is clean, see `approval.Queue`. If the user
+  types at that very moment, nothing is typed and the agent reads `user_in_control`. An input and a file transfer are
   refused with that status, and nobody is asked.
 - A call of `run_command` made before a hand-back does not run after it, whatever was approved. It
   returns `handed_back` with that screen. The gate notes when the call was made, and
@@ -832,7 +851,7 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   are slash commands. The folder it runs in is an empty one of Pegasus. Because these switches belong to
   another program, the first line of the stream is checked: a tool that is not of Pegasus ends the
   process before anything it says counts (`foreign_tool`).
-- A call can wait an hour for an approval, so the environment raises the timeouts of Claude Code
+- A call can wait for an approval without a limit, so the environment raises the timeouts of Claude Code
   (`MCP_TOOL_TIMEOUT`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).
 - Each message carries the host and the directory of the chosen tab, in a block before the text and as
   JSON: a server names its directories as it likes. `ChatService` checks again that agents may use the

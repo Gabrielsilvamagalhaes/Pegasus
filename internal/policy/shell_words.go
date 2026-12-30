@@ -10,11 +10,11 @@ import (
 
 // shellWords are the builtins and reserved words of bash and zsh. Many of them
 // can run text that is not in the line, such as the history, or change what a
-// later line means: an alias, a variable, an option, the directory. None may be
-// allowed for good unless printingWords has it too. An integration test compares
+// later line means: an alias, a variable, an option, the directory. MayVary holds for
+// each of them unless printingWords has it too. An integration test compares
 // them with real shells.
 var shellWords = strings.Fields(`
-	alias autoload bg bind bindkey break builtin bye caller case cd chdir command
+	[ alias autoload bg bind bindkey break builtin bye caller case cd chdir command
 	compadd comparguments compcall compctl compdescribe compfiles compgen
 	compgroups complete compopt compquote compset comptags comptry compvalues
 	continue coproc declare dirs disable disown do done echo echotc echoti elif
@@ -41,8 +41,8 @@ var moduleWords = strings.Fields(`
 	pathchk printenv push realpath seq setpgid strptime tee template tty uname
 	unlink whoami`)
 
-// printingWords are the only words of the two lists that may be allowed for
-// good. They print and have no option that sets anything, in the manual and in
+// printingWords are the only words of the two lists that MayVary does not hold
+// for. They print and have no option that sets anything, in the manual and in
 // the source of both shells. kill sends a signal and leaves the shell as it is.
 //
 // A word is not here when in doubt. test and sleep only seem to belong: zsh
@@ -78,14 +78,12 @@ var (
 	terminalFile = regexp.MustCompile(`^(?:dev/(?:std|fd|tty|pts|ptmx|console)|proc/(?:self|thread-self|[0-9]+)(?:/|$))`)
 )
 
-// runsOtherText reports whether the line can do something else each time it
-// runs, without a file having changed, or change what a later line means. The
-// entry has to be plain. Upper case is refused as well: a file system may not
-// tell it apart. Which argument of a runner is the program depends on its
+// runsOtherText reports whether a command, as its words, can do something else each time
+// it runs, without a file having changed, or change what a later line means. Upper case
+// counts as well: a file system may not tell it apart. Which argument of a runner is the program depends on its
 // options, so each of them is taken for it.
-func (e Entry) runsOtherText() bool {
-	words := strings.Fields(string(e))
-	if InvokesOtherUser(string(e)) || feedsHistory(words) {
+func runsOtherText(words []string) bool {
+	if feedsHistory(words) {
 		return true
 	}
 	name := strings.ToLower(words[0])

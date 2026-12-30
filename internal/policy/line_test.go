@@ -46,26 +46,10 @@ func TestWithLineRefusesWhatAnEntryCannotStandFor(t *testing.T) {
 		chosen   policy.Policy
 		commands []string
 	}{
-		{"policy.line_not_plain", allowlist, []string{
-			"make\nid", "make\n", "\nmake", "make\r", "make\tx", "make\x1b[A", "make\x00", "make \xff", "make \u202e", "make é", " make", "make ",
-			"a; b", "a && b", "a | b", "a > b", "a $x", "a `b`", "a *", "a ~", "a 'b'", `a "b"`, `a \b`, "a # b", "A=1 a", "/bin/a", "./a", "", " ",
-		}},
-		{"policy.line_too_long", allowlist, []string{strings.Repeat("x", 201), "make\n" + strings.Repeat("x", 8000)}},
-		// Each name stands for all the arguments that only read.
-		{"policy.line_stands_for_more", listing(), []string{"ls", "sort", "grep", "systemctl", "hostname", "pwd", "id"}},
-		{"policy.line_runs_other_text", allowlist, []string{
-			"fc", "fc -s touch", "fc -e -", "FC -s", "r", "R", "history", "history -s x", "eval x", "source x", "exec x", "command x",
-			"builtin fc -s", "alias", "unalias x", "function x", "hash -p x y", "enable -f x y", "trap", "set -x", "unset x", "export x",
-			"declare x", "typeset x", "local x", "cd /srv", "pushd x", "popd", "sudo reboot", "su", "doas x", "Sudo x",
-			"time fc -s", "noglob x", "nocorrect x", "bind -x x", "mapfile -C x", "complete -C x", "jobs -x x", "printf -v PATH x", "print -z x",
-			"autoload x", "emulate zsh -c x", "zmodload x", "setopt x", "shopt -s x", "chdir x", "readonly x", "umask 0", "exit",
-			// Through a program that runs its arguments.
-			"nohup sudo x", "timeout 5 sudo x", "env /usr/bin/sudo x", "nice su x", "pkexec x", "run0 x",
-			"bash", "sh", "bash -c id", "zsh -ic r", "bash -ic fc", "env zsh -ic r", "nohup /bin/bash -i", "timeout 5 sh",
-		}},
+		{"policy.line_too_long", allowlist, []string{"", strings.Repeat("x", 8*1024+1)}},
 		{"policy.line_without_effect", policy.Policy{Level: policy.ApproveAll}, []string{"make", "ls"}},
 		{"policy.too_many_entries", full, []string{"make"}},
-		{"policy.invalid_entry", listing("a;b"), []string{"make"}},
+		{"policy.invalid_entry", listing("a\tb"), []string{"make"}},
 		{"policy.invalid_level", policy.Policy{}, []string{"make"}},
 	} {
 		for _, command := range tc.commands {
@@ -104,5 +88,62 @@ func TestWithLineSharesNoMemoryWithThePolicyItCameFrom(t *testing.T) {
 	second, secondErr := roomy.WithLine("make two")
 	if firstErr != nil || secondErr != nil || first.Allowlist[1] != "make one" || second.Allowlist[1] != "make two" {
 		t.Errorf("WithLine() = %q and %q, want one line in each", first.Allowlist, second.Allowlist)
+	}
+}
+
+// A text that is no line as it stands is written down so that it cannot be taken for
+// another command.
+func TestWithLineTakesAnyCommandAndAllowsOnlyThat(t *testing.T) {
+	entries := map[policy.Entry]string{}
+	for _, command := range []string{
+		"make\nid", "make\n", "\nmake", "make\r", "make\tx", "make\x1b[A", "make\x00", "make \xff", "make \u202e", "make é", " make", "make ",
+		"a; b", "a && b", "a | b", "a > b", "a $x", "a `b`", "a *", "a ~", "a 'b'", `a "b"`, `a \b`, "a # b", "A=1 a", "/bin/a", "./a", " ",
+		`"a"`, `"a\nb"`, "a\nb", `"make\n"`, "ls", "systemctl", "sort", "cd /srv", "bash -c id", strings.Repeat("\n", 8*1024),
+	} {
+		extended, err := listing().WithLine(command)
+		if err != nil || len(extended.Allowlist) != 1 {
+			t.Errorf("WithLine(%.40q) = %.40q, %v", command, extended.Allowlist, err)
+			continue
+		}
+		entry := extended.Allowlist[0]
+		if other, isTaken := entries[entry]; isTaken || strings.ContainsAny(string(entry), "\n\r\x00\x1b\u202e") {
+			t.Errorf("WithLine(%.40q) is stored as %.40q, as %q is", command, entry, other)
+		}
+		entries[entry] = command
+		if stored := extended.Normalized(); !slices.Equal(stored.Allowlist, extended.Allowlist) {
+			t.Errorf("WithLine(%.40q) is stored as %.40q", command, stored.Allowlist)
+		}
+		expectAllowed(t, extended, true, command)
+		expectAllowed(t, extended, false, command+" x", command+"\n", "x"+command, string(entry)+" ")
+	}
+	for entry, command := range entries {
+		if string(entry) != command {
+			expectAllowed(t, listing(entry), false, string(entry))
+		}
+	}
+}
+
+func TestMayVary(t *testing.T) {
+	for _, command := range []string{
+		"fc", "fc -s touch", "fc -e -", "FC -s", "r", "R", "history", "history -s x", "eval x", "source x", "exec x", "command x",
+		"builtin fc -s", "alias", "unalias x", "function x", "hash -p x y", "enable -f x y", "trap", "set -x", "unset x", "export x",
+		"declare x", "typeset x", "local x", "cd /srv", "pushd x", "popd", "sudo reboot", "su", "doas x", "Sudo x",
+		"time fc -s", "noglob x", "nocorrect x", "bind -x x", "mapfile -C x", "complete -C x", "jobs -x x", "printf -v PATH x", "print -z x",
+		"autoload x", "emulate zsh -c x", "zmodload x", "setopt x", "shopt -s x", "chdir x", "readonly x", "umask 0", "exit",
+		// Through a program that runs its arguments.
+		"nohup sudo x", "timeout 5 sudo x", "env /usr/bin/sudo x", "nice su x", "pkexec x", "run0 x",
+		"bash", "sh", "bash -c id", "zsh -ic r", "bash -ic fc", "env zsh -ic r", "nohup /bin/bash -i", "timeout 5 sh",
+		"ls; cd /srv", "ls && fc -s", "make | sh", "$x", `id; . /etc/os-release`,
+	} {
+		if !policy.MayVary(command) {
+			t.Errorf("MayVary(%q) = false, want true", command)
+		}
+	}
+	for _, command := range []string{
+		"make deploy", "bash deploy.sh", "docker ps -a; df -h /", "echo sudo", "apt install zsh", `docker ps --format '{{.Names}} | {{.Image}}'`, "ls > /tmp/x",
+	} {
+		if policy.MayVary(command) {
+			t.Errorf("MayVary(%q) = true, want false", command)
+		}
 	}
 }

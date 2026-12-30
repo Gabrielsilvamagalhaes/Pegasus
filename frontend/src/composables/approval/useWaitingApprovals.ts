@@ -15,8 +15,12 @@ export function useWaitingApprovals(
   // One that ended while the list was on its way must not come back.
   const settled = new Set<ApprovalId>()
   function add(request: ApprovalRequest): void {
+    if (settled.has(request.id)) return
     const isKnown = requests.value.some(({ id }) => id === request.id)
-    if (!isKnown && !settled.has(request.id)) requests.value = [...requests.value, request]
+    // One that comes again was approved meanwhile, and waits for its terminal.
+    requests.value = isKnown
+      ? requests.value.map((known) => (known.id === request.id ? request : known))
+      : [...requests.value, request]
   }
   onScopeDispose(service.onAsked(add))
   onScopeDispose(
@@ -27,7 +31,10 @@ export function useWaitingApprovals(
   )
   service
     .listRequests()
-    .then((waiting) => waiting.forEach(add))
+    .then((waiting) => {
+      const isNews = ({ id }: ApprovalRequest) => !requests.value.some((known) => known.id === id)
+      waiting.filter(isNews).forEach(add)
+    })
     .catch((error) => {
       console.info(JSON.stringify({ event: 'approval_list_failed', reason: String(error) }))
     })

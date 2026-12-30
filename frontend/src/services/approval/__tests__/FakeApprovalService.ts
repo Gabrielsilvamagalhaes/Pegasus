@@ -10,7 +10,8 @@ export function approvalRequest(
 ): ApprovalRequest {
   const parts = [{ text, escaped: false }]
   const id = `request-${text}`
-  const plain = { reason: '', noAlways: null, returnsTerminal: false, hasChanges: false } as const
+  const flags = { returnsTerminal: false, isApproved: false, mayVary: false, hasChanges: false }
+  const plain = { reason: '', noAlways: null, ...flags } as const
   return { id, kind: 'command', sessionId: 'agents', parts, ...plain, ...over }
 }
 
@@ -96,6 +97,15 @@ export class FakeApprovalService implements ApprovalService {
   ask(request: ApprovalRequest): void {
     this.waiting = [...this.waiting, request]
     for (const listener of [...this.askedListeners]) listener(request)
+  }
+
+  /** The backend tells that a request is approved and waits for its terminal. */
+  approveEarly(id: ApprovalId): void {
+    this.waiting = this.waiting.map((asked) =>
+      asked.id === id ? { ...asked, isApproved: true } : asked,
+    )
+    const approved = this.waiting.find((asked) => asked.id === id)
+    if (approved) for (const listener of [...this.askedListeners]) listener(approved)
   }
 
   private async take(answer: FakeAnswer): Promise<void> {

@@ -128,6 +128,7 @@ func TestApprovalServiceTellsWhyAnAnswerCannotBeKept(t *testing.T) {
 		{host.ErrLoginChanged, codeApprovalHostChanged, codeApprovalHostChanged},
 		{errors.New("disk full"), codeApprovalAlwaysUnknown, codeApprovalFailure},
 		{approval.ErrAskedEveryTime, codeApprovalAskedEveryTime, codeApprovalAskedEveryTime},
+		{approval.ErrKeptAlready, codeApprovalKeptAlready, codeApprovalKeptAlready},
 	} {
 		events := newFakeApprovalScreen()
 		queue := newAnnouncedApprovals(events.emit)
@@ -146,7 +147,7 @@ func TestApprovalServiceTellsWhyAnAnswerCannotBeKept(t *testing.T) {
 }
 
 func TestApprovalServiceTellsWhatBecameOfAnAnswerToKeep(t *testing.T) {
-	invalid := policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"secret;entry"}}.Validate()
+	invalid := policy.Policy{Level: policy.Allowlist, Allowlist: []policy.Entry{"secret\tentry"}}.Validate()
 	for text, want := range map[string]ErrorCode{"never runs": codeApprovalNotRun, "make": codeApprovalNotKept} {
 		logged := &bytes.Buffer{}
 		previous := slog.Default()

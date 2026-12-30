@@ -77,7 +77,7 @@ func (p Policy) AsksForHidden(command string) bool {
 // lists reports whether the command is a line of the list, or whether every
 // stage of the pipeline is on the default list and was not taken off.
 func (p Policy) lists(command string) bool {
-	if line := Entry(command); !line.isOnDefaultList() && slices.Contains(p.Allowlist, line) {
+	if slices.Contains(p.Allowlist, entryFor(command)) {
 		return true
 	}
 	stages, isPlain := parsePipeline(command)

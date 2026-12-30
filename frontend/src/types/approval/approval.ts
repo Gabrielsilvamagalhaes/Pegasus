@@ -41,6 +41,10 @@ export interface ApprovalRequest {
   noAlways: CallFailure | null
   /** Whether the user has the terminal, and an approval gives it back to the agent. */
   returnsTerminal: boolean
+  /** Whether it is approved and only waits for the terminal to be free. */
+  isApproved: boolean
+  /** Whether the command can do something else each time, or change what later ones mean. */
+  mayVary: boolean
   /** Whether `readChanges` tells what the request does to a file. */
   hasChanges: boolean
 }
@@ -48,7 +52,10 @@ export interface ApprovalRequest {
 /** How many characters of a denial reach the agent: MaxDenialMessage in Go. */
 export const maxDenialMessage = 500
 
-/** How long a request waits for the user, in minutes, and what can be chosen. */
+/** The minutes of a request that waits until it is answered: NoTimeout in Go. */
+export const noTimeout = 0
+
+/** How long a request waits for the user, in minutes or `noTimeout`, and what can be chosen. */
 export interface ApprovalTimeout {
   minutes: number
   min: number

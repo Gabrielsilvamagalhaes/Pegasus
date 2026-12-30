@@ -4,7 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { useFailureText } from '../../composables/useFailureText'
 import type { CallFailure } from '../../services/callFailure'
 
-defineProps<{ hostName: string; noAlways: CallFailure | null }>()
+defineProps<{
+  hostName: string
+  noAlways: CallFailure | null
+  /** Whether the same command can do something else later. */
+  mayVary: boolean
+}>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
@@ -15,6 +20,8 @@ const isOpen = ref(false)
   <div class="note">
     <p v-if="noAlways">{{ t('approval.always.unavailable', { reason: textOf(noAlways) }) }}</p>
     <template v-else>
+      <p class="unlisted">{{ t('approval.always.unlisted', { host: hostName }) }}</p>
+      <p v-if="mayVary" class="varies">{{ t('approval.always.varies') }}</p>
       <p>
         {{ t('approval.always.effect') }} <strong>{{ t('approval.always.caution') }}</strong>
         {{ ' ' }}
@@ -42,6 +49,7 @@ const isOpen = ref(false)
   font-size: 12px;
 }
 
+.unlisted,
 strong {
   color: var(--text);
 }

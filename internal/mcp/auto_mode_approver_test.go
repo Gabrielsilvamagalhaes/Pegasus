@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -47,10 +48,9 @@ func TestTheUserIsAskedWhereAutoModeIsNotCertain(t *testing.T) {
 		"host edited":      {&FakePolicedSessions{}, &FakeSessionPolicies{Policy: automaticPolicy().Policy, Err: host.ErrLoginChanged}, approval.Request{}},
 		"database failure": {&FakePolicedSessions{}, &FakeSessionPolicies{Policy: automaticPolicy().Policy, Err: errors.New("disk full")}, approval.Request{}},
 		"invalid list": {&FakePolicedSessions{}, &FakeSessionPolicies{
-			Policy: policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a;b"}},
+			Policy: policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a\tb"}},
 		}, approval.Request{}},
-		"session over":              {&FakePolicedSessions{Missing: true}, automaticPolicy(), approval.Request{}},
-		"the user has the terminal": {&FakePolicedSessions{}, automaticPolicy(), approval.Request{ReturnsTerminal: true}},
+		"session over": {&FakePolicedSessions{Missing: true}, automaticPolicy(), approval.Request{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			user := &FakeAskingUser{}
@@ -80,6 +80,46 @@ func TestAutoModeRunsWhatTheOtherGatesWouldAskAbout(t *testing.T) {
 		if !slices.Equal(sessions.Ran, commands) || len(user.Kinds) != 0 {
 			t.Errorf("as %s: ran %q and asked %q, want all of them without a question", login, sessions.Ran, user.Kinds)
 		}
+	}
+}
+
+// FakePatientUser approves a request as a terminal that gets free does, after leave ran.
+type FakePatientUser struct {
+	FakeAskingUser
+	asked []approval.Request
+	leave func()
+}
+
+func (f *FakePatientUser) Ask(_ context.Context, request approval.Request) (approval.Decision, error) {
+	f.asked = append(f.asked, request)
+	f.leave()
+	if !request.IsApproved {
+		return approval.Decision{Verdict: approval.Denied}, nil
+	}
+	return approval.Decision{Verdict: approval.Approved, IsByPolicy: true}, nil
+}
+
+func TestAutoModeWaitsForTheTerminalAndNotForAnApproval(t *testing.T) {
+	for name, tc := range map[string]struct {
+		later policy.Level
+		want  []bool // IsApproved of each request
+	}{
+		"to the end":           {policy.Automatic, []bool{true}},
+		"until it is left for": {policy.Allowlist, []bool{true, false}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policies := automaticPolicy()
+			user := &FakePatientUser{leave: func() { policies.Policy.Level = tc.later }}
+			request := approval.Request{Kind: approval.CommandKind, SessionID: policedSession, ReturnsTerminal: true}
+			decision, err := NewAutoModeApprover(user, &FakePolicedSessions{}, policies).Ask(t.Context(), request)
+			got := []bool{}
+			for _, asked := range user.asked {
+				got = append(got, asked.IsApproved)
+			}
+			if err != nil || !slices.Equal(got, tc.want) || decision.IsByPolicy != (len(tc.want) == 1) {
+				t.Errorf("Ask() = %+v, %v after %v, want %v", decision, err, got, tc.want)
+			}
+		})
 	}
 }
 

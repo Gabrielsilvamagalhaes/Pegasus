@@ -15,6 +15,8 @@ function show(parts: ApprovalPart[]) {
     reason: '',
     noAlways: null,
     returnsTerminal: false,
+    isApproved: false,
+    mayVary: false,
     hasChanges: false,
   }
   return mount(TransferApproval, {

@@ -18,7 +18,8 @@ type ControlledTerminals interface {
 // FollowControl withdraws the request of a terminal when the user takes it: the
 // command would not run anymore, whatever they answered. One that was made while they
 // already had it stays, see Request.ReturnsTerminal, unless they keep the agent out of
-// the session. Call it before the first Ask.
+// the session. An approval that came before the terminal was free counts once it is. Call
+// it before the first Ask.
 //
 //	queue.FollowControl(agentSessions)
 func (q *Queue) FollowControl(terminals ControlledTerminals) {
@@ -26,6 +27,9 @@ func (q *Queue) FollowControl(terminals ControlledTerminals) {
 	terminals.OnControlChanged(func(changed session.ControlState) {
 		if changed.Controller == session.ControllerUser {
 			q.withdraw(changed)
+		}
+		if isFreeFor(changed) {
+			q.release(changed.SessionID)
 		}
 	})
 }

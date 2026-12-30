@@ -45,3 +45,11 @@ func ExampleInvokesOtherUser() {
 	// ls /etc | grep sudo false
 	// make deploy false
 }
+
+func ExampleMayVary() {
+	fmt.Println(policy.MayVary(`bash -c "$NEXT"`))
+	fmt.Println(policy.MayVary("docker ps -a; df -h /"))
+	// Output:
+	// true
+	// false
+}

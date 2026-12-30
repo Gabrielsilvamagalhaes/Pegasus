@@ -18,8 +18,9 @@ type autoModeApprover struct {
 // The gates keep all of their other checks.
 //
 // It reads the policy for every request. When that cannot be read, or is for another login
-// than that of the session, the user is asked. They are also asked about a command that
-// needs the terminal they took: only they can give it back.
+// than that of the session, the user is asked. A command that needs the terminal they took
+// is approved too, and waits in approver until a clean prompt shows: nothing is ever typed
+// into a program or a line of theirs.
 //
 //	approver := mcp.NewAutoModeApprover(approvals, registry, hosts)
 func NewAutoModeApprover(approver InputApprover, logins SessionLogins, policies SessionPolicies) InputApprover {
@@ -28,10 +29,24 @@ func NewAutoModeApprover(approver InputApprover, logins SessionLogins, policies 
 
 // Ask implements Approver.
 func (a autoModeApprover) Ask(ctx context.Context, request approval.Request) (approval.Decision, error) {
-	if ctx.Err() == nil && !request.ReturnsTerminal && a.isAutomatic(ctx, request) {
+	if ctx.Err() != nil || !a.isAutomatic(ctx, request) {
+		return a.InputApprover.Ask(ctx, request)
+	}
+	if !request.ReturnsTerminal {
 		return approval.Decision{Verdict: approval.Approved, IsByPolicy: true}, nil
 	}
-	return a.InputApprover.Ask(ctx, request)
+	return a.awaitTerminal(ctx, request)
+}
+
+// awaitTerminal asks after all when the user left auto mode while the command waited.
+func (a autoModeApprover) awaitTerminal(ctx context.Context, request approval.Request) (approval.Decision, error) {
+	approved := request
+	approved.IsApproved = true
+	decision, err := a.InputApprover.Ask(ctx, approved)
+	if err == nil && decision.IsByPolicy && !a.isAutomatic(ctx, request) {
+		return a.InputApprover.Ask(ctx, request)
+	}
+	return decision, err
 }
 
 func (a autoModeApprover) isAutomatic(ctx context.Context, request approval.Request) bool {

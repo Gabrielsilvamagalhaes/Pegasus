@@ -50,16 +50,35 @@ func TestTheChosenTimeoutCountsFromTheNextRequestAndSurvivesARestart(t *testing.
 	}
 }
 
+func TestWithoutATimeoutARequestWaitsUntilItIsAnswered(t *testing.T) {
+	path, d := filepath.Join(t.TempDir(), "a.db"), newDesk(t)
+	setting := approval.NewTimeoutSetting(t.Context(), openSettings(t, path), d.Queue)
+	if err := setting.SetMinutes(t.Context(), approval.NoTimeout); err != nil {
+		t.Fatal(err)
+	}
+	waiting := d.ask(t.Context(), command("a", "ls"))
+	asked := receive(t, d.asked)
+	d.clock.advance(1000 * time.Hour)
+	if err := d.Answer(asked.ID, approval.Decision{Verdict: approval.Approved}); err != nil {
+		t.Errorf("Answer() error = %v, want the request to wait still", err)
+	}
+	expect(t, receive(t, waiting), approval.Approved, nil)
+	restarted := approval.NewTimeoutSetting(t.Context(), openSettings(t, path), approval.NewQueue())
+	if restarted.Minutes() != approval.NoTimeout {
+		t.Errorf("Minutes() after a restart = %d, want no limit", restarted.Minutes())
+	}
+}
+
 func TestATimeoutOutOfRangeIsRefused(t *testing.T) {
 	setting := approval.NewTimeoutSetting(t.Context(), openSettings(t, filepath.Join(t.TempDir(), "a.db")), approval.NewQueue())
-	for _, minutes := range []int{-1, 0, approval.MaxTimeoutMinutes + 1, 1 << 40} {
+	for _, minutes := range []int{-1, approval.MaxTimeoutMinutes + 1, 1 << 40} {
 		var invalid *approval.InvalidTimeout
 		err := setting.SetMinutes(t.Context(), minutes)
 		if !errors.As(err, &invalid) || invalid.FailureCode() != "approval.invalid_timeout" || invalid.FailureParams()["max"] != "60" {
 			t.Errorf("SetMinutes(%d) = %v, want an InvalidTimeout", minutes, err)
 		}
 	}
-	for _, minutes := range []int{approval.MinTimeoutMinutes, approval.MaxTimeoutMinutes} {
+	for _, minutes := range []int{approval.MinTimeoutMinutes, approval.NoTimeout, approval.MaxTimeoutMinutes} {
 		if err := setting.SetMinutes(t.Context(), minutes); err != nil || setting.Minutes() != minutes {
 			t.Errorf("SetMinutes(%d) = %v and Minutes() = %d", minutes, err, setting.Minutes())
 		}
@@ -69,8 +88,8 @@ func TestATimeoutOutOfRangeIsRefused(t *testing.T) {
 // The table of another version, or another writer, may let anything in.
 func TestAStoredTimeoutOutOfRangeIsNotApplied(t *testing.T) {
 	for _, stored := range []string{"0", "-5", "100000", "'soon'"} {
-		script := "CREATE TABLE approval_settings (id INTEGER PRIMARY KEY, timeout_minutes);" +
-			"INSERT INTO approval_settings VALUES (1, " + stored + ");"
+		script := "CREATE TABLE approval_settings (id INTEGER PRIMARY KEY, timeout_minutes, is_unlimited DEFAULT 0);" +
+			"INSERT INTO approval_settings (id, timeout_minutes) VALUES (1, " + stored + ");"
 		database := sqlitedb.New(filepath.Join(t.TempDir(), "a.db"),
 			fstest.MapFS{"migrations/0015_loose.sql": &fstest.MapFile{Data: []byte(script)}})
 		t.Cleanup(func() { _ = database.Close() })

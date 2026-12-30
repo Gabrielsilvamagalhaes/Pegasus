@@ -379,18 +379,31 @@ test('always allow says what it does, on which host', async () => {
   const { wrapper, click } = await mountWindow()
   await click('[name=always-details]')
   const text = wrapper.get('.approval').text()
-  expect(text).toContain('adds exactly this line to the allowlist of web-1')
-  expect(text).toContain('until you remove the line in the settings of the host')
+  expect(text).toContain('This command is not on the allowlist of web-1.')
+  expect(text).toContain('adds exactly this command to the allowlist of web-1')
+  expect(text).toContain('until you remove it in the settings of the host')
   expect(text).toContain('The same line can do something else later.')
   expect(text).toContain('A script can change, and so can the directory it runs in.')
 })
 
+test('a command that can do more than it shows says so beside always allow', async () => {
+  const { wrapper, approvals } = await mountWindow([
+    approvalRequest('bash -c "$NEXT"', { mayVary: true }),
+  ])
+  expect(wrapper.get('.approval').text()).toContain('It can run other commands than it shows')
+  expect(wrapper.find(always).exists()).toBe(true)
+  approvals.drop('request-bash -c "$NEXT"')
+  approvals.ask(approvalRequest('ls'))
+  await flushPromises()
+  expect(wrapper.get('.approval').text()).not.toContain('other commands than it shows')
+})
+
 test('where always allow is not offered, the reason stands in its place', async () => {
-  const noAlways = { code: 'policy.line_not_plain', detail: 'x', params: {} }
+  const noAlways = { code: 'approval.asked_every_time', detail: 'x', params: {} }
   const { wrapper, click, approvals } = await mountWindow([approvalRequest('a | b', { noAlways })])
   expect(wrapper.find(always).exists()).toBe(false)
   expect(wrapper.get('.approval').text()).toContain(
-    'It cannot be always allowed. An allowlist entry',
+    'It cannot be added to the allowlist. Pegasus asks about this kind',
   )
   await wait()
   await click(approve)
@@ -415,11 +428,11 @@ test('the most dangerous button comes last, and where no other one is', async ()
 
 test('an answer that was refused leaves the request waiting', async () => {
   const { wrapper, approvals, click } = await mountWindow()
-  const cause = { code: 'policy.line_not_plain', detail: 'x' }
+  const cause = { code: 'approval.asked_every_time', detail: 'x' }
   approvals.error = new Error('x', { cause })
   await wait()
   await click(always)
-  expect(wrapper.get('.approval .failure').text()).toContain('cannot stand for this command')
+  expect(wrapper.get('.approval .failure').text()).toContain('every time')
   approvals.error = null
   await click(approve)
   expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'once' }])
@@ -435,7 +448,7 @@ test('what became of an answer is told after its request left', async () => {
   approvals.drop('request-ls')
   await wait(100)
   expect(wrapper.find('.approval').exists()).toBe(false)
-  expect(wrapper.get('.late-failure').text()).toContain('The command ran, but its line')
+  expect(wrapper.get('.late-failure').text()).toContain('The command ran, but it could')
   await click('[name=dismiss-late-failure]')
   expect(wrapper.find('.late-failure').exists()).toBe(false)
 })
@@ -521,20 +534,33 @@ test('an answer that did not arrive is explained', async () => {
 
 test('while the user has the terminal, says that an approval lets the agent back in', async () => {
   const asked = approvalRequest('ls', { returnsTerminal: true })
-  const takeover = new FakeTakeoverService([userControl({ blocked: 'command_running' })])
-  const { wrapper, click, approvals } = await mountWindow([asked], takeover)
-  await wait(1000)
-  await flushPromises()
-  const isOff = () => wrapper.get<HTMLButtonElement>(approve).element.disabled
-  expect(wrapper.get('.approval .return').text()).toContain('A command still runs')
-  expect(isOff()).toBe(true)
-  expect(wrapper.get<HTMLButtonElement>(deny).element.disabled).toBe(false)
-  takeover.change(userControl())
-  await flushPromises()
+  const { wrapper, click, approvals } = await mountWindow(
+    [asked],
+    new FakeTakeoverService([userControl()]),
+  )
+  await wait()
   expect(wrapper.get('.approval .return').text()).toContain('the agent goes on in it')
-  expect(isOff()).toBe(false)
+  expect(wrapper.find('.approval .later').exists()).toBe(false)
   await click(approve)
   expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'once' }])
+})
+
+test('a request is approved while its terminal is busy, and can still be denied then', async () => {
+  const asked = approvalRequest('ls', { returnsTerminal: true })
+  const takeover = new FakeTakeoverService([userControl({ blocked: 'command_running' })])
+  const { wrapper, click, approvals } = await mountWindow([asked], takeover)
+  await wait()
+  expect(wrapper.get('.approval .return').text()).toContain('A command still runs')
+  expect(wrapper.get('.approval .later').text()).toContain('You can approve it now.')
+  expect(wrapper.get<HTMLButtonElement>(approve).element.disabled).toBe(false)
+  approvals.approveEarly('request-ls')
+  await flushPromises()
+  expect(wrapper.get('.approval h2').text()).toBe('This command runs once the terminal is free')
+  expect(wrapper.get('.approval .later').text()).toContain('It is approved')
+  expect(wrapper.find(approve).exists()).toBe(false)
+  expect(wrapper.find(always).exists()).toBe(false)
+  await click(deny)
+  expect(approvals.answers).toEqual([{ id: 'request-ls', choice: 'deny', message: '' }])
 })
 
 test('says nothing of the terminal while the agent has it', async () => {

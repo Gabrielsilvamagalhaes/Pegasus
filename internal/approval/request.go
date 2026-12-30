@@ -69,6 +69,10 @@ type Request struct {
 	// ReturnsTerminal is set when the user controls the terminal, and their approval gives
 	// it back to the agent. Such a request stays when they type.
 	ReturnsTerminal bool
+	// IsApproved is set when only the terminal is waited for: the user approved the
+	// request before it was free, or auto mode answers for them. It runs by itself at the
+	// next clean prompt, does not expire, and can still be denied.
+	IsApproved bool
 	// Changes is what the request does to a file, or nil. Only the user may see it: it
 	// quotes the file, so it belongs in no log. The cooldowns do not look at it.
 	Changes *linediff.Comparison
@@ -76,7 +80,7 @@ type Request struct {
 
 // identity is what two requests have in common that are the same one to the cooldowns.
 func (r Request) identity() Request {
-	r.Changes = nil
+	r.Changes, r.IsApproved = nil, false
 	return r
 }
 

@@ -14,6 +14,9 @@ import (
 var (
 	// ErrAskedEveryTime means that no answer to this kind of request is kept.
 	ErrAskedEveryTime = errors.New("this kind of request is asked about every time")
+	// ErrKeptAlready means that such an answer is kept, and that the user is asked for
+	// another reason.
+	ErrKeptAlready = errors.New("the answer to this request is kept already")
 	// ErrNotRun means that the request was approved and nothing shows that it was
 	// carried out, so the answer was not kept.
 	ErrNotRun = errors.New("what was approved is not known to have run")
@@ -69,7 +72,7 @@ func (q *Queue) AnswerAlways(ctx context.Context, id ID) error {
 		return fmt.Errorf("always approve a %s: %w", pending.Kind, err)
 	}
 	standing := q.standingFor(pending)
-	if err := q.settle(id, Decision{Verdict: Approved, standing: standing}); err != nil {
+	if err := q.approve(id, Decision{Verdict: Approved, standing: standing}); err != nil {
 		return err
 	}
 	select {

@@ -16,9 +16,14 @@ import (
 // themselves are left alone, and so is one that another client has.
 //
 // The agent gets the terminal at once at a clean prompt. Anywhere else the user stays in
-// control, and the approval of the first command lets the agent in.
+// control, and the approval of the first command lets the agent in, unless
+// WithFreeTabsOnly passes such a tab over.
 func (a *AgentSessions) openInTabOfUser(ctx context.Context, owner OwnerID, id host.ID) (opened ID, isOpened bool) {
 	for _, tab := range a.tabsOfUser(id) {
+		if wantsFreeTab(ctx) && a.isBusy(tab) {
+			slog.Info("busy_tab_not_shared", "session_id", tab, "host_id", id)
+			continue
+		}
 		err := a.Share(ctx, owner, tab)
 		var refused *ShareError
 		if errors.As(err, &refused) && refused.Refusal == ShareOnePerHost {
@@ -34,6 +39,29 @@ func (a *AgentSessions) openInTabOfUser(ctx context.Context, owner OwnerID, id h
 		return tab, true
 	}
 	return "", false
+}
+
+type freeTabsKey struct{}
+
+// WithFreeTabsOnly has Open pass over the tabs of the user that show no clean prompt: a
+// program runs there, or a line is half typed. The agent gets a session of its own then.
+//
+//	id, err := agentSessions.Open(session.WithFreeTabsOnly(ctx), owner, hostID)
+func WithFreeTabsOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freeTabsKey{}, true)
+}
+
+func wantsFreeTab(ctx context.Context) bool { return ctx.Value(freeTabsKey{}) != nil }
+
+// isBusy is false for a session that ended, which Share explains.
+func (a *AgentSessions) isBusy(id ID) bool {
+	live, err := a.registry.sessions.find(id)
+	if err != nil || live.terminal == nil {
+		return false
+	}
+	live.terminal.mutex.Lock()
+	defer live.terminal.mutex.Unlock()
+	return live.terminal.handBackBlock() != NotBlocked
 }
 
 // tabsOfUser returns what openInTabOfUser tries, in that order.

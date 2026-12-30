@@ -8,6 +8,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -20,6 +21,7 @@ const (
 	codeApprovalNotRun         ErrorCode = "approval.not_run"
 	codeApprovalNotKept        ErrorCode = "approval.not_kept"
 	codeApprovalAskedEveryTime ErrorCode = "approval.asked_every_time"
+	codeApprovalKeptAlready    ErrorCode = "approval.kept_already"
 	codeApprovalHostChanged    ErrorCode = "approval.host_changed"
 	codeApprovalAlwaysUnknown  ErrorCode = "approval.always_unknown"
 	codeApprovalTimeoutStorage ErrorCode = "approval.timeout_storage"
@@ -39,6 +41,11 @@ type ApprovalAsked struct {
 	Reason approval.Reason `json:"reason"`
 	// ReturnsTerminal is set when an approval also gives the terminal back to the agent.
 	ReturnsTerminal bool `json:"returnsTerminal"`
+	// IsApproved is set when it only waits for the terminal to be free.
+	IsApproved bool `json:"isApproved"`
+	// MayVary is set for a command that can do something else each time it runs, or
+	// change what later ones mean.
+	MayVary bool `json:"mayVary"`
 	// HasChanges is set when ApprovalChanges tells what the request does to a file.
 	HasChanges bool `json:"hasChanges"`
 	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
@@ -54,7 +61,7 @@ type ApprovalSettled struct {
 }
 
 // ApprovalTimeout is how long a request waits, in minutes, and what the user can
-// choose from.
+// choose from. Beside that, approval.NoTimeout is no limit.
 //
 //	ApprovalTimeout{Minutes: 5, Min: approval.MinTimeoutMinutes, Max: approval.MaxTimeoutMinutes}
 type ApprovalTimeout struct {
@@ -99,6 +106,8 @@ func NewApprovalService(queue approvalQueue, timeouts approvalTimeouts, notices 
 func newAnnouncedApprovals(emit func(name string, data ...any) bool) *approval.Queue {
 	queue := approval.NewQueue()
 	queue.OnAsked(func(pending approval.Pending) { emit("approval:asked", askedEvent(pending)) })
+	// The frontend knows the ID, and replaces the request.
+	queue.OnApproved(func(pending approval.Pending) { emit("approval:asked", askedEvent(pending)) })
 	queue.OnSettled(func(id approval.ID) { emit("approval:settled", ApprovalSettled{ID: id}) })
 	return queue
 }
@@ -108,6 +117,7 @@ func askedEvent(pending approval.Pending) ApprovalAsked {
 		ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID,
 		Parts: session.VisibleCommand(pending.Text), Reason: pending.Reason,
 		ReturnsTerminal: pending.ReturnsTerminal, HasChanges: pending.Changes != nil,
+		IsApproved: pending.IsApproved, MayVary: pending.Kind == approval.CommandKind && policy.MayVary(pending.Text),
 	}
 	if pending.NoAlways != nil {
 		asked.NoAlways = codeError(pending.NoAlways, noAlwaysCode)
@@ -258,6 +268,8 @@ func knownAlwaysCode(err error, unknown ErrorCode) ErrorCode {
 	switch {
 	case errors.Is(err, approval.ErrAskedEveryTime):
 		return codeApprovalAskedEveryTime
+	case errors.Is(err, approval.ErrKeptAlready):
+		return codeApprovalKeptAlready
 	case errors.Is(err, host.ErrLoginChanged):
 		return codeApprovalHostChanged
 	default:

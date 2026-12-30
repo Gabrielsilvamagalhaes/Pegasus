@@ -135,7 +135,7 @@ func TestThePolicyGateAsksWhenItCannotTell(t *testing.T) {
 		"database failure":  {&FakePolicedSessions{}, &FakeSessionPolicies{Policy: automatic, Err: errors.New("disk full")}},
 		"unreadable policy": {&FakePolicedSessions{}, &FakeSessionPolicies{}},
 		"invalid list": {&FakePolicedSessions{}, &FakeSessionPolicies{
-			Policy: policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a;b"}},
+			Policy: policy.Policy{Level: policy.Automatic, Allowlist: []policy.Entry{"a\tb"}},
 		}},
 		"unregistered session": {&FakePolicedSessions{Missing: true}, &FakeSessionPolicies{Policy: automatic}},
 	} {
