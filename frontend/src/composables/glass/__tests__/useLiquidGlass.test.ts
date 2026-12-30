@@ -184,3 +184,15 @@ test('leaves nothing behind', () => {
   window.dispatchEvent(new Event('focus'))
   expect(clock.isAwaited).toBe(false)
 })
+
+test('goes on drawing during the opening, which moves the panes', async () => {
+  const { clock, look, root } = mountGlass()
+  look.value = { ...defaultGlassLook, drifts: false }
+  root.dataset.opening = 'arriving'
+  await nextTick()
+  clock.run(200)
+  expect(clock.isAwaited).toBe(true)
+  delete root.dataset.opening
+  clock.run(2)
+  expect(clock.isAwaited).toBe(false)
+})

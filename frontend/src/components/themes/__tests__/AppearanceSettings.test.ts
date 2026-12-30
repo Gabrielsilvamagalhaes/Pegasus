@@ -12,6 +12,8 @@ import { FakeFontStorage } from '../../../services/fonts/__tests__/FakeFontStora
 import { fontStorageKey } from '../../../services/fonts/fontStorage'
 import { FakeGlassLookStorage } from '../../../services/glass/__tests__/FakeGlassLookStorage'
 import { defaultGlassLook, glassLookStorageKey } from '../../../services/glass/glassLookStorage'
+import { FakeOpeningStorage } from '../../../services/opening/__tests__/FakeOpening'
+import { openingStorageKey } from '../../../services/opening/openingStorage'
 import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
 import { themeStorageKey } from '../../../services/themes/themeStorage'
 import { useGlassLookStore } from '../../../stores/glass/useGlassLookStore'
@@ -25,7 +27,9 @@ async function mountAppearance() {
   const themes = new FakeThemeStorage()
   const fileIcons = new FakeFileIconStorage()
   const glassLook = new FakeGlassLookStorage()
+  const opening = new FakeOpeningStorage()
   const provide = {
+    [openingStorageKey as symbol]: opening,
     [glassLookStorageKey as symbol]: glassLook,
     [fontStorageKey as symbol]: new FakeFontStorage(),
     [themeStorageKey as symbol]: themes,
@@ -42,7 +46,7 @@ async function mountAppearance() {
   }
   const type = (name: string, text: string) => wrapper.get(`[name=${name}]`).setValue(text)
   const typedIn = (name: string) => wrapper.get<HTMLInputElement>(`[name=${name}]`).element.value
-  return { themes, fileIcons, glassLook, wrapper, click, type, typedIn }
+  return { themes, opening, fileIcons, glassLook, wrapper, click, type, typedIn }
 }
 
 test('the clicked theme and file icons count at once', async () => {
@@ -193,4 +197,15 @@ test('deletes a theme of the user after asking', async () => {
   await click('confirm-delete-theme')
   expect(themes.saved).toEqual({ chosen: 'pegasus', own: [] })
   expect(wrapper.find('[name=edit-theme]').exists()).toBe(true)
+})
+
+test('the opening animation can be turned off and on', async () => {
+  const { opening, wrapper } = await mountAppearance()
+  const box = wrapper.get<HTMLInputElement>('[name=opening-animation]')
+  expect(box.element.checked).toBe(true)
+  await box.setValue(false)
+  expect(opening.isOn).toBe(false)
+  expect(box.element.checked).toBe(false)
+  await box.setValue(true)
+  expect(opening.isOn).toBe(true)
 })

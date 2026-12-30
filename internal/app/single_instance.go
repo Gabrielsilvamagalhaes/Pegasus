@@ -53,8 +53,8 @@ func (r *mainWindowRaiser) watch(window raisableWindow) {
 	r.window = window
 }
 
-// raise does not call Show: Pegasus never hides its window, and on a window
-// that is still starting Show would run it a second time.
+// raise does not call Show: the window shows by itself once it loads (see
+// revealOnceLoaded), and on one that is still starting Show would run it a second time.
 func (r *mainWindowRaiser) raise() {
 	r.mutex.Lock()
 	window := r.window

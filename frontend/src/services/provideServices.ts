@@ -79,6 +79,8 @@ import { keyAuthServiceKey } from './keyauth/keyAuthService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
 import { monitoringServiceKey } from './monitoring/monitoringService'
 import { createWailsMonitoringService } from './monitoring/wailsMonitoringService'
+import { createLocalOpeningStorage, openingStorageKey } from './opening/openingStorage'
+import { createWindowOpening, windowOpeningKey } from './opening/windowOpening'
 import { panicServiceKey } from './panic/panicService'
 import { createWailsPanicService } from './panic/wailsPanicService'
 import { policyServiceKey } from './policy/policyService'
@@ -144,6 +146,8 @@ export function provideServices(app: App): void {
   app.provide(shortcutStorageKey, createLocalShortcutStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
   app.provide(dockerWidthStorageKey, createLocalDockerWidthStorage(window.localStorage))
+  app.provide(openingStorageKey, createLocalOpeningStorage(window.localStorage))
+  app.provide(windowOpeningKey, createWindowOpening(document))
   app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))
   app.provide(linkOpenerKey, createWailsLinkOpener(Browser))
   app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))

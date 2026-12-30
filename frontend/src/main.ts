@@ -5,6 +5,7 @@ import { useFontPainting } from './composables/fonts/useFontPainting'
 import { useThemePainting } from './composables/themes/useThemePainting'
 import { createTranslations } from './locales/createTranslations'
 import { createLocalFontStorage } from './services/fonts/fontStorage'
+import { rememberLook } from './services/opening/rememberLook'
 import { provideServices } from './services/provideServices'
 import { createLocalThemeStorage } from './services/themes/themeStorage'
 import '@fontsource-variable/schibsted-grotesk/wght.css'
@@ -19,6 +20,7 @@ app.use(createTranslations())
 provideServices(app)
 // Before the wait for the font, so that the window opens in its own colors.
 useThemePainting(createLocalThemeStorage(window.localStorage), document.documentElement)
+rememberLook(document.documentElement, window.localStorage)
 const fontStorage = createLocalFontStorage(window.localStorage)
 await useFontPainting(fontStorage, document.documentElement, document.fonts).ready
 app.mount('#app')
