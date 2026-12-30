@@ -115,8 +115,10 @@ export function useLiquidGlass(options: LiquidGlassOptions): void {
     const mood = moodOf(options, pointer, time, effort)
     // The panes would run after the edge of the window.
     if (isResized) mood.isStill = true
+    // styles/opening.css moves them, and the panes go along.
+    if (root.dataset.opening) mood.isStill = true
     isResized = false
-    return stage.draw(mood, seconds)
+    return stage.draw(mood, seconds) || root.dataset.opening !== undefined
   }
 
   function endStage(): void {

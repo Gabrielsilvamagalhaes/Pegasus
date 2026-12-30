@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import vue from '@vitejs/plugin-vue'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { openingPage } from './build/openingPage'
 import { dependencies } from './package.json' with { type: 'json' }
 
 // The port must match VITE_PORT in Taskfile.yml: `wails3 dev` proxies to it.
@@ -22,13 +23,13 @@ function fontLicences(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [vue(), fontLicences()],
+  plugins: [vue(), openingPage(), fontLicences()],
   server: { host: '127.0.0.1', port: devServerPort, strictPort: true },
   // The window is the system WebKitGTK, so there are no older browsers to support.
   build: { target: 'es2023' },
   test: {
     environment: 'happy-dom',
-    include: ['src/**/__tests__/*.test.ts'],
+    include: ['{src,build}/**/__tests__/*.test.ts'],
     // Styles are empty in the tests, but for those that a test reads as text.
     css: { include: [/\.css\?raw$/] },
   },

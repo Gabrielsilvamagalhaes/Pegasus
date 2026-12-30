@@ -1,0 +1,13 @@
+{
+  "slow": "Opening Pegasus…",
+  "failed": "Pegasus did not open",
+  "failedNote": "The window did not finish loading. Try again, or close it and run pegasus in a terminal to see why.",
+  "retry": "Try again",
+  "close": "Close",
+  "closeWindow": "Close Pegasus",
+  "setting": {
+    "title": "Opening",
+    "label": "Opening animation",
+    "note": "Without it the window opens at once."
+  }
+}

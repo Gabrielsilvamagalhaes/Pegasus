@@ -4,8 +4,47 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Pegasus</title>
+    <link rel="stylesheet" href="/src/styles/opening.css" />
+    <!-- Not a module: it runs before the first drawing. openingPage.ts fills it in. -->
+    <script>
+      /* bootOpening */
+    </script>
   </head>
   <body>
+    <!-- What shows until the window is loaded: see styles/opening.css. -->
+    <div id="opening">
+      <div class="flight" aria-hidden="true">
+        <div class="climb">
+          <div class="pane" data-glass="content"></div>
+          <!-- As in PegasusMark.vue. One drawing each, for the webview to move by itself. -->
+          <svg class="feather long" viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M2 5C21 6 38 14 51 28.5L25 52H11.5L35 30C25.5 19.5 14 12 2 5Z" />
+          </svg>
+          <svg class="feather middle" viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M5.5 18.5C15.5 21 24 25 31 31.5L25.5 36.5C20 29.5 13.5 23.5 5.5 18.5Z" />
+          </svg>
+          <svg class="feather short" viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M9.5 31C14.5 32.5 18.5 34.5 22 38L16.5 43C15 38.5 12.5 34.5 9.5 31Z" />
+          </svg>
+          <svg class="prompt" viewBox="0 0 64 64" aria-hidden="true"><path d="M36 50H61V58H36Z" /></svg>
+        </div>
+      </div>
+      <p class="name" aria-hidden="true">Pegasus</p>
+      <p class="slow" role="status" data-glass="content">{{opening.slow}}</p>
+      <div class="failed" role="alert" data-glass="content">
+        <h1>{{opening.failed}}</h1>
+        <p>{{opening.failedNote}}</p>
+        <div class="answers">
+          <button type="button" name="reload-window" class="primary">{{opening.retry}}</button>
+          <button type="button" name="close-unopened">{{opening.close}}</button>
+        </div>
+      </div>
+      <button type="button" class="icon leave" name="leave-window" aria-label="{{opening.closeWindow}}">
+        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+          <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+        </svg>
+      </button>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
