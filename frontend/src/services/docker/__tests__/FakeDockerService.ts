@@ -7,6 +7,7 @@ import type {
   DockerOverview,
   DockerSwarm,
   DockerVolume,
+  ImageName,
 } from '../../../types/docker/docker'
 import type { TerminalSessionId, TerminalSize } from '../../../types/terminal/terminal'
 import type { DockerService } from '../dockerService'
@@ -43,7 +44,7 @@ export const stopped: Partial<Container> = {
 
 /**
  * A Docker engine in memory. Set `error` to make every read reject with it, and
- * `changeError` for the changes. `hold` keeps a change from settling until its result
+ * `changeError` for the changes. Images whose tag is in `busyTags` are not removed. `hold` keeps a change from settling until its result
  * is called.
  */
 export class FakeDockerService implements DockerService {
@@ -57,6 +58,9 @@ export class FakeDockerService implements DockerService {
   /** The sessions that were asked, in order. */
   readonly asked: TerminalSessionId[] = []
   readonly changes: [ContainerAction, ...string[]][] = []
+  /** The images of each removal, as "repository:tag". */
+  readonly removals: string[][] = []
+  readonly busyTags = new Set<string>()
   readonly opened: [ContainerProgram, string][] = []
   /** The size of the last program. */
   openedSize: TerminalSize | null = null
@@ -130,6 +134,20 @@ export class FakeDockerService implements DockerService {
     this.containers = this.containers.map((item) =>
       changed(item) ? { ...item, condition, isUp, status } : item,
     )
+  }
+
+  async removeImages(_: TerminalSessionId, images: readonly ImageName[]): Promise<void> {
+    const nameOf = ({ repository, tag }: ImageName) => `${repository}:${tag}`
+    const names = images.map(nameOf)
+    this.removals.push(names)
+    await this.held
+    if (this.changeError) throw this.changeError
+    const stays = (image: ImageName) =>
+      this.busyTags.has(image.tag) || !names.includes(nameOf(image))
+    this.imagesFound = { ...this.imagesFound, images: this.imagesFound.images.filter(stays) }
+    if (images.some(({ tag }) => this.busyTags.has(tag))) {
+      throw dockerError('refused', { message: 'conflict: a container is using it' })
+    }
   }
 
   async open(

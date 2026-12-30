@@ -113,7 +113,22 @@
     "countAndSize": "{count} image, {size}. | {count} images, {size}.",
     "empty": "There are no images on this server.",
     "unnamed": "No name",
-    "untagged": "No tag"
+    "untagged": "No tag",
+    "removeUnused": "Remove unused",
+    "remove": "Remove {name}",
+    "inUse": "Used by {count} containers. Remove them first. | Used by {count} container. Remove it first. | Used by {count} containers. Remove them first.",
+    "keep": "Keep it | Keep them",
+    "ask": {
+      "image": "Remove {name}? To use it again, the server has to pull or build it.",
+      "unnamed": "Remove the image {name}? To use it again, the server has to pull or build it.",
+      "tag": "Remove the tag {name}? The image stays with its other tags.",
+      "unused": "Remove the image that no container uses? To use it again, the server has to pull or build it. | Remove the {count} images that no container uses? To use one again, the server has to pull or build it. Those of a container stay, also of a stopped one."
+    },
+    "confirm": {
+      "image": "Remove image | Remove {count} images",
+      "tag": "Remove tag"
+    },
+    "failedSome": "Not all of the images were removed."
   },
   "volumes": {
     "count": "{count} volume. | {count} volumes.",
@@ -193,6 +208,8 @@
     "refused": "Docker says: {message}",
     "unreadable": "Docker answered with something Pegasus cannot read.",
     "invalid_id": "Pegasus did not find this container. Refresh the panel.",
+    "invalid_image": "Pegasus cannot name this image to Docker. Refresh the panel.",
+    "image_changed": "This tag is on another image now. Look at the list again.",
     "session_ended": "The session with the server ended.",
     "unknown": "The server did not run the command: {detail}",
     "user_refused": "Sudo did not let Docker run as {message}.",

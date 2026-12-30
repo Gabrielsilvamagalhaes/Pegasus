@@ -30,8 +30,8 @@ As an SSH client:
   terminal. A right-click on a folder creates files and folders in it. It works over the session you
   have, with the permissions of your login and without `sudo`.
 - Shows the containers, images, volumes, networks and swarm of the server's Docker in a panel beside
-  the terminal, over the same session. There you start, stop, restart and remove containers, and open a
-  shell or the logs of one in a tab. An agent cannot use such a tab until you share it. It uses `sudo`
+  the terminal, over the same session. There you start, stop, restart and remove containers, remove
+  images that no container uses, and open a shell or the logs of a container in a tab. An agent cannot use such a tab until you share it. It uses `sudo`
   only where your login may not use Docker and you choose to run it as another user of the server.
 - Connects to MySQL, through the SSH connection of a saved host or directly with TLS, from the
   **Databases** view of the sidebar. There you browse, filter and sort tables, see their structure, run

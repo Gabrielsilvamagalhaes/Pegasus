@@ -4,6 +4,7 @@ import type {
   DockerOverview,
   DockerSwarm,
   DockerVolume,
+  ImageName,
 } from '../../types/docker/docker'
 import type { TerminalSize } from '../../types/terminal/terminal'
 import type { Bound } from '../bound'
@@ -19,6 +20,7 @@ export interface DockerBindings {
   DockerOtherUser(id: string): PromiseLike<string>
   UseDockerUser(id: string, user: string): PromiseLike<void>
   ChangeContainers(id: string, action: string, containers: string[]): PromiseLike<void>
+  RemoveDockerImages(id: string, images: ImageName[]): PromiseLike<void>
   OpenContainerShell(
     id: string,
     container: string,
@@ -61,6 +63,11 @@ export function createWailsDockerService(bindings: DockerBindings): DockerServic
     useUser: async (id, user) => bindings.UseDockerUser(id, user),
     change: async (id, action, containerIds) =>
       bindings.ChangeContainers(id, action, [...containerIds]),
+    removeImages: async (id, images) =>
+      bindings.RemoveDockerImages(
+        id,
+        images.map(({ id, repository, tag }) => ({ id, repository, tag })),
+      ),
     open: async (id, program, container, size) =>
       program === 'shell'
         ? bindings.OpenContainerShell(id, container.id, container.name, size)

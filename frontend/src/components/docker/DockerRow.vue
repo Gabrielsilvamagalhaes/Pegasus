@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One thing of a list that is only read: a name, a line under it, and two facts at the end. */
+/** One thing of a list: a name, a line under it, two facts, and a button at the end. */
 defineProps<{
   name: string
   line: string
@@ -11,6 +11,7 @@ defineProps<{
   /** The fact is something that went wrong. */
   bad?: boolean
 }>()
+defineSlots<{ default?(): unknown }>()
 </script>
 
 <template>
@@ -26,6 +27,7 @@ defineProps<{
       <span class="fact" :class="{ bad }">{{ fact }}</span>
       <span v-if="detail" class="detail">{{ detail }}</span>
     </div>
+    <slot />
   </div>
 </template>
 

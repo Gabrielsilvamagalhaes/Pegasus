@@ -94,6 +94,20 @@ func TestDockerServiceReadsAndChanges(t *testing.T) {
 	}
 }
 
+func TestDockerServiceRemovesImages(t *testing.T) {
+	host := &FakeDockerHost{Output: "pegasus-exit:0\n"}
+	service := NewDockerService(host, host, host)
+	image := docker.ImageName{ID: "sha256:" + strings.Repeat("a", 64), Repository: "redis", Tag: "7"}
+	if err := service.RemoveDockerImages(t.Context(), "s", []docker.ImageName{image}); err != nil {
+		t.Errorf("RemoveDockerImages() error = %v", err)
+	}
+	if len(host.Commands) != 1 || !strings.Contains(host.Commands[0], "docker rmi") {
+		t.Errorf("ran %q, want docker rmi", host.Commands)
+	}
+	expectDockerCode(t, service.RemoveDockerImages(t.Context(), "s", nil), "docker.invalid_image")
+	expectDockerCode(t, service.RemoveDockerImages(t.Context(), "gone", nil), codeDockerSessionEnded)
+}
+
 func TestDockerServiceCodesEveryFailure(t *testing.T) {
 	host := &FakeDockerHost{Output: strings.Repeat("sh: docker: not found\npegasus-exit:127\n", 3)}
 	service := NewDockerService(host, host, host)
