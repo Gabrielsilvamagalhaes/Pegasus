@@ -83,8 +83,8 @@ const workspace = contentOf('workspace')
 
 .shell {
   height: 100%;
-  /* The system draws no edge around a window without its title bar. */
-  border: 1px solid color-mix(in srgb, var(--border) 60%, var(--surface-raised));
+  /* For the line that GTK draws along the edge: see useWindowEdge.ts. */
+  padding: 1px;
 }
 
 header {

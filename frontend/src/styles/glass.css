@@ -64,8 +64,6 @@
 [data-material="glass"] {
   /* The title bar, with capsules. Closer than this, the shader lets two run together. */
   & .shell {
-    border-color: transparent;
-
     & > header {
       gap: 12px;
       min-height: 48px;
