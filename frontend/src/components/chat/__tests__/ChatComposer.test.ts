@@ -72,6 +72,7 @@ it('works in the chosen tab, and says why it cannot in another', async () => {
   expect(chat.sent).toEqual([
     {
       text: 'Is it full?',
+      attachments: [],
       hostId: 'b',
       directory: '',
       sessionId: 's-web',

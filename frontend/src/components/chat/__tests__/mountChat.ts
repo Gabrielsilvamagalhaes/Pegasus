@@ -5,8 +5,10 @@ import { FakeAgentAccessService } from '../../../services/agentaccess/__tests__/
 import { agentAccessServiceKey } from '../../../services/agentaccess/agentAccessService'
 import { FakeApprovalService } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
+import type { FakeAttachmentService } from '../../../services/chat/__tests__/FakeAttachmentService'
 import { FakeChatEngineStorage } from '../../../services/chat/__tests__/FakeChatEngineStorage'
 import { FakeChatService } from '../../../services/chat/__tests__/FakeChatService'
+import { attachmentServiceKey } from '../../../services/chat/attachmentService'
 import { chatEngineStorageKey } from '../../../services/chat/chatEngineStorage'
 import { chatServiceKey } from '../../../services/chat/chatService'
 import type { FakeChatAgentsService } from '../../../services/chatagents/__tests__/FakeChatAgentsService'
@@ -40,6 +42,8 @@ export function chatServices() {
     agents: null as FakeChatAgentsService | null,
     /** Null as in a window without dictation. */
     dictation: null as FakeDictationService | null,
+    /** Null as in a window that attaches no files. */
+    attachments: null as FakeAttachmentService | null,
     engines: new FakeChatEngineStorage(),
     claudeCode: new FakeClaudeCodeService({ state: 'registered' }),
     approvals: new FakeApprovalService(),
@@ -74,6 +78,7 @@ export async function mountChat(services = chatServices()) {
         [chatServiceKey as symbol]: services.chat,
         [chatAgentsServiceKey as symbol]: services.agents,
         [dictationServiceKey as symbol]: services.dictation,
+        [attachmentServiceKey as symbol]: services.attachments,
         [chatEngineStorageKey as symbol]: services.engines,
         [claudeCodeServiceKey as symbol]: services.claudeCode,
         [approvalServiceKey as symbol]: services.approvals,

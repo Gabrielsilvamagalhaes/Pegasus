@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentchange"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/attachment"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/commandhistory"
@@ -65,9 +66,12 @@ type dependencies struct {
 	chats           *chat.Team
 	// chatAgents is who the agents of the chat are and whether there can be several.
 	chatAgents *ChatAgentsService
-	files      *FilesService
-	keyDialog  keyFileDialog
-	hostIcons  *HostIconService
+	// attachments are the files of messages that are not sent yet.
+	attachments    *attachment.Shelf
+	fileAttachment *AttachmentService
+	files          *FilesService
+	keyDialog      keyFileDialog
+	hostIcons      *HostIconService
 	// usedCommands is what the user ran on each host.
 	usedCommands *commandhistory.Repository
 	// agentHistory is what agents changed in files, and agentChanges shows and undoes it.
@@ -83,7 +87,7 @@ type dependencies struct {
 // the one of this build, empty in a development build.
 func composeDependencies(wails *application.App, raiser *mainWindowRaiser, version string) dependencies {
 	deps := dependencies{notifier: NewDesktopNotifier(notifications.New()), keyDialog: wailsKeyFileDialog{wails}}
-	deps.databaseDialogs = wailsDatabaseDialogs{wailsFileDialogs{wails}}
+	composeFileDialogs(&deps, wails)
 	deps.terminalRelay = newTerminalRelay(wailsTerminalEvents{emit: wails.Event.Emit})
 	database := newDatabase()
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
@@ -102,6 +106,14 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	composeTrayPanel(&deps, wails.Event.Emit)
 	offerTrayIcon(wails, deps.panel)
 	return deps
+}
+
+// composeFileDialogs builds what asks the user for files of this computer alone.
+func composeFileDialogs(deps *dependencies, wails *application.App) {
+	dialogs := wailsFileDialogs{wails}
+	deps.databaseDialogs = wailsDatabaseDialogs{dialogs}
+	deps.attachments = &attachment.Shelf{}
+	deps.fileAttachment = NewAttachmentService(deps.attachments, dialogs, wails.Clipboard, wails.Event.Emit)
 }
 
 // composeTrayPanel needs the sessions, the approvals, the panic gate and the chats.
@@ -191,7 +203,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
-		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())),
+		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
 		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.dictation), application.NewService(deps.notifier),
@@ -233,12 +245,13 @@ func registerEvents() {
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
-	application.RegisterEvent[DatabaseEnded](databaseEnded)
+	application.RegisterEvent[string](chatFilesDropped)
 	registerNews()
 }
 
 // registerNews declares the events that carry nothing: something is to be read again.
 func registerNews() {
+	application.RegisterEvent[DatabaseEnded](databaseEnded)
 	application.RegisterEvent[application.Void]("agentclients:changed")
 	application.RegisterEvent[application.Void](chatAgentsChanged)
 	application.RegisterEvent[application.Void](updateChanged)

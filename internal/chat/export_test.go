@@ -13,3 +13,6 @@ func (c *Conversations) WithNow(now func() time.Time) *Conversations {
 	c.now = now
 	return c
 }
+
+// MessageLine is what Claude Code gets for a message.
+var MessageLine = messageLine

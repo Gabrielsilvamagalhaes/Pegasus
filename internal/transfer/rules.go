@@ -72,7 +72,7 @@ func (r PathRules) Check(path string) error {
 	if r.isUsersChoice {
 		return nil
 	}
-	if hasHiddenElement(path) || isCredentialName(filepath.Base(path)) || r.isKept(path) {
+	if hasHiddenElement(path) || IsCredentialName(filepath.Base(path)) || r.isKept(path) {
 		return fmt.Errorf("%w: %q", ErrProtected, path)
 	}
 	return nil
@@ -93,7 +93,11 @@ func hasHiddenElement(path string) bool {
 	return strings.Contains(path, string(filepath.Separator)+".")
 }
 
-func isCredentialName(name string) bool {
+// IsCredentialName tells whether a file of this name, without folders, looks like a key
+// or a store of credentials.
+//
+//	transfer.IsCredentialName("id_ed25519") // true
+func IsCredentialName(name string) bool {
 	lower := strings.ToLower(name)
 	return slices.ContainsFunc(credentialPatterns, func(pattern string) bool {
 		matched, _ := filepath.Match(pattern, lower)

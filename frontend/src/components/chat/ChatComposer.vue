@@ -35,10 +35,22 @@ const props = defineProps<{
   failureText: string
   readSkills: () => Promise<readonly ChatSkill[]>
   placeholder?: string
+  /** Whether files wait to be sent, with a text or without. */
+  hasFiles?: boolean
+  /** Whether files are on their way to the message, which waits for them. */
+  isAttaching?: boolean
 }>()
-const emit = defineEmits<{ send: []; stop: [] }>()
-/** What else is chosen for the next message, beside its tab, and what answers it. */
-defineSlots<{ default?(): unknown; engine?(): unknown }>()
+const emit = defineEmits<{ send: []; stop: []; paste: [event: ClipboardEvent] }>()
+/**
+ * What else is chosen for the next message, beside its tab, what answers it, the files above
+ * the text, and the button that attaches some.
+ */
+defineSlots<{
+  default?(): unknown
+  engine?(): unknown
+  files?(): unknown
+  attach?(): unknown
+}>()
 const draft = defineModel<string>('draft', { required: true })
 const choice = defineModel<ChatPlaceChoice>('choice', { required: true })
 
@@ -79,12 +91,15 @@ const obstacleText = computed(() =>
 const note = computed(() => props.failureText || obstacleText.value)
 /** Where nothing is written before the end, only the end tells whether there is a text. */
 const hasSpoken = computed(() => voice.value.step === 'listening' && voice.value.spoken !== '')
-const isFree = computed(() => !isAnswering.value && !props.isSending && !obstacleText.value)
+const isFree = computed(
+  () => !isAnswering.value && !props.isSending && !props.isAttaching && !obstacleText.value,
+)
+const hasContent = computed(() => draft.value.trim() !== '' || props.hasFiles)
 const canSend = computed(
-  () => (draft.value.trim() !== '' || hasSpoken.value) && isFree.value && !isSendWanted.value,
+  () => (hasContent.value || hasSpoken.value) && isFree.value && !isSendWanted.value,
 )
 const sendDraft = () => {
-  if (draft.value.trim() && isFree.value) emit('send')
+  if (hasContent.value && isFree.value) emit('send')
 }
 
 function onFieldKeydown(event: KeyboardEvent): void {
@@ -113,7 +128,13 @@ const roundButton = computed(() =>
 <template>
   <div class="around">
     <p v-if="note" :id="noteId" role="status" :class="{ failure: failureText }">{{ note }}</p>
-    <form class="composer" @submit.prevent @keydown.esc="onEscape">
+    <form
+      class="composer"
+      @submit.prevent
+      @keydown.esc="onEscape"
+      @paste="emit('paste', $event)"
+    >
+        <slot name="files" />
         <ChatSkillMenu
           v-if="isChoosingSkill"
           :id="skillsId"
@@ -172,6 +193,7 @@ const roundButton = computed(() =>
           <span class="break" />
           <slot name="engine" />
           <div class="end">
+            <slot name="attach" />
             <ChatContextRing v-if="context" :use="context" />
             <DictateButton
               v-if="isOffered"

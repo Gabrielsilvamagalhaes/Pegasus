@@ -73,6 +73,6 @@ func lettersLine(letters []letter) ([]byte, error) {
 		return nil, fmt.Errorf("write the messages of other agents: %w", err)
 	}
 	return encodeLine(userLine{Type: userType, ClientComposed: true, Message: userMessage{
-		Role: userType, Content: []textBlock{{Type: textType, Text: lettersIntro}, {Type: textType, Text: string(encoded)}},
+		Role: userType, Content: []contentBlock{{Type: textType, Text: lettersIntro}, {Type: textType, Text: string(encoded)}},
 	}})
 }

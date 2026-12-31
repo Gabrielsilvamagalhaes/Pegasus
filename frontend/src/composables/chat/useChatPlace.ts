@@ -24,7 +24,7 @@ export interface ChatPlace {
   /** Where the next message sends the agent, or null for nowhere. */
   current: ComputedRef<ChatPlaceOption | null>
   /** What a message carries about it. */
-  address(): Omit<ChatMessage, 'text' | keyof ChatEngine>
+  address(): Omit<ChatMessage, 'text' | 'attachments' | keyof ChatEngine>
 }
 
 /**

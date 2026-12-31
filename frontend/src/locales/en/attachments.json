@@ -1,0 +1,31 @@
+{
+  "attach": "Attach files",
+  "tray": "Attached to this message",
+  "sent": "Files of this message",
+  "remove": "Remove {name}",
+  "look": "Look at {name}",
+  "dismiss": "Dismiss",
+  "pastedImage": "Pasted image",
+  "note": "{kind} · {size}",
+  "kinds": {
+    "image": "Image",
+    "pdf": "PDF",
+    "text": "Text"
+  },
+  "drop": {
+    "title": "Drop to attach",
+    "note": "Images, PDFs and text files, up to 10"
+  },
+  "refused": "{name} was not attached.",
+  "refusedMore": "1 more file was not attached. | {count} more files were not attached.",
+  "refusals": {
+    "secret": "It looks like a key or a password file. Those never go to the agent.",
+    "kind": "The agent can read images, PDFs and text files.",
+    "text_too_large": "It has {size}, and text files can have up to 256 KB.",
+    "too_large": "It has {size}, and images and PDFs can have up to 20 MB.",
+    "empty": "It is empty.",
+    "too_many": "A message takes up to 10 files.",
+    "total_too_large": "The files of a message can have up to 60 MB together.",
+    "unusable": "Pegasus cannot read it."
+  }
+}

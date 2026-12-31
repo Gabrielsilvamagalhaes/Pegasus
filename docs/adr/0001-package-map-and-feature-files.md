@@ -39,6 +39,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
 | `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
 | `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |
+| `internal/attachment` | Reads the files the user attaches in the chat, refuses keys, and holds them until they are sent | |
 | `internal/commandhistory` | Commands the user ran on each host or added to it, for suggestions, without secrets | |
 | `internal/docker` | Reads and controls the Docker engine of a server, for the user | |
 | `internal/database` | Connections to databases that the user saved, and those in use, for the user | |
@@ -906,7 +907,20 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   chat has none until its next answer, as SQLite does not keep it, and neither has a Claude Code that
   does not know the request.
 
-What is left: the chat cannot take files. An agent that has a tab of a host stays in
+- A message can carry images, PDFs and text files. The user chooses, pastes or drops them, and the
+  interface never names a path: it gets an ID, and `attachment.Shelf` holds the content as it was when
+  it was attached. A file whose name or content is that of a key or a password file is refused. The
+  limits are 10 files and 60 MB for a message, 20 MB for an image or a PDF and 256 KB for a text.
+- The files go to the model as blocks between the place and the text, after a list of their names and
+  local paths, so the agent can ask for an `upload_file` of one. This works with
+  `CLAUDE_CODE_DISABLE_ATTACHMENTS`, which is about `@path` alone (seen in 2.1.358). SQLite keeps the
+  ID, name, kind and size of each file and never its content; the window shows a sent image until it
+  closes. Claude Code keeps a copy in its own chat, and one of each image in its temporary folder.
+- WebKitGTK gives a paste no files (seen in 2.52). An image is read with `navigator.clipboard.read` while
+  the paste is handled, and for files copied in a file manager the backend reads the paths from the
+  clipboard itself. A drop comes from the native window, on the element with `data-file-drop-target`.
+
+What is left: an agent that has a tab of a host stays in
 it when another tab of that host is chosen later in the same chat. The tests use a stand-in for
 `claude` that plays recorded streams, so a new version of Claude Code can change the stream unnoticed.
 

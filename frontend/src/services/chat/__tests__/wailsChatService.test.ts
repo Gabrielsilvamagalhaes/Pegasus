@@ -85,7 +85,14 @@ function setUp() {
 test('passes every call to the backend', async () => {
   const { bindings, service } = setUp()
   const engine = { model: 'haiku', effort: 'low' }
-  await service.send({ text: 'hi', hostId: 'h1', directory: '/srv', sessionId: '', ...engine })
+  await service.send({
+    text: 'hi',
+    attachments: ['f1'],
+    hostId: 'h1',
+    directory: '/srv',
+    sessionId: '',
+    ...engine,
+  })
   await service.stop()
   await service.remove('c9')
   expect(bindings.calls).toEqual(['send hi h1 /srv haiku low', 'stop', 'delete c9'])
@@ -107,14 +114,30 @@ test('reads the changes and what a later backend may add to them', () => {
   const { events, service } = setUp()
   const heard: ChatChange[] = []
   const unsubscribe = service.onChanged((change) => heard.push(change))
-  const item = { position: 0, kind: 'song', state: 'odd', text: '', tool: '', sessionId: '' }
+  const attachments = [{ id: 'f1', name: 'a.heic', kind: 'photo', size: 3 }]
+  const item = {
+    position: 0,
+    kind: 'song',
+    state: 'odd',
+    text: '',
+    tool: '',
+    sessionId: '',
+    attachments,
+  }
   const failure = { kind: 'odd', detail: 'x' }
   events.listener?.({ data: { ...sentChat, turn: 'odd', failure, items: [item], growth: null } })
   expect(heard).toMatchObject([
     {
       turn: 'idle',
       failure: { kind: 'other', detail: 'x' },
-      items: [{ kind: 'tool', state: 'unfinished', exitCode: null }],
+      items: [
+        {
+          kind: 'tool',
+          state: 'unfinished',
+          exitCode: null,
+          attachments: [{ name: 'a.heic', kind: 'text' }],
+        },
+      ],
     },
   ])
   unsubscribe()

@@ -186,6 +186,8 @@
     "storage": "The chat could not be saved or read, so nothing was sent: {detail}",
     "invalid_engine": "Claude Code does not know this model or effort. Choose another one.",
     "models_unread": "Claude Code did not list its models, so the chat uses its default. An update of Claude Code can help.",
-    "skills_unread": "Claude Code did not list your skills: {detail}"
+    "skills_unread": "Claude Code did not list your skills: {detail}",
+    "attachment_gone": "A file of this message is no longer here. Attach it again.",
+    "attach_dialog": "The dialog to choose files did not open: {detail}"
   }
 }

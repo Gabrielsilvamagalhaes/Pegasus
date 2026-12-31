@@ -47,7 +47,8 @@ const isAsked = ({ kind, state, sessionId }: ChatItem) =>
   state === 'running' &&
   props.requests.some((request) => request.sessionId === sessionId)
 /** A text that was cut off and begun again is empty for a moment. */
-const isEmpty = ({ text, tool }: ChatItem) => text === '' && tool === ''
+const isEmpty = ({ text, tool, attachments }: ChatItem) =>
+  text === '' && tool === '' && !attachments.length
 const items = computed(() => props.chat.items.filter((item) => !isEmpty(item) && !isAsked(item)))
 const isWriting = computed(() => {
   const last = props.chat.items.at(-1)

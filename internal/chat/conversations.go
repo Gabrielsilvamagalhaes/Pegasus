@@ -152,7 +152,7 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 func (c *Conversations) openingOf(ctx context.Context, message Message) (opening, error) {
 	skill := c.chosenSkill(ctx, message.Text)
 	line, err := messageLine(message, skill)
-	asked := questionItem(message.Text, skill)
+	asked := questionItem(message, skill)
 	return opening{written: []Item{asked}, place: &message.Place, line: line}, err
 }
 
@@ -175,21 +175,21 @@ func (c *Conversations) beginTurn(ctx context.Context, first opening) error {
 	if err != nil {
 		return err
 	}
-	return c.begin(ctx, t, spec, c.summaryAfter(t, first.written[0].Text), first)
+	return c.begin(ctx, t, spec, c.summaryAfter(t, first.written[0]), first)
 }
 
-// summaryAfter is the summary of the chat once the text is sent.
-func (c *Conversations) summaryAfter(t *talk, text string) Summary {
+// summaryAfter is the summary of the chat once the item is sent.
+func (c *Conversations) summaryAfter(t *talk, item Item) Summary {
 	summary := t.summary
 	summary.UpdatedAt = c.now().UnixMilli()
 	if summary.Title == "" {
-		summary.Title = titleOf(text)
+		summary.Title = titleOf(item.heading())
 	}
 	return summary
 }
 
 func checkMessage(message Message) error {
-	if strings.TrimSpace(message.Text) == "" {
+	if strings.TrimSpace(message.Text) == "" && len(message.Attachments) == 0 {
 		return ErrEmptyMessage
 	}
 	if len(message.Text) > MaxMessageBytes {

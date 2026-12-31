@@ -1,0 +1,61 @@
+import { nextTick } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useChatAttachmentStore } from '../../stores/chat/useChatAttachmentStore'
+import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
+import { useChatStore } from '../../stores/chat/useChatStore'
+import type { ChatAttachment } from '../../types/chat/attachment'
+import type { ChatPlace } from './useChatPlace'
+import type { Conversation } from './useConversation'
+
+/** The two ways a message leaves the chat. */
+export interface ChatSending {
+  /** Sends what the user typed and attached, and empties both once it is on its way. */
+  sendDraft(): Promise<void>
+  /** Sends the last question once more. */
+  retry(): Promise<void>
+}
+
+/**
+ * Sends messages to the agent in front, with the tab and the engine that are chosen.
+ * `onSent` is called when the message shows.
+ *
+ * @example const { sendDraft, retry } = useChatSending(conversation, place, goToEnd)
+ */
+export function useChatSending(
+  { chat, send }: Pick<Conversation, 'chat' | 'send'>,
+  place: Pick<ChatPlace, 'address'>,
+  onSent: () => void,
+): ChatSending {
+  const { t } = useI18n()
+  const store = useChatStore()
+  const engines = useChatEngineStore()
+  const attached = useChatAttachmentStore()
+
+  async function sendAll(text: string, files: readonly ChatAttachment[] = []): Promise<boolean> {
+    const attachments = files.map(({ id }) => id)
+    const isSent = await send({ text, attachments, ...place.address(), ...engines.engine })
+    await nextTick()
+    if (isSent) onSent()
+    return isSent
+  }
+  return {
+    sendDraft: async () => {
+      const text = store.draft
+      const agent = chat.value?.agent ?? 1
+      const { files } = attached.trayOf(agent)
+      if (!(await sendAll(text, files))) return
+      store.clearDraft(agent, text)
+      const sent = files.map(({ id }) => id)
+      attached.takeOff(agent, sent)
+      attached.forgetRefusals(agent)
+    },
+    retry: async () => {
+      const asked = chat.value?.items.findLast(
+        ({ kind }) => kind === 'user' || kind === 'from_agent',
+      )
+      // What another agent asked must not come again as if the user had.
+      if (asked?.kind === 'user') await sendAll(asked.text, asked.attachments)
+      else if (asked) await sendAll(t('chatagents.retry'))
+    },
+  }
+}

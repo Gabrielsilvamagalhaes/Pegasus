@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/attachment"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -32,6 +33,7 @@ const (
 	codeChatModels         ErrorCode = "chat.models_unread"
 	codeChatEngine         ErrorCode = "chat.invalid_engine"
 	codeChatSkillsUnread   ErrorCode = "chat.skills_unread"
+	codeChatAttachmentGone ErrorCode = "chat.attachment_gone"
 )
 
 // chatHosts is the part of host.Repository the chat uses.
@@ -65,24 +67,31 @@ type ChatMessage struct {
 	Model string `json:"model"`
 	// Effort is one of the Efforts of the model, and empty for the default.
 	Effort string `json:"effort"`
+	// Attachments are the IDs of what AttachmentService attached. Text can be empty with
+	// them.
+	Attachments []attachment.ID `json:"attachments"`
 }
 
 // ChatService is the chat with the agent beside the terminal. What the agent says is
 // sent as "chat:changed".
 //
-//	service := NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient())
+//	service := NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)
 type ChatService struct {
 	chats   *chat.Team
 	hosts   chatHosts
 	block   chatBlock
 	account chatAccount
+	// attachments has the files of the messages that are not sent yet.
+	attachments *attachment.Shelf
 }
 
 // NewChatService returns the service.
 //
-//	application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient()))
-func NewChatService(chats *chat.Team, hosts chatHosts, block chatBlock, account chatAccount) *ChatService {
-	return &ChatService{chats: chats, hosts: hosts, block: block, account: account}
+//	application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments))
+func NewChatService(
+	chats *chat.Team, hosts chatHosts, block chatBlock, account chatAccount, attachments *attachment.Shelf,
+) *ChatService {
+	return &ChatService{chats: chats, hosts: hosts, block: block, account: account, attachments: attachments}
 }
 
 // CurrentChat returns the open chat.
@@ -120,8 +129,7 @@ func (c *ChatService) SendChatMessage(ctx context.Context, message ChatMessage) 
 	if err != nil {
 		return err
 	}
-	engine := chat.Engine{Model: message.Model, Effort: message.Effort}
-	if err := c.chats.Send(ctx, chat.Message{Text: message.Text, Place: place, Engine: engine}); err != nil {
+	if err := c.sendWithFiles(ctx, message, place); err != nil {
 		return codeError(err, chatFailureCode)
 	}
 	// Someone who stopped the agent while the message was on its way meant this
@@ -129,6 +137,21 @@ func (c *ChatService) SendChatMessage(ctx context.Context, message ChatMessage) 
 	if c.block.Status().Blocked {
 		c.chats.StopAll()
 	}
+	return nil
+}
+
+// sendWithFiles leaves the files attached when the message was not sent.
+func (c *ChatService) sendWithFiles(ctx context.Context, message ChatMessage, place chat.Place) error {
+	files, err := c.attachments.Get(message.Attachments)
+	if err != nil {
+		return err
+	}
+	engine := chat.Engine{Model: message.Model, Effort: message.Effort}
+	asked := chat.Message{Text: message.Text, Attachments: files, Place: place, Engine: engine}
+	if err := c.chats.Send(ctx, asked); err != nil {
+		return err
+	}
+	c.attachments.NoteSent(files)
 	return nil
 }
 
@@ -233,6 +256,7 @@ var chatCodes = []struct {
 	{chat.ErrLastAgent, codeChatLastAgent},
 	{chat.ErrInvalidEngine, codeChatEngine},
 	{chat.ErrSkillsUnread, codeChatSkillsUnread},
+	{attachment.ErrGone, codeChatAttachmentGone},
 }
 
 func chatFailureCode(err error) ErrorCode {

@@ -140,17 +140,35 @@ func (c *fakeClaude) answerSlowly(text string) int {
 	}
 }
 
+type sentBlock struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
 func readMessage(line string) (place, text string, isMessage bool) {
 	var read struct {
 		Type    string `json:"type"`
 		Message struct {
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
+			Content []sentBlock `json:"content"`
 		} `json:"message"`
 	}
-	if json.Unmarshal([]byte(line), &read) != nil || read.Type != "user" || len(read.Message.Content) != 2 {
+	if json.Unmarshal([]byte(line), &read) != nil || read.Type != "user" || len(read.Message.Content) < 2 {
 		return "", "", false
 	}
-	return read.Message.Content[0].Text, read.Message.Content[1].Text, true
+	place, text = readBlocks(read.Message.Content)
+	return place, text, true
+}
+
+// readBlocks joins the place with the types of the files after it. Without a text the
+// last file stands for it.
+func readBlocks(blocks []sentBlock) (place, text string) {
+	last := len(blocks) - 1
+	place, text = blocks[0].Text, blocks[last].Text
+	for _, block := range blocks[1:last] {
+		place += "|" + block.Type + block.Text
+	}
+	if blocks[last].Type != "text" {
+		text = blocks[last].Type
+	}
+	return place, text
 }

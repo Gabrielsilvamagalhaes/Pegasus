@@ -15,7 +15,14 @@ function follow(service: FakeChatService) {
 }
 
 const engine = { model: '', effort: '' }
-const message = { text: 'Is it full?', hostId: 'h1', directory: '/srv', sessionId: '', ...engine }
+const message = {
+  text: 'Is it full?',
+  attachments: [],
+  hostId: 'h1',
+  directory: '/srv',
+  sessionId: '',
+  ...engine,
+}
 
 describe('useConversation', () => {
   it('shows what the user sent and what the agent answers', async () => {

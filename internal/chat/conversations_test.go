@@ -3,6 +3,7 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -136,7 +137,7 @@ func TestChangesAreHeardInOrderAndAddUpToTheChat(t *testing.T) {
 		}
 	}
 	for _, item := range final.Items {
-		if items[item.Position] != item {
+		if !reflect.DeepEqual(items[item.Position], item) {
 			t.Errorf("changes add up to %+v, want %+v", items[item.Position], item)
 		}
 	}
