@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { HostCandidate } from '../../../types/hosttrial/hostTrial'
+import { passwordAuthentication } from '../../../types/keyauth/authentication'
 import {
   createWailsHostTrialService,
   type HostTrialBindings,
@@ -30,7 +31,7 @@ const candidate: HostCandidate = {
   address: '203.0.113.7',
   port: 22,
   user: 'deploy',
-  authentication: { method: 'password', keyPath: '' },
+  authentication: passwordAuthentication,
   password: 'typed',
 }
 

@@ -47,19 +47,29 @@ func (c HostCandidate) target() ssh.Target {
 // HostTrials tells whether a host would let the user in. A trial saves nothing
 // about the host and opens no session: it logs in and leaves.
 //
-//	err := session.NewHostTrials(dialer, hosts, session.NewDiskKeyFiles(), secrets).Try(ctx, candidate)
+//	err := session.NewHostTrials(dialer, hosts, keys, secrets).Try(ctx, candidate)
 type HostTrials struct {
 	dialer  SSHDialer
 	hosts   SavedHosts
-	files   KeyFiles
+	keys    KeySources
 	secrets HostSecrets
+}
+
+// KeySources is where the keys of a trial come from.
+//
+//	keys := session.KeySources{Files: session.NewDiskKeyFiles(), Held: held, Made: maker}
+type KeySources struct {
+	Files KeyFiles
+	Held  UserAgent
+	// Made knows the passphrases of the keys that no host was saved with yet.
+	Made *KeyMaker
 }
 
 // NewHostTrials returns the HostTrials that log in through dialer.
 //
-//	trials := session.NewHostTrials(dialer, hosts, session.NewDiskKeyFiles(), secrets)
-func NewHostTrials(dialer SSHDialer, hosts SavedHosts, files KeyFiles, secrets HostSecrets) *HostTrials {
-	return &HostTrials{dialer: dialer, hosts: hosts, files: files, secrets: secrets}
+//	trials := session.NewHostTrials(dialer, hosts, session.KeySources{Files: files, Held: held, Made: maker}, secrets)
+func NewHostTrials(dialer SSHDialer, hosts SavedHosts, keys KeySources, secrets HostSecrets) *HostTrials {
+	return &HostTrials{dialer: dialer, hosts: hosts, keys: keys, secrets: secrets}
 }
 
 // Try logs in as the candidate says and disconnects. It offers one credential and
@@ -67,18 +77,7 @@ func NewHostTrials(dialer SSHDialer, hosts SavedHosts, files KeyFiles, secrets H
 //
 //	if err := trials.Try(ctx, candidate); err == nil { /* the host works */ }
 func (h *HostTrials) Try(ctx context.Context, candidate HostCandidate) error {
-	target := candidate.target()
-	if err := target.Validate(); err != nil {
-		return err
-	}
-	credential, err := h.credentialOf(ctx, candidate)
-	if err != nil {
-		return err
-	}
-	connection, err := h.dialer.Dial(ctx, target, credential)
-	if errors.Is(err, ssh.ErrAuthRejected) && candidate.Authentication.Method == host.KeyAuth {
-		return &KeyError{code: "keyauth.rejected", path: candidate.Authentication.KeyPath, cause: err}
-	}
+	connection, err := h.logIn(ctx, candidate)
 	if err != nil {
 		return err
 	}
@@ -88,9 +87,39 @@ func (h *HostTrials) Try(ctx context.Context, candidate HostCandidate) error {
 	return nil
 }
 
+func (h *HostTrials) logIn(ctx context.Context, candidate HostCandidate) (ssh.Connection, error) {
+	target := candidate.target()
+	if err := target.Validate(); err != nil {
+		return nil, err
+	}
+	credential, err := h.credentialOf(ctx, candidate)
+	if err != nil {
+		return nil, err
+	}
+	connection, err := h.dialer.Dial(ctx, target, credential)
+	if errors.Is(err, ssh.ErrAuthRejected) {
+		return nil, rejectedLogin(candidate.Authentication, credential, err)
+	}
+	return connection, err
+}
+
+// rejectedLogin names the key that the server refused, if it was one.
+func rejectedLogin(login host.Authentication, offered ssh.Credential, rejection error) error {
+	if login.Method == host.KeyAuth {
+		return &KeyError{code: "keyauth.rejected", path: login.KeyPath, cause: rejection}
+	}
+	if held, isHeld := offered.(ssh.HeldKeys); isHeld {
+		return heldKeysRefused(login, held, rejection)
+	}
+	return rejection
+}
+
 func (h *HostTrials) credentialOf(ctx context.Context, candidate HostCandidate) (ssh.Credential, error) {
-	if candidate.Authentication.Method == host.KeyAuth {
+	switch candidate.Authentication.Method {
+	case host.KeyAuth:
 		return h.keyOf(ctx, candidate)
+	case host.UserAgentAuth:
+		return heldKeysOf(ctx, h.keys.Held, candidate.Authentication)
 	}
 	if candidate.Password != "" {
 		return ssh.Password(candidate.Password), nil
@@ -107,7 +136,7 @@ func (h *HostTrials) keyOf(ctx context.Context, candidate HostCandidate) (ssh.Cr
 		return nil, err
 	}
 	path := candidate.Authentication.KeyPath
-	content, err := h.files.ReadKey(path)
+	content, err := h.keys.Files.ReadKey(path)
 	if err != nil {
 		return nil, readFailure(path, err)
 	}
@@ -123,7 +152,7 @@ func (h *HostTrials) keyOf(ctx context.Context, candidate HostCandidate) (ssh.Cr
 
 func (h *HostTrials) unlockedKey(ctx context.Context, candidate HostCandidate, content []byte) (ssh.Credential, error) {
 	path := candidate.Authentication.KeyPath
-	passphrase, err := h.savedSecret(ctx, candidate, host.PassphraseSecret)
+	passphrase, err := h.passphraseOf(ctx, candidate)
 	if errors.Is(err, vault.ErrNotFound) {
 		return nil, fmt.Errorf("%w: %q", ErrNoTrialPassphrase, path)
 	}
@@ -135,6 +164,14 @@ func (h *HostTrials) unlockedKey(ctx context.Context, candidate HostCandidate, c
 		return nil, parseFailure(path, err)
 	}
 	return key, nil
+}
+
+// passphraseOf prefers the one of a key that was just made.
+func (h *HostTrials) passphraseOf(ctx context.Context, candidate HostCandidate) (vault.Secret, error) {
+	if made, isNew := h.keys.Made.remembered(candidate.Authentication.KeyPath); isNew {
+		return made.passphrase, nil
+	}
+	return h.savedSecret(ctx, candidate, host.PassphraseSecret)
 }
 
 // savedSecret reads a secret of the saved host, but only for the login it was

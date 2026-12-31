@@ -72,16 +72,12 @@ func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential)
 	if err := target.Validate(); err != nil {
 		return nil, err
 	}
-	methods, err := credential.authMethods()
-	if err != nil {
-		return nil, fmt.Errorf("prepare credential for %s: %w", target.Endpoint, err)
-	}
 	conn, err := d.network.DialContext(ctx, "tcp", target.Endpoint.String())
 	if err != nil {
 		return nil, fmt.Errorf("connect to %s: %w: %w", target.Endpoint, ErrUnreachable, err)
 	}
 	inbound := &inboundConn{Conn: conn}
-	client, err := d.handshake(ctx, inbound, target, methods)
+	client, err := d.handshake(ctx, inbound, target, credential)
 	if err != nil {
 		_ = conn.Close()
 		return nil, fmt.Errorf("log in to %s as %q: %w", target.Endpoint, target.User, err)
@@ -90,15 +86,15 @@ func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential)
 }
 
 func (d *Dialer) handshake(
-	ctx context.Context, conn net.Conn, target Target, methods []gossh.AuthMethod,
+	ctx context.Context, conn net.Conn, target Target, credential Credential,
 ) (*gossh.Client, error) {
 	deadline := startDeadline(conn, d.handshakeTimeout)
-	config, err := d.clientConfig(ctx, target, deadline)
+	config, err := d.clientConfig(ctx, target, credential, deadline)
 	if err != nil {
 		return nil, err
 	}
 	var progress authProgress
-	config.Auth, config.AuthCallback = methods, progress.observe
+	config.AuthCallback = progress.observe
 	// NewClientConn takes no context, so cancelling closes the connection under it.
 	stopWatching := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	clientConn, channels, requests, err := gossh.NewClientConn(conn, target.Endpoint.String(), config)
@@ -114,14 +110,19 @@ func (d *Dialer) handshake(
 
 // clientConfig says who logs in and which host keys are asked for and accepted.
 func (d *Dialer) clientConfig(
-	ctx context.Context, target Target, deadline handshakeDeadline,
+	ctx context.Context, target Target, credential Credential, deadline handshakeDeadline,
 ) (*gossh.ClientConfig, error) {
+	methods, err := credential.authMethods(deadline)
+	if err != nil {
+		return nil, fmt.Errorf("prepare credential: %w", err)
+	}
 	algorithms, err := d.hostKeyAlgorithms(ctx, target.Endpoint)
 	if err != nil {
 		return nil, err
 	}
 	return &gossh.ClientConfig{
 		User:              target.User,
+		Auth:              methods,
 		HostKeyAlgorithms: algorithms,
 		HostKeyCallback:   d.hostKeyCallback(ctx, target.Endpoint, deadline),
 	}, nil

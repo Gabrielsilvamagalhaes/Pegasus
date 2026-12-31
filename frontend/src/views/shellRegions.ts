@@ -14,6 +14,7 @@ import UnsavedTabDialog from '../components/files/UnsavedTabDialog.vue'
 import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
+import SigningNotice from '../components/keyauth/SigningNotice.vue'
 import PanicControl from '../components/panic/PanicControl.vue'
 import SearchSection from '../components/search/SearchSection.vue'
 import SettingsLayer from '../components/settings/SettingsLayer.vue'
@@ -72,6 +73,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'side', content: DockerSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: WindowShortcuts },
+  { region: 'notices', content: SigningNotice },
   { region: 'notices', content: CredentialNotice },
   { region: 'notices', content: UnsavedTabDialog },
   { region: 'notices', content: UnappliedChangesDialog },

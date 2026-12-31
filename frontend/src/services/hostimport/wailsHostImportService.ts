@@ -1,11 +1,12 @@
 import type { HostImport, ImportableHost } from '../../types/hostimport/importableHost'
 import type { CallFailure } from '../callFailure'
+import { type BoundAuthentication, readAuthentication } from '../keyauth/boundAuthentication'
 import type { HostImportService } from './hostImportService'
 
 /** An ImportableHost as Wails sends it: enums are plain text and a Go slice or map may be null. */
 export type BoundImportableHost = Omit<ImportableHost, 'tags' | 'authentication' | 'problem'> & {
   tags: string[] | null
-  authentication: { method: string; keyPath: string }
+  authentication: BoundAuthentication
   problem: {
     code: string
     detail: string
@@ -16,13 +17,12 @@ export type BoundImportableHost = Omit<ImportableHost, 'tags' | 'authentication'
 /** A HostImport as the generated function takes it. */
 type BoundImport = Omit<HostImport, 'tags' | 'authentication'> & {
   tags: string[] | null
-  authentication: { method: string; keyPath: string }
+  authentication: BoundAuthentication
 }
 
 /** The functions of HostImportService in internal/app. */
 export interface HostImportBindings {
   ListImportableHosts(): PromiseLike<{ path: string; hosts: BoundImportableHost[] | null }>
-  // The method of a BoundImport is a plain string, as in KeyAuthBindings.
   ImportHosts(picked: BoundImport[] | null): PromiseLike<unknown>
 }
 
@@ -33,11 +33,10 @@ function toFailure(problem: NonNullable<BoundImportableHost['problem']>): CallFa
 }
 
 function toImportable(bound: BoundImportableHost): ImportableHost {
-  const { method, keyPath } = bound.authentication
   return {
     ...bound,
     tags: bound.tags ?? [],
-    authentication: { method: method === 'key' ? 'key' : 'password', keyPath },
+    authentication: readAuthentication(bound.authentication),
     problem: bound.problem && toFailure(bound.problem),
   }
 }

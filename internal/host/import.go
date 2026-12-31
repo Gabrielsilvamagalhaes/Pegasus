@@ -75,9 +75,7 @@ func writeImports(ctx context.Context, handle *sql.DB, saved []Host, found []Imp
 		if err := writeIn(ctx, tx, imported, insertHost); err != nil {
 			return err
 		}
-		authentication := found[i].Authentication
-		if _, err := tx.ExecContext(ctx, updateAuthentication,
-			authentication.Method, authentication.KeyPath, imported.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, updateAuthentication, found[i].Authentication.saved(imported.ID)...); err != nil {
 			return err
 		}
 	}

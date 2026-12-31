@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Component, computed, provide, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { hostFormSectionKey, useHostForm } from '../../composables/hosts/useHostForm'
+import { hostFormSectionKey, hostFormSubjectKey, useHostForm } from '../../composables/hosts/useHostForm'
 import { useLeftUntouched } from '../../composables/hosts/useLeftUntouched'
 import { useHostTrial } from '../../composables/hosttrial/useHostTrial'
 import { useFailureText } from '../../composables/useFailureText'
@@ -39,6 +39,7 @@ const { fields, saved, saving, failure, section, submit, candidate } = useHostFo
   onFormInput,
 )
 provide(hostFormSectionKey, section)
+provide(hostFormSubjectKey, { name: () => fields.name.trim() || fields.address.trim(), candidate })
 const trial = useHostTrial(injectRequired(hostTrialServiceKey), candidate)
 
 const formId = 'host-form'

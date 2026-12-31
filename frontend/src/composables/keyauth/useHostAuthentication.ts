@@ -2,7 +2,12 @@ import { type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { KeyAuthService } from '../../services/keyauth/keyAuthService'
 import type { HostId } from '../../types/hosts/host'
-import type { AuthMethod, HostAuthentication } from '../../types/keyauth/authentication'
+import {
+  type AuthMethod,
+  type HostAuthentication,
+  passwordAuthentication,
+} from '../../types/keyauth/authentication'
+import type { HeldKeyChoice } from '../../types/keyauth/sshKey'
 import type { HostFormSectionContext } from '../hosts/useHostForm'
 import { assertKeyPath } from './assertKeyPath'
 
@@ -10,6 +15,7 @@ import { assertKeyPath } from './assertKeyPath'
 export interface HostAuthenticationFields {
   method: Ref<AuthMethod>
   keyPath: Ref<string>
+  heldKey: ShallowRef<HeldKeyChoice>
   /** False until the saved value is known. Saving then leaves it as it is. */
   ready: Ref<boolean>
   /** Why the saved value could not be read. */
@@ -22,16 +28,17 @@ interface AuthenticationState extends HostAuthenticationFields {
 }
 
 function sameAs(a: HostAuthentication, b: HostAuthentication): boolean {
-  return a.method === b.method && a.keyPath === b.keyPath
+  return a.method === b.method && a.keyPath === b.keyPath && a.agentKey === b.agentKey
 }
 
 function newState(id: HostId | null): AuthenticationState {
   return {
     method: ref<AuthMethod>('password'),
     keyPath: ref(''),
+    heldKey: shallowRef({ fingerprint: '', name: '' }),
     ready: ref(id === null),
     failure: shallowRef<CallFailure | null>(null),
-    saved: { method: 'password', keyPath: '' },
+    saved: passwordAuthentication,
   }
 }
 
@@ -44,15 +51,19 @@ async function readSaved(
     state.saved = await service.read(id)
     state.method.value = state.saved.method
     state.keyPath.value = state.saved.keyPath
+    state.heldKey.value = { fingerprint: state.saved.agentKey, name: state.saved.agentKeyName }
     state.ready.value = true
   } catch (error) {
     state.failure.value = readCallFailure(error)
   }
 }
 
-function typedIn({ method, keyPath }: AuthenticationState): HostAuthentication {
-  const isKey = method.value === 'key'
-  return { method: method.value, keyPath: isKey ? keyPath.value.trim() : '' }
+/** Without what belongs to another method. */
+function typedIn({ method, keyPath, heldKey }: AuthenticationState): HostAuthentication {
+  const login = { ...passwordAuthentication, method: method.value }
+  if (method.value === 'key') return { ...login, keyPath: keyPath.value.trim() }
+  if (method.value === 'password') return login
+  return { ...login, agentKey: heldKey.value.fingerprint, agentKeyName: heldKey.value.name }
 }
 
 /** Refuses while the saved value is unknown: the test would try another login. */
@@ -95,6 +106,6 @@ export function useHostAuthentication(
   form.onSaved((host) => saveChanged(service, state, host.id))
   form.describeLogin(() => describeTyped(state))
   if (id !== null) void readSaved(service, state, id)
-  const { method, keyPath, ready, failure } = state
-  return { method, keyPath, ready, failure }
+  const { method, keyPath, heldKey, ready, failure } = state
+  return { method, keyPath, heldKey, ready, failure }
 }

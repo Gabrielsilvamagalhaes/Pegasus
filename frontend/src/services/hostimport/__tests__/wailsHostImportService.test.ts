@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { passwordAuthentication } from '../../../types/keyauth/authentication'
 import {
   type BoundImportableHost,
   createWailsHostImportService,
@@ -41,7 +42,7 @@ test('sends only what a host is saved with', async () => {
       port: 22,
       user: 'ana',
       tags: [],
-      authentication: { method: 'key', keyPath: '~/.ssh/web' },
+      authentication: { ...passwordAuthentication, method: 'key', keyPath: '~/.ssh/web' },
     },
   ])
 })

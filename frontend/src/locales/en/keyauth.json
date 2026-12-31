@@ -5,7 +5,9 @@
     "key": "Private key file",
     "path": "Path of the key file",
     "hint": "The key stays where it is. Pegasus reads it when you connect and never copies it.",
-    "choose": "Choose file…"
+    "choose": "Choose file…",
+    "ssh-agent": "Keys in ssh-agent",
+    "generate": "Generate a key…"
   },
   "errors": {
     "missing": "There is no private key file at {path}.",
@@ -20,7 +22,24 @@
     "storage": "The authentication of this host could not be read or saved: {detail}",
     "public_half": "This is the public half of the key. Its private key is beside it.",
     "public_alone": "{path} is the public half of a key. Choose the private key file.",
-    "dialog": "The window to choose a file did not open: {detail}"
+    "dialog": "The window to choose a file did not open: {detail}",
+    "agent_missing": "No ssh-agent found. SSH_AUTH_SOCK is not set for Pegasus, or nothing answers there. Start ssh-agent when you log in to this computer, then open Pegasus again.",
+    "agent_empty": "ssh-agent holds no keys. Add one with ssh-add in a terminal, then connect again.",
+    "agent_key_gone": "ssh-agent does not hold the key {name} now. Add it with ssh-add, or choose another key for this host.",
+    "agent_rejected": "The server refused the keys that ssh-agent offered for this user: {count}.",
+    "agent_key_rejected": "The server refused the key {name} of ssh-agent for this user.",
+    "agent_unsigned": "ssh-agent did not sign. The request was refused, or nobody accepted it in time.",
+    "invalid_agent_key": "{value} is not the fingerprint of a key in ssh-agent. Expected one that starts with SHA256:.",
+    "name_invalid": "{value} cannot be the name of a key file. Use the name of a new file, without a slash or a dot at the start.",
+    "name_required": "Enter a name for the file.",
+    "comment_invalid": "The comment cannot have quotes, backslashes, exclamation marks or line breaks.",
+    "file_taken": "There is already a file with this name. Pegasus never writes over a key: choose another name.",
+    "not_made": "The key could not be generated: {detail}",
+    "passphrase_unsaved": "The host is saved, but not the passphrase of its key in the keyring: {detail}. Pegasus asks for it when you connect.",
+    "install_password": "Pegasus has no login saved for this host. Enter its password.",
+    "install_login": "The server refused this login.",
+    "install_failed": "What happened: {detail}.",
+    "install_refused": "It is in the file, but the server may not allow keys. The host keeps the login it had."
   },
   "file": {
     "open": "{algorithm} key without a passphrase.",
@@ -33,5 +52,69 @@
       "dsa": "DSA",
       "other": "Private"
     }
+  },
+  "agent": {
+    "count": "No keys in ssh-agent | 1 key in ssh-agent | {count} keys in ssh-agent",
+    "unread": "ssh-agent",
+    "read": "Read again",
+    "reading": "Reading…",
+    "any": "Any key it holds",
+    "anyNote": "Offered to the server one after the other",
+    "nameless": "Key without a name",
+    "gone": "Not in ssh-agent now",
+    "securityKey": "{algorithm}, security key",
+    "rsa": "RSA {bits}",
+    "note": "ssh-agent signs for Pegasus. The keys stay in it, and so do their passphrases.",
+    "many": "Many servers stop after a few keys. With {count}, choose the right one.",
+    "addOne": "Add one in a terminal",
+    "readAfter": "Then read again.",
+    "waiting": "Waiting for ssh-agent",
+    "waitingNote": "Touch your security key, or accept the request in the window of your password manager.",
+    "cancel": "Cancel"
+  },
+  "make": {
+    "title": "Generate a key",
+    "name": "File name",
+    "nameNote": "The public key goes beside it, with .pub at the end.",
+    "kind": "Type",
+    "ed25519": "ED25519",
+    "ed25519Note": "Short and fast. Right for almost every server.",
+    "rsa": "RSA 4096",
+    "rsaNote": "For old servers that do not know ED25519.",
+    "passphrase": "Passphrase",
+    "repeat": "Repeat passphrase",
+    "open": "Without a passphrase, whoever copies the file can use the key.",
+    "different": "The two passphrases are not the same.",
+    "keep": "Save it in the keyring, so Pegasus does not ask",
+    "comment": "Comment",
+    "commentNote": "Part of the public key, to tell it from others on the server.",
+    "cancel": "Cancel",
+    "submit": "Generate key",
+    "making": "Generating…"
+  },
+  "made": {
+    "title": "Key generated",
+    "locked": "{algorithm}, with a passphrase",
+    "open": "{algorithm}, without a passphrase",
+    "publicKey": "Public key",
+    "copy": "Copy public key",
+    "copied": "Copied",
+    "use": "Use for this host"
+  },
+  "install": {
+    "thisHost": "this host",
+    "title": "{host} does not know this key yet",
+    "note": "Adds one line to {file} of {user}. The other lines stay.",
+    "start": "Put it on {host}",
+    "busy": "Putting it on {host}…",
+    "busyNote": "Pegasus uses the login saved for this host.",
+    "busyTyped": "Pegasus uses the password you typed.",
+    "password": "Password of {user} on {host}",
+    "submit": "Put it there",
+    "done": "{host} accepts this key now",
+    "doneNote": "Pegasus logged in with it to be sure.",
+    "failed": "The key was not put on {host}.",
+    "byHand": "You can also copy the public key and add it by hand.",
+    "refused": "{host} still refuses the key."
   }
 }

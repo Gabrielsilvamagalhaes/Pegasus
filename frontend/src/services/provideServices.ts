@@ -29,10 +29,12 @@ import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
 import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shareservice'
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
+import * as sshKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sshkeyservice'
 import * as sudoBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sudoservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as trayBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/trayservice'
 import * as updateBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/updateservice'
+import * as userAgentBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/useragentservice'
 import * as vaultBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/vaultservice'
 import * as windowCloseBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/windowcloseguard'
 import { agentAccessServiceKey } from './agentaccess/agentAccessService'
@@ -100,7 +102,11 @@ import { createWailsHostService } from './hosts/wailsHostService'
 import { hostTrialServiceKey } from './hosttrial/hostTrialService'
 import { createWailsHostTrialService } from './hosttrial/wailsHostTrialService'
 import { keyAuthServiceKey } from './keyauth/keyAuthService'
+import { sshKeyServiceKey } from './keyauth/sshKeyService'
+import { userAgentServiceKey } from './keyauth/userAgentService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
+import { createWailsSshKeyService } from './keyauth/wailsSshKeyService'
+import { createWailsUserAgentService } from './keyauth/wailsUserAgentService'
 import { monitoringServiceKey } from './monitoring/monitoringService'
 import { createWailsMonitoringService } from './monitoring/wailsMonitoringService'
 import { createLocalOpeningStorage, openingStorageKey } from './opening/openingStorage'
@@ -223,6 +229,8 @@ export function provideServices(app: App): void {
   app.provide(hostKeyServiceKey, createWailsHostKeyService(hostKeyBindings, Events))
   app.provide(hostTrialServiceKey, createWailsHostTrialService(hostTrialBindings))
   app.provide(keyAuthServiceKey, createWailsKeyAuthService(keyAuthBindings))
+  app.provide(sshKeyServiceKey, createWailsSshKeyService(sshKeyBindings))
+  app.provide(userAgentServiceKey, createWailsUserAgentService(userAgentBindings, Events))
   app.provide(sudoServiceKey, createWailsSudoService(sudoBindings, Events))
   app.provide(auditServiceKey, createWailsAuditService(auditBindings))
   app.provide(trayServiceKey, createWailsTrayService(trayBindings, Events))

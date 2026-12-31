@@ -75,6 +75,7 @@ func generatedKey(t *testing.T, passphrase string) []byte {
 type keyRun struct {
 	methods  FakeHostAuthentications
 	files    FakeKeyFiles
+	held     FakeUserAgent
 	secrets  FakeHostSecrets
 	prompter FakeCredentialPrompter
 	dialer   sshtest.FakeSSHDialer
@@ -97,7 +98,7 @@ func (r *keyRun) open(t *testing.T, rejections int) error {
 	registry := session.NewRegistry(&r.dialer, sessiontest.NewFakeObserver())
 	t.Cleanup(registry.Sessions().CloseAll)
 	passwords := session.NewHostPasswords(&r.secrets, &r.prompter)
-	sources := session.NewHostKeys(r.methods, &r.files, &r.secrets, &r.prompter, passwords)
+	sources := session.NewHostKeys(r.methods, &r.files, r.held, &r.secrets, &r.prompter, passwords)
 	size := ssh.WindowSize{Columns: 80, Rows: 24}
 	sessions := session.NewHostSessions(FakeSavedHosts{}, registry, sources)
 	_, err := sessions.Open(t.Context(), savedHostID, session.OpenerUser, size)
@@ -299,7 +300,7 @@ func TestAKeyFileOverTheSizeLimitIsUnreadable(t *testing.T) {
 	}
 	run := newKeyRun(t, "")
 	run.methods.Current.KeyPath = path
-	sources := session.NewHostKeys(run.methods, session.NewDiskKeyFiles(), &run.secrets, &run.prompter,
+	sources := session.NewHostKeys(run.methods, session.NewDiskKeyFiles(), run.held, &run.secrets, &run.prompter,
 		session.NewHostPasswords(&run.secrets, &run.prompter))
 	_, err := sources.SourceOf(host.Host{ID: savedHostID}, session.OpenerUser).
 		Credential(t.Context(), session.CredentialRequest{Attempt: 1})

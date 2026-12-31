@@ -11,6 +11,7 @@ import {
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { Host, HostDetails, HostId } from '../../types/hosts/host'
 import type { HostCandidate, HostLogin } from '../../types/hosttrial/hostTrial'
+import { passwordAuthentication } from '../../types/keyauth/authentication'
 
 const defaultPort = 22
 
@@ -78,6 +79,21 @@ export function useHostFormSection(): HostFormSectionContext {
   return context
 }
 
+/** The host the form is about, as it is typed right now. */
+export interface HostFormSubject {
+  /** What to call the host. Empty for a new one without a name or address. */
+  name(): string
+  /** `HostForm.candidate`. */
+  candidate(): HostCandidate
+}
+
+/**
+ * Injects the host of the form, for a section that connects to it.
+ *
+ * @example const subject = injectRequired(hostFormSubjectKey)
+ */
+export const hostFormSubjectKey: InjectionKey<HostFormSubject> = Symbol('HostFormSubject')
+
 function fieldsOf(host: Partial<HostDetails> | null): HostFields {
   return {
     name: host?.name ?? '',
@@ -135,7 +151,7 @@ function candidateOf(
     address: fields.address,
     port: parsePort(fields.port),
     user: fields.user,
-    authentication: { method: 'password', keyPath: '' },
+    authentication: passwordAuthentication,
     password: '',
   }
   return Object.assign(candidate, ...login.map((part) => part()))

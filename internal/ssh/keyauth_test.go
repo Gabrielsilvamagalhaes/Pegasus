@@ -147,7 +147,7 @@ func TestParsePrivateKey(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if methods, err := key.authMethods(); len(methods) != 1 || err != nil {
+			if methods, err := key.authMethods(handshakeDeadline{}); len(methods) != 1 || err != nil {
 				t.Errorf("authMethods() = %d methods, %v, want 1", len(methods), err)
 			}
 		})

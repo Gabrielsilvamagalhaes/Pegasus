@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { keyAlgorithmName } from '../../composables/keyauth/keyAlgorithm'
 import { useKeyFile } from '../../composables/keyauth/useKeyFile'
 import { useFailureText } from '../../composables/useFailureText'
 import type { KeyAuthService } from '../../services/keyauth/keyAuthService'
 import WindowIcon from '../icons/WindowIcon.vue'
+import NewKeyDialog from './NewKeyDialog.vue'
 
 /** The path of the key file: chosen with the dialog of the system, or typed. */
 const props = defineProps<{ service: KeyAuthService }>()
@@ -17,6 +18,7 @@ const textOf = useFailureText()
 const { facts, failure, choose, use, check, forget } = useKeyFile(props.service, keyPath, () =>
   emit('replaced'),
 )
+const isMaking = ref(false)
 const factsText = computed(() => {
   if (!facts.value) return ''
   const algorithm = t(`keyauth.file.algorithm.${keyAlgorithmName(facts.value.algorithm)}`)
@@ -44,6 +46,10 @@ const privateHalf = computed(() => failure.value?.params.private ?? '')
         <WindowIcon name="folder" :size="15" />
         {{ t('keyauth.section.choose') }}
       </button>
+      <button type="button" name="open-new-key" @click="isMaking = true">
+        <WindowIcon name="key" :size="15" />
+        {{ t('keyauth.section.generate') }}
+      </button>
     </div>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <p v-else-if="factsText" class="facts" role="status">
@@ -60,6 +66,7 @@ const privateHalf = computed(() => failure.value?.params.private ?? '')
     >
       {{ t('keyauth.file.usePrivate', { path: privateHalf }) }}
     </button>
+    <NewKeyDialog v-model:open="isMaking" @use="use" />
   </div>
 </template>
 
@@ -72,11 +79,12 @@ const privateHalf = computed(() => failure.value?.params.private ?? '')
 
 .row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 input {
-  flex: 1;
+  flex: 1 1 200px;
   font-family: var(--font-terminal);
 }
 
