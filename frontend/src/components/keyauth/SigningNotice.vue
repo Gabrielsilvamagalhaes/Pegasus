@@ -42,6 +42,7 @@ const dialog = useTopModalDialog()
 .inside {
   flex: none;
   order: -1;
+  padding: 12px 20px;
 }
 
 .what {

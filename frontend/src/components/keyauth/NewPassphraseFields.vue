@@ -2,28 +2,29 @@
 import { ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { KeyWish } from '../../types/keyauth/sshKey'
+import NewPassphraseInput from './NewPassphraseInput.vue'
 
 /**
  * The passphrase of a new key, typed twice. It stays in its elements: only what the two
  * have to do with each other becomes state.
  */
 const { t } = useI18n()
-const first = useTemplateRef<HTMLInputElement>('first')
-const second = useTemplateRef<HTMLInputElement>('second')
+const first = useTemplateRef('first')
+const second = useTemplateRef('second')
 const isTyped = ref(false)
 const isDifferent = ref(false)
 const keeps = ref(true)
 
 function look(): void {
-  isTyped.value = !!first.value?.value
+  isTyped.value = !!first.value?.typed()
   // The second one is on its way until the field is left.
-  if (first.value?.value === second.value?.value) isDifferent.value = false
+  if (first.value?.typed() === second.value?.typed()) isDifferent.value = false
 }
 
 /** Null when the two are not the same, and then the fields say so. */
 function read(): Pick<KeyWish, 'passphrase' | 'keepPassphrase'> | null {
-  const passphrase = first.value?.value ?? ''
-  isDifferent.value = passphrase !== second.value?.value
+  const passphrase = first.value?.typed() ?? ''
+  isDifferent.value = passphrase !== second.value?.typed()
   if (isDifferent.value) return null
   return { passphrase, keepPassphrase: keeps.value && !!passphrase }
 }
@@ -33,20 +34,17 @@ defineExpose({ read })
 
 <template>
   <div class="passphrase" @input="look">
-    <label>
-      {{ t('keyauth.make.passphrase') }}
-      <input ref="first" type="password" name="new-passphrase" autocomplete="new-password" />
-    </label>
-    <label>
-      {{ t('keyauth.make.repeat') }}
-      <input
-        ref="second"
-        type="password"
-        name="repeat-passphrase"
-        autocomplete="new-password"
-        @change="read"
-      />
-    </label>
+    <NewPassphraseInput
+      ref="first"
+      :label="t('keyauth.make.passphrase')"
+      name="new-passphrase"
+    />
+    <NewPassphraseInput
+      ref="second"
+      :label="t('keyauth.make.repeat')"
+      name="repeat-passphrase"
+      @change="read"
+    />
     <p v-if="isDifferent" class="failure" role="alert">{{ t('keyauth.make.different') }}</p>
     <label v-if="isTyped" class="keep">
       <input v-model="keeps" type="checkbox" name="keep-passphrase" />
@@ -61,11 +59,6 @@ defineExpose({ read })
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 12px;
-}
-
-label {
-  display: grid;
-  gap: 6px;
 }
 
 p,

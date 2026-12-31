@@ -19,6 +19,10 @@ As an SSH client:
   which each saved host can turn off.
 - Logs in with a password or a private key file, which you choose in the file dialog or type. Passwords and passphrases are saved in the system
   keyring or asked for on each connection, never written to a file. The key file is not copied.
+- Logs in with the keys that ssh-agent holds, any of them or the one you choose per host. The keys stay
+  in ssh-agent, and you are told when it waits for a security key or a password manager.
+- Generates ED25519 and RSA 4096 keys in `~/.ssh`, never over a file that is there, and adds the public
+  key to `authorized_keys` on the server when you ask it to.
 - Imports hosts from `~/.ssh/config`: name, address, port, user and key file. It follows `Include` and
   the defaults of `Host *`, and leaves out what stands under a `Match` other than `Match all`. It cannot
   connect through a proxy, and marks the hosts that need one.

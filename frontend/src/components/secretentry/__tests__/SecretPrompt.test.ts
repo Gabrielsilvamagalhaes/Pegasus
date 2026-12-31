@@ -66,6 +66,8 @@ test('the window has the layer that mounts the guard', () => {
 const passwordFields = {
   '../../database/DatabaseLoginFields.vue': 1,
   '../../database/DatabasePasswordForm.vue': 1,
+  '../../keyauth/KeyInstallPassword.vue': 1,
+  '../../keyauth/NewPassphraseInput.vue': 1,
   '../../terminal/TypedServerLogin.vue': 1,
   '../SavedSecretField.vue': 1,
   '../SecretPrompt.vue': 1,
