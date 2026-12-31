@@ -3,6 +3,9 @@ import type { AgentChangesService } from '../../services/agentchanges/agentChang
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { FileComparison } from '../../types/linediff/lineDiff'
 
+/** Where the difference of a file is read from, by its number. */
+export type DifferenceSource = Pick<AgentChangesService, 'difference'>
+
 /** What a change did to its file. Both are null until that is known. */
 export interface ChangeDifference {
   comparison: Readonly<ShallowRef<FileComparison | null>>
@@ -15,7 +18,7 @@ export interface ChangeDifference {
  * @example const { comparison } = useChangeDifference(service, () => props.change.id)
  */
 export function useChangeDifference(
-  service: AgentChangesService,
+  service: DifferenceSource,
   shownId: () => number,
 ): ChangeDifference {
   const comparison = shallowRef<FileComparison | null>(null)

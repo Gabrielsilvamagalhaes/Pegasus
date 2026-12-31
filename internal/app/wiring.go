@@ -26,6 +26,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/systemtray"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/update"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/vault"
 )
@@ -77,6 +78,8 @@ type dependencies struct {
 	// agentHistory is what agents changed in files, and agentChanges shows and undoes it.
 	agentHistory *agentchange.History
 	agentChanges *AgentChangesService
+	// folderCopies are the folders that agents copy.
+	folderCopies *transfer.FolderCopies
 	// tray is where the window goes when it is closed, and panel is its icon there.
 	tray  *TrayService
 	panel *trayPanel
@@ -202,7 +205,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
@@ -257,6 +260,7 @@ func registerNews() {
 	application.RegisterEvent[application.Void](updateChanged)
 	registerDictationEvents()
 	application.RegisterEvent[application.Void](agentChangesChanged)
+	application.RegisterEvent[application.Void](folderCopiesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)
 	application.RegisterEvent[application.Void](panicChanged)
 	application.RegisterEvent[application.Void](trayRequestsWanted)

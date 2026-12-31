@@ -1,5 +1,5 @@
-// Package transfer copies single files between this computer and the server of
-// a session. Both ends are opened before anything is copied, so that what the
+// Package transfer copies files and folders between this computer and the server of
+// a session. A folder is a list of files that are copied one by one (issue #36). Both ends are opened before anything is copied, so that what the
 // user is asked about is what gets copied: the source is read from the file
 // that was opened, and the destination is replaced only if it was said to be.
 //
@@ -29,8 +29,8 @@ var (
 	ErrProtected = errors.New("path is off limits to an agent")
 	// ErrUnusable means that the path names nothing that can be copied.
 	ErrUnusable = errors.New("path cannot be used")
-	// ErrDirectory means that the path is a directory.
-	ErrDirectory = errors.New("path is a directory: only single files are supported")
+	// ErrDirectory means that the path is a directory. OpenFolder copies one.
+	ErrDirectory = errors.New("path is a directory")
 	// ErrSymlink means that some part of the path is a symbolic link. None is
 	// followed: it could lead somewhere else by the time the file is copied.
 	ErrSymlink = errors.New("path goes through a symbolic link")
@@ -150,6 +150,8 @@ type Plan struct {
 	// Confirm, when set, is the last word before the written file is put in place. An
 	// error of it removes the partial file.
 	Confirm func(ctx context.Context) error
+	// OnRead, when set, hears of every read of the source.
+	OnRead func(bytes int)
 }
 
 // Open opens the source of request and looks at its destination. The local

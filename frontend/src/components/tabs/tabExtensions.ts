@@ -5,6 +5,7 @@ import ApprovalLayer from '../approval/ApprovalLayer.vue'
 import ApprovalMark from '../approval/ApprovalMark.vue'
 import AgentNameMark from '../chatagents/AgentNameMark.vue'
 import CommandStatusMark from '../commandstatus/CommandStatusMark.vue'
+import FolderCopyLayer from '../foldercopy/FolderCopyLayer.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
 import PrivateTabNote from '../share/PrivateTabNote.vue'
@@ -41,6 +42,7 @@ export const tabOverlayEntries: readonly TabExtension[] = [
   TakeoverLayer,
   PrivateTabNote,
   SudoPromptLayer,
+  FolderCopyLayer,
   ApprovalLayer,
 ]
 

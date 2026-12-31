@@ -13,7 +13,7 @@ import (
 //	remote, err := remotes.Open(ctx, id)
 //	defer remote.Close()
 type RemoteFiles interface {
-	Files
+	FolderFiles
 	io.Closer
 }
 

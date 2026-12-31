@@ -11,6 +11,7 @@ import {
 import type { AgentChangesService } from '../../services/agentchanges/agentChangesService'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { AgentChange } from '../../types/agentchanges/agentChange'
+import { type ChangeEntry, changeEntriesOf } from './changeEntries'
 
 /** A host that the list can be filtered by. */
 export interface ChangedHost {
@@ -20,19 +21,19 @@ export interface ChangedHost {
 
 /** State of the list of agent changes. */
 export interface AgentChangeList {
-  /** Newest first, and only those of the chosen host. */
-  changes: ComputedRef<AgentChange[]>
-  /** How many there are on every host. */
+  /** Newest first, and only those of the chosen host. A copied folder is one entry. */
+  entries: ComputedRef<ChangeEntry[]>
+  /** How many files there are on every host. */
   total: ComputedRef<number>
   hosts: ComputedRef<ChangedHost[]>
   /** The host the list is filtered by, empty for every host. */
   hostId: Ref<string>
   /** The one the user chose, else the one that was the newest. */
-  selected: ComputedRef<AgentChange | null>
+  selected: ComputedRef<ChangeEntry | null>
   /** Whether the list was read once. */
   isRead: Ref<boolean>
   failure: Readonly<ShallowRef<CallFailure | null>>
-  select(id: number): void
+  select(key: string): void
   reload(): Promise<void>
 }
 
@@ -71,35 +72,35 @@ function useReadChanges(service: AgentChangesService) {
 /**
  * The files that agents changed, kept in step with the backend.
  *
- * @example const { changes, selected, select } = useAgentChanges(service)
+ * @example const { entries, selected, select } = useAgentChanges(service)
  */
 export function useAgentChanges(service: AgentChangesService): AgentChangeList {
   const { all, ...reading } = useReadChanges(service)
   const hostId = ref('')
-  const selectedId = ref<number | null>(null)
-  const changes = computed(() =>
-    all.value.filter((change) => !hostId.value || change.hostId === hostId.value),
+  const selectedKey = ref('')
+  const entries = computed(() =>
+    changeEntriesOf(all.value.filter((change) => !hostId.value || change.hostId === hostId.value)),
   )
   const selected = computed(
-    () => changes.value.find(({ id }) => id === selectedId.value) ?? changes.value[0] ?? null,
+    () => entries.value.find(({ key }) => key === selectedKey.value) ?? entries.value[0] ?? null,
   )
   // A new change must not take the place of the one whose button is being pressed.
   watch(
     selected,
     (shown) => {
-      if (shown) selectedId.value = shown.id
+      if (shown) selectedKey.value = shown.key
     },
     { flush: 'sync' },
   )
   return {
     ...reading,
-    changes,
+    entries,
     total: computed(() => all.value.length),
     hosts: computed(() => hostsOf(all.value)),
     hostId,
     selected,
-    select: (id) => {
-      selectedId.value = id
+    select: (key) => {
+      selectedKey.value = key
     },
   }
 }

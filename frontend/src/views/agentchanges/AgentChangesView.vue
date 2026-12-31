@@ -3,6 +3,8 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AgentChangeDetail from '../../components/agentchanges/AgentChangeDetail.vue'
 import AgentChangeRow from '../../components/agentchanges/AgentChangeRow.vue'
+import AgentFolderDetail from '../../components/agentchanges/AgentFolderDetail.vue'
+import AgentFolderRow from '../../components/agentchanges/AgentFolderRow.vue'
 import ChangedSinceDialog from '../../components/agentchanges/ChangedSinceDialog.vue'
 import DeleteVersionsDialog from '../../components/agentchanges/DeleteVersionsDialog.vue'
 import HostFilter from '../../components/agentchanges/HostFilter.vue'
@@ -26,7 +28,7 @@ const textOf = useFailureText()
 const hostStore = useHostStore()
 const tabs = useTabStore()
 const views = useViewTabStore()
-const { changes, total, hosts, hostId, selected, isRead, failure, select, reload } =
+const { entries, total, hosts, hostId, selected, isRead, failure, select, reload } =
   useAgentChanges(props.service)
 const turning = useChangeTurn(props.service)
 const { isBusy } = turning
@@ -42,8 +44,8 @@ watch(
   },
 )
 
-function onRowSelect(id: number): void {
-  select(id)
+function onRowSelect(key: string): void {
+  select(key)
   isDetailInFront.value = true
 }
 
@@ -66,13 +68,21 @@ function onConnect(change: AgentChange): void {
     <div v-if="selected" class="panes" :class="{ detail: isDetailInFront }">
       <div class="list">
         <ul :aria-label="t('agentchanges.list')">
-          <AgentChangeRow
-            v-for="change in changes"
-            :key="change.id"
-            :change="change"
-            :selected="change.id === selected.id"
-            @select="onRowSelect(change.id)"
-          />
+          <template v-for="{ key, head, folder } in entries" :key="key">
+            <AgentFolderRow
+              v-if="folder"
+              :head="head"
+              :folder="folder"
+              :selected="key === selected.key"
+              @select="onRowSelect(key)"
+            />
+            <AgentChangeRow
+              v-else
+              :change="head"
+              :selected="key === selected.key"
+              @select="onRowSelect(key)"
+            />
+          </template>
         </ul>
         <p class="kept">
           {{ t('agentchanges.kept') }}
@@ -86,12 +96,23 @@ function onConnect(change: AgentChange): void {
           <WindowIcon name="chevronLeft" :size="14" />
           {{ t('agentchanges.back') }}
         </button>
-        <AgentChangeDetail
+        <AgentFolderDetail
+          v-if="selected.folder"
+          :key="selected.key"
           :service="service"
-          :change="selected"
+          :head="selected.head"
+          :folder="selected.folder"
           :busy="isBusy"
-          @turn="turning.turn(selected)"
-          @connect="onConnect(selected)"
+          @turn="turning.turn($event)"
+          @connect="onConnect(selected.head)"
+        />
+        <AgentChangeDetail
+          v-else
+          :service="service"
+          :change="selected.head"
+          :busy="isBusy"
+          @turn="turning.turn(selected.head)"
+          @connect="onConnect(selected.head)"
         />
       </div>
     </div>

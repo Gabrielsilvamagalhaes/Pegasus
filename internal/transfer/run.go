@@ -22,7 +22,7 @@ func (p *Plan) Run(ctx context.Context) (int64, error) {
 	if err := p.Destination.Prepare(p.Source.Mode()); err != nil {
 		return 0, fmt.Errorf("prepare the destination: %w", err)
 	}
-	reader := &contextReader{ctx: ctx, source: p.Source}
+	reader := &contextReader{ctx: ctx, source: p.Source, heard: p.OnRead}
 	if err := p.copy(ctx, reader); err != nil {
 		return reader.count, p.discard(err)
 	}
@@ -85,6 +85,8 @@ type contextReader struct {
 	ctx    context.Context
 	source io.Reader
 	count  int64
+	// heard is nil when nobody wants to know.
+	heard func(bytes int)
 }
 
 func (r *contextReader) Read(buffer []byte) (int, error) {
@@ -93,5 +95,8 @@ func (r *contextReader) Read(buffer []byte) (int, error) {
 	}
 	count, err := r.source.Read(buffer)
 	r.count += int64(count)
+	if r.heard != nil {
+		r.heard(count)
+	}
 	return count, err
 }

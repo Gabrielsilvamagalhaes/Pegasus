@@ -208,7 +208,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Takeover | #19 | Has the user asked about every `run_command` while they have the terminal, and answers `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
-| Transfer | #24 | Opens both ends of `upload_file`, `download_file` and `edit_file`, shows the user what a change does to the file, asks every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
+| Transfer | #24, #36 | Opens both ends of `upload_file`, `download_file` and `edit_file`, shows the user what a change does to the file, asks every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, and asks again when that changes. See "What an agent types into a running command" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
@@ -567,6 +567,31 @@ user and the agent".
 - The entry of a transfer is `pending` until the copy starts and `running` until it is over. After a
   crash the next start turns the first into `not_run` and the second into `unknown`. The partial file
   of such a copy stays, as nothing was there to remove it.
+
+### What copying a folder adds
+
+Issue #36. `upload_file` and `download_file` take a folder as well. There is no tool of its own for it, and the
+kind of the request is `approval.FolderKind`.
+
+- `transfer.OpenFolder` lists the source before anybody is asked: at most 500 MB, 2,000 files and 100 MB a file.
+  Over a limit the agent reads the numbers, and the user is not asked. The walk follows no link. What the path
+  rules keep from an agent on this computer, links, files with other hard links and names that cannot be shown
+  are left out, and both the user and the agent are told which and why.
+- The folder is merged into the one that is there. Nothing at the destination is deleted.
+- Before an upload asks, files that exist on both sides are compared. The same ones are not copied. Of the
+  others the user can open the changed lines, and can approve once the end of that list was in view. A
+  download is not read before it is approved, so its files are listed without a comparison.
+- Each file is a copy as described above, with its own partial file and rename, so none is half written when the
+  copy ends. A file that is not as the user saw it ends the copy. What is in place stays.
+- `transfer.FolderCopies` knows the copies that go on. `foldercopies:changed` has no data, comes at most every
+  250 ms, and has the frontend read the list again. An ended copy stays in it until the user closes it, or
+  another begins in the session.
+- The files of an upload have one `agentchange.BatchID`, by which the **Agent changes** tab shows them as one
+  entry. Undoing it turns each file that is as the agent left it. The others are named and left alone, and each
+  can be undone by itself after a look at it. Empty folders stay. A download is on the computer of the user and
+  is not in the history.
+- Of an upload with more than 64 MB of new files these are kept without their content: undo removes them, and
+  there is no redo.
 
 ### Undo of what an agent changed
 

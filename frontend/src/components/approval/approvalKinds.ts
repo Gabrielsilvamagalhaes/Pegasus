@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import type { ApprovalKind, ApprovalRequest } from '../../types/approval/approval'
 import { commandApproval } from './kinds/commandApproval'
 import { editApproval } from './kinds/editApproval'
+import { folderApproval } from './kinds/folderApproval'
 import { inputApproval } from './kinds/inputApproval'
 import { sudoApproval } from './kinds/sudoApproval'
 import { transferApproval } from './kinds/transferApproval'
@@ -18,6 +19,8 @@ export interface ApprovalKindView {
   /** The i18n key of the title. */
   title: string
   body: ApprovalBody
+  /** Whether it needs the room, so that the answers stand in one row below it. */
+  isLong?: boolean
 }
 
 /**
@@ -30,6 +33,7 @@ export interface ApprovalKindView {
 export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKindView>>> = {
   command: commandApproval,
   transfer: transferApproval,
+  folder: folderApproval,
   edit: editApproval,
   sudo: sudoApproval,
   input: inputApproval,

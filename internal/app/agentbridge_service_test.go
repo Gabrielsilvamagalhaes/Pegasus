@@ -122,7 +122,7 @@ func TestAgentServerOffersTheRegisteredTools(t *testing.T) {
 func TestAgentGatesStandInTheDocumentedOrder(t *testing.T) {
 	want := []mcp.Gate{
 		mcp.NewAuditGate(nil, nil, nil), (*mcp.PanicGate)(nil), mcp.NewFreeTabGate(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
-		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil, mcp.TransferHistory{}), mcp.NewInputGate(nil, nil, nil),
+		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil, mcp.TransferHistory{}, nil), mcp.NewInputGate(nil, nil, nil),
 		mcp.NewApprovalGate(nil, nil),
 	}
 	isSame := func(one, other mcp.Gate) bool { return reflect.TypeOf(one) == reflect.TypeOf(other) }
@@ -145,7 +145,7 @@ func TestTheTransferGateStandsBeforeTheApprovalGate(t *testing.T) {
 	placeOf := func(wanted mcp.Gate) int {
 		return slices.IndexFunc(gates, func(gate mcp.Gate) bool { return reflect.TypeOf(gate) == reflect.TypeOf(wanted) })
 	}
-	transfer, approval := placeOf(mcp.NewTransferGate(nil, nil, nil, nil, mcp.TransferHistory{})), placeOf(mcp.NewApprovalGate(nil, nil))
+	transfer, approval := placeOf(mcp.NewTransferGate(nil, nil, nil, nil, mcp.TransferHistory{}, nil)), placeOf(mcp.NewApprovalGate(nil, nil))
 	if transfer < 0 || approval != len(gates)-1 || transfer > approval {
 		t.Errorf("the transfer gate is at %d and the approval gate at %d of %d, want that one last", transfer, approval, len(gates))
 	}

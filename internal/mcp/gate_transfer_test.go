@@ -25,6 +25,7 @@ type transferDesk struct {
 	remotes       *transfertest.FakeRemotes
 	gate          *transferGate
 	history       *FakeChangeHistory
+	copies        *transfer.FolderCopies
 }
 
 func newTransferDesk(t *testing.T, outer ...Gate) *transferDesk {
@@ -53,9 +54,9 @@ func newTransferDeskWith(t *testing.T, journal AuditJournal, outer ...Gate) *tra
 	desk.sessions = sessions
 	desk.approvals = approval.NewQueue()
 	desk.approvals.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
-	desk.history = &FakeChangeHistory{}
+	desk.history, desk.copies = &FakeChangeHistory{}, transfer.NewFolderCopies()
 	kept := TransferHistory{Changes: desk.history, Logins: desk.registry}
-	desk.gate = NewTransferGate(sessions, desk.remotes, desk.local, desk.approvals, kept).(*transferGate)
+	desk.gate = NewTransferGate(sessions, desk.remotes, desk.local, desk.approvals, kept, desk.copies).(*transferGate)
 	desk.gate.limits.watch = time.Millisecond
 	desk.runningServer = serve(t, Setup{
 		Tools: []Tool{NewOpenSessionTool(sessions), NewUploadFileTool(), NewDownloadFileTool(), NewEditFileTool()},
@@ -137,7 +138,7 @@ func TestADeniedDownloadCopiesNothingAndIsRecorded(t *testing.T) {
 
 func TestARefusedTransferAsksNobodyAndTellsOnlyWhatTheAgentSent(t *testing.T) {
 	cases := map[string]error{
-		"off limits": transfer.ErrProtected, "symbolic link": transfer.ErrSymlink, "single files": transfer.ErrDirectory,
+		"off limits": transfer.ErrProtected, "symbolic link": transfer.ErrSymlink, "send the path of a folder": transfer.ErrDirectory,
 		"too large": transfer.ErrTooLarge, "cannot be used": errors.New("open /secret/real: no"),
 		"expected an absolute path": transfer.ErrInvalidPath,
 	}

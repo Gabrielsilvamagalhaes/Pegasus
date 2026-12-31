@@ -13,13 +13,15 @@ const (
 		(changed_at, tool, approval, host_id, host_name, address, port, login_user, path, missing,
 		 lines_known, lines_added, lines_removed,
 		 before_exists, before_size, before_version, before_mode, before_sealed,
-		 after_size, after_version, after_mode, after_sealed)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		 after_size, after_version, after_mode, after_sealed, batch, batch_folder)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	selectChanges = `SELECT id, changed_at, undone_at, tool, approval, host_id, host_name, address, port, login_user,
 		path, missing, lines_known, lines_added, lines_removed,
 		before_exists, before_size, before_version, before_mode, before_sealed IS NOT NULL,
-		after_size, after_version, after_mode, after_sealed IS NOT NULL
+		after_size, after_version, after_mode, after_sealed IS NOT NULL,
+		batch, batch_folder
 		FROM agent_changes`
+	ofBatch        = ` WHERE batch = ?`
 	newestFirst    = ` ORDER BY id DESC`
 	selectContents = `SELECT before_sealed, after_sealed FROM agent_changes WHERE id = ?`
 	markChange     = `UPDATE agent_changes SET undone_at = ? WHERE id = ?`
@@ -55,7 +57,7 @@ func (r repository) insert(ctx context.Context, change Change, sealed sealedCont
 		change.At.UnixMilli(), change.Tool, change.Approval, login.HostID, change.HostName, login.Address, login.Port,
 		login.User, change.Path, change.Missing, change.HasLines, change.LinesAdded, change.LinesRemoved,
 		before.Exists, before.Size, before.Mark, before.Mode, sealed.before,
-		after.Size, after.Mark, after.Mode, sealed.after)
+		after.Size, after.Mark, after.Mode, sealed.after, change.Batch.ID, change.Batch.Folder)
 	if err != nil {
 		return 0, fmt.Errorf("keep a change of an agent: %w", err)
 	}
@@ -66,12 +68,21 @@ func (r repository) insert(ctx context.Context, change Change, sealed sealedCont
 	return ID(id), nil
 }
 
-func (r repository) list(ctx context.Context) ([]Change, error) {
+func (r repository) list(ctx context.Context) ([]Change, error) { return r.query(ctx, newestFirst) }
+
+func (r repository) listBatch(ctx context.Context, batch BatchID) ([]Change, error) {
+	if batch == "" {
+		return nil, nil
+	}
+	return r.query(ctx, ofBatch+newestFirst, batch)
+}
+
+func (r repository) query(ctx context.Context, chosen string, values ...any) ([]Change, error) {
 	handle, err := r.database.Handle(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := handle.QueryContext(ctx, selectChanges+newestFirst)
+	rows, err := handle.QueryContext(ctx, selectChanges+chosen, values...)
 	if err != nil {
 		return nil, fmt.Errorf("list the changes of agents: %w", err)
 	}
@@ -101,7 +112,8 @@ func scanChange(row scanner) (Change, error) {
 		&login.Address, &login.Port, &login.User, &change.Path, &change.Missing,
 		&change.HasLines, &change.LinesAdded, &change.LinesRemoved,
 		&before.Exists, &before.Size, &before.Mark, &before.Mode, &change.keepsBefore,
-		&after.Size, &after.Mark, &after.Mode, &change.keepsAfter)
+		&after.Size, &after.Mark, &after.Mode, &change.keepsAfter,
+		&change.Batch.ID, &change.Batch.Folder)
 	if err != nil {
 		return Change{}, fmt.Errorf("read a change of an agent: %w", err)
 	}

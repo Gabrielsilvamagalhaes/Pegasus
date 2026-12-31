@@ -1,9 +1,11 @@
 package transfer
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"path"
+	"sync"
 )
 
 // checkRemote applies to what the agent sent and to where the server says that
@@ -34,16 +36,29 @@ func (s *SFTP) resolve(remotePath string) (string, error) {
 	return real, s.checkNoLinks(real)
 }
 
-// checkNoLinks is for servers that answer RealPath without following links.
+// checkNoLinks is for servers that answer RealPath without following links. The requests
+// go out together: a folder of many files would wait for a round trip each (issue #36).
 func (s *SFTP) checkNoLinks(real string) error {
+	parts := []string{}
 	for part := real; part != "/"; part = path.Dir(part) {
-		info, err := s.client.Lstat(part)
-		if err != nil {
-			return fmt.Errorf("%w: %w", ErrUnusable, err)
-		}
-		if info.Mode()&fs.ModeSymlink != 0 {
-			return fmt.Errorf("%w: %q: expected the path it leads to", ErrSymlink, part)
-		}
+		parts = append(parts, part)
+	}
+	failures := make([]error, len(parts))
+	var asking sync.WaitGroup
+	for index, part := range parts {
+		asking.Go(func() { failures[index] = s.checkNoLink(part) })
+	}
+	asking.Wait()
+	return cmp.Or(failures...)
+}
+
+func (s *SFTP) checkNoLink(part string) error {
+	info, err := s.client.Lstat(part)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrUnusable, err)
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%w: %q: expected the path it leads to", ErrSymlink, part)
 	}
 	return nil
 }

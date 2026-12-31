@@ -1,5 +1,6 @@
 import type {
   AgentChange,
+  BatchOutcome,
   ChangedSince,
   TurnDirection,
 } from '../../../types/agentchanges/agentChange'
@@ -22,6 +23,9 @@ export function agentChange(over: Partial<AgentChange> = {}): AgentChange {
     path: '/etc/nginx/nginx.conf',
     created: false,
     beforeSize: 100,
+    size: 101,
+    batch: '',
+    batchFolder: '',
     hasLines: true,
     added: 1,
     removed: 1,
@@ -40,6 +44,8 @@ export class FakeAgentChangesService implements AgentChangesService {
   error: Error | null = null
   listError: Error | null = null
   found: ChangedSince | null = null
+  /** Files of a folder that somebody changed after the agent. */
+  changedPaths: string[] = []
   comparison: FileComparison = fileComparison()
   readonly turns: [TurnDirection, number, string][] = []
   private readonly listeners = new Set<() => void>()
@@ -65,6 +71,20 @@ export class FakeAgentChangesService implements AgentChangesService {
       ),
     )
     return null
+  }
+
+  /** Leaves the files whose paths are in `changedPaths` as they are. */
+  async turnBatch(direction: TurnDirection, batch: string): Promise<BatchOutcome> {
+    if (this.error) throw this.error
+    const isTurned = (file: AgentChange) =>
+      file.batch === batch && file.canTurn && !this.changedPaths.includes(file.path)
+    const turned = this.changes.filter(isTurned).length
+    this.change(
+      this.changes.map((file) =>
+        isTurned(file) ? { ...file, undone: direction === 'undo' } : file,
+      ),
+    )
+    return { turned, changed: this.changedPaths, failed: [] }
   }
 
   async deleteAll(): Promise<void> {

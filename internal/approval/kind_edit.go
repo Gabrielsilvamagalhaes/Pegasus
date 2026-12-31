@@ -31,7 +31,7 @@ type EditSummary struct {
 func (s EditSummary) Text() string {
 	target := "existing"
 	if s.Creates {
-		target = "new"
+		target = createsIt
 	}
 	return strings.Join([]string{s.Path, strconv.FormatInt(s.Size, 10), target, s.AskedPath, s.HostName}, "\n")
 }

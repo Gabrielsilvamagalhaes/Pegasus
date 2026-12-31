@@ -34,9 +34,10 @@ type TransferRemotes interface {
 type transferGate struct {
 	sessions TransferSessions
 	remotes  TransferRemotes
-	local    transfer.Files
+	local    transfer.FolderFiles
 	approver Approver
 	history  TransferHistory
+	copies   *transfer.FolderCopies
 
 	limits transferTimes
 
@@ -56,14 +57,16 @@ type transferCall struct {
 // NewTransferGate returns the gate that asks the user about every transfer,
 // whatever the policy of the host; in auto mode, NewAutoModeApprover answers for them. It opens both ends first, so that what is
 // shown is what gets copied. What a transfer changes on a server goes to history before it
-// is done (issue #91). It belongs right before the approval gate.
+// is done (issue #91), and folders that are on their way are in copies, where the user can
+// stop them (issue #36). It belongs right before the approval gate.
 //
-//	gates := []mcp.Gate{mcp.NewTransferGate(agentSessions, remotes, local, approvals, history)}
+//	gates := []mcp.Gate{mcp.NewTransferGate(agentSessions, remotes, local, approvals, history, copies)}
 func NewTransferGate(
-	sessions TransferSessions, remotes TransferRemotes, local transfer.Files, approver Approver, history TransferHistory,
+	sessions TransferSessions, remotes TransferRemotes, local transfer.FolderFiles, approver Approver,
+	history TransferHistory, copies *transfer.FolderCopies,
 ) Gate {
 	return &transferGate{
-		sessions: sessions, remotes: remotes, local: local, approver: approver, history: history,
+		sessions: sessions, remotes: remotes, local: local, approver: approver, history: history, copies: copies,
 		limits: defaultTransferTimes, busy: map[session.ID]bool{},
 	}
 }
@@ -119,8 +122,10 @@ type transferAttempt struct {
 	edit    *EditFileInput
 	// change is what happens to a file of the server, nil for a download.
 	change *fileChange
-	found  session.AgentSession
-	stop   context.CancelCauseFunc
+	// batch is the copy of the folder that the file is in, if any.
+	batch changeBatch
+	found session.AgentSession
+	stop  context.CancelCauseFunc
 	// lost is closed when the session is not the one of the client anymore.
 	lost <-chan struct{}
 }
@@ -151,16 +156,27 @@ func (a *transferAttempt) run(ctx context.Context) (ToolOutput, error) {
 	}
 	defer func() { _ = remote.Close() }()
 	plan, err := a.open(ctx, remote)
+	if isOfFolder(a.request, err) {
+		opening.Reset(a.gate.limits.openFolder)
+		return a.runFolder(ctx, remote, opening)
+	}
 	if err != nil {
 		slog.Info("agent_transfer_refused", transferLogFields(a.call.Client, a.found.ID, a.request, err)...)
 		return nil, prepareFailure(ctx, a.request, err)
 	}
 	defer func() { _ = plan.Close() }()
 	opening.Stop()
+	return a.runFile(ctx, plan)
+}
+
+func (a *transferAttempt) runFile(ctx context.Context, plan *transfer.Plan) (ToolOutput, error) {
 	if err := transferEntryOf(ctx).describe(transferText(plan)); err != nil {
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
-	return a.ask(ctx, plan)
+	if refusal, err := a.ask(ctx, a.showChange(a.question(plan))); refusal != nil || err != nil {
+		return refusal, err
+	}
+	return a.copy(ctx, plan)
 }
 
 // open returns the plan with both versions of a file of the server read.
@@ -179,9 +195,10 @@ func (a *transferAttempt) open(ctx context.Context, remote transfer.Files) (plan
 	return plan, nil
 }
 
-func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOutput, error) {
+// ask returns nothing once the user approved and the entry in the audit says so.
+func (a *transferAttempt) ask(ctx context.Context, request approval.Request) (refusal ToolOutput, err error) {
 	asking := approvalGate{sessions: a.gate.sessions, approver: a.gate.approver}
-	decision, err := asking.askWhileOpen(ctx, a.showChange(a.question(plan)))
+	decision, err := asking.askWhileOpen(ctx, request)
 	if err != nil {
 		return nil, transferApprovalFailure(err)
 	}
@@ -195,7 +212,7 @@ func (a *transferAttempt) ask(ctx context.Context, plan *transfer.Plan) (ToolOut
 	if err := transferEntryOf(ctx).start(a.call.Decision()); err != nil {
 		return nil, &AgentError{Message: unrecordedTransferText}
 	}
-	return a.copy(ctx, plan)
+	return nil, nil
 }
 
 func (a *transferAttempt) question(plan *transfer.Plan) approval.Request {

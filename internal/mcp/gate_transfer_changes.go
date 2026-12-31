@@ -63,6 +63,17 @@ func (a *transferAttempt) look(ctx context.Context, plan *transfer.Plan) error {
 	return nil
 }
 
+// heavyBatchBytes is from where the new files of a folder are kept without their content:
+// they would push the earlier versions of other changes out of the history. Such a file can
+// still be removed by an undo, and not be brought back after it.
+const heavyBatchBytes = 64 << 20
+
+// changeBatch is the copy of a folder as the history knows it.
+type changeBatch struct {
+	agentchange.Batch
+	isHeavy bool
+}
+
 func versionOf(seen transfer.Snapshot) agentchange.Version {
 	switch {
 	case !seen.Exists:
@@ -141,9 +152,14 @@ func (a *transferAttempt) checkStillBefore(ctx context.Context, plan *transfer.P
 func (a *transferAttempt) begin(ctx context.Context, plan *transfer.Plan) (err error) {
 	writing, stop := context.WithTimeout(ctx, changeWriteLimit)
 	defer stop()
+	after := a.change.after
+	if a.batch.isHeavy && !a.change.before.Exists {
+		after.Content = nil
+	}
 	a.change.kept, err = a.gate.history.Changes.Begin(writing, agentchange.Attempt{
 		Tool: changeTool(plan.Direction), Approval: a.changeApproval(), Login: a.login(), HostName: a.found.HostName,
-		Path: plan.Destination.Path(), Before: a.change.before, After: a.change.after, Missing: a.change.missing,
+		Path: plan.Destination.Path(), Before: a.change.before, After: after, Missing: a.change.missing,
+		Batch: a.batch.Batch,
 	})
 	if err != nil {
 		slog.Error("agent_change_write_failed", "session_id", a.found.ID, "error", err.Error())

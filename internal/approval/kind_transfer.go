@@ -9,6 +9,9 @@ import (
 // about every time: no answer to it is kept (issue #24).
 const TransferKind Kind = "transfer"
 
+// createsIt is the word in a summary for a destination that does not exist yet.
+const createsIt = "new"
+
 // TransferSummary is what the user is shown of a transfer. No field may hold a
 // line break, except HostName, which comes last.
 //
@@ -30,7 +33,7 @@ type TransferSummary struct {
 //
 //	request.Text = summary.Text()
 func (s TransferSummary) Text() string {
-	destination := "new"
+	destination := createsIt
 	if s.Overwrites {
 		destination = "overwrite"
 	}

@@ -69,6 +69,12 @@ type AgentChange struct {
 	// CanTurn tells whether it can be undone, or redone when Undone is set.
 	CanTurn bool             `json:"canTurn"`
 	Reach   AgentChangeReach `json:"reach"`
+	// Batch names the copy of a folder that the file came with, and BatchFolder is where
+	// that is on the server. Both are empty for a file on its own.
+	Batch       agentchange.BatchID `json:"batch"`
+	BatchFolder string              `json:"batchFolder"`
+	// Size is what the agent left, in bytes.
+	Size int64 `json:"size"`
 }
 
 // AgentChangeOutcome is the answer of an undo or a redo. Changed is nil when it was done.
@@ -97,6 +103,9 @@ type agentHistory interface {
 	Login(ctx context.Context, id agentchange.ID) (agentchange.Login, error)
 	Undo(ctx context.Context, id agentchange.ID, through session.ID, seen files.Version) (agentchange.Outcome, error)
 	Redo(ctx context.Context, id agentchange.ID, through session.ID, seen files.Version) (agentchange.Outcome, error)
+	BatchLogin(ctx context.Context, batch agentchange.BatchID) (agentchange.Login, error)
+	UndoBatch(ctx context.Context, batch agentchange.BatchID, through session.ID) (agentchange.BatchOutcome, error)
+	RedoBatch(ctx context.Context, batch agentchange.BatchID, through session.ID) (agentchange.BatchOutcome, error)
 	DeleteAll(ctx context.Context) error
 	Expire(ctx context.Context) error
 }
@@ -197,6 +206,7 @@ func shownChange(change agentchange.Change) AgentChange {
 		Created: !change.Before.Exists, BeforeSize: change.Before.Size,
 		HasLines: change.HasLines, Added: change.LinesAdded, Removed: change.LinesRemoved,
 		Missing: change.Missing, CanTurn: change.CanTurn(),
+		Batch: change.Batch.ID, BatchFolder: change.Batch.Folder, Size: change.After.Size,
 	}
 }
 
@@ -264,7 +274,7 @@ func (a *AgentChangesService) turn(
 	}
 	through, isOpen := a.sessionOf(login)
 	if !isOpen {
-		return AgentChangeOutcome{}, &CodedError{Code: codeAgentChangeNotConnected, Detail: "no session of this login is open"}
+		return AgentChangeOutcome{}, noSessionOfLogin()
 	}
 	outcome, err := run(ctx, id, through, seen)
 	if err != nil {

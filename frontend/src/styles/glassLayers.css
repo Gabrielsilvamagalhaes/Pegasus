@@ -81,6 +81,7 @@
       .terminal-banner,
       .late-failure,
       .sudo-prompt,
+      .folder-copies > .copy,
       .block-copy,
       .cm-panels,
       .cm-tooltip,

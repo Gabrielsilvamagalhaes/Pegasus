@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,16 +32,24 @@ type FakeServer struct {
 	modes       map[string]fs.FileMode
 	writeErr    error
 	beforeWrite func()
+	// mutex is for the undo of a batch, which does several files at once.
+	mutex sync.Mutex
 }
 
 func (f *FakeServer) Look(_ context.Context, _ session.ID, path string) (files.Sight, error) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
+	return f.look(path), nil
+}
+
+func (f *FakeServer) look(path string) files.Sight {
 	content, exists := f.content[path]
 	if !exists {
-		return files.Sight{Version: files.NoFile}, nil
+		return files.Sight{Version: files.NoFile}
 	}
 	return files.Sight{
 		Exists: true, Version: files.VersionOf([]byte(content)), Size: int64(len(content)), Content: []byte(content),
-	}, nil
+	}
 }
 
 func (f *FakeServer) arrive(path string, expected files.Version) error {
@@ -51,13 +60,15 @@ func (f *FakeServer) arrive(path string, expected files.Version) error {
 	if f.writeErr != nil {
 		return f.writeErr
 	}
-	if now, _ := f.Look(context.Background(), "", path); now.Version != expected {
+	if now := f.look(path); now.Version != expected {
 		return files.ErrChanged
 	}
 	return nil
 }
 
 func (f *FakeServer) Save(_ context.Context, _ session.ID, path, text string, expected files.Version) (files.Version, error) {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
 	if err := f.arrive(path, expected); err != nil {
 		return "", err
 	}
@@ -66,6 +77,8 @@ func (f *FakeServer) Save(_ context.Context, _ session.ID, path, text string, ex
 }
 
 func (f *FakeServer) Recreate(_ context.Context, _ session.ID, path string, content []byte, mode fs.FileMode) error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
 	if err := f.arrive(path, files.NoFile); err != nil {
 		return files.ErrExists
 	}
@@ -74,6 +87,8 @@ func (f *FakeServer) Recreate(_ context.Context, _ session.ID, path string, cont
 }
 
 func (f *FakeServer) Remove(_ context.Context, _ session.ID, path string, expected files.Version) error {
+	f.mutex.Lock()
+	defer f.mutex.Unlock()
 	if err := f.arrive(path, expected); err != nil {
 		return err
 	}

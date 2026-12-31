@@ -86,7 +86,7 @@ const laterText = computed(() => {
       :can-deny="!answering || request.isApproved"
       :approved="request.isApproved"
       :may-vary="request.mayVary"
-      :compact="request.hasChanges"
+      :compact="request.hasChanges || !!view?.isLong"
       @approve="emit('approve')"
       @always="emit('always')"
       @deny="emit('deny', $event)"

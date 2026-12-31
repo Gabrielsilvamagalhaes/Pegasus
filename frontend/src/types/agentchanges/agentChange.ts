@@ -23,6 +23,12 @@ export interface AgentChange {
   created: boolean
   /** Of the file that was replaced, in bytes. */
   beforeSize: number
+  /** Of the file as the agent left it, in bytes. */
+  size: number
+  /** Names the copy of a folder that the file came with, or empty. */
+  batch: string
+  /** Where that folder is. */
+  batchFolder: string
   /** Whether `added` and `removed` were counted. */
   hasLines: boolean
   added: number
@@ -43,6 +49,16 @@ export interface ChangedSince {
   version: string
   /** What going on would do to the file. */
   effect: FileComparison
+}
+
+/** What became of the files of a folder. The others stay as they were. */
+export interface BatchOutcome {
+  /** How many files were undone, or redone. */
+  turned: number
+  /** The paths of those that somebody changed since. */
+  changed: string[]
+  /** The paths of those that could not be written. */
+  failed: string[]
 }
 
 /** The two ways to turn a change. */
