@@ -96,7 +96,7 @@ func (s *localSource) inspect(ctx context.Context) error {
 	}
 	// A second name could be the one of a key, which the path would not show.
 	if status, ok := info.Sys().(*syscall.Stat_t); ok && status.Nlink > 1 {
-		return fmt.Errorf("%w: %d hard links: expected a file with one name", ErrUnusable, status.Nlink)
+		return fmt.Errorf("%w: %w: %d hard links: expected one", ErrUnusable, ErrHardLinks, status.Nlink)
 	}
 	if err := checkSize(info.Size()); err != nil {
 		return err

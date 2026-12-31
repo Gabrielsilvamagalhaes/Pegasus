@@ -5,6 +5,7 @@ import {
   type AgentChangesBindings,
   createWailsAgentChangesService,
   type SentAgentChange,
+  type SentBatchOutcome,
   type SentOutcome,
 } from '../wailsAgentChangesService'
 import { agentChange } from './FakeAgentChangesService'
@@ -30,6 +31,16 @@ class FakeAgentChangesBindings implements AgentChangesBindings {
   async RedoAgentChange(id: number, seen: string): Promise<SentOutcome> {
     this.calls.push(['redo', id, seen])
     return this.outcome
+  }
+
+  async UndoAgentBatch(batch: string): Promise<SentBatchOutcome> {
+    this.calls.push(['undo folder', batch])
+    return { turned: 2, changed: null, failed: ['/srv/a'] }
+  }
+
+  async RedoAgentBatch(batch: string): Promise<SentBatchOutcome> {
+    this.calls.push(['redo folder', batch])
+    return { turned: 3, changed: null, failed: null }
   }
 
   async DeleteAgentChanges(): Promise<void> {
@@ -80,4 +91,18 @@ test('tells that the list changed until nobody listens', () => {
   stop()
   expect(count).toBe(1)
   expect(listeners.size).toBe(0)
+})
+
+test('undoes and redoes a folder', async () => {
+  const { bindings, changes } = service()
+  expect(await changes.turnBatch('undo', 'b1')).toEqual({
+    turned: 2,
+    changed: [],
+    failed: ['/srv/a'],
+  })
+  expect(await changes.turnBatch('redo', 'b1')).toMatchObject({ turned: 3, failed: [] })
+  expect(bindings.calls).toEqual([
+    ['undo folder', 'b1'],
+    ['redo folder', 'b1'],
+  ])
 })

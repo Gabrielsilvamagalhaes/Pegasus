@@ -7,6 +7,7 @@ import type {
 import type { CallFailure } from '../callFailure'
 import { readComparison, type SentComparison } from '../linediff/readComparison'
 import type { ApprovalService } from './approvalService'
+import { readFolderToCopy, type SentFolder } from './readFolderToCopy'
 
 /** A request as the backend sends it: ApprovalAsked in Go. */
 export type BackendApproval = Omit<ApprovalRequest, 'parts' | 'reason' | 'noAlways'> & {
@@ -24,6 +25,8 @@ type BackendRefusal = Pick<CallFailure, 'code' | 'detail'> & {
 export interface ApprovalBindings {
   ListApprovals(): PromiseLike<BackendApproval[] | null>
   ApprovalChanges(id: string): PromiseLike<SentComparison>
+  ApprovalFolder(id: string): PromiseLike<SentFolder>
+  ApprovalFolderFile(id: string, place: number): PromiseLike<SentComparison>
   ApproveOnce(id: string): PromiseLike<void>
   AlwaysAllow(id: string): PromiseLike<void>
   DenyRequest(id: string, message: string): PromiseLike<void>
@@ -80,6 +83,9 @@ export function createWailsApprovalService(
   return {
     listRequests: async () => ((await bindings.ListApprovals()) ?? []).map(toRequest),
     readChanges: async (id) => readComparison(await bindings.ApprovalChanges(id)),
+    readFolder: async (id) => readFolderToCopy(await bindings.ApprovalFolder(id)),
+    readFolderFile: async (id, place) =>
+      readComparison(await bindings.ApprovalFolderFile(id, place)),
     onAsked: (listener) => events.On('approval:asked', ({ data }) => listener(toRequest(data))),
     onSettled: (listener) => events.On('approval:settled', ({ data }) => listener(data.id)),
     approveOnce: async (id) => bindings.ApproveOnce(id),

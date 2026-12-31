@@ -12,7 +12,12 @@ import (
 func composeAgentChanges(deps *dependencies, database agentchange.Database, secrets vault.SecretStore, emit func(string, ...any) bool) {
 	browser := files.NewBrowser(sftpchannel.NewSessions(deps.registry))
 	deps.agentHistory = agentchange.NewHistory(database, secrets, browser)
-	deps.agentHistory.OnChanged(func() { emit(agentChangesChanged) })
+	news := newPacedNews(agentChangesPace, func() { emit(agentChangesChanged) })
+	deps.agentHistory.OnChanged(news.note)
 	deps.agentChanges = NewAgentChangesService(deps.agentHistory, deps.registry, deps.hosts)
-	deps.agentChanges.atEnd = browser.Close
+	deps.agentChanges.atEnd = func() {
+		news.close()
+		browser.Close()
+	}
+	deps.folderCopies = newAnnouncedFolderCopies(emit)
 }

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import type { ApprovalTimeout } from '../../../types/approval/approval'
 import type { SentComparison } from '../../linediff/readComparison'
+import type { SentFolder } from '../readFolderToCopy'
 import {
   type ApprovalBindings,
   type ApprovalEventPayloads,
@@ -22,6 +23,16 @@ class FakeApprovalBindings implements ApprovalBindings {
   async ApprovalChanges(): Promise<SentComparison> {
     const diff = { added: 0, removed: 0, hunks: null, skipped: 3, omitted: 0 }
     return { outcome: 'lines', beforeSize: 1, afterSize: 1, diff }
+  }
+
+  async ApprovalFolder(): Promise<SentFolder> {
+    const leftOut = [{ name: 'a', reason: 'eaten' }]
+    return { overwritten: null, created: null, newFolders: null, unchanged: null, leftOut }
+  }
+
+  async ApprovalFolderFile(id: string, place: number): Promise<SentComparison> {
+    this.answers.push(['file', id, String(place)])
+    return this.ApprovalChanges()
   }
 
   async ApproveOnce(id: string): Promise<void> {
@@ -154,4 +165,18 @@ test('reads and saves whether the desktop tells of a request', async () => {
   expect(await service.readNotices()).toBe(true)
   await service.saveNotices(false)
   expect(await service.readNotices()).toBe(false)
+})
+
+test('reads a folder without lists, and one of its files', async () => {
+  const bindings = new FakeApprovalBindings()
+  const service = createWailsApprovalService(bindings, new FakeApprovalEvents())
+  expect(await service.readFolder('r')).toEqual({
+    overwritten: [],
+    created: [],
+    newFolders: [],
+    unchanged: [],
+    leftOut: [{ name: 'a', reason: 'unreadable' }],
+  })
+  expect((await service.readFolderFile('r', 3)).diff.hunks).toEqual([])
+  expect(bindings.answers).toEqual([['file', 'r', '3']])
 })

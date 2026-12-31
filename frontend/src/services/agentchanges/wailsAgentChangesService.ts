@@ -1,6 +1,7 @@
 import type {
   AgentChange,
   AgentChangeReach,
+  BatchOutcome,
   ChangedSince,
   MissingVersion,
 } from '../../types/agentchanges/agentChange'
@@ -16,12 +17,21 @@ export interface SentOutcome {
   changed: (Omit<ChangedSince, 'effect'> & { effect: SentComparison }) | null
 }
 
+/** As the backend sends what became of a folder: a list without items may be null. */
+export interface SentBatchOutcome {
+  turned: number
+  changed: string[] | null
+  failed: string[] | null
+}
+
 /** The functions Wails generates for AgentChangesService in internal/app. */
 export interface AgentChangesBindings {
   ListAgentChanges(): PromiseLike<SentAgentChange[] | null>
   AgentChangeDifference(id: number): PromiseLike<SentComparison>
   UndoAgentChange(id: number, seen: string): PromiseLike<SentOutcome>
   RedoAgentChange(id: number, seen: string): PromiseLike<SentOutcome>
+  UndoAgentBatch(batch: string): PromiseLike<SentBatchOutcome>
+  RedoAgentBatch(batch: string): PromiseLike<SentBatchOutcome>
   DeleteAgentChanges(): PromiseLike<void>
 }
 
@@ -43,6 +53,10 @@ function readChange(sent: SentAgentChange): AgentChange {
   }
 }
 
+function readOutcome({ turned, changed, failed }: SentBatchOutcome): BatchOutcome {
+  return { turned, changed: changed ?? [], failed: failed ?? [] }
+}
+
 /**
  * Creates the AgentChangesService that talks to the Go backend.
  *
@@ -59,6 +73,10 @@ export function createWailsAgentChangesService(
       const call = direction === 'undo' ? bindings.UndoAgentChange : bindings.RedoAgentChange
       const { changed } = await call.call(bindings, id, seen)
       return changed && { ...changed, effect: readComparison(changed.effect) }
+    },
+    turnBatch: async (direction, batch) => {
+      const call = direction === 'undo' ? bindings.UndoAgentBatch : bindings.RedoAgentBatch
+      return readOutcome(await call.call(bindings, batch))
     },
     deleteAll: async () => bindings.DeleteAgentChanges(),
     onChanged: (listener) => events.On('agentchanges:changed', () => listener()),

@@ -40,6 +40,8 @@ type transferDesk struct {
 	arrived arrivals
 	// history keeps what the agent changes, for the user to undo.
 	history *agentchange.History
+	// copies are the folders on their way.
+	copies *transfer.FolderCopies
 	// local stands for the files of the user.
 	local string
 }
@@ -52,7 +54,7 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 	check(t, err)
 	desk := &transferDesk{
 		panicDesk: newPanicDesk(t, server), queue: approval.NewQueue(), journal: audit.NewRepository(database),
-		asked: make(chan approval.Pending, 9), arrived: make(arrivals, 1), local: local,
+		asked: make(chan approval.Pending, 9), copies: transfer.NewFolderCopies(), arrived: make(arrivals, 1), local: local,
 	}
 	desk.queue.OnAsked(func(pending approval.Pending) { desk.asked <- pending })
 	desk.queue.FollowControl(desk.agents)
@@ -68,7 +70,7 @@ func newTransferDesk(t *testing.T, server *Server) *transferDesk {
 			mcp.NewAuditGate(desk.journal, desk.registry, desk.agents), mcp.NewControlGate(desk.agents),
 			mcp.NewPolicyGate(desk.agents, desk.registry, desk.hosts),
 			mcp.NewTransferGate(desk.agents, transfer.NewSessionRemotes(desk.registry), disk, desk.queue,
-				mcp.TransferHistory{Changes: desk.history, Logins: desk.registry}),
+				mcp.TransferHistory{Changes: desk.history, Logins: desk.registry}, desk.copies),
 			mcp.NewApprovalGate(desk.agents, desk.queue),
 		},
 		Observers: []mcp.ClientObserver{desk.arrived},
@@ -206,13 +208,13 @@ func TestTransferRefusesBeforeAsking(t *testing.T) {
 	}{
 		{desk.upload(large, remoteHome+"/x"), mcp.UploadFileName, "too large"},
 		{desk.download(remoteHome+"/large", desk.local+"/x"), mcp.DownloadFileName, "too large"},
-		{desk.download(remoteHome, desk.local+"/x"), mcp.DownloadFileName, "only single files"},
-		{desk.download(remoteHome+"/to-directory", desk.local+"/x"), mcp.DownloadFileName, "only single files"},
+		{desk.download(remoteHome, desk.local+"/a.txt"), mcp.DownloadFileName, "the other path is a folder"},
+		{desk.download(remoteHome, desk.local+"/x"), mcp.DownloadFileName, "the folder is too large"},
 		{desk.download(remoteHome+"/pipe", desk.local+"/x"), mcp.DownloadFileName, "cannot be used"},
 		{desk.download(remoteHome+"/to-device", desk.local+"/x"), mcp.DownloadFileName, "cannot be used"},
 		{desk.download("/proc/version", desk.local+"/x"), mcp.DownloadFileName, "cannot be used"},
-		{desk.upload(source, remoteHome), mcp.UploadFileName, "only single files"},
-		{desk.upload(desk.local, remoteHome+"/x"), mcp.UploadFileName, "only single files"},
+		{desk.upload(source, remoteHome), mcp.UploadFileName, "the other path is a file"},
+		{desk.upload(desk.local, remoteHome+"/x"), mcp.UploadFileName, "the folder is too large"},
 		{desk.download(remoteHome+"/.bashrc", desk.local+"/.bashrc"), mcp.DownloadFileName, "off limits"},
 	}
 	for _, tc := range cases {

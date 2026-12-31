@@ -11,13 +11,13 @@ import (
 //	call.Tool == mcp.DownloadFileName
 const DownloadFileName ToolName = "download_file"
 
-// DownloadFileInput says which file comes from where.
+// DownloadFileInput says which file or folder comes from where.
 //
 //	mcp.DownloadFileInput{SessionID: id, RemotePath: "/var/log/app.log", LocalPath: "/home/u/app.log"}
 type DownloadFileInput struct {
 	SessionID  session.ID `json:"session_id" jsonschema:"a session_id from open_session or list_sessions"`
-	RemotePath string     `json:"remote_path" jsonschema:"absolute path of the file on the host"`
-	LocalPath  string     `json:"local_path" jsonschema:"absolute path to write on the computer of the user, file name included"`
+	RemotePath string     `json:"remote_path" jsonschema:"absolute path of the file or folder on the host"`
+	LocalPath  string     `json:"local_path" jsonschema:"absolute path to write on the computer of the user, name of the file or folder included"`
 }
 
 func (DownloadFileInput) toolInput() {}
@@ -30,7 +30,7 @@ func (DownloadFileInput) toolInput() {}
 func NewDownloadFileTool() Tool {
 	text := toolText{
 		name: DownloadFileName,
-		description: "Copies a file from the host of one of your sessions to the computer of the user. The file is " +
+		description: "Copies a file or a folder from the host of one of your sessions to the computer of the user. A file is " +
 			"never made executable." + transferLimits,
 		needsDecision: true,
 	}

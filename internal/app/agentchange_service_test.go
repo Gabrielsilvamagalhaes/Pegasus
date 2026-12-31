@@ -22,6 +22,8 @@ type FakeAgentHistory struct {
 	Changes []agentchange.Change
 	Outcome agentchange.Outcome
 	Err     error
+	// Batch is the answer of every undo and redo of a folder.
+	Batch agentchange.BatchOutcome
 
 	// Turned is what was undone and redone, and Expired hears of every Expire.
 	Turned  []string
@@ -52,6 +54,20 @@ func (f *FakeAgentHistory) Undo(_ context.Context, _ agentchange.ID, through ses
 
 func (f *FakeAgentHistory) Redo(_ context.Context, _ agentchange.ID, through session.ID, seen files.Version) (agentchange.Outcome, error) {
 	return f.turn("redo", through, seen)
+}
+
+func (f *FakeAgentHistory) BatchLogin(context.Context, agentchange.BatchID) (agentchange.Login, error) {
+	return deployLogin, nil
+}
+
+func (f *FakeAgentHistory) UndoBatch(_ context.Context, batch agentchange.BatchID, through session.ID) (agentchange.BatchOutcome, error) {
+	f.Turned = append(f.Turned, "undo "+string(batch)+" through "+string(through))
+	return f.Batch, f.Err
+}
+
+func (f *FakeAgentHistory) RedoBatch(_ context.Context, batch agentchange.BatchID, through session.ID) (agentchange.BatchOutcome, error) {
+	f.Turned = append(f.Turned, "redo "+string(batch)+" through "+string(through))
+	return f.Batch, f.Err
 }
 
 func (f *FakeAgentHistory) DeleteAll(context.Context) error {

@@ -91,5 +91,32 @@
     "unreadable": "The kept versions could not be opened: the keyring of this computer is locked, or its key is gone.",
     "not_kept": "This version of the file is not kept.",
     "unknown": "The agent changes failed: {detail}"
+  },
+  "folder": {
+    "count": "Folder, {count} file | Folder, {count} files",
+    "undoFolder": "Undo the folder",
+    "redoFolder": "Redo the folder",
+    "overwritten": "{count} file overwritten. | {count} files overwritten.",
+    "created": "{count} new. | {count} new.",
+    "undo": {
+      "both": "Undo puts back {replaced} file and removes {created} new. | Undo puts back {replaced} files and removes {created} new.",
+      "replaced": "Undo puts back {count} file. | Undo puts back {count} files.",
+      "created": "Undo removes {count} new file. | Undo removes {count} new files."
+    },
+    "undone": {
+      "replaced": "Earlier files put back: {count}.",
+      "created": "New files removed: {count}."
+    },
+    "emptyFolders": "Folders that are empty now stay.",
+    "stuck": {
+      "tooLarge": "{names} cannot be undone: its earlier version was too large to keep. | {names} cannot be undone: their earlier versions were too large to keep.",
+      "other": "{names} cannot be undone: its earlier version is not kept. | {names} cannot be undone: their earlier versions are not kept."
+    },
+    "changed": "{names} was left as it is, because somebody changed it after the agent. Open it to decide about it. | {names} were left as they are, because somebody changed them after the agent. Open each to decide about it.",
+    "failed": "{names} could not be written, and may still be as the agent left it. | {names} could not be written, and may still be as the agent left them.",
+    "moreNames": "{names} and {count} more",
+    "undoFile": "Undo this file",
+    "redoFile": "Redo this file",
+    "files": "Files of the folder"
   }
 }

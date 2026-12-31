@@ -20,7 +20,7 @@ const (
 	protectedFormat        = notTransferred + ": Pegasus does not let an agent use %s %q: hidden files, keys, credentials, " +
 		"its own data and system directories are off limits."
 	unusableFormat     = notTransferred + ": %s %q cannot be used: expected a regular file that exists, or a new one in an existing directory."
-	directoryFormat    = notTransferred + ": %s %q is a directory: only single files are supported."
+	directoryFormat    = notTransferred + ": %s %q is a directory, and the other path is a file: send the path of the file to write, name included."
 	symlinkFormat      = notTransferred + ": %s %q goes through a symbolic link: send the path it leads to."
 	changedFormat      = notTransferred + ": %s %q changed while Pegasus read it. Try again."
 	tooLargeFormat     = notTransferred + ": %s %q is too large: expected at most %d bytes."

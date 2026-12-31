@@ -1,5 +1,10 @@
 import type { InjectionKey } from 'vue'
-import type { AgentChange, ChangedSince, TurnDirection } from '../../types/agentchanges/agentChange'
+import type {
+  AgentChange,
+  BatchOutcome,
+  ChangedSince,
+  TurnDirection,
+} from '../../types/agentchanges/agentChange'
 import type { FileComparison } from '../../types/linediff/lineDiff'
 import type { Unsubscribe } from '../terminal/terminalService'
 
@@ -18,6 +23,8 @@ export interface AgentChangesService {
    * `seen` is the version that the user agreed to lose. It is empty at first.
    */
   turn(direction: TurnDirection, id: number, seen: string): Promise<ChangedSince | null>
+  /** Undoes or redoes each file of a copied folder that nobody changed since. */
+  turnBatch(direction: TurnDirection, batch: string): Promise<BatchOutcome>
   /** Forgets every change with its versions. The files on the servers stay. */
   deleteAll(): Promise<void>
   onChanged(listener: () => void): Unsubscribe

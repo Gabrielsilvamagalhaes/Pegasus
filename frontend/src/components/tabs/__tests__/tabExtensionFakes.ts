@@ -15,6 +15,11 @@ import { FakeCommandStatusService } from '../../../services/commandstatus/__test
 import { commandStatusServiceKey } from '../../../services/commandstatus/commandStatusService'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
+import {
+  FakeFolderCopyService,
+  folderCopy,
+} from '../../../services/foldercopy/__tests__/FakeFolderCopyService'
+import { folderCopyServiceKey } from '../../../services/foldercopy/folderCopyService'
 import { FakeReconnectService } from '../../../services/reconnect/__tests__/FakeReconnectService'
 import { reconnectServiceKey } from '../../../services/reconnect/reconnectService'
 import { FakeShareService } from '../../../services/share/__tests__/FakeShareService'
@@ -49,6 +54,9 @@ export function tabExtensionFakes(): Record<symbol, object> {
       { sessionId: 'agent-a-null', waiting: true },
     ]),
     [credentialServiceKey as symbol]: new FakeCredentialService(),
+    [folderCopyServiceKey as symbol]: new FakeFolderCopyService([
+      folderCopy({ sessionId: 'agent-a-null' }),
+    ]),
     [reconnectServiceKey as symbol]: new FakeReconnectService(),
     [shareServiceKey as symbol]: new FakeShareService(),
     [sudoServiceKey as symbol]: new FakeSudoService([

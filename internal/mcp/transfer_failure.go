@@ -46,7 +46,7 @@ func transferFailure(ctx context.Context, plan *transfer.Plan, read int64, err e
 
 // failureReason never quotes an error: it could name a path of the user.
 func failureReason(ctx context.Context, err error) string {
-	for _, known := range []error{errTransferTaken, errTransferCutOff, errTransferSlow} {
+	for _, known := range []error{errTransferTaken, errTransferCutOff, errTransferSlow, errFolderStopped} {
 		if errors.Is(context.Cause(ctx), known) {
 			return known.Error()
 		}
@@ -78,9 +78,9 @@ func transferLogFields(client ClientID, id session.ID, request transfer.Request,
 // transferErrorKind is the fixed text of the kind of err.
 func transferErrorKind(err error) string {
 	for _, kind := range []error{
-		transfer.ErrInvalidPath, transfer.ErrProtected, transfer.ErrSymlink, transfer.ErrDirectory,
+		transfer.ErrInvalidPath, transfer.ErrProtected, transfer.ErrSymlink, transfer.ErrDirectory, transfer.ErrNotDirectory,
 		transfer.ErrTooLarge, transfer.ErrCommit, transfer.ErrPartLeft, transfer.ErrChanged, transfer.ErrOwner,
-		transfer.ErrUnusable, errVersionNotKept, errTransferTaken, errTransferCutOff, errTransferSlow, context.Canceled,
+		transfer.ErrUnusable, errVersionNotKept, errTransferTaken, errTransferCutOff, errTransferSlow, errFolderStopped, context.Canceled,
 	} {
 		if errors.Is(err, kind) {
 			return kind.Error()

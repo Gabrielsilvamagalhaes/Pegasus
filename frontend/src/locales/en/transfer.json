@@ -22,5 +22,59 @@
     "host": "Edit on {host}",
     "change": "Change this file of the host:",
     "create": "Create this file on the host:"
+  },
+  "folder": {
+    "title": "{agent} wants to copy a folder",
+    "upload": {
+      "from": "Read this folder of your computer:",
+      "to": "Write it on the host:",
+      "overwrites": "{count} file is already there and will be overwritten. | {count} files are already there and will be overwritten.",
+      "stay": "Other files in the folder of the host stay."
+    },
+    "download": {
+      "from": "Read this folder of the host:",
+      "to": "Write it on your computer:",
+      "overwrites": "{count} file of your computer will be overwritten. This cannot be undone. | {count} files of your computer will be overwritten. This cannot be undone.",
+      "stay": "Other files in the folder of your computer stay."
+    },
+    "size": "{count} file, {size} | {count} files, {size}",
+    "new": "A new folder: nothing is overwritten.",
+    "nothing": "Nothing is overwritten.",
+    "loading": "Reading the files…",
+    "lists": {
+      "title": "Files of the folder",
+      "overwritten": "Overwritten",
+      "created": "New",
+      "unchanged": "Unchanged",
+      "leftOut": "Left out"
+    },
+    "sizes": "{before}, now {after}",
+    "noUndo": "Cannot be undone",
+    "hint": {
+      "overwritten": {
+        "upload": "Open a file to see its changed lines.",
+        "download": "What changes in them is not known: they are read once you approve."
+      },
+      "created": {
+        "upload": "These files are not on the host yet.",
+        "download": "These files are not on your computer yet."
+      },
+      "unchanged": {
+        "upload": "The host has the same files already, so they are not copied.",
+        "download": "Your computer has the same files already, so they are not copied."
+      },
+      "leftOut": "These are not copied, and the agent is told which ones and why."
+    },
+    "newFolders": "The folder {names} is created. | The folders {names} are created.",
+    "moreFolders": "{names} and {count} more",
+    "unread": "Scroll to the end of the overwritten files to approve it."
+  },
+  "leftOut": {
+    "off_limits": "Hidden files and keys of your computer are off limits to an agent",
+    "link": "A link, and Pegasus follows none",
+    "special": "Not a common file",
+    "hard_links": "The file has another name elsewhere, which Pegasus cannot check",
+    "unreadable": "It cannot be read",
+    "name": "Its name has characters that cannot be shown"
   }
 }

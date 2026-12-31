@@ -16,6 +16,7 @@ import * as databaseBindings from '../../bindings/github.com/Gabrielsilvamagalha
 import * as dictationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/dictationservice'
 import * as dockerBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/dockerservice'
 import * as filesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/filesservice'
+import * as folderCopyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/foldercopyservice'
 import * as forwardBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/forwardservice'
 import * as hostIconBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hosticonservice'
 import * as hostImportBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostimportservice'
@@ -80,6 +81,8 @@ import { fileIconSetKey } from './files/icons/fileIconSet'
 import { createLocalFileIconStorage, fileIconStorageKey } from './files/icons/fileIconStorage'
 import { loadMaterialIcons } from './files/icons/loadMaterialIcons'
 import { createWailsFilesService } from './files/wailsFilesService'
+import { folderCopyServiceKey } from './foldercopy/folderCopyService'
+import { createWailsFolderCopyService } from './foldercopy/wailsFolderCopyService'
 import { createLocalFontStorage, fontStorageKey } from './fonts/fontStorage'
 import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
@@ -166,6 +169,7 @@ export function provideServices(app: App): void {
   app.provide(fontStorageKey, createLocalFontStorage(window.localStorage))
   app.provide(themeStorageKey, createLocalThemeStorage(window.localStorage))
   app.provide(editorShareStorageKey, createLocalEditorShareStorage(window.localStorage))
+  app.provide(folderCopyServiceKey, createWailsFolderCopyService(folderCopyBindings, Events))
   app.provide(forwardServiceKey, createWailsForwardService(forwardBindings, Events))
   app.provide(terminalClipboardKey, createWailsTerminalClipboard(Clipboard))
   app.provide(fontSizeStorageKey, createLocalFontSizeStorage(window.localStorage))

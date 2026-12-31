@@ -1,0 +1,27 @@
+{
+  "upload": {
+    "copying": "Uploading a folder to {host}: {done} of {files} files",
+    "copied": "Uploaded {files} file to {host} | Uploaded {files} files to {host}",
+    "ended": "Upload stopped: {done} of {files} files are on {host}",
+    "changed": "{name} changed on the host after you saw it, so it was not replaced."
+  },
+  "download": {
+    "copying": "Downloading a folder from {host}: {done} of {files} files",
+    "copied": "Downloaded {files} file from {host} | Downloaded {files} files from {host}",
+    "ended": "Download stopped: {done} of {files} files are on your computer",
+    "changed": "{name} changed on your computer after you saw it, so it was not replaced."
+  },
+  "now": "{doneSize} of {size}. Now: {name}",
+  "place": "{size} in {folder}.",
+  "leftOut": "{count} file was left out. | {count} files were left out.",
+  "whole": "No file is half written, and the agent is told.",
+  "rest": "{count} file was not copied. | {count} files were not copied.",
+  "cutOff": "The connection or the access of the agent ended.",
+  "cutOffUnsure": "The connection ended. Pegasus cannot tell if {name} is in place.",
+  "unsure": "Pegasus cannot tell if {name} is in place.",
+  "failed": "{name} could not be copied.",
+  "progress": "Progress of the copy",
+  "stop": "Stop",
+  "close": "Close",
+  "changes": "See what changed"
+}

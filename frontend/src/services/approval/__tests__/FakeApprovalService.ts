@@ -1,5 +1,6 @@
 import type { ApprovalId, ApprovalRequest, ApprovalTimeout } from '../../../types/approval/approval'
 import type { FileComparison } from '../../../types/linediff/lineDiff'
+import type { FolderToCopy } from '../../../types/transfer/folder'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { ApprovalService } from '../approvalService'
 
@@ -34,6 +35,8 @@ export class FakeApprovalService implements ApprovalService {
   hasNotices = true
   /** What every request does to a file, or null to fail with `error`. */
   changes: FileComparison | null = null
+  /** What every request does to a folder, or null to fail with `error`. */
+  folder: FolderToCopy | null = null
   readonly answers: FakeAnswer[] = []
   private readonly askedListeners = new Set<(request: ApprovalRequest) => void>()
   private readonly settledListeners = new Set<(id: ApprovalId) => void>()
@@ -52,6 +55,15 @@ export class FakeApprovalService implements ApprovalService {
   async readChanges(): Promise<FileComparison> {
     if (!this.changes) throw this.error ?? new Error('no changes')
     return this.changes
+  }
+
+  async readFolder(): Promise<FolderToCopy> {
+    if (!this.folder) throw this.error ?? new Error('no folder')
+    return this.folder
+  }
+
+  async readFolderFile(): Promise<FileComparison> {
+    return this.readChanges()
   }
 
   onAsked(listener: (request: ApprovalRequest) => void): Unsubscribe {

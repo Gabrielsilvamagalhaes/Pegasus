@@ -139,6 +139,8 @@ type Attempt struct {
 	Before, After Version
 	// Missing is why Before has no content.
 	Missing Missing
+	// Batch is the copy of a folder that this file came with, or the zero Batch.
+	Batch Batch
 }
 
 // Change is what an agent did to a file, without the contents.

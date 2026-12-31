@@ -1,0 +1,45 @@
+/* Of a file and of a folder that an agent changed. */
+article {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+header {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  align-items: center;
+  padding: 12px 16px 8px;
+}
+
+.titles {
+  flex: 1;
+  min-width: 0;
+}
+
+h2 {
+  font: 600 14px / 1.5 var(--font-terminal);
+  overflow-wrap: anywhere;
+}
+
+header button {
+  flex: none;
+}
+
+header p,
+.status {
+  color: var(--text-muted);
+}
+
+.status {
+  flex: none;
+  padding: 0 16px 12px;
+}
+
+.difference {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--surface-selected);
+}

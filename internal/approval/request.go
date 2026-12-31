@@ -76,11 +76,14 @@ type Request struct {
 	// Changes is what the request does to a file, or nil. Only the user may see it: it
 	// quotes the file, so it belongs in no log. The cooldowns do not look at it.
 	Changes *linediff.Comparison
+	// Folder is what the request does to the files of a folder, or nil. What holds for
+	// Changes holds for it.
+	Folder *FolderContents
 }
 
 // identity is what two requests have in common that are the same one to the cooldowns.
 func (r Request) identity() Request {
-	r.Changes, r.IsApproved = nil, false
+	r.Changes, r.Folder, r.IsApproved = nil, nil, false
 	return r
 }
 

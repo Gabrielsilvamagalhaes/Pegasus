@@ -66,6 +66,10 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   changes** tab, in the Activity menu, lists the files that agents uploaded or edited in the last 7 days,
   and you can undo each one, or redo it. Only you can. What a command changed is not covered. Earlier
   versions of up to 2 MB stay on this computer, encrypted with a key from the system keyring.
+- `upload_file` and `download_file` also copy a whole folder, of up to 500 MB and 2,000 files. You are asked
+  once, with a list of the files that are overwritten, new, the same already or left out. Hidden files and keys
+  of your computer and every link are left out, and nothing on the other side is deleted. You see how far the
+  copy is, can stop it, and can undo an uploaded folder as one.
 - When `sudo` asks for a password, Pegasus types the saved one for a plain `sudo` command you
   approved or that runs in auto mode, or you type it in the terminal. The agent does not get it.
 - You and the agent work in the same SSH session: on a host where you have a tab open, it works in that

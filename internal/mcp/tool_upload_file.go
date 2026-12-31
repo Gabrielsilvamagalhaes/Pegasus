@@ -18,17 +18,19 @@ const (
 	// notTransferred starts every text about a transfer of which nothing left
 	// its source.
 	notTransferred = "No file was transferred"
-	transferLimits = " Single regular files of at most 100 MB only, the user approves each one unless the host is in auto mode, and hidden " +
-		"files, keys, credentials and paths with symbolic links on this computer are off limits."
+	transferLimits = " The path can also be a folder: then the folder at the other path gets everything in it, is created when it " +
+		"does not exist in a folder that does, and keeps what else it has. At most 100 MB a file, and 500 MB and 2000 files a " +
+		"folder. The user approves each call unless the host is in auto mode. Hidden files, keys, credentials and symbolic " +
+		"links on this computer are off limits: in a folder they are left out, and the answer names them."
 )
 
-// UploadFileInput says which file goes where.
+// UploadFileInput says which file or folder goes where.
 //
 //	mcp.UploadFileInput{SessionID: id, LocalPath: "/home/u/a.txt", RemotePath: "/tmp/a.txt"}
 type UploadFileInput struct {
 	SessionID  session.ID `json:"session_id" jsonschema:"a session_id from open_session or list_sessions"`
-	LocalPath  string     `json:"local_path" jsonschema:"absolute path of the file on the computer of the user"`
-	RemotePath string     `json:"remote_path" jsonschema:"absolute path to write on the host, file name included"`
+	LocalPath  string     `json:"local_path" jsonschema:"absolute path of the file or folder on the computer of the user"`
+	RemotePath string     `json:"remote_path" jsonschema:"absolute path to write on the host, name of the file or folder included"`
 }
 
 func (UploadFileInput) toolInput() {}
@@ -40,6 +42,18 @@ type TransferOutput struct {
 	Status CommandStatus `json:"status" jsonschema:"completed, denied, approval_timed_out, user_in_control or handed_back"`
 	Bytes  int64         `json:"bytes" jsonschema:"how many bytes were transferred"`
 	Notice string        `json:"notice,omitempty" jsonschema:"what to know or do about this result"`
+	// The rest is for folders (issue #36).
+	Files     int           `json:"files,omitempty" jsonschema:"of a folder: how many files were copied"`
+	Unchanged int           `json:"unchanged,omitempty" jsonschema:"of a folder: how many files were not copied, as the host has the same already"`
+	LeftOut   []LeftOutFile `json:"left_out,omitempty" jsonschema:"of a folder: what was not copied"`
+}
+
+// LeftOutFile is something in a folder that was not copied.
+//
+//	mcp.LeftOutFile{Name: ".env", Reason: "off limits"}
+type LeftOutFile struct {
+	Name   string `json:"name" jsonschema:"path in the folder"`
+	Reason string `json:"reason" jsonschema:"why it was left out"`
 }
 
 func (TransferOutput) toolOutput() {}
@@ -51,7 +65,7 @@ func (TransferOutput) toolOutput() {}
 func NewUploadFileTool() Tool {
 	text := toolText{
 		name:          UploadFileName,
-		description:   "Copies a file from the computer of the user to the host of one of your sessions." + transferLimits,
+		description:   "Copies a file or a folder from the computer of the user to the host of one of your sessions." + transferLimits,
 		needsDecision: true,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input UploadFileInput) (TransferOutput, error) {
@@ -68,12 +82,17 @@ type plannedTransfer struct {
 	plan    *transfer.Plan
 	// settle hears how Run ended.
 	settle func(failure error)
+	// folder takes the place of plan and settle for a folder.
+	folder *folderAttempt
 }
 
 func runPlanned(ctx context.Context, client ClientID, input ToolInput) (TransferOutput, error) {
 	planned, isPlanned := ctx.Value(plannedKey{}).(plannedTransfer)
 	if !isPlanned || planned.input != input {
 		return TransferOutput{}, fmt.Errorf("invalid transfer %T: expected the one the transfer gate prepared", input)
+	}
+	if planned.folder != nil {
+		return planned.folder.copyAll(ctx, client)
 	}
 	read, err := planned.plan.Run(ctx)
 	planned.settle(err)

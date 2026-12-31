@@ -34,8 +34,16 @@ type FakeFiles struct {
 	// The first read is number 1 and takes the whole content.
 	OnRead func(number int)
 
+	// Refuses are the errors of Allows, by path.
+	Refuses map[string]error
+	// Names are listed in every folder besides the files that are there.
+	Names []string
+	// FolderErr and CreateFolderErr fail the calls of the same name.
+	FolderErr, CreateFolderErr error
+
 	mutex   sync.Mutex
 	content map[string]string
+	created map[string]bool
 }
 
 // NewFakeFiles returns a side that holds content, by path.
@@ -74,7 +82,7 @@ func (f *FakeFiles) Source(_ context.Context, path string) (transfer.Source, err
 	}
 	content, exists := f.Content(path)
 	if !exists {
-		return nil, transfer.ErrUnusable
+		return nil, f.refuseFolder(path)
 	}
 	reader := io.Reader(bytes.NewBufferString(content + f.Grows))
 	return &fakeSource{files: f, content: content, reader: reader, path: f.real(path), size: int64(len(content))}, nil
