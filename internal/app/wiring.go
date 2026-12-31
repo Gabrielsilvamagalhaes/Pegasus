@@ -52,8 +52,12 @@ type dependencies struct {
 	databases       *DatabaseService
 	databaseDialogs databaseDialogs
 	hostTrials      *session.HostTrials
-	agentSessions   *session.AgentSessions
-	approvals       *approval.Queue
+	keyMaker        *session.KeyMaker
+	// userAgent is the ssh-agent of the user, and signing what it still has to sign.
+	userAgent     *ssh.UserAgent
+	signing       *signingNotice
+	agentSessions *session.AgentSessions
+	approvals     *approval.Queue
 	// approvalTimeout and approvalNotices belong to approvals.
 	approvalTimeout *approval.TimeoutSetting
 	approvalNotices *approvalNotices
@@ -158,15 +162,23 @@ func composeCredentials(
 	composeAgentChanges(deps, database, keyring, emit)
 	deps.prompts = newCredentialPrompts(emit)
 	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
-	files := session.NewDiskKeyFiles()
-	keys := session.NewHostKeys(deps.hosts, files, deps.hostSecrets, deps.prompts, passwords)
-	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, files, deps.hostSecrets)
+	sources := composeKeySources(deps, emit)
+	keys := session.NewHostKeys(deps.hosts, sources.Files, sources.Held, deps.hostSecrets, deps.prompts, passwords)
+	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, sources, deps.hostSecrets)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
 	deps.databases = composeDatabases(database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, deps.databaseDialogs, emit)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 	announceControl(deps.agentSessions, emit)
 	announceWaitingCommands(deps.agentSessions, deps.notifier, emit)
+}
+
+// composeKeySources builds where the keys of hosts come from (issue #34).
+func composeKeySources(deps *dependencies, emit func(string, ...any) bool) session.KeySources {
+	deps.signing = newSigningNotice(func(waiting bool) { emit(signingChanged, SigningChanged{Waiting: waiting}) })
+	deps.userAgent = ssh.NewUserAgent(&net.Dialer{}, os.Getenv("SSH_AUTH_SOCK"), deps.signing)
+	deps.keyMaker = session.NewKeyMaker(session.NewDiskKeyFolder(openSSHFolder()), deps.hostSecrets)
+	return session.KeySources{Files: session.NewDiskKeyFiles(), Held: deps.userAgent, Made: deps.keyMaker}
 }
 
 // composeAgentBridge builds what stands between an agent and the sessions. The
@@ -199,23 +211,27 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
-		application.NewService(NewKeyAuthService(deps.hosts, session.NewDiskKeyFiles(), deps.keyDialog)), application.NewService(NewHostTrialService(deps.hostTrials)),
+		application.NewService(NewKeyAuthService(hostsWithNewKeys{deps.hosts, deps.keyMaker}, session.NewDiskKeyFiles(), deps.keyDialog)), application.NewService(NewHostTrialService(deps.hostTrials)),
 		application.NewService(NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices)),
-		application.NewService(NewControlService(deps.agentSessions)),
-		application.NewService(composeAgentClients(deps)),
+		application.NewService(NewControlService(deps.agentSessions)), application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
-		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})), application.NewService(deps.notifier),
+		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})),
+		application.NewService(composeSSHKeyService(deps)), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.notifier),
 	}
 }
 
 func composeTerminalService(deps dependencies) *TerminalService {
 	return NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry).
 		withSavedHosts(deps.hostSessions).withPrivacy(deps.agentSessions)
+}
+
+func composeSSHKeyService(deps dependencies) *SSHKeyService {
+	return NewSSHKeyService(deps.keyMaker, session.NewKeyInstalls(deps.hosts, deps.hostTrials))
 }
 
 func composeBridgeService(deps dependencies) *AgentBridgeService {
@@ -236,11 +252,6 @@ func registerEvents() {
 	application.RegisterEvent[session.ClosedByAgent]("session:closed-by-agent")
 	application.RegisterEvent[CloseRequested]("window:close-requested")
 	application.RegisterEvent[forward.Status]("forward:changed")
-	application.RegisterEvent[HostKeyQuestion]("hostkey:asked")
-	application.RegisterEvent[HostKeyQuestionSettled]("hostkey:settled")
-	application.RegisterEvent[CredentialAsked]("credentials:asked")
-	application.RegisterEvent[CredentialSettled]("credentials:settled")
-	application.RegisterEvent[CredentialNotSaved]("credentials:not-saved")
 	application.RegisterEvent[ApprovalAsked]("approval:asked")
 	application.RegisterEvent[ApprovalSettled]("approval:settled")
 	application.RegisterEvent[session.ControlState]("session:control-changed")
@@ -249,7 +260,18 @@ func registerEvents() {
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
 	application.RegisterEvent[string](chatFilesDropped)
+	registerLoginEvents()
 	registerNews()
+}
+
+// registerLoginEvents declares what a connection may need of the user.
+func registerLoginEvents() {
+	application.RegisterEvent[HostKeyQuestion]("hostkey:asked")
+	application.RegisterEvent[HostKeyQuestionSettled]("hostkey:settled")
+	application.RegisterEvent[CredentialAsked]("credentials:asked")
+	application.RegisterEvent[CredentialSettled]("credentials:settled")
+	application.RegisterEvent[CredentialNotSaved]("credentials:not-saved")
+	application.RegisterEvent[SigningChanged](signingChanged)
 }
 
 // registerNews declares the events that carry nothing: something is to be read again.

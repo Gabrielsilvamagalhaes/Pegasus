@@ -138,6 +138,6 @@ func (k PrivateKey) MarshalText() ([]byte, error) { return []byte(redactedSecret
 // ParsePrivateKey.
 //
 //nolint:unparam // the signature belongs to Credential
-func (k PrivateKey) authMethods() ([]gossh.AuthMethod, error) {
+func (k PrivateKey) authMethods(handshakeDeadline) ([]gossh.AuthMethod, error) {
 	return []gossh.AuthMethod{gossh.PublicKeys(k.signer)}, nil
 }

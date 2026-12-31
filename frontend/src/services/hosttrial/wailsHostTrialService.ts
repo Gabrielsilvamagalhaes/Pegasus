@@ -1,4 +1,5 @@
 import type { HostCandidate } from '../../types/hosttrial/hostTrial'
+import type { BoundAuthentication } from '../keyauth/boundAuthentication'
 import type { HostTrialService } from './hostTrialService'
 
 /** A call that Wails can stop. */
@@ -9,9 +10,7 @@ interface CancellableTrial extends PromiseLike<void> {
 /** A candidate as Go reads it, where a host that was not saved has an empty ID. */
 export type SentHostCandidate = Omit<HostCandidate, 'id' | 'authentication'> & {
   id: string
-  // The method is a plain string here: the generated function takes a TS enum,
-  // which a string literal type would not match.
-  authentication: { method: string; keyPath: string }
+  authentication: BoundAuthentication
 }
 
 /** The functions of HostTrialService in internal/app. */

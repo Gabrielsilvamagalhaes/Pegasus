@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
 import type { Host } from '../../../types/hosts/host'
+import { passwordAuthentication } from '../../../types/keyauth/authentication'
 import type {
   HostFormSectionContext,
   HostLoginPart,
@@ -40,7 +41,9 @@ class FakeHostForm implements HostFormSectionContext {
 }
 
 test('shows the saved value and writes only a change', async () => {
-  const service = new FakeKeyAuthService([['h1', { method: 'key', keyPath: '/keys/id' }]])
+  const service = new FakeKeyAuthService([
+    ['h1', { ...passwordAuthentication, method: 'key', keyPath: '/keys/id' }],
+  ])
   const form = new FakeHostForm()
   const fields = useHostAuthentication(service, form, 'h1')
   await flushPromises()
@@ -49,7 +52,7 @@ test('shows the saved value and writes only a change', async () => {
   expect(service.writes).toEqual([])
   fields.method.value = 'password'
   await form.save()
-  expect(service.writes).toEqual([{ id: 'h1', method: 'password', keyPath: '' }])
+  expect(service.writes).toEqual([{ id: 'h1', ...passwordAuthentication }])
 })
 
 test('saves the key path of a new host', async () => {
@@ -58,10 +61,32 @@ test('saves the key path of a new host', async () => {
   const fields = useHostAuthentication(service, form, null)
   fields.method.value = 'key'
   fields.keyPath.value = ' ~/.ssh/id '
-  const authentication = { method: 'key', keyPath: '~/.ssh/id' }
+  const authentication = { ...passwordAuthentication, method: 'key', keyPath: '~/.ssh/id' }
   expect(form.login.map((part) => part())).toEqual([{ authentication }])
   await form.save()
   expect(service.writes).toEqual([{ id: 'h1', ...authentication }])
+})
+
+test('saves a chosen key of ssh-agent, and shows it again', async () => {
+  const service = new FakeKeyAuthService([
+    ['h1', { ...passwordAuthentication, method: 'key', keyPath: '/keys/id' }],
+  ])
+  const form = new FakeHostForm()
+  const fields = useHostAuthentication(service, form, 'h1')
+  await flushPromises()
+  fields.method.value = 'ssh-agent'
+  await form.save()
+  fields.heldKey.value = { fingerprint: 'SHA256:a', name: 'ana@laptop' }
+  await form.save()
+  const held = { ...passwordAuthentication, method: 'ssh-agent' }
+  const chosen = { ...held, agentKey: 'SHA256:a', agentKeyName: 'ana@laptop' }
+  expect(service.writes).toEqual([
+    { id: 'h1', ...held },
+    { id: 'h1', ...chosen },
+  ])
+  const again = useHostAuthentication(service, new FakeHostForm(), 'h1')
+  await flushPromises()
+  expect(again.heldKey.value).toEqual({ fingerprint: 'SHA256:a', name: 'ana@laptop' })
 })
 
 test('leaves the value alone when it could not be read', async () => {

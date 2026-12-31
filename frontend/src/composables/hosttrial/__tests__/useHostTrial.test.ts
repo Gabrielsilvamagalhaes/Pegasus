@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { effectScope } from 'vue'
 import { FakeHostTrialService } from '../../../services/hosttrial/__tests__/FakeHostTrialService'
 import type { HostCandidate } from '../../../types/hosttrial/hostTrial'
+import { passwordAuthentication } from '../../../types/keyauth/authentication'
 import { type HostTrial, useHostTrial } from '../useHostTrial'
 
 const candidate: HostCandidate = {
@@ -9,7 +10,7 @@ const candidate: HostCandidate = {
   address: '203.0.113.7',
   port: 22,
   user: 'deploy',
-  authentication: { method: 'password', keyPath: '' },
+  authentication: passwordAuthentication,
   password: 'typed',
 }
 

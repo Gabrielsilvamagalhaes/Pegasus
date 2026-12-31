@@ -10,6 +10,7 @@ import { hostServiceKey } from '../../../services/hosts/hostService'
 import { FakeHostTrialService } from '../../../services/hosttrial/__tests__/FakeHostTrialService'
 import { hostTrialServiceKey } from '../../../services/hosttrial/hostTrialService'
 import type { Host } from '../../../types/hosts/host'
+import { passwordAuthentication } from '../../../types/keyauth/authentication'
 import HostEditor from '../HostEditor.vue'
 import { hostFormSections } from '../hostFormSections'
 import { hostSettingsSections } from '../hostSettingsSections'
@@ -100,7 +101,7 @@ test('tests the connection as typed, before anything is saved', async () => {
   await wrapper.get('input[name="saved-password"]').setValue('typed')
   await wrapper.get('button[name="test-connection"]').trigger('click')
   await flushPromises()
-  const authentication = { method: 'password', keyPath: '' }
+  const authentication = passwordAuthentication
   expect(trials.tried).toEqual([
     {
       id: null,

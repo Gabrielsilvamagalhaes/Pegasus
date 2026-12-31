@@ -245,6 +245,8 @@ func terminalFailureCode(err error) ErrorCode {
 		return codeInvalidTarget
 	case errors.Is(err, ssh.ErrUnreachable):
 		return codeUnreachable
+	case errors.Is(err, ssh.ErrNotSigned):
+		return codeHeldKeyUnsigned
 	case errors.Is(err, ssh.ErrAuthRejected):
 		return codeAuthRejected
 	case errors.Is(err, ssh.ErrHostKeyRejected):

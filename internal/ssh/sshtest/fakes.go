@@ -48,7 +48,7 @@ type FakeSSHDialer struct {
 //	connection, err := dialer.Dial(ctx, target, credential)
 func (f *FakeSSHDialer) Dial(_ context.Context, _ ssh.Target, credential ssh.Credential) (ssh.Connection, error) {
 	f.Credentials = append(f.Credentials, credential)
-	if attempt := len(f.Credentials); attempt <= len(f.Failures) {
+	if attempt := len(f.Credentials); attempt <= len(f.Failures) && f.Failures[attempt-1] != nil {
 		return nil, f.Failures[attempt-1]
 	}
 	return f.Connection, nil
@@ -66,6 +66,8 @@ type FakeConnection struct {
 	DialErr error
 	// ExecOutput is what every Exec prints.
 	ExecOutput string
+	// Commands are the ones of Exec, in order.
+	Commands []string
 	// ProgramShell is what OpenProgram returns, which fails without it.
 	ProgramShell *FakeShell
 	// Programs are the commands of OpenProgram, in order.

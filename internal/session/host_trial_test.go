@@ -15,13 +15,15 @@ import (
 type trialRun struct {
 	dialer  sshtest.FakeSSHDialer
 	files   FakeKeyFiles
+	held    FakeUserAgent
 	secrets FakeHostSecrets
 }
 
 func (r *trialRun) try(t *testing.T, candidate session.HostCandidate) error {
 	t.Helper()
 	r.dialer.Connection = &sshtest.FakeConnection{}
-	return session.NewHostTrials(&r.dialer, FakeSavedHosts{}, &r.files, &r.secrets).Try(t.Context(), candidate)
+	sources := session.KeySources{Files: &r.files, Held: r.held, Made: session.NewKeyMaker(&FakeKeyFolder{}, &r.secrets)}
+	return session.NewHostTrials(&r.dialer, FakeSavedHosts{}, sources, &r.secrets).Try(t.Context(), candidate)
 }
 
 // savedCandidate is the host of FakeSavedHosts as its form shows it.

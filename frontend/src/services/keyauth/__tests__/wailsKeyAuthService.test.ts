@@ -1,18 +1,16 @@
 import { expect, test } from 'vitest'
-import type { KeyFacts } from '../../../types/keyauth/authentication'
+import { type KeyFacts, passwordAuthentication } from '../../../types/keyauth/authentication'
+import type { BoundAuthentication } from '../boundAuthentication'
 import { createWailsKeyAuthService, type KeyAuthBindings } from '../wailsKeyAuthService'
 
 class FakeKeyAuthBindings implements KeyAuthBindings {
-  readonly saved: Record<string, { method: string; keyPath: string }> = {}
+  readonly saved: Record<string, BoundAuthentication> = {}
 
-  async HostAuthentication(id: string): Promise<{ method: string; keyPath: string }> {
-    return this.saved[id] ?? { method: 'password', keyPath: '' }
+  async HostAuthentication(id: string): Promise<BoundAuthentication> {
+    return this.saved[id] ?? passwordAuthentication
   }
 
-  async SetHostAuthentication(
-    id: string,
-    authentication: { method: string; keyPath: string },
-  ): Promise<void> {
+  async SetHostAuthentication(id: string, authentication: BoundAuthentication): Promise<void> {
     this.saved[id] = authentication
   }
 
@@ -28,10 +26,15 @@ class FakeKeyAuthBindings implements KeyAuthBindings {
 test('reads and saves the authentication of one host', async () => {
   const bindings = new FakeKeyAuthBindings()
   const service = createWailsKeyAuthService(bindings)
-  expect(await service.read('a')).toEqual({ method: 'password', keyPath: '' })
-  await service.save('a', { method: 'key', keyPath: '/keys/id' })
-  expect(await service.read('a')).toEqual({ method: 'key', keyPath: '/keys/id' })
-  bindings.saved.b = { method: 'other', keyPath: '' }
+  expect(await service.read('a')).toEqual(passwordAuthentication)
+  for (const login of [
+    { ...passwordAuthentication, method: 'key' as const, keyPath: '/keys/id' },
+    { ...passwordAuthentication, method: 'ssh-agent' as const, agentKey: 'F', agentKeyName: 'a' },
+  ]) {
+    await service.save('a', login)
+    expect(await service.read('a')).toEqual(login)
+  }
+  bindings.saved.b = { ...passwordAuthentication, method: 'other' }
   expect((await service.read('b')).method).toBe('password')
 })
 

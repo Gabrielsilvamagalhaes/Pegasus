@@ -22,7 +22,7 @@ func (noSavedHosts) List(context.Context) ([]host.Host, error) { return nil, nil
 func TestHostTrialTellsWhetherTheServerLetsTheUserIn(t *testing.T) {
 	server := Start(t.Context(), t)
 	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.AcceptAnyHostKey{})
-	trials := session.NewHostTrials(dialer, noSavedHosts{}, session.NewDiskKeyFiles(), emptySecrets{})
+	trials := session.NewHostTrials(dialer, noSavedHosts{}, keySources(t.TempDir()), emptySecrets{})
 	key := host.Authentication{Method: host.KeyAuth, KeyPath: writeKey(t, server.ClientKey.PrivateKey)}
 	cases := map[string]struct {
 		login session.HostCandidate

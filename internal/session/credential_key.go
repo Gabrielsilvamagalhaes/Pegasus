@@ -134,13 +134,14 @@ type HostAuthentications interface {
 	Authentication(ctx context.Context, id host.ID) (host.Authentication, error)
 }
 
-// HostKeys authenticates the hosts set to use a key file and leaves the others
-// to its fallback.
+// HostKeys authenticates the hosts set to use a key, in a file or in ssh-agent, and
+// leaves the others to its fallback.
 //
-//	keys := session.NewHostKeys(hosts, session.NewDiskKeyFiles(), secrets, prompter, passwords)
+//	keys := session.NewHostKeys(hosts, session.NewDiskKeyFiles(), held, secrets, prompter, passwords)
 type HostKeys struct {
 	methods  HostAuthentications
 	files    KeyFiles
+	held     UserAgent
 	secrets  HostSecrets
 	prompter CredentialPrompter
 	fallback HostSources
@@ -148,11 +149,14 @@ type HostKeys struct {
 
 // NewHostKeys returns the HostSources that wraps fallback.
 //
-//	sessions := session.NewHostSessions(hosts, registry, session.NewHostKeys(hosts, files, secrets, prompter, passwords))
+//	sessions := session.NewHostSessions(hosts, registry, session.NewHostKeys(hosts, files, held, secrets, prompter, passwords))
 func NewHostKeys(
-	methods HostAuthentications, files KeyFiles, secrets HostSecrets, prompter CredentialPrompter, fallback HostSources,
+	methods HostAuthentications, files KeyFiles, held UserAgent,
+	secrets HostSecrets, prompter CredentialPrompter, fallback HostSources,
 ) *HostKeys {
-	return &HostKeys{methods: methods, files: files, secrets: secrets, prompter: prompter, fallback: fallback}
+	return &HostKeys{
+		methods: methods, files: files, held: held, secrets: secrets, prompter: prompter, fallback: fallback,
+	}
 }
 
 // SourceOf implements HostSources.
@@ -174,6 +178,8 @@ type hostKey struct {
 	fallback HostSource
 	// authentication is zero until the first attempt.
 	authentication host.Authentication
+	// offered is what ssh-agent had for the server.
+	offered ssh.HeldKeys
 }
 
 // Credential implements CredentialSource. The key is opened before the server
@@ -186,9 +192,29 @@ func (h *hostKey) Credential(ctx context.Context, request CredentialRequest) (ss
 		}
 		h.authentication = read
 	}
-	if h.authentication.Method != host.KeyAuth {
+	switch h.authentication.Method {
+	case host.KeyAuth:
+		return h.fileKey(ctx, request)
+	case host.UserAgentAuth:
+		return h.heldKeys(ctx, request)
+	default:
 		return h.fallback.Credential(ctx, request)
 	}
+}
+
+func (h *hostKey) heldKeys(ctx context.Context, request CredentialRequest) (ssh.Credential, error) {
+	if request.Rejection != nil {
+		return nil, heldKeysRefused(h.authentication, h.offered, request.Rejection)
+	}
+	offered, err := heldKeysOf(ctx, h.held, h.authentication)
+	if err != nil {
+		return nil, err
+	}
+	h.offered = offered
+	return offered, nil
+}
+
+func (h *hostKey) fileKey(ctx context.Context, request CredentialRequest) (ssh.Credential, error) {
 	if request.Rejection != nil {
 		return nil, &KeyError{code: "keyauth.rejected", path: h.authentication.KeyPath, cause: request.Rejection}
 	}
@@ -199,7 +225,7 @@ func (h *hostKey) Credential(ctx context.Context, request CredentialRequest) (ss
 // Accepted implements HostSource. A passphrase is saved as soon as it opens the
 // key, so only the fallback has something left to do.
 func (h *hostKey) Accepted(ctx context.Context) {
-	if h.authentication.Method != host.KeyAuth {
+	if h.authentication.Method == host.PasswordAuth {
 		h.fallback.Accepted(ctx)
 	}
 }

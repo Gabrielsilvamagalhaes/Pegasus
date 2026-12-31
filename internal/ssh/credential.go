@@ -17,7 +17,9 @@ var errUnsupportedChallenge = errors.New("server asked for more than a password:
 //
 //	var credential ssh.Credential = ssh.Password(typed)
 type Credential interface {
-	authMethods() ([]gossh.AuthMethod, error)
+	// authMethods is called once per handshake. A method that waits for the user
+	// clears the deadline meanwhile.
+	authMethods(deadline handshakeDeadline) ([]gossh.AuthMethod, error)
 }
 
 // Password authenticates with a login password. It prints, logs and encodes as
@@ -53,7 +55,7 @@ func (p Password) MarshalText() ([]byte, error) { return []byte(redactedSecret),
 // here, but reading a key can fail.
 //
 //nolint:unparam // the signature belongs to Credential
-func (p Password) authMethods() ([]gossh.AuthMethod, error) {
+func (p Password) authMethods(handshakeDeadline) ([]gossh.AuthMethod, error) {
 	offer := &passwordOffer{password: p}
 	return []gossh.AuthMethod{
 		gossh.PasswordCallback(offer.sendAsPassword),

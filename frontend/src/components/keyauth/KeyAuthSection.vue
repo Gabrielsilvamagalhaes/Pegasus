@@ -8,16 +8,17 @@ import { injectRequired } from '../../services/injectRequired'
 import { keyAuthServiceKey } from '../../services/keyauth/keyAuthService'
 import type { Host } from '../../types/hosts/host'
 import type { AuthMethod } from '../../types/keyauth/authentication'
+import HeldKeysField from './HeldKeysField.vue'
 import KeyFileField from './KeyFileField.vue'
 
 const props = defineProps<{ host: Host | null }>()
 
-const methods: readonly AuthMethod[] = ['password', 'key']
+const methods: readonly AuthMethod[] = ['password', 'key', 'ssh-agent']
 const { t } = useI18n()
 const textOf = useFailureText()
 const service = injectRequired(keyAuthServiceKey)
 const form = useHostFormSection()
-const { method, keyPath, ready, failure } = useHostAuthentication(
+const { method, keyPath, heldKey, ready, failure } = useHostAuthentication(
   service,
   form,
   props.host?.id ?? null,
@@ -38,6 +39,7 @@ const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
       :service="service"
       @replaced="form.noteChange"
     />
+    <HeldKeysField v-if="method === 'ssh-agent'" v-model="heldKey" />
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
   </fieldset>
 </template>

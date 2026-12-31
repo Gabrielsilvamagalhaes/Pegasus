@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	selectAuthentication = `SELECT auth_method, key_path FROM hosts WHERE id = ?`
-	updateAuthentication = `UPDATE hosts SET auth_method = ?, key_path = ? WHERE id = ?`
+	selectAuthentication = `SELECT auth_method, key_path, agent_key, agent_key_name FROM hosts WHERE id = ?`
+	updateAuthentication = `UPDATE hosts SET auth_method = ?, key_path = ?, agent_key = ?, agent_key_name = ? WHERE id = ?`
 )
 
 // AuthMethod is how a host authenticates.
@@ -23,27 +23,49 @@ type AuthMethod string
 const (
 	PasswordAuth AuthMethod = "password"
 	KeyAuth      AuthMethod = "key"
+	// UserAgentAuth is ssh-agent, which is not the agent that works on hosts.
+	UserAgentAuth AuthMethod = "ssh-agent"
 )
 
 // ErrInvalidAuthentication means the method or key path cannot be saved.
 var ErrInvalidAuthentication = errors.New("invalid authentication")
 
 // Authentication is the method of a host and, for KeyAuth, where its private
-// key file is. It holds no secret.
+// key file is or, for UserAgentAuth, which key it offers. It holds no secret.
 //
 //	authentication := host.Authentication{Method: host.KeyAuth, KeyPath: "~/.ssh/id_ed25519"}
 type Authentication struct {
 	Method  AuthMethod `json:"method"`
 	KeyPath string     `json:"keyPath"`
+	// AgentKey is the fingerprint of a key in ssh-agent. Empty offers all of them.
+	AgentKey string `json:"agentKey"`
+	// AgentKeyName is what the user calls that key, for when it is gone.
+	AgentKeyName string `json:"agentKeyName"`
 }
 
-// normalized trims the path and drops it when no key is used.
+// normalized trims the path and drops what belongs to another method.
 func (a Authentication) normalized() Authentication {
-	a.KeyPath = strings.TrimSpace(a.KeyPath)
-	if a.Method == PasswordAuth {
+	switch a.Method {
+	case PasswordAuth:
+		return Authentication{Method: a.Method}
+	case KeyAuth:
+		return Authentication{Method: a.Method, KeyPath: strings.TrimSpace(a.KeyPath)}
+	case UserAgentAuth:
 		a.KeyPath = ""
 	}
 	return a
+}
+
+// saved is the authentication in the order of updateAuthentication.
+func (a Authentication) saved(id ID) []any {
+	return []any{a.Method, a.KeyPath, a.AgentKey, a.AgentKeyName, id}
+}
+
+func (a Authentication) validateAgentKey() error {
+	if a.AgentKey == "" || strings.HasPrefix(a.AgentKey, "SHA256:") {
+		return nil
+	}
+	return &AuthenticationError{"keyauth.invalid_agent_key", a.AgentKey, "a fingerprint that starts with SHA256:"}
 }
 
 // Validate reports why the authentication cannot be saved, as an
@@ -54,8 +76,10 @@ func (a Authentication) Validate() error {
 	switch {
 	case a.Method == PasswordAuth:
 		return nil
+	case a.Method == UserAgentAuth:
+		return a.validateAgentKey()
 	case a.Method != KeyAuth:
-		return &AuthenticationError{"keyauth.invalid_method", string(a.Method), `"password" or "key"`}
+		return &AuthenticationError{"keyauth.invalid_method", string(a.Method), `"password", "key" or "ssh-agent"`}
 	case a.KeyPath == "":
 		return &AuthenticationError{"keyauth.path_required", a.KeyPath, "the path of a private key file"}
 	case !filepath.IsAbs(a.KeyPath) && !strings.HasPrefix(a.KeyPath, "~/"):
@@ -108,7 +132,8 @@ func (r *Repository) Authentication(ctx context.Context, id ID) (Authentication,
 		return Authentication{}, err
 	}
 	var read Authentication
-	err = handle.QueryRowContext(ctx, selectAuthentication, id).Scan(&read.Method, &read.KeyPath)
+	err = handle.QueryRowContext(ctx, selectAuthentication, id).Scan(
+		&read.Method, &read.KeyPath, &read.AgentKey, &read.AgentKeyName)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Authentication{}, notFound(id)
 	}
@@ -131,7 +156,7 @@ func (r *Repository) SetAuthentication(ctx context.Context, id ID, authenticatio
 	if err != nil {
 		return err
 	}
-	result, err := handle.ExecContext(ctx, updateAuthentication, authentication.Method, authentication.KeyPath, id)
+	result, err := handle.ExecContext(ctx, updateAuthentication, authentication.saved(id)...)
 	if err != nil {
 		return fmt.Errorf("save the authentication of host %q: %w", id, err)
 	}

@@ -53,7 +53,7 @@ func openWithKey(t *testing.T, server *Server, keyPath string, prompter *typingP
 	t.Cleanup(sessions.CloseAll)
 	passwords := session.NewHostPasswords(emptySecrets{}, prompter)
 	keys := session.NewHostKeys(
-		fixedAuthentication{keyPath}, session.NewDiskKeyFiles(), emptySecrets{}, prompter, passwords)
+		fixedAuthentication{keyPath}, session.NewDiskKeyFiles(), noUserAgent(), emptySecrets{}, prompter, passwords)
 	saved := host.Host{ID: "h1", Details: host.Details{
 		Name: "key", Address: server.Endpoint.Address, Port: server.Endpoint.Port, User: KeyUser,
 	}}

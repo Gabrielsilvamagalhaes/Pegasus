@@ -13,7 +13,11 @@ import { hostKeyServiceKey } from '../../../services/hostkey/hostKeyService'
 import { FakeHostTrialService } from '../../../services/hosttrial/__tests__/FakeHostTrialService'
 import { hostTrialServiceKey } from '../../../services/hosttrial/hostTrialService'
 import { FakeKeyAuthService } from '../../../services/keyauth/__tests__/FakeKeyAuthService'
+import { FakeSshKeyService } from '../../../services/keyauth/__tests__/FakeSshKeyService'
+import { FakeUserAgentService } from '../../../services/keyauth/__tests__/FakeUserAgentService'
 import { keyAuthServiceKey } from '../../../services/keyauth/keyAuthService'
+import { sshKeyServiceKey } from '../../../services/keyauth/sshKeyService'
+import { userAgentServiceKey } from '../../../services/keyauth/userAgentService'
 import { FakePolicyService } from '../../../services/policy/__tests__/FakePolicyService'
 import { policyServiceKey } from '../../../services/policy/policyService'
 import { FakeShellIntegrationService } from '../../../services/shellintegration/__tests__/FakeShellIntegrationService'
@@ -41,6 +45,8 @@ export function hostSectionFakes(): Record<symbol, object> {
     [keyAuthServiceKey as symbol]: new FakeKeyAuthService(),
     [policyServiceKey as symbol]: new FakePolicyService(),
     [shellIntegrationServiceKey as symbol]: new FakeShellIntegrationService(),
+    [sshKeyServiceKey as symbol]: new FakeSshKeyService(),
     [sudoServiceKey as symbol]: new FakeSudoService(),
+    [userAgentServiceKey as symbol]: new FakeUserAgentService(),
   }
 }
