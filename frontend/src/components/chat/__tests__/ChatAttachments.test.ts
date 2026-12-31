@@ -69,9 +69,10 @@ describe('files of a message', () => {
     await field().trigger('paste', { clipboardData: pasted })
     await write('What is this?')
     expect(chat.sent).toEqual([])
-    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The image is read in tasks of its own, which took over 20 ms on a busy CI runner (#117).
+    const calls = [`paste Pasted image=${btoa('png')} []`]
+    await expect.poll(() => attachments.calls).toEqual(calls)
     await flushPromises()
-    expect(attachments.calls).toEqual([`paste Pasted image=${btoa('png')} []`])
     await write('What is this?')
     expect(chat.sent).toMatchObject([{ text: 'What is this?', attachments: ['shot'] }])
   })
@@ -82,8 +83,8 @@ describe('files of a message', () => {
     await field().trigger('paste', { clipboardData: clipboardData([]) })
     attachments.images = [screenshot()]
     await field().trigger('paste', { clipboardData: clipboardData([]) })
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(attachments.calls).toEqual(['copied []', `paste Pasted image=${btoa('png')} []`])
+    const calls = ['copied []', `paste Pasted image=${btoa('png')} []`]
+    await expect.poll(() => attachments.calls).toEqual(calls)
   })
 
   it('leave a paste of text to the field', async () => {
