@@ -53,8 +53,10 @@ func settledState(state ItemState) ItemState {
 	return state
 }
 
-func questionItem(text, skill string) Item {
-	return Item{Kind: KindUser, State: StateDone, Text: text, Tool: skill}
+func questionItem(message Message, skill string) Item {
+	return Item{
+		Kind: KindUser, State: StateDone, Text: message.Text, Attachments: filesOf(message.Attachments), Tool: skill,
+	}
 }
 
 // begin begins a turn with what the user or other agents wrote.

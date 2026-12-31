@@ -79,7 +79,7 @@ func TestTranscriptGrowsATextAndThenReplacesItWithTheWholeOne(t *testing.T) {
 	}
 	talk.take(Event{Kind: EventSaid, Text: "The disk is full."})
 	want := Item{Position: 1, Kind: KindAgent, State: StateDone, Text: "The disk is full."}
-	if items, growth := talk.takeChanges(); len(items) != 1 || items[0] != want || growth != nil {
+	if items, growth := talk.takeChanges(); len(items) != 1 || !reflect.DeepEqual(items[0], want) || growth != nil {
 		t.Errorf("whole text: items = %+v, growth = %+v", items, growth)
 	}
 }

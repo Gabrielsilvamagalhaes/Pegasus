@@ -18,3 +18,12 @@ func titleOf(text string) string {
 	}
 	return kept + "…"
 }
+
+// heading is what a chat that begins with the item is called after: the text, or the
+// first file of a message without one.
+func (i Item) heading() string {
+	if strings.TrimSpace(i.Text) == "" && len(i.Attachments) > 0 {
+		return i.Attachments[0].Name
+	}
+	return i.Text
+}

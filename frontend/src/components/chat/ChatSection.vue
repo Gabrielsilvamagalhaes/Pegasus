@@ -2,6 +2,7 @@
 import { inject } from 'vue'
 import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
+import { attachmentServiceKey } from '../../services/chat/attachmentService'
 import { chatEngineStorageKey } from '../../services/chat/chatEngineStorage'
 import { chatServiceKey } from '../../services/chat/chatService'
 import { agentsBarStorageKey } from '../../services/chatagents/agentsBarStorage'
@@ -19,6 +20,7 @@ const claudeCode = inject(claudeCodeServiceKey, null)
 const approvals = inject(approvalServiceKey, null)
 const access = inject(agentAccessServiceKey, null)
 const clipboard = inject(terminalClipboardKey, null)
+const attachments = inject(attachmentServiceKey, null)
 const engineStorage = inject(chatEngineStorageKey, null)
 const policies = inject(policyServiceKey, null)
 const agents = inject(chatAgentsServiceKey, null)
@@ -31,6 +33,7 @@ const panel = useChatPanelStore()
   <ChatFrame v-if="panel.isOpen && service && claudeCode && approvals && access && clipboard">
     <ChatPanel
       :service="service"
+      :attachment-service="attachments"
       :engine-storage="engineStorage"
       :claude-code="claudeCode"
       :approvals="approvals"

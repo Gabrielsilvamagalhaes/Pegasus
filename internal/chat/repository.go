@@ -23,13 +23,14 @@ const maxListed = 200
 const (
 	upsertChat = `INSERT INTO chats (id, title, updated_at) VALUES (?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET title = excluded.title, updated_at = excluded.updated_at`
-	upsertItem = `INSERT INTO chat_items (chat_id, position, kind, state, body, tool, session_id, exit_code)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	upsertItem = `INSERT INTO chat_items (chat_id, position, kind, state, body, tool, session_id, exit_code, attachments)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (chat_id, position) DO UPDATE SET kind = excluded.kind, state = excluded.state,
-		body = excluded.body, tool = excluded.tool, session_id = excluded.session_id, exit_code = excluded.exit_code`
+		body = excluded.body, tool = excluded.tool, session_id = excluded.session_id, exit_code = excluded.exit_code,
+		attachments = excluded.attachments`
 	selectChats = `SELECT id, title, updated_at FROM chats ORDER BY updated_at DESC, id LIMIT ?`
 	selectChat  = `SELECT id, title, updated_at FROM chats WHERE id = ?`
-	selectItems = `SELECT position, kind, state, body, tool, session_id, exit_code FROM chat_items
+	selectItems = `SELECT position, kind, state, body, tool, session_id, exit_code, attachments FROM chat_items
 		WHERE chat_id = ? ORDER BY position`
 	deleteChat = `DELETE FROM chats WHERE id = ?`
 )
@@ -79,7 +80,7 @@ func write(ctx context.Context, writing *sql.Tx, summary Summary, items []Item) 
 	}
 	for _, item := range items {
 		if _, err := writing.ExecContext(ctx, upsertItem, summary.ID, item.Position, item.Kind, item.State,
-			item.Text, item.Tool, item.SessionID, item.ExitCode); err != nil {
+			item.Text, item.Tool, item.SessionID, item.ExitCode, item.Attachments); err != nil {
 			return err
 		}
 	}
@@ -142,7 +143,8 @@ func loadItems(ctx context.Context, handle *sql.DB, id ID) ([]Item, error) {
 	items := []Item{}
 	for rows.Next() {
 		var item Item
-		if err := rows.Scan(&item.Position, &item.Kind, &item.State, &item.Text, &item.Tool, &item.SessionID, &item.ExitCode); err != nil {
+		if err := rows.Scan(&item.Position, &item.Kind, &item.State, &item.Text, &item.Tool,
+			&item.SessionID, &item.ExitCode, &item.Attachments); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

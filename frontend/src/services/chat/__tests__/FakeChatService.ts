@@ -1,3 +1,4 @@
+import type { ChatAttachment } from '../../../types/chat/attachment'
 import type {
   ChatChange,
   ChatId,
@@ -19,11 +20,17 @@ export function chatItem(over: Partial<ChatItem> = {}): ChatItem {
     kind: 'agent',
     state: 'done',
     text: '',
+    attachments: [],
     tool: '',
     sessionId: '',
     exitCode: null,
     ...over,
   }
+}
+
+/** A file of a sent message, overridable field by field. */
+export function chatAttachment(over: Partial<ChatAttachment> = {}): ChatAttachment {
+  return { id: 'file-1', name: 'app.log', kind: 'text', size: 1024, ...over }
 }
 
 /** A skill of the user, overridable field by field. */
@@ -103,7 +110,12 @@ export class FakeChatService implements ChatService {
     this.sent.push(message)
     const position = this.chat.items.length
     this.change({ turn: 'working', failure: null }, [
-      chatItem({ position, kind: 'user', text: message.text }),
+      chatItem({
+        position,
+        kind: 'user',
+        text: message.text,
+        attachments: message.attachments.map((id) => chatAttachment({ id })),
+      }),
     ])
   }
 

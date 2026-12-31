@@ -57,6 +57,7 @@ func runWindow(assets fs.FS, version string) (wantsRestart bool, err error) {
 	}
 	window := wails.Window.NewWithOptions(mainWindowOptions())
 	raiser.watch(wailsRaisableWindow{window})
+	deps.fileAttachment.watchDrops(window)
 	defer revealOnceLoaded(window, longestHidden)()
 	slog.Info("app_started", "version", version)
 	if err := wails.Run(); err != nil {
@@ -82,6 +83,8 @@ func mainWindowOptions() application.WebviewWindowOptions {
 		Title: "Pegasus",
 		// The header of the interface is the title bar: see WindowShell.vue.
 		Frameless: true,
+		// The chat takes files: see AttachmentService.
+		EnableFileDrop: true,
 		// See revealOnceLoaded.
 		Hidden:    true,
 		Width:     windowWidth,

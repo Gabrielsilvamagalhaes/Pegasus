@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/attachment"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat/chattest"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
@@ -43,6 +44,7 @@ type chatFixture struct {
 	store    *chattest.FakeStore
 	programs *chattest.FakePrograms
 	account  *FakeChatAccount
+	files    *attachment.Shelf
 	changes  chan struct{}
 }
 
@@ -51,7 +53,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 	f := &chatFixture{
 		block: &FakeAgentBlock{}, hosts: &FakeChatHosts{Allowed: []host.Host{{ID: "h1", Details: host.Details{Name: "web-1"}}}},
 		store: &chattest.FakeStore{}, programs: chattest.NewPrograms(t), changes: make(chan struct{}, 1),
-		account: &FakeChatAccount{Signed: claudecode.SignedOut},
+		account: &FakeChatAccount{Signed: claudecode.SignedOut}, files: &attachment.Shelf{},
 	}
 	folder := t.TempDir()
 	chats := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(f.programs, f.store, folder) }, nil)
@@ -61,7 +63,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 		default:
 		}
 	})
-	f.service = NewChatService(chats, f.hosts, f.block, f.account)
+	f.service = NewChatService(chats, f.hosts, f.block, f.account, f.files)
 	t.Cleanup(func() { _ = f.service.ServiceShutdown() })
 	return f
 }

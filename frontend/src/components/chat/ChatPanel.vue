@@ -3,13 +3,16 @@ import { computed, nextTick, ref, toRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAllowedHosts } from '../../composables/agentaccess/useAllowedHosts'
 import { useChatApprovals } from '../../composables/chat/useChatApprovals'
+import { useChatAttachments } from '../../composables/chat/useChatAttachments'
 import { useChatPlace } from '../../composables/chat/useChatPlace'
 import { useChatReadiness } from '../../composables/chat/useChatReadiness'
+import { useChatSending } from '../../composables/chat/useChatSending'
 import { useAgentsBar } from '../../composables/chatagents/useAgentsBar'
 import { useAgentTeam } from '../../composables/chatagents/useAgentTeam'
 import { useFailureText } from '../../composables/useFailureText'
 import type { AgentAccessService } from '../../services/agentaccess/agentAccessService'
 import type { ApprovalService } from '../../services/approval/approvalService'
+import type { AttachmentService } from '../../services/chat/attachmentService'
 import type { ChatEngineStorage } from '../../services/chat/chatEngineStorage'
 import type { ChatService } from '../../services/chat/chatService'
 import type { AgentsBarStorage } from '../../services/chatagents/agentsBarStorage'
@@ -17,6 +20,7 @@ import type { ChatAgentsService } from '../../services/chatagents/chatAgentsServ
 import type { ClaudeCodeService } from '../../services/claudecode/claudeCodeService'
 import type { PolicyService } from '../../services/policy/policyService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
+import { useChatAttachmentStore } from '../../stores/chat/useChatAttachmentStore'
 import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
@@ -26,7 +30,11 @@ import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import AgentsBar from '../chatagents/AgentsBar.vue'
 import AgentsBarButtons from '../chatagents/AgentsBarButtons.vue'
 import CloseAgentDialog from '../chatagents/CloseAgentDialog.vue'
+import AttachButton from './AttachButton.vue'
+import AttachmentPreview from './AttachmentPreview.vue'
+import ChatAttachments from './ChatAttachments.vue'
 import ChatComposer from './ChatComposer.vue'
+import ChatDropArea from './ChatDropArea.vue'
 import ChatEngineChoice from './ChatEngineChoice.vue'
 import ChatHeader from './ChatHeader.vue'
 import ChatMessages from './ChatMessages.vue'
@@ -36,6 +44,8 @@ import EarlierChats from './EarlierChats.vue'
 
 const props = defineProps<{
   service: ChatService
+  /** Without it no files can be attached. */
+  attachmentService: AttachmentService | null
   engineStorage: ChatEngineStorage | null
   claudeCode: ClaudeCodeService
   approvals: ApprovalService
@@ -51,8 +61,7 @@ const { t } = useI18n()
 const textOf = useFailureText()
 const panel = useChatPanelStore()
 const store = useChatStore()
-const engines = useChatEngineStore()
-engines.keepIn(props.engineStorage)
+useChatEngineStore().keepIn(props.engineStorage)
 const claudeCode = useClaudeCodeStore().registrationOf(props.claudeCode)
 const { chat, failure, isBusy, ...conversation } = store.conversationOf(props.service)
 const { stage, isChecking, check } = useChatReadiness(claudeCode, props.service)
@@ -60,9 +69,20 @@ const { registration } = claudeCode
 const place = useChatPlace(toRef(store, 'choice'), useAllowedHosts(props.access))
 const { options, current } = place
 const requests = useChatApprovals(props.approvals, chat)
-const agentTeam = useAgentTeam(props.agents, conversation, props.approvals)
+const attachments = useChatAttachments(props.attachmentService, () => chat.value?.agent ?? 1)
+const { tray, isAttaching } = attachments
+const sent = useChatAttachmentStore()
+const agentTeam = useAgentTeam(
+  props.agents,
+  conversation,
+  props.approvals,
+  attachments.forgetAgent,
+)
 const { team, closing } = agentTeam
 const { bar, toggle: toggleBar, chooseLook } = useAgentsBar(props.agentsBar)
+const { sendDraft, retry } = useChatSending({ chat, send: conversation.send }, place, () =>
+  messages.value?.goToEnd(),
+)
 const messages = useTemplateRef<InstanceType<typeof ChatMessages>>('messages')
 const isListOpen = ref(false)
 
@@ -79,21 +99,13 @@ const setupFailure = computed(() =>
   claudeCode.failure.value ? textOf(claudeCode.failure.value) : '',
 )
 
-async function send(text: string): Promise<boolean> {
-  const isSent = await conversation.send({ text, ...place.address(), ...engines.engine })
-  await nextTick()
-  if (isSent) messages.value?.goToEnd()
-  return isSent
+async function onAttach(): Promise<void> {
+  await attachments.choose()
+  panel.isFieldWanted = true
 }
-async function onSend(): Promise<void> {
-  const text = store.draft
-  const agent = chat.value?.agent
-  if ((await send(text)) && agent) store.clearDraft(agent, text)
-}
-function onRetry(): void {
-  const asked = chat.value?.items.findLast(({ kind }) => kind === 'user' || kind === 'from_agent')
-  // What another agent asked must not come again as if the user had.
-  if (asked) void send(asked.kind === 'user' ? asked.text : t('chatagents.retry'))
+function onPreviewClose(): void {
+  sent.seen = null
+  panel.isFieldWanted = true
 }
 function onStartNew(): void {
   isListOpen.value = false
@@ -147,6 +159,12 @@ async function onOpen(id: ChatId): Promise<void> {
     @keep="agentTeam.keep"
     @confirm="agentTeam.confirmClose"
   />
+  <AttachmentPreview
+    v-if="sent.seen"
+    :file="sent.seen"
+    :picture="sent.pictureOf(sent.seen.id)"
+    @close="onPreviewClose"
+  />
   <EarlierChats
     v-if="isListOpen"
     :service="service"
@@ -174,7 +192,7 @@ async function onOpen(id: ChatId): Promise<void> {
       :can-retry="!current?.obstacle"
       :team="team"
       :clipboard="clipboard"
-      @retry="onRetry"
+      @retry="retry"
       @start-new="onStartNew"
       @select-agent="onSelectAgent"
       @go-on="agentTeam.letGoOn"
@@ -190,7 +208,10 @@ async function onOpen(id: ChatId): Promise<void> {
       :failure-text="failureText"
       :placeholder="team?.front ? t('chatagents.placeholder', { name: team.front.name }) : ''"
       :read-skills="() => service.skills()"
-      @send="onSend"
+      :has-files="tray.files.length > 0"
+      :is-attaching="isAttaching"
+      @paste="attachments.paste"
+      @send="sendDraft"
       @stop="conversation.stop"
     >
       <ChatModeChoice
@@ -200,6 +221,11 @@ async function onOpen(id: ChatId): Promise<void> {
         :host-name="current.name"
       />
       <template #engine><ChatEngineChoice :service="service" /></template>
+      <template #files><ChatAttachments :attachments="attachments" /></template>
+      <template #attach>
+        <AttachButton v-if="attachments.isOffered" @click="onAttach" />
+      </template>
     </ChatComposer>
+    <ChatDropArea v-if="attachments.isOffered" />
   </template>
 </template>

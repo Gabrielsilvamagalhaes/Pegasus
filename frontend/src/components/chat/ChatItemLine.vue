@@ -7,6 +7,7 @@ import AgentLetter from '../chatagents/AgentLetter.vue'
 import ChatCommandRow from './ChatCommandRow.vue'
 import ChatToolLine from './ChatToolLine.vue'
 import MarkdownText from './MarkdownText.vue'
+import SentAttachments from './SentAttachments.vue'
 
 /** One line of the chat, whatever it is. */
 const props = defineProps<{
@@ -30,7 +31,8 @@ const said = computed(() => {
 
 <template>
   <div v-if="item.kind === 'user'" class="user">
-    <p><span v-if="said.skill" class="skill">{{ said.skill }}</span>{{ said.rest }}</p>
+    <SentAttachments v-if="item.attachments.length" :files="item.attachments" />
+    <p v-if="item.text.trim()"><span v-if="said.skill" class="skill">{{ said.skill }}</span>{{ said.rest }}</p>
   </div>
   <MarkdownText v-else-if="item.kind === 'agent'" :text="item.text" :clipboard="clipboard" />
   <ChatCommandRow
@@ -50,12 +52,16 @@ const said = computed(() => {
 
 <style scoped>
 .user {
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+}
+
+.user > * {
+  max-width: 88%;
 }
 
 .user p {
-  max-width: 88%;
   padding: 8px 12px;
   border-radius: 10px 10px 3px;
   background: var(--surface-selected);

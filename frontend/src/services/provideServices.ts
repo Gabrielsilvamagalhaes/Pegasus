@@ -4,6 +4,7 @@ import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamaga
 import * as agentChangesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentchangesservice'
 import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
+import * as attachmentBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/attachmentservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as chatAgentsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatagentsservice'
 import * as chatBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatservice'
@@ -44,8 +45,10 @@ import { approvalServiceKey } from './approval/approvalService'
 import { createWailsApprovalService } from './approval/wailsApprovalService'
 import { auditServiceKey } from './audit/auditService'
 import { createWailsAuditService } from './audit/wailsAuditService'
+import { attachmentServiceKey } from './chat/attachmentService'
 import { chatEngineStorageKey, createLocalChatEngineStorage } from './chat/chatEngineStorage'
 import { chatServiceKey } from './chat/chatService'
+import { createWailsAttachmentService } from './chat/wailsAttachmentService'
 import { createWailsChatService } from './chat/wailsChatService'
 import { agentsBarStorageKey, createLocalAgentsBarStorage } from './chatagents/agentsBarStorage'
 import { chatAgentsServiceKey } from './chatagents/chatAgentsService'
@@ -179,6 +182,10 @@ export function provideServices(app: App): void {
   app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))
   app.provide(linkOpenerKey, createWailsLinkOpener(Browser))
   app.provide(chatServiceKey, createWailsChatService(chatBindings, Events))
+  app.provide(
+    attachmentServiceKey,
+    createWailsAttachmentService(attachmentBindings, Events, navigator.clipboard),
+  )
   app.provide(chatAgentsServiceKey, createWailsChatAgentsService(chatAgentsBindings, Events))
   app.provide(agentsBarStorageKey, createLocalAgentsBarStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))

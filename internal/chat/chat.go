@@ -7,6 +7,7 @@ package chat
 import (
 	"errors"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/attachment"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
@@ -73,6 +74,8 @@ type Item struct {
 	// Text is what was said, the command with nothing hidden in it, or the file of a
 	// transfer.
 	Text string `json:"text"`
+	// Attachments are the files the user sent with the text, and nil without any.
+	Attachments Attachments `json:"attachments"`
 	// Tool is the name of the tool, without the one of the server. For what the user
 	// said it is the skill they chose, or empty, and for KindToAgent and KindFromAgent
 	// the number of the other agent.
@@ -116,8 +119,10 @@ type Place struct {
 //
 //	err := chats.Send(ctx, chat.Message{Text: "The disk is full.", Place: place})
 type Message struct {
-	Text  string
-	Place Place
+	// Text can be empty when there are Attachments.
+	Text        string
+	Attachments []attachment.Content
+	Place       Place
 	// Engine answers this message. Another one than before takes over the same chat.
 	Engine Engine
 }
@@ -183,7 +188,7 @@ var (
 	// ErrAnswering means that the agent has not finished its answer.
 	ErrAnswering = errors.New("the agent still answers: expected the end of its turn")
 	// ErrEmptyMessage means that there is nothing to send.
-	ErrEmptyMessage = errors.New("empty message: expected text")
+	ErrEmptyMessage = errors.New("empty message: expected text or a file")
 	// ErrMessageTooLong means more than MaxMessageBytes.
 	ErrMessageTooLong = errors.New("message too long")
 	// ErrUnknownChat means that no chat has the ID.

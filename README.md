@@ -75,6 +75,8 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   there. Pegasus sees no login. The agent of the chat has the tools above and no others, and its
   commands run in your terminal. You choose its model and effort below the message. Chats are kept in
   plain text on this computer.
+- Files in the chat: attach images, PDFs and text files with the paperclip, `Ctrl+V` or a drop, and the
+  agent sees them. Keys and password files are refused, and Pegasus keeps only the names.
 - Dictation in the chat (off until you download a model): speak instead of typing. In **Settings**,
   under Preferences, you download a model and choose your language and the animation.
   **Ctrl+Shift+M** starts and finishes it. Your words form in the message while you speak, commands and

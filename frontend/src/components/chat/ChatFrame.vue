@@ -20,6 +20,7 @@ const storage = inject(chatWidthStorageKey, null)
     :panel="chat"
     :widths="chatWidths"
     :storage="storage"
+    data-file-drop-target
   >
     <slot />
   </SideFrame>

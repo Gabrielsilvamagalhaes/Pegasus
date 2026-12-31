@@ -28,7 +28,8 @@ const busyStates: readonly AgentView['state'][] = ['working', 'waiting', 'asking
 
 /**
  * Follows the agents of the chat. Whatever brings another one to the front goes through
- * the conversation, which shows its chat and says what went wrong.
+ * the conversation, which shows its chat and says what went wrong. `onClosed` hears of an
+ * agent that is gone.
  *
  * @example const { team, open, select } = useAgentTeam(service, conversation, approvals)
  */
@@ -36,6 +37,7 @@ export function useAgentTeam(
   service: ChatAgentsService | null,
   conversation: Pick<Conversation, 'goTo'>,
   approvals: ApprovalService,
+  onClosed: (number: ChatAgentNumber) => void = () => {},
 ): AgentTeamActions {
   const chats = useChatStore()
   const status = service ? useChatAgentsStore().statusOf(service) : shallowRef(null)
@@ -52,7 +54,9 @@ export function useAgentTeam(
   }
   const end = (number: ChatAgentNumber) =>
     once(async (agents) => {
-      if (await conversation.goTo(() => agents.close(number))) chats.forgetAgent(number)
+      if (!(await conversation.goTo(() => agents.close(number)))) return
+      chats.forgetAgent(number)
+      onClosed(number)
     })
 
   return {

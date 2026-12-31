@@ -15,12 +15,14 @@ import {
 import type { ChatModel } from '../../types/chat/chatEngine'
 import type { ChatSkill } from '../../types/chat/chatSkill'
 import type { ChatService } from './chatService'
+import { readAttachment, type SentAttachment } from './wailsAttachmentService'
 
 /** As the backend sends them: the generated types are wider than ours. */
-export type SentChatItem = Omit<ChatItem, 'kind' | 'state' | 'exitCode'> & {
+export type SentChatItem = Omit<ChatItem, 'kind' | 'state' | 'exitCode' | 'attachments'> & {
   kind: string
   state: string
   exitCode?: number | null
+  attachments: SentAttachment[] | null
 }
 export type SentChatSnapshot = Omit<ChatSnapshot, 'turn' | 'failure' | 'items'> & {
   turn: string
@@ -61,6 +63,7 @@ function readItem(sent: SentChatItem): ChatItem {
     kind: known(chatItemKinds, sent.kind, 'tool'),
     state: known(chatItemStates, sent.state, 'unfinished'),
     exitCode: sent.exitCode ?? null,
+    attachments: (sent.attachments ?? []).map(readAttachment),
   }
 }
 
