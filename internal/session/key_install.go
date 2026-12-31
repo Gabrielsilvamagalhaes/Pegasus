@@ -37,7 +37,9 @@ type KeyInstallError struct {
 // Error says what went wrong.
 //
 //	message := failure.Error()
-func (e *KeyInstallError) Error() string { return "the key was not put on the server: " + e.cause.Error() }
+func (e *KeyInstallError) Error() string {
+	return "the key was not put on the server: " + e.cause.Error()
+}
 
 // Unwrap returns the underlying problem.
 //

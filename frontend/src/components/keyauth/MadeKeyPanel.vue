@@ -22,6 +22,8 @@ const emit = defineEmits<{ use: [] }>()
 const { t } = useI18n()
 const clipboard = injectRequired(terminalClipboardKey)
 const copied = ref(false)
+/** Leaving would stop the key on its way to the server. */
+const isInstalling = ref(false)
 const facts = computed(() => {
   const algorithm = t(`keyauth.file.algorithm.${keyAlgorithmName(props.made.algorithm)}`)
   return t(`keyauth.made.${props.hasPassphrase ? 'locked' : 'open'}`, { algorithm })
@@ -49,9 +51,9 @@ async function onCopyPublicKeyClick(): Promise<void> {
     </div>
     <div class="line mono" data-public-key>{{ made.line }}</div>
   </div>
-  <KeyInstallCard :path="made.path" :service="service" :subject="subject" />
+  <KeyInstallCard :path="made.path" :service="service" :subject="subject" @busy="isInstalling = $event" />
   <div class="actions">
-    <button type="button" class="primary" name="use-new-key" @click="emit('use')">
+    <button type="button" class="primary" :disabled="isInstalling" name="use-new-key" @click="emit('use')">
       {{ t('keyauth.made.use') }}
     </button>
   </div>

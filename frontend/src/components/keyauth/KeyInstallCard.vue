@@ -1,20 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { HostFormSubject } from '../../composables/hosts/useHostForm'
 import { useKeyInstall } from '../../composables/keyauth/useKeyInstall'
 import { useFailureText } from '../../composables/useFailureText'
 import type { SshKeyService } from '../../services/keyauth/sshKeyService'
 import WindowIcon from '../icons/WindowIcon.vue'
+import KeyInstallPassword from './KeyInstallPassword.vue'
 
 /** Puts a new key on the host of the form, which asks for a password only if it must. */
 const props = defineProps<{ path: string; service: SshKeyService; subject: HostFormSubject }>()
 
+const emit = defineEmits<{ busy: [isBusy: boolean] }>()
+
 const { t } = useI18n()
 const textOf = useFailureText()
 const { state, failure, start } = useKeyInstall(props.service, props.path, props.subject.candidate)
-// Read from the element, so the password never becomes reactive state.
-const passwordInput = useTemplateRef<HTMLInputElement>('passwordInput')
 const isTyped = ref(false)
 
 const host = computed(() => props.subject.name() || t('keyauth.install.thisHost'))
@@ -39,11 +40,11 @@ const user = computed(() => {
   }
 })
 
-async function onPasswordSubmit(): Promise<void> {
-  const typed = passwordInput.value?.value
-  if (!typed) return
+watch(state, (now) => emit('busy', now === 'busy'))
+
+async function onPasswordSubmit(password: string): Promise<void> {
   isTyped.value = true
-  await start(typed)
+  await start(password)
 }
 
 async function onInstallClick(): Promise<void> {
@@ -70,13 +71,12 @@ async function onInstallClick(): Promise<void> {
     </div>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
     <p v-if="state === 'failed'">{{ t('keyauth.install.byHand') }}</p>
-    <form v-if="state === 'asking'" @submit.prevent="onPasswordSubmit">
-      <label>
-        {{ t('keyauth.install.password', { user, host }) }}
-        <input ref="passwordInput" type="password" name="install-password" autocomplete="off" />
-      </label>
-      <button type="submit" name="install-with-password">{{ t('keyauth.install.submit') }}</button>
-    </form>
+    <KeyInstallPassword
+      v-if="state === 'asking'"
+      :user="user"
+      :host="host"
+      @submit="onPasswordSubmit"
+    />
     <button v-if="mayStart" type="button" class="start" name="put-key-on-host" @click="onInstallClick">
       <WindowIcon name="upload" />
       {{ t('keyauth.install.start', { host }) }}
@@ -111,8 +111,7 @@ h3 {
   font: 600 13px / 1.45 var(--font-ui);
 }
 
-p:not(.failure),
-label {
+p:not(.failure) {
   color: var(--text-muted);
 }
 
@@ -123,19 +122,6 @@ code {
 
 .done {
   color: var(--success);
-}
-
-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-label {
-  display: grid;
-  flex: 1 1 200px;
-  gap: 6px;
 }
 
 .start {

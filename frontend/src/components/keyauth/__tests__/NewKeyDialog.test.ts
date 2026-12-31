@@ -1,5 +1,6 @@
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, expect, test } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, test } from 'vitest'
 import { hostFormSubjectKey } from '../../../composables/hosts/useHostForm'
 import { createTranslations } from '../../../locales/createTranslations'
 import {
@@ -9,10 +10,12 @@ import {
 import { sshKeyServiceKey } from '../../../services/keyauth/sshKeyService'
 import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
 import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
+import { useSecretEntryStore } from '../../../stores/credentials/useSecretEntryStore'
 import { passwordAuthentication } from '../../../types/keyauth/authentication'
 import NewKeyDialog from '../NewKeyDialog.vue'
 
 enableAutoUnmount(afterEach)
+beforeEach(() => setActivePinia(createPinia()))
 
 const candidate = {
   id: 'h1',
@@ -68,6 +71,21 @@ test('makes a key, copies its public half and puts it in the form', async () => 
   expect(wrapper.emitted('update:open')).toEqual([[false]])
 })
 
+test('Escape is a decision, and another way out takes the keyboard', async () => {
+  for (const [escapes, interrupted] of [
+    [true, null],
+    [false, { id: 'new-passphrase', name: '' }],
+  ] as const) {
+    const { wrapper, page } = await openDialog()
+    await page.get('[name="new-passphrase"]').setValue('ty')
+    if (escapes) page.get('dialog').element.dispatchEvent(new Event('cancel'))
+    await wrapper.setProps({ open: false })
+    await flushPromises()
+    expect(useSecretEntryStore().interrupted).toEqual(interrupted)
+    wrapper.unmount()
+  }
+})
+
 test('makes no key while the passphrases differ', async () => {
   const { service, page, generate } = await openDialog()
   expect(page.text()).toContain('Without a passphrase')
@@ -104,6 +122,21 @@ test('puts the key on the server, asking for the password it lacks', async () =>
   await flushPromises()
   expect(service.installs.map((install) => install.candidate.password)).toEqual(['', 'typed'])
   expect(page.text()).toContain('web-1 accepts this key now')
+})
+
+test('is not left by using the key while that goes to the server', async () => {
+  const service = new FakeSshKeyService()
+  let finish = () => {}
+  service.answer = new Promise((resolve) => {
+    finish = resolve
+  })
+  const { page, click, generate } = await openDialog(service)
+  await generate()
+  await click('put-key-on-host')
+  expect(page.get('[name="use-new-key"]').attributes('disabled')).toBeDefined()
+  finish()
+  await flushPromises()
+  expect(page.get('[name="use-new-key"]').attributes('disabled')).toBeUndefined()
 })
 
 test('offers another try after the server did not take the key', async () => {

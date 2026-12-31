@@ -26,7 +26,7 @@
     "agent_missing": "No ssh-agent found. SSH_AUTH_SOCK is not set for Pegasus, or nothing answers there. Start ssh-agent when you log in to this computer, then open Pegasus again.",
     "agent_empty": "ssh-agent holds no keys. Add one with ssh-add in a terminal, then connect again.",
     "agent_key_gone": "ssh-agent does not hold the key {name} now. Add it with ssh-add, or choose another key for this host.",
-    "agent_rejected": "The server refused the keys that ssh-agent offered for this user: {count}.",
+    "agent_rejected": "The server refused every key that ssh-agent offered for this user ({count} tried).",
     "agent_key_rejected": "The server refused the key {name} of ssh-agent for this user.",
     "agent_unsigned": "ssh-agent did not sign. The request was refused, or nobody accepted it in time.",
     "invalid_agent_key": "{value} is not the fingerprint of a key in ssh-agent. Expected one that starts with SHA256:.",
