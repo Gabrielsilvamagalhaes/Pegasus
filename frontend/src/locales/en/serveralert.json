@@ -1,0 +1,52 @@
+{
+  "button": "Alerts",
+  "title": "Alert me when",
+  "close": "Close the alerts",
+  "metrics": {
+    "cpu": "CPU",
+    "memory": "Memory",
+    "storage": "Storage"
+  },
+  "above": "above",
+  "lasting": {
+    "cpu": "for 5 minutes",
+    "memory": "for 5 minutes",
+    "storage": "on any disk"
+  },
+  "percent": "{name} limit in percent",
+  "invalid": "Use a number from 1 to 99.",
+  "scope": {
+    "label": "Where these limits count",
+    "shared": "Same limits on every server",
+    "sharedNote": "A change here counts on all of them.",
+    "own": "Only on {name}",
+    "ownNote": "The other servers keep theirs."
+  },
+  "pace": "Pegasus checks once a minute while a tab of the server is connected, also with this tab or the window closed.",
+  "chart": {
+    "on": "Alert above {limit}%",
+    "off": "No alert"
+  },
+  "short": {
+    "cpu": "CPU at {percent}%",
+    "memory": "Memory at {percent}%",
+    "storage": "{place} is {percent}% full"
+  },
+  "what": {
+    "cpu": "The CPU has been above {limit}% for 5 minutes.",
+    "memory": "Memory has been above {limit}% for 5 minutes.",
+    "storage": "{place} is {percent}% full, above {limit}%."
+  },
+  "count": "{count} alert | {count} alerts",
+  "free": "{size} are free.",
+  "since": "Since {time}.",
+  "toast": {
+    "title": "{name}: {what}",
+    "show": "Show monitoring",
+    "dismiss": "Dismiss"
+  },
+  "notices": "Notify me on the desktop when a server passes a limit",
+  "errors": {
+    "not_saved": "The alerts could not be saved: {detail}"
+  }
+}

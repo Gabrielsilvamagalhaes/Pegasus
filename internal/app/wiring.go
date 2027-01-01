@@ -21,6 +21,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/serveralert"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/speechmodel"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sqlitedb"
@@ -88,6 +89,8 @@ type dependencies struct {
 	tray  *TrayService
 	panel *trayPanel
 	panic *PanicService
+	// serverAlerts watches what the connected servers use.
+	serverAlerts *ServerAlertService
 }
 
 // composeDependencies builds the core objects, in dependency order. version is
@@ -107,12 +110,20 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	deps.tray, deps.files = composeTray(&deps, database), composeWailsFiles(wails, deps.registry)
 	deps.closeGuard = guardWindowClose(wails, deps.registry, deps.tray, raiser)
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
-	composeAgentBridge(&deps, database, wails.Event.Emit, followWindowFocus(wails))
+	composeDesktopTellers(&deps, database, wails)
 	deps.forwards, deps.dictation = composeForwards(database, deps.registry, wails.Event.Emit), composeDictation(deps.hosts, database, executablePath(), wails.Event.Emit)
 	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
 	composeTrayPanel(&deps, wails.Event.Emit)
 	offerTrayIcon(wails, deps.panel)
 	return deps
+}
+
+// composeDesktopTellers builds what tells of something on the desktop, or in the window
+// while the user is in it.
+func composeDesktopTellers(deps *dependencies, database *sqlitedb.Database, wails *application.App) {
+	focus := followWindowFocus(wails)
+	composeAgentBridge(deps, database, wails.Event.Emit, focus)
+	deps.serverAlerts = composeServerAlerts(deps, database, wails.Event.Emit, focus)
 }
 
 // composeFileDialogs builds what asks the user for files of this computer alone.
@@ -146,7 +157,7 @@ func newDatabase() *sqlitedb.Database {
 	return sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(), commandhistory.Migrations(),
 		forward.Migrations(), chat.Migrations(), database.Migrations(),
-		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(), speechmodel.Migrations(),
+		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(), speechmodel.Migrations(), serveralert.Migrations(),
 	)
 }
 
@@ -220,7 +231,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
-		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})),
+		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.serverAlerts), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})),
 		application.NewService(composeSSHKeyService(deps)), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.notifier),
 	}
 }
@@ -257,6 +268,7 @@ func registerEvents() {
 	application.RegisterEvent[session.ControlState]("session:control-changed")
 	application.RegisterEvent[session.CommandWaiting]("session:command-waiting")
 	application.RegisterEvent[session.SudoPrompt]("sudo:prompt-changed")
+	application.RegisterEvent[ServerAlertsRaised](serverAlertsRaised)
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
 	application.RegisterEvent[string](chatFilesDropped)
@@ -285,6 +297,7 @@ func registerNews() {
 	application.RegisterEvent[application.Void](folderCopiesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)
 	application.RegisterEvent[application.Void](panicChanged)
+	application.RegisterEvent[application.Void](serverAlertsChanged)
 	application.RegisterEvent[application.Void](trayRequestsWanted)
 	application.RegisterEvent[application.Void](trayAllowWanted)
 }

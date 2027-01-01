@@ -1,9 +1,14 @@
 import { type ShallowRef, shallowRef } from 'vue'
-import type { ApprovalService } from '../../services/approval/approvalService'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 
-/** Whether the desktop tells of a request, as the settings show it. */
-export interface ApprovalNoticesSetting {
+/** The part of a service that keeps whether the desktop tells of its news. */
+export interface NoticeService {
+  readNotices(): Promise<boolean>
+  saveNotices(isEnabled: boolean): Promise<void>
+}
+
+/** Whether the desktop tells of something, as the settings show it. */
+export interface NoticeSetting {
   /** What is saved, null until it is known. */
   isEnabled: ShallowRef<boolean | null>
   /** Why it could not be read or saved. */
@@ -12,11 +17,11 @@ export interface ApprovalNoticesSetting {
 }
 
 /**
- * Reads whether the desktop tells of a request that waits, and saves a change at once.
+ * Reads whether the desktop tells of something, and saves a change at once.
  *
- * @example const { isEnabled, choose } = useApprovalNotices(service)
+ * @example const { isEnabled, choose } = useNoticeSetting(approvals)
  */
-export function useApprovalNotices(service: ApprovalService): ApprovalNoticesSetting {
+export function useNoticeSetting(service: NoticeService): NoticeSetting {
   const isEnabled = shallowRef<boolean | null>(null)
   const failure = shallowRef<CallFailure | null>(null)
   async function settle(call: () => Promise<void>): Promise<void> {

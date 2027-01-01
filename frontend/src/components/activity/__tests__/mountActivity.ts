@@ -16,10 +16,13 @@ import { auditEntry, FakeAuditService } from '../../../services/audit/__tests__/
 import { auditServiceKey } from '../../../services/audit/auditService'
 import { FakeMonitoringService } from '../../../services/monitoring/__tests__/FakeMonitoringService'
 import { monitoringServiceKey } from '../../../services/monitoring/monitoringService'
+import { FakeServerAlertService } from '../../../services/serveralert/__tests__/FakeServerAlertService'
+import { serverAlertServiceKey } from '../../../services/serveralert/serverAlertService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { FakeTrayService } from '../../../services/tray/__tests__/FakeTrayService'
 import { trayServiceKey } from '../../../services/tray/trayService'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
+import ServerAlertSection from '../../serveralert/ServerAlertSection.vue'
 import { terminalFakes } from '../../tabs/__tests__/mountWorkspace'
 import TabBar from '../../tabs/TabBar.vue'
 import ViewLayer from '../../tabs/ViewLayer.vue'
@@ -31,6 +34,7 @@ export async function mountActivity() {
   const agentChanges = new FakeAgentChangesService([agentChange()])
   const audit = new FakeAuditService([auditEntry()])
   const monitoring = new FakeMonitoringService()
+  const serverAlerts = new FakeServerAlertService()
   const tray = new FakeTrayService()
   const { terminal, provide } = terminalFakes()
   const pinia = createPinia()
@@ -41,9 +45,15 @@ export async function mountActivity() {
     [agentChangesServiceKey as symbol]: agentChanges,
     [auditServiceKey as symbol]: audit,
     [monitoringServiceKey as symbol]: monitoring,
+    [serverAlertServiceKey as symbol]: serverAlerts,
     [trayServiceKey as symbol]: tray,
   }
-  const window = defineComponent(() => () => [h(ActivityMenu), h(TabBar), h(ViewLayer)])
+  const window = defineComponent(() => () => [
+    h(ActivityMenu),
+    h(TabBar),
+    h(ViewLayer),
+    h(ServerAlertSection),
+  ])
   const wrapper = mount(window, {
     global: { plugins: [pinia, createTranslations()], provide: services },
     attachTo: document.body,
@@ -61,5 +71,17 @@ export async function mountActivity() {
     await click('[name=toggle-activity]')
     await click(`[role=menuitem][name="${item}"]`)
   }
-  return { wrapper, approvals, agentChanges, audit, monitoring, tray, terminal, tabs, click, open }
+  return {
+    wrapper,
+    approvals,
+    agentChanges,
+    audit,
+    monitoring,
+    serverAlerts,
+    tray,
+    terminal,
+    tabs,
+    click,
+    open,
+  }
 }

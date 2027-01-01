@@ -3,14 +3,18 @@ import { computed, inject, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWaitingRequests } from '../../composables/approval/useWaitingRequests'
 import { connectedServers } from '../../composables/monitoring/connectedServers'
+import { useAlertText } from '../../composables/serveralert/useAlertText'
+import { alertsOfServer, useServerAlerts } from '../../composables/serveralert/useServerAlerts'
 import { agentChangesServiceKey } from '../../services/agentchanges/agentChangesService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { auditServiceKey } from '../../services/audit/auditService'
 import { monitoringServiceKey } from '../../services/monitoring/monitoringService'
+import { serverAlertServiceKey } from '../../services/serveralert/serverAlertService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
-import type { WindowView } from '../../types/tabs/viewTab'
+import type { ServerPlace, WindowView } from '../../types/tabs/viewTab'
 import WindowIcon from '../icons/WindowIcon.vue'
+import AlertMark from '../serveralert/AlertMark.vue'
 import PlacedMenu, { type PlacedMenuItem } from '../window/PlacedMenu.vue'
 
 /** Opens approvals, the agent changes, the audit log and the monitoring of each connected server in a tab. */
@@ -28,10 +32,18 @@ const { t } = useI18n()
 const tabs = useTabStore()
 const views = useViewTabStore()
 const waiting = useWaitingRequests(approvals)
+const alerts = useServerAlerts(inject(serverAlertServiceKey, null))
+const { line } = useAlertText()
 const place = shallowRef<{ x: number; y: number } | null>(null)
-const label = computed(() =>
-  waiting.value.length ? t('activity.waiting', waiting.value.length) : t('activity.title'),
-)
+const label = computed(() => {
+  const count = waiting.value.length
+  const alertCount = alerts.value.length
+  if (!count) return alertCount ? t('activity.alerts', alertCount) : t('activity.title')
+  const waitingText = t('activity.waiting', count)
+  if (!alertCount) return waitingText
+  const alertText = t('serveralert.count', alertCount)
+  return t('activity.waitingAndAlerts', { waiting: waitingText, alerts: alertText })
+})
 
 const pages = computed((): PlacedMenuItem[] => [
   ...(approvals ? [pageItem('approvals', 'check')] : []),
@@ -39,15 +51,21 @@ const pages = computed((): PlacedMenuItem[] => [
   ...(audit ? [pageItem('audit', 'log')] : []),
 ])
 const servers = computed((): PlacedMenuItem[] =>
-  (monitoring ? connectedServers(tabs.tabs) : []).map((server, index) => ({
+  (monitoring ? connectedServers(tabs.tabs) : []).map(serverItem),
+)
+
+function serverItem(server: ServerPlace, index: number): PlacedMenuItem {
+  const alarm = line(alertsOfServer(alerts.value, server))
+  return {
     name: `monitor-${server.user}@${server.address}:${server.port}`,
     text: server.name,
-    detail: t('activity.monitoring.detail'),
+    detail: alarm || t('activity.monitoring.detail'),
+    isAlarming: !!alarm,
     icon: 'pulse',
     heading: index ? undefined : t('activity.monitoring.title'),
     run: () => views.open({ kind: 'monitoring', server }),
-  })),
-)
+  }
+}
 
 function pageItem(
   kind: Exclude<WindowView['kind'], 'monitoring' | 'database'>,
@@ -85,6 +103,7 @@ function onActivityClick({ currentTarget }: MouseEvent): void {
     <WindowIcon name="pulse" :size="17" />
     <span class="word">{{ t('activity.title') }}</span>
     <span v-if="waiting.length" class="count">{{ waiting.length }}</span>
+    <AlertMark v-if="alerts.length" :count="alerts.length" />
     <WindowIcon class="word" name="chevronDown" :size="14" />
   </button>
   <div v-if="place" class="activity-menu">

@@ -2,6 +2,8 @@
   "title": "Activity",
   "closeMenu": "Close the Activity menu",
   "waiting": "Activity, {count} approval waiting | Activity, {count} approvals waiting",
+  "alerts": "Activity, {count} alert | Activity, {count} alerts",
+  "waitingAndAlerts": "{waiting}, {alerts}",
   "approvals": {
     "title": "Approvals",
     "detail": "Nothing is waiting | {count} waiting for you | {count} waiting for you"

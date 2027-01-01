@@ -15,6 +15,8 @@ export interface PlacedMenuItem {
   icon?: IconName
   /** A second line, under the text. */
   detail?: string
+  /** The second line tells of something wrong. */
+  isAlarming?: boolean
   /** Starts a group with this name. */
   heading?: string
   run(): void
@@ -110,7 +112,7 @@ function onMenuKey(event: KeyboardEvent): void {
   >
     <GlassPlate />
     <template
-      v-for="{ name, text, isDangerous, startsGroup, icon, detail, heading, run } in items"
+      v-for="{ name, text, isDangerous, startsGroup, icon, detail, isAlarming, heading, run } in items"
       :key="name"
     >
       <hr v-if="startsGroup">
@@ -127,7 +129,7 @@ function onMenuKey(event: KeyboardEvent): void {
         <WindowIcon v-if="icon" class="symbol" :name="icon" :size="18" />
         <span v-if="detail" class="lines">
           <strong>{{ text }}</strong>
-          <span>{{ detail }}</span>
+          <span :class="{ alarming: isAlarming }">{{ detail }}</span>
         </span>
         <template v-else>{{ text }}</template>
       </button>
@@ -195,6 +197,10 @@ function onMenuKey(event: KeyboardEvent): void {
 .heading {
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.lines .alarming {
+  color: var(--danger);
 }
 
 .heading {

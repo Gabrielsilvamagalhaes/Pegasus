@@ -27,7 +27,10 @@ defineProps<{ title: string; detail: string }>()
   height: 100%;
 }
 
+/* What opens from the actions is over the content. */
 header {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: none;
   flex-wrap: wrap;

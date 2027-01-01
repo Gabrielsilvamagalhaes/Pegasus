@@ -3,7 +3,10 @@ import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWaitingRequests } from '../../composables/approval/useWaitingRequests'
 import { useDatabasePlace } from '../../composables/database/useDatabasePlace'
+import { useAlertText } from '../../composables/serveralert/useAlertText'
+import { alertsOfServer, useServerAlerts } from '../../composables/serveralert/useServerAlerts'
 import { approvalServiceKey } from '../../services/approval/approvalService'
+import { serverAlertServiceKey } from '../../services/serveralert/serverAlertService'
 import { useDatabaseStore } from '../../stores/database/useDatabaseStore'
 import type { ViewTab } from '../../types/tabs/viewTab'
 import MysqlLogo from '../icons/MysqlLogo.vue'
@@ -22,6 +25,11 @@ const icons = {
 
 const { t } = useI18n()
 const waiting = useWaitingRequests(inject(approvalServiceKey, null))
+const alerts = useServerAlerts(inject(serverAlertServiceKey, null))
+const { line } = useAlertText()
+const alarm = computed(() =>
+  props.view.kind === 'monitoring' ? line(alertsOfServer(alerts.value, props.view.server)) : '',
+)
 const databases = useDatabaseStore()
 const { detailOf } = useDatabasePlace()
 const connection = computed(() =>
@@ -35,7 +43,7 @@ const title = computed(() => {
 const detail = computed(() => {
   const { kind } = props.view
   if (kind === 'database') return connection.value ? detailOf(connection.value) : ''
-  if (kind === 'monitoring') return t('activity.monitoring.title')
+  if (kind === 'monitoring') return alarm.value || t('activity.monitoring.title')
   return t(`activity.${kind}.detail`, waiting.value.length)
 })
 </script>
@@ -48,7 +56,7 @@ const detail = computed(() => {
     @activate="emit('activate')"
     @close="emit('close')"
   >
-    <template #detail><span class="detail">{{ detail }}</span></template>
+    <template #detail><span class="detail" :class="{ alarming: alarm }">{{ detail }}</span></template>
     <MysqlLogo v-if="view.kind === 'database'" class="symbol" />
     <WindowIcon v-else class="symbol" :name="icons[view.kind]" :size="18" />
   </TabRow>
@@ -67,5 +75,9 @@ const detail = computed(() => {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.detail.alarming {
+  color: var(--danger);
 }
 </style>

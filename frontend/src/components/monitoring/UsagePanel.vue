@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UsagePoint } from '../../types/monitoring/monitoring'
+import type { AlertLimit } from '../../types/serveralert/serverAlert'
 import UsageChart from './UsageChart.vue'
 
 /** How much of something is in use, now and lately, over the facts about it. */
@@ -11,6 +12,8 @@ const props = defineProps<{
   detail: string
   points: readonly UsagePoint[]
   facts: readonly { name: string; value: string }[]
+  /** Above it there is an alert. */
+  limit?: AlertLimit
 }>()
 
 const { t } = useI18n()
@@ -22,11 +25,16 @@ const now = computed(() => {
 
 <template>
   <section class="usage" :aria-label="title">
-    <h2>{{ title }}</h2>
+    <div class="heading">
+      <h2>{{ title }}</h2>
+      <p v-if="limit" class="limit">
+        {{ t(limit.isOn ? 'serveralert.chart.on' : 'serveralert.chart.off', { limit: limit.percent }) }}
+      </p>
+    </div>
     <p class="now">
       <strong>{{ now }}</strong> <span>{{ detail }}</span>
     </p>
-    <UsageChart :title="title" :points="points" />
+    <UsageChart :title="title" :points="points" :limit="limit?.isOn ? limit.percent : undefined" />
     <dl>
       <div v-for="{ name, value } in facts" :key="name">
         <dt>{{ name }}</dt>
@@ -44,9 +52,24 @@ const now = computed(() => {
   min-width: 0;
 }
 
+.heading {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
 h2 {
-  color: var(--text-muted);
   font-size: 13px;
+}
+
+.limit {
+  font-size: 12px;
+}
+
+h2,
+.limit {
+  color: var(--text-muted);
 }
 
 .now {

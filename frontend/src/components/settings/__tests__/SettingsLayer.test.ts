@@ -12,6 +12,8 @@ import { FakeFontStorage } from '../../../services/fonts/__tests__/FakeFontStora
 import { fontStorageKey } from '../../../services/fonts/fontStorage'
 import { FakeOpeningStorage } from '../../../services/opening/__tests__/FakeOpening'
 import { openingStorageKey } from '../../../services/opening/openingStorage'
+import { FakeServerAlertService } from '../../../services/serveralert/__tests__/FakeServerAlertService'
+import { serverAlertServiceKey } from '../../../services/serveralert/serverAlertService'
 import { FakeShortcutStorage } from '../../../services/shortcuts/__tests__/FakeShortcutStorage'
 import { shortcutStorageKey } from '../../../services/shortcuts/shortcutStorage'
 import { FakeFontSizeStorage } from '../../../services/terminal/__tests__/FakeFontSizeStorage'
@@ -33,6 +35,7 @@ enableAutoUnmount(afterEach)
 
 function mountSettings() {
   const approvals = new FakeApprovalService()
+  const serverAlerts = new FakeServerAlertService()
   const updates = new FakeUpdateService()
   const claudeCode = new FakeClaudeCodeService()
   const preferences = new FakeTerminalPreferencesStorage()
@@ -44,6 +47,7 @@ function mountSettings() {
         plugins: [createTranslations()],
         provide: {
           [approvalServiceKey as symbol]: approvals,
+          [serverAlertServiceKey as symbol]: serverAlerts,
           [updateServiceKey as symbol]: updates,
           [claudeCodeServiceKey as symbol]: claudeCode,
           [terminalClipboardKey as symbol]: new FakeTerminalClipboard(),
@@ -66,7 +70,7 @@ function mountSettings() {
     await click('open-settings')
     await click(`settings-${tab}`)
   }
-  return { approvals, updates, claudeCode, preferences, wrapper, click, open }
+  return { approvals, serverAlerts, updates, claudeCode, preferences, wrapper, click, open }
 }
 
 test('the row in the sidebar tells of Claude Code and opens the settings', async () => {
@@ -124,6 +128,14 @@ test('turns the notices of approvals off', async () => {
   await flushPromises()
   expect(approvals.hasNotices).toBe(false)
   expect(wrapper.get<HTMLInputElement>('[name=approval-notices]').element.checked).toBe(false)
+})
+
+test('turns the notices of server alerts off, and no others', async () => {
+  const { wrapper, approvals, serverAlerts, open } = mountSettings()
+  await open('preferences')
+  await wrapper.get('[name=server-alert-notices]').setValue(false)
+  await flushPromises()
+  expect([serverAlerts.hasNotices, approvals.hasNotices]).toEqual([false, true])
 })
 
 test('looks for a new version when asked', async () => {

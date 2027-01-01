@@ -17,6 +17,7 @@ import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import SigningNotice from '../components/keyauth/SigningNotice.vue'
 import PanicControl from '../components/panic/PanicControl.vue'
 import SearchSection from '../components/search/SearchSection.vue'
+import ServerAlertSection from '../components/serveralert/ServerAlertSection.vue'
 import SettingsLayer from '../components/settings/SettingsLayer.vue'
 import SettingsRow from '../components/settings/SettingsRow.vue'
 import WindowShortcuts from '../components/shortcuts/WindowShortcuts.vue'
@@ -75,6 +76,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'notices', content: WindowShortcuts },
   { region: 'notices', content: SigningNotice },
   { region: 'notices', content: CredentialNotice },
+  { region: 'notices', content: ServerAlertSection },
   { region: 'notices', content: UnsavedTabDialog },
   { region: 'notices', content: UnappliedChangesDialog },
 ]
