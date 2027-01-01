@@ -8,7 +8,7 @@ import type { PickerOption } from '../../types/picker/pickerOption'
 import { type ConnectionTarget, targetText } from '../hosts/hostSearch'
 import { hasWords } from '../search/useWindowSearch'
 import { useServerPicker } from '../terminal/useServerPicker'
-import { useTabName } from './useTabName'
+import { useOwnTabName, useTabName } from './useTabName'
 
 /** What can open in a new pane. */
 export interface NewPaneOptions {
@@ -49,6 +49,7 @@ function useMovableTabs() {
   const tabs = useTabStore()
   const split = useSplitStore()
   const nameOf = useTabName()
+  const ownNameOf = useOwnTabName()
   return computed(() => {
     const shown = split.shown ? tabsIn(split.shown) : []
     return tabs.tabs
@@ -58,6 +59,7 @@ function useMovableTabs() {
           key: tab.tabId,
           icon: 'terminal',
           title: nameOf(tab),
+          detail: tab.customName && ownNameOf(tab),
           notes: [t('split.newPane.moves')],
         }),
       )

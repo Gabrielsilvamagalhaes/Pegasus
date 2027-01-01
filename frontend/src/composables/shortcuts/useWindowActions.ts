@@ -1,35 +1,34 @@
 import { useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
 import { useSettingsStore } from '../../stores/settings/useSettingsStore'
 import { useSplitStore } from '../../stores/tabs/useSplitStore'
+import { useTabListStore } from '../../stores/tabs/useTabListStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
-import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../stores/window/usePanelStore'
 import { narrowWindow, useSidebarStore } from '../../stores/window/useSidebarStore'
 import type { SplitShortcut } from '../../types/shortcuts/shortcut'
 import { newPaneId } from '../../types/tabs/split'
 import type { TabId } from '../../types/tabs/tab'
+import { useTabRenaming } from '../tabs/useTabRenaming'
 import { useViewClosing } from '../tabs/useViewClosing'
 import type { WindowShortcutRuns } from './useWindowShortcuts'
 
-/** The tabs as the sidebar lists them: those of the sessions and then the views. */
+/** The tabs as the sidebar lists them. */
 function useListedTabs(): () => { isInFront: boolean; show(): void }[] {
   const store = useTabStore()
-  const split = useSplitStore()
-  const viewTabs = useViewTabStore()
-  return () => [
-    ...split.groups
-      .flat()
-      .filter((tabId) => tabId !== newPaneId)
-      .map((tabId) => ({
-        isInFront: tabId === store.activeTabId && !store.activeViewId,
-        show: () => store.activate(tabId),
-      })),
-    ...viewTabs.views.map(({ viewId }) => ({
-      isInFront: viewId === store.activeViewId,
-      show: () => store.showView(viewId),
-    })),
-  ]
+  const list = useTabListStore()
+  const terminal = (tabId: TabId) => ({
+    isInFront: tabId === store.activeTabId && !store.activeViewId,
+    show: () => store.activate(tabId),
+  })
+  return () =>
+    list.entries.flatMap((entry) => {
+      if (entry.kind === 'terminals') {
+        return entry.tabIds.filter((tabId) => tabId !== newPaneId).map(terminal)
+      }
+      const { viewId } = entry.view
+      return [{ isInFront: viewId === store.activeViewId, show: () => store.showView(viewId) }]
+    })
 }
 
 /** Shows the tab `step` places from the one in front, around the ends. */
@@ -75,6 +74,24 @@ function useSplitRuns(): Record<SplitShortcut, () => void> {
   }
 }
 
+/** What the keys do to the tab in front, where it stands in the list. */
+function useListRuns(): Pick<WindowShortcutRuns, 'moveTabUp' | 'moveTabDown' | 'renameTab'> {
+  const tabs = useTabStore()
+  const list = useTabListStore()
+  const { rename } = useTabRenaming()
+  const moveFront = (step: 1 | -1) => {
+    const front = tabs.activeViewId ?? tabs.activeTabId
+    if (front) list.moveBy(front, step)
+  }
+  return {
+    moveTabUp: () => moveFront(-1),
+    moveTabDown: () => moveFront(1),
+    renameTab: () => {
+      if (tabs.activeTabId && !tabs.covered) rename(tabs.activeTabId)
+    },
+  }
+}
+
 /**
  * What the shortcuts of the window do: the same as its buttons.
  *
@@ -104,6 +121,7 @@ export function useWindowActions(parts: {
     closeTab: useFrontClosing(parts.closeTab),
     nextTab: () => showTabBy(1),
     previousTab: () => showTabBy(-1),
+    ...useListRuns(),
     ...useSplitRuns(),
   }
 }

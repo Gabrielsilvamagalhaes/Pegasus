@@ -5,23 +5,16 @@ import { useWaitingRequests } from '../../composables/approval/useWaitingRequest
 import { useDatabasePlace } from '../../composables/database/useDatabasePlace'
 import { useAlertText } from '../../composables/serveralert/useAlertText'
 import { alertsOfServer, useServerAlerts } from '../../composables/serveralert/useServerAlerts'
+import { useViewName } from '../../composables/tabs/useViewName'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { serverAlertServiceKey } from '../../services/serveralert/serverAlertService'
 import { useDatabaseStore } from '../../stores/database/useDatabaseStore'
 import type { ViewTab } from '../../types/tabs/viewTab'
-import MysqlLogo from '../icons/MysqlLogo.vue'
-import WindowIcon from '../icons/WindowIcon.vue'
 import TabRow from './TabRow.vue'
+import ViewTabSymbol from './ViewTabSymbol.vue'
 
 const props = defineProps<{ view: ViewTab; active: boolean }>()
 const emit = defineEmits<{ activate: []; close: [] }>()
-
-const icons = {
-  approvals: 'check',
-  agentchanges: 'fileDifference',
-  audit: 'log',
-  monitoring: 'pulse',
-} as const
 
 const { t } = useI18n()
 const waiting = useWaitingRequests(inject(approvalServiceKey, null))
@@ -35,11 +28,8 @@ const { detailOf } = useDatabasePlace()
 const connection = computed(() =>
   props.view.kind === 'database' ? databases.find(props.view.connectionId) : null,
 )
-const title = computed(() => {
-  const { view } = props
-  if (view.kind === 'database') return connection.value?.name ?? ''
-  return view.kind === 'monitoring' ? view.server.name : t(`activity.${view.kind}.title`)
-})
+const nameOf = useViewName()
+const title = computed(() => nameOf(props.view))
 const detail = computed(() => {
   const { kind } = props.view
   if (kind === 'database') return connection.value ? detailOf(connection.value) : ''
@@ -57,8 +47,7 @@ const detail = computed(() => {
     @close="emit('close')"
   >
     <template #detail><span class="detail" :class="{ alarming: alarm }">{{ detail }}</span></template>
-    <MysqlLogo v-if="view.kind === 'database'" class="symbol" />
-    <WindowIcon v-else class="symbol" :name="icons[view.kind]" :size="18" />
+    <ViewTabSymbol class="symbol" :view="view" />
   </TabRow>
 </template>
 

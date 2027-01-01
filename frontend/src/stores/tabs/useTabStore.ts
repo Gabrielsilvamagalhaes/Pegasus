@@ -5,6 +5,7 @@ import type { TerminalService, Unsubscribe } from '../../services/terminal/termi
 import type { LastTab } from '../../types/lasttabs/lastTab'
 import type { SplitNode } from '../../types/tabs/split'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
+import type { ListKey } from '../../types/tabs/tabList'
 import type { ViewId } from '../../types/tabs/viewTab'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
 
@@ -27,7 +28,10 @@ export interface TabSelectionState {
 
 /** The open tabs and what changes them. */
 export interface TabStore extends TabSelectionState {
+  /** In the order they were opened, which the DOM keeps. The list follows `order`. */
   tabs: ShallowRef<SessionTab[]>
+  /** Every tab in the order of the list, those of the views too: see useTabListStore.ts. */
+  order: ShallowRef<ListKey[]>
   activeTab: ComputedRef<SessionTab | null>
   /** The tabs that show side by side: see useSplitStore.ts, which changes them. */
   splits: ShallowRef<SplitNode[]>
@@ -37,6 +41,8 @@ export interface TabStore extends TabSelectionState {
   addWaiting(last: LastTab): TabId
   /** Puts another session in a tab, as a reconnection does. */
   replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void
+  /** Gives the tab a name of the user. An empty one gives it back the one it came with. */
+  rename(tabId: TabId, name: string): void
   /** Removes the tab and ends its session. */
   close(service: TerminalService, tabId: TabId): Promise<void>
   /**
@@ -51,6 +57,7 @@ type Tabs = ShallowRef<SessionTab[]>
 /** The tabs and how they stand on screen. */
 interface TabPlaces extends TabSelectionState {
   tabs: Tabs
+  order: ShallowRef<ListKey[]>
   splits: ShallowRef<SplitNode[]>
 }
 
@@ -98,19 +105,22 @@ function useTabSelection(): TabSelectionState {
 }
 
 /** The tab beside a removed one on screen or in the list, so closing does not jump to the form. */
-function neighbourOf({ tabs, splits }: TabPlaces, tabId: TabId): TabId | null {
+function neighbourOf({ tabs, order, splits }: TabPlaces, tabId: TabId): TabId | null {
   const split = splits.value.find((layout) => tabsIn(layout).includes(tabId))
   if (split) return companionOf(split, tabId)
-  const index = tabs.value.findIndex((tab) => tab.tabId === tabId)
-  return (tabs.value[index + 1] ?? tabs.value[index - 1])?.tabId ?? null
+  // A view that stands between two terminals does not come to the front.
+  const listed = order.value.filter((key) => tabs.value.some((tab) => tab.tabId === key))
+  const index = listed.indexOf(tabId)
+  return listed[index + 1] ?? listed[index - 1] ?? null
 }
 
 function removeTab(places: TabPlaces, tabId: TabId): SessionTab | null {
-  const { tabs, splits, activeTabId } = places
+  const { tabs, order, splits, activeTabId } = places
   const removed = tabs.value.find((tab) => tab.tabId === tabId)
   if (!removed) return null
   const next = neighbourOf(places, tabId)
   tabs.value = tabs.value.filter((tab) => tab !== removed)
+  order.value = order.value.filter((key) => key !== tabId)
   splits.value = splitsWithout(splits.value, tabId)
   if (activeTabId.value === tabId) activeTabId.value = next
   return removed
@@ -137,24 +147,33 @@ function tabNames(): () => TabId {
   return () => `tab-${++created}`
 }
 
-function tabAdopter(tabs: Tabs, watchers: EndWatchers, nextName: () => TabId): TabStore['adopt'] {
+function tabAdopter(
+  { tabs, order }: TabPlaces,
+  watchers: EndWatchers,
+  nextName: () => TabId,
+): TabStore['adopt'] {
   return (service, session) => {
     const existing = tabs.value.find((tab) => tab.sessionId === session.sessionId)
     if (existing) return existing.tabId
     const tabId = nextName()
     tabs.value = [...tabs.value, { ...session, tabId, endReason: null }]
+    order.value = [...order.value, tabId]
     watchers.start(service, session.sessionId)
     return tabId
   }
 }
 
-function waitingTabAdder(tabs: Tabs, nextName: () => TabId): TabStore['addWaiting'] {
+function waitingTabAdder(
+  { tabs, order }: TabPlaces,
+  nextName: () => TabId,
+): TabStore['addWaiting'] {
   return ({ hostId, label, address, port, user, directory, isPrivate }) => {
     const tabId = nextName()
     const place = { hostId, label, address, port, user, opener: 'user' as const }
     const waiting = { directory, isPrivate }
     const sessionId = `waiting-${tabId}`
     tabs.value = [...tabs.value, { ...place, tabId, sessionId, endReason: 'not_opened', waiting }]
+    order.value = [...order.value, tabId]
     return tabId
   }
 }
@@ -182,11 +201,12 @@ function tabWithdrawer(places: TabPlaces, watchers: EndWatchers): TabStore['with
 
 /** The new session may already have a tab of its own, from the backend event. */
 function mergeDuplicate(places: TabPlaces, tabId: TabId, id: TerminalSessionId): void {
-  const { tabs, splits, activeTabId } = places
+  const { tabs, order, splits, activeTabId } = places
   const duplicate = tabs.value.find((tab) => tab.sessionId === id && tab.tabId !== tabId)
   if (!duplicate) return
   if (activeTabId.value === duplicate.tabId) activeTabId.value = tabId
   tabs.value = tabs.value.filter((tab) => tab !== duplicate)
+  order.value = order.value.filter((key) => key !== duplicate.tabId)
   splits.value = splitsWithout(splits.value, duplicate.tabId)
 }
 
@@ -197,11 +217,19 @@ function tabReplacer(places: TabPlaces, watchers: EndWatchers): TabStore['replac
     if (!old || old.sessionId === session.sessionId) return
     const known = tabs.value.find((tab) => tab.sessionId === session.sessionId)
     mergeDuplicate(places, tabId, session.sessionId)
-    const next = { ...session, tabId, endReason: known?.endReason ?? null }
+    const { customName } = old
+    const next = { ...session, tabId, customName, endReason: known?.endReason ?? null }
     tabs.value = tabs.value.map((tab) => (tab.tabId === tabId ? next : tab))
     watchers.stop(old.sessionId)
     if (!known) watchers.start(service, session.sessionId)
     void endSessionOf(service, old)
+  }
+}
+
+function tabRenamer(tabs: Tabs): TabStore['rename'] {
+  return (tabId, name) => {
+    const customName = name.trim() || undefined
+    tabs.value = tabs.value.map((tab) => (tab.tabId === tabId ? { ...tab, customName } : tab))
   }
 }
 
@@ -213,9 +241,10 @@ function tabReplacer(places: TabPlaces, watchers: EndWatchers): TabStore['replac
  */
 export const useTabStore = defineStore('tabs', (): TabStore => {
   const tabs = shallowRef<SessionTab[]>([])
+  const order = shallowRef<ListKey[]>([])
   const splits = shallowRef<SplitNode[]>([])
   const selection = useTabSelection()
-  const places: TabPlaces = { tabs, splits, ...selection }
+  const places: TabPlaces = { tabs, order, splits, ...selection }
   const watchers = useEndWatchers(tabs)
   const nextName = tabNames()
   const activeTab = computed(
@@ -223,12 +252,14 @@ export const useTabStore = defineStore('tabs', (): TabStore => {
   )
   return {
     tabs,
+    order,
     activeTab,
     splits,
     ...selection,
-    adopt: tabAdopter(tabs, watchers, nextName),
-    addWaiting: waitingTabAdder(tabs, nextName),
+    adopt: tabAdopter(places, watchers, nextName),
+    addWaiting: waitingTabAdder(places, nextName),
     replaceSession: tabReplacer(places, watchers),
+    rename: tabRenamer(tabs),
     close: tabCloser(places, watchers),
     withdraw: tabWithdrawer(places, watchers),
   }

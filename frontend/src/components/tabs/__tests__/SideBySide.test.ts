@@ -41,11 +41,13 @@ async function mountPair() {
   return mounted
 }
 
-/** happy-dom has no layout: the terminals take 1000 by 500 pixels. */
+/** happy-dom has no layout: the terminals take 1000 by 500 pixels, and the list is beside them. */
 function useAreaLayout(): void {
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
-    new DOMRect(0, 0, 1000, 500),
-  )
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.closest('.tabs') ? new DOMRect(1990, 0, 200, 500) : new DOMRect(0, 0, 1000, 500)
+  })
 }
 
 async function pointer(type: string, x: number, y: number, target: EventTarget = window) {

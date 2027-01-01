@@ -20,6 +20,8 @@ export interface LastTab extends TerminalTarget, LastTabState {
   /** Empty for a server that was typed. */
   hostId: HostId
   label: string
+  /** The name that the user gave the tab, if any. */
+  customName?: string
 }
 
 /** The tabs that were open, in the order of the list. */

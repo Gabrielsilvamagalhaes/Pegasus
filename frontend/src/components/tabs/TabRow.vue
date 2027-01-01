@@ -3,8 +3,8 @@ import { useI18n } from 'vue-i18n'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /** One row in the list of tabs. Its marks are in the default slot. */
-defineProps<{ title: string; active: boolean }>()
-const emit = defineEmits<{ activate: []; close: [] }>()
+defineProps<{ title: string; active: boolean; hint?: string }>()
+const emit = defineEmits<{ activate: []; close: []; rename: [] }>()
 defineSlots<{ default(): unknown; detail(): unknown }>()
 
 const { t } = useI18n()
@@ -18,7 +18,10 @@ const { t } = useI18n()
       role="tab"
       name="activate-tab"
       :aria-selected="active"
+      :title="hint"
       @click="emit('activate')"
+      @dblclick="emit('rename')"
+      @keydown.f2.prevent="emit('rename')"
     >
       <span class="title">{{ title }}</span>
       <slot name="detail" />

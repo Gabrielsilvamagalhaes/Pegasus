@@ -5,7 +5,21 @@
     "new": "New connection",
     "close": "Close tab {name}",
     "heading": "Tabs",
-    "empty": "No open sessions."
+    "empty": "No open sessions.",
+    "renameHint": "{name}. Double click to rename"
+  },
+  "rename": {
+    "field": "Name of the tab",
+    "hint": "Enter saves, Esc cancels",
+    "empty": "Empty: back to {name}"
+  },
+  "menu": {
+    "title": "Actions on the tab {name}",
+    "close": "Close the menu",
+    "rename": "Rename",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "closeTab": "Close tab"
   },
   "closeWindow": {
     "question": "{count} session is still active. Quitting Pegasus ends it. | {count} sessions are still active. Quitting Pegasus ends them.",

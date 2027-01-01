@@ -12,7 +12,10 @@ const pair = { way: 'row', share: 0.3, first: 'a', second: 'b' } as const
 test('keeps the tabs, the choice and what the user was told', () => {
   const storage = createLocalLastTabsStorage(new FakeWebStorage())
   expect([storage.load(), storage.isOn(), storage.wasExplained()]).toEqual([noTabs, true, false])
-  const tabs = [lastTab('a', { directory: '/srv', isPrivate: true }), lastTab('b')]
+  const tabs = [
+    lastTab('a', { customName: 'Shop', directory: '/srv', isPrivate: true }),
+    lastTab('b'),
+  ]
   const kept: LastTabs = { tabs, splits: [pair], activeTabId: 'b' }
   storage.save(kept)
   storage.saveChoice(false)
@@ -26,6 +29,11 @@ test.each([
   ['a tab without a port', { tabs: [{ ...lastTab('a'), port: 0 }] }, noTabs],
   ['a tab without a user', { tabs: [{ ...lastTab('a'), user: 7 }] }, noTabs],
   ['a name that is there twice', { tabs: [lastTab('a'), lastTab('a')] }, { tabs: [lastTab('a')] }],
+  [
+    'a name that is too long',
+    { tabs: [lastTab('a', { customName: ` ${'x'.repeat(70)}` })] },
+    { tabs: [lastTab('a', { customName: 'x'.repeat(60) })] },
+  ],
   [
     'a tab on screen that is gone',
     { tabs: [lastTab('a')], activeTabId: 'z' },

@@ -44,7 +44,7 @@ interface SplitView {
   isVisible(tabId: TabId): boolean
   /** Where a tab stands, on screen or not. Null when it takes the whole area. */
   boxOf(tabId: TabId): AreaBox | null
-  /** All tabs, in the order of the list. Those of a split are together. */
+  /** All terminals, in the order of the list. Those of a split are together. */
   groups: ComputedRef<TabId[][]>
 }
 
@@ -123,8 +123,9 @@ function useGroups(tabs: OpenTabs, shown: ComputedRef<SplitLayout | null>) {
       const layout = layouts.find((one) => tabsIn(one).includes(tabId))
       return layout ? tabsIn(layout) : [tabId]
     }
-    return tabs.tabs.flatMap(({ tabId }) => {
-      if (listed.has(tabId)) return []
+    const open = new Set(tabs.tabs.map(({ tabId }) => tabId))
+    return tabs.order.flatMap((tabId) => {
+      if (!open.has(tabId) || listed.has(tabId)) return []
       const group = groupOf(tabId)
       for (const member of group) listed.add(member)
       return [group]

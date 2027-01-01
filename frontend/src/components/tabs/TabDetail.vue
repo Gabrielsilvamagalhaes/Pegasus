@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWaitingState } from '../../composables/lasttabs/useWaitingState'
 import { shortDirectory } from '../../composables/tabs/shortDirectory'
+import { useOwnTabName } from '../../composables/tabs/useTabName'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
 
@@ -11,7 +12,8 @@ const props = defineProps<{ tab: SessionTab }>()
 const { t } = useI18n()
 const directories = useSessionDirectoryStore()
 const waitingStateOf = useWaitingState()
-const detail = computed(() => {
+const ownNameOf = useOwnTabName()
+const state = computed(() => {
   if (props.tab.waiting) return t(`lasttabs.state.${waitingStateOf(props.tab.tabId)}`)
   if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
   const { program, label, address } = props.tab
@@ -21,6 +23,10 @@ const detail = computed(() => {
   // A tab without a name has the target for its title.
   return props.tab.label ? t('tabs.bar.target', { ...props.tab }) : ''
 })
+// A name of the user must not hide which server this is.
+const detail = computed(() =>
+  props.tab.customName ? `${ownNameOf(props.tab)} ${state.value}`.trim() : state.value,
+)
 </script>
 
 <template>

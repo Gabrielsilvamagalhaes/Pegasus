@@ -13,6 +13,10 @@ export interface PlacedMenuItem {
   /** Has a line above it, which sets it apart from the items before. */
   startsGroup?: boolean
   icon?: IconName
+  /** The keys that do the same. */
+  keys?: string
+  /** Shows that there is such an action, which does nothing now. */
+  isDisabled?: boolean
   /** A second line, under the text. */
   detail?: string
   /** The second line tells of something wrong. */
@@ -53,7 +57,7 @@ onMounted(() => {
 })
 
 function buttons(): HTMLElement[] {
-  return [...(menu.value?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]
+  return [...(menu.value?.querySelectorAll<HTMLElement>('[role=menuitem]:not([disabled])') ?? [])]
 }
 
 function focusItem(index: number): void {
@@ -112,7 +116,7 @@ function onMenuKey(event: KeyboardEvent): void {
   >
     <GlassPlate />
     <template
-      v-for="{ name, text, isDangerous, startsGroup, icon, detail, isAlarming, heading, run } in items"
+      v-for="{ name, text, isDangerous, startsGroup, icon, keys, isDisabled, detail, isAlarming, heading, run } in items"
       :key="name"
     >
       <hr v-if="startsGroup">
@@ -124,6 +128,7 @@ function onMenuKey(event: KeyboardEvent): void {
         role="menuitem"
         tabindex="-1"
         :name="name"
+        :disabled="isDisabled"
         @click="onItemClick(run)"
       >
         <WindowIcon v-if="icon" class="symbol" :name="icon" :size="18" />
@@ -132,6 +137,7 @@ function onMenuKey(event: KeyboardEvent): void {
           <span :class="{ alarming: isAlarming }">{{ detail }}</span>
         </span>
         <template v-else>{{ text }}</template>
+        <kbd v-if="keys">{{ keys }}</kbd>
       </button>
     </template>
     <slot />
@@ -187,6 +193,13 @@ function onMenuKey(event: KeyboardEvent): void {
 
 .symbol {
   color: var(--text-muted);
+}
+
+.menu kbd {
+  margin-left: auto;
+  padding-left: 24px;
+  color: var(--text-muted);
+  font: 400 12px var(--font-terminal);
 }
 
 .lines {

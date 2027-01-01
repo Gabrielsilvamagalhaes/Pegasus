@@ -8,7 +8,6 @@ import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabDragStore } from '../../stores/tabs/useTabDragStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { mostPanes } from '../../types/tabs/split'
-import WindowIcon from '../icons/WindowIcon.vue'
 
 /** Over the terminals while a tab is dragged: says where it would go. */
 
@@ -20,23 +19,24 @@ const nameOf = useTabName()
 const area = useTemplateRef<HTMLElement>('area')
 
 const name = computed(() => {
-  const tab = tabs.tabs.find(({ tabId }) => tabId === drag.dragged?.tabId)
+  const tab = tabs.tabs.find(({ tabId }) => tabId === drag.dragged?.key)
   return tab ? nameOf(tab) : ''
 })
 /** What is under the pointer. The tab itself is no place to put it. */
 const pointed = computed(() => {
   const whole = area.value?.getBoundingClientRect()
-  if (!drag.dragged || !whole?.width || !whole.height) return null
-  const { tabId, x, y } = drag.dragged
+  // A narrow window has the sidebar over the terminals.
+  if (!drag.dragged || drag.isOverSidebar || !whole?.width || !whole.height) return null
+  const { key, x, y } = drag.dragged
   const [across, along] = [(x - whole.left) / whole.width, (y - whole.top) / whole.height]
   const found = placeAt(split.boxes.panes, across, along)
-  return found?.tabId === tabId ? null : found
+  return found?.tabId === key ? null : found
 })
 const isFull = computed(
   () =>
     drag.dragged !== null &&
     pointed.value !== null &&
-    !split.fits(drag.dragged.tabId, pointed.value.tabId),
+    !split.fits(drag.dragged.key, pointed.value.tabId),
 )
 const zone = computed(() => {
   const box = drag.place && split.boxes.panes.get(drag.place.tabId)
@@ -60,15 +60,6 @@ watch(
     </div>
     <p v-if="isFull" class="full" role="status">{{ t('split.drop.full', { most: mostPanes }) }}</p>
   </div>
-  <!-- Over the whole window: nothing under it takes the pointer, or a click at the end. -->
-  <Teleport to="body">
-    <div class="tab-drag">
-      <div class="ghost" :style="{ left: `${drag.dragged?.x}px`, top: `${drag.dragged?.y}px` }">
-        <WindowIcon name="terminal" />
-        {{ name }}
-      </div>
-    </div>
-  </Teleport>
 </template>
 
 <style scoped>
@@ -116,33 +107,5 @@ watch(
   background: var(--surface-raised);
   font-weight: 600;
   transform: translate(-50%, -50%);
-}
-
-.tab-drag {
-  position: fixed;
-  z-index: 60;
-  inset: 0;
-  cursor: grabbing;
-  user-select: none;
-}
-
-.ghost {
-  position: absolute;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  height: 36px;
-  padding: 0 14px 0 11px;
-  border: 1px solid var(--you);
-  border-radius: 9px;
-  background: var(--surface-selected);
-  box-shadow: 0 8px 22px rgb(0 0 0 / 45%);
-  font-weight: 600;
-  white-space: nowrap;
-  transform: translate(12px, 10px);
-}
-
-.ghost svg {
-  color: var(--you);
 }
 </style>
