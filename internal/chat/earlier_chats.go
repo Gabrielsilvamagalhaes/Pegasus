@@ -96,6 +96,8 @@ func (c *Conversations) isOpen(id ID) bool {
 func (c *Conversations) replace(next *talk) Snapshot {
 	c.endOpenProcess()
 	c.mu.Lock()
+	// What the old chat never read is still the user's to send.
+	next.waiting = c.open.waiting
 	c.open = next
 	c.revision++
 	c.mu.Unlock()

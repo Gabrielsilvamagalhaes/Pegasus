@@ -87,3 +87,15 @@ func TestShelfKeepsTheLastSentFilesForAnotherTry(t *testing.T) {
 		t.Errorf("Get() error = %v, want one that is gone", err)
 	}
 }
+
+func TestShelfKeepsWhatCameBackLikeWhatWasNeverSent(t *testing.T) {
+	shelf := &attachment.Shelf{}
+	ids := add(t, shelf, "a")
+	sent, _ := shelf.Get(ids)
+	shelf.NoteSent(sent)
+	shelf.NoteSent(nil)
+	shelf.PutBack(sent)
+	if back, err := shelf.Get(ids); err != nil || back[0].Name != "a" {
+		t.Errorf("Get() = %+v, %v, want the file that came back", back, err)
+	}
+}

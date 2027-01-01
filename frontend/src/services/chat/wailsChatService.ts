@@ -6,6 +6,8 @@ import {
   type ChatMessage,
   type ChatSnapshot,
   type ChatSummary,
+  type ChatWaitingId,
+  type ChatWaitingMessage,
   type ClaudeSignIn,
   chatFailureKinds,
   chatItemKinds,
@@ -24,12 +26,16 @@ export type SentChatItem = Omit<ChatItem, 'kind' | 'state' | 'exitCode' | 'attac
   exitCode?: number | null
   attachments: SentAttachment[] | null
 }
+export type SentChatWaiting = Omit<ChatWaitingMessage, 'attachments'> & {
+  attachments: SentAttachment[] | null
+}
 /** Why an answer ended early, as the backend sends it. */
 export type SentChatFailure = { kind: string; detail: string }
-export type SentChatSnapshot = Omit<ChatSnapshot, 'turn' | 'failure' | 'items'> & {
+export type SentChatSnapshot = Omit<ChatSnapshot, 'turn' | 'failure' | 'items' | 'waiting'> & {
   turn: string
   failure: SentChatFailure | null
   items: SentChatItem[] | null
+  waiting: SentChatWaiting[] | null
 }
 /** A list that is empty can come as null. */
 export type SentChatModel = Omit<ChatModel, 'efforts'> & { efforts: string[] | null }
@@ -42,6 +48,8 @@ export interface ChatBindings {
   ChatModels(): PromiseLike<SentChatModel[] | null>
   ChatSkills(): PromiseLike<ChatSkill[] | null>
   SendChatMessage(message: ChatMessage): PromiseLike<void>
+  TakeBackChatMessage(id: ChatWaitingId): PromiseLike<void>
+  SendChatMessageNow(id: ChatWaitingId): PromiseLike<void>
   StopChatAnswer(): PromiseLike<void>
   StartNewChat(): PromiseLike<SentChatSnapshot>
   EarlierChats(): PromiseLike<ChatSummary[] | null>
@@ -69,6 +77,10 @@ function readItem(sent: SentChatItem): ChatItem {
   }
 }
 
+function readWaiting(sent: SentChatWaiting): ChatWaitingMessage {
+  return { ...sent, attachments: (sent.attachments ?? []).map(readAttachment) }
+}
+
 /**
  * Reads why an answer ended early, or null when it did not.
  *
@@ -89,6 +101,7 @@ export function readChatSnapshot<Sent extends SentChatSnapshot>(sent: Sent) {
     turn: known(chatTurns, sent.turn, 'idle'),
     failure: readChatFailure(sent.failure),
     items: (sent.items ?? []).map(readItem),
+    waiting: (sent.waiting ?? []).map(readWaiting),
   }
 }
 
@@ -117,6 +130,8 @@ export function createWailsChatService(
       })),
     skills: async () => (await bindings.ChatSkills()) ?? [],
     send: async (message) => bindings.SendChatMessage(message),
+    takeBack: async (id) => bindings.TakeBackChatMessage(id),
+    sendNow: async (id) => bindings.SendChatMessageNow(id),
     stop: async () => bindings.StopChatAnswer(),
     startNew: async () => readChatSnapshot(await bindings.StartNewChat()),
     earlier: async () => (await bindings.EarlierChats()) ?? [],

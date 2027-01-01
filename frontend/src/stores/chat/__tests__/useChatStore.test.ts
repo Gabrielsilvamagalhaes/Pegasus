@@ -16,3 +16,13 @@ it('keeps one conversation and the draft while the panel comes and goes', () => 
   expect(service.listeners.size).toBe(1)
   expect(useChatStore()).toMatchObject({ draft: 'half a sent', choice: 'front' })
 })
+
+it('puts a text back before what is typed for that agent', () => {
+  const store = useChatStore()
+  store.putBackDraft(1, 'first')
+  expect(store.draft).toBe('first')
+  store.putBackDraft(1, 'earlier')
+  store.putBackDraft(1, '')
+  store.putBackDraft(2, 'of another')
+  expect(store.draft).toBe('earlier\nfirst')
+})

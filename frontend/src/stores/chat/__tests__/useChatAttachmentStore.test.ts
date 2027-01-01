@@ -29,3 +29,13 @@ it('keeps the picture of a sent image, and only the latest ones', () => {
   store.forgetPicture('0')
   expect(store.pictureOf('0')).toBe('')
 })
+
+it('puts files back with their pictures, before those of the next message', () => {
+  const store = useChatAttachmentStore()
+  store.put(1, { files: [attachedImage()], refusals: [] })
+  store.takeOff(1, ['shot'])
+  store.put(1, { files: [attachedFile()], refusals: [] })
+  const { preview, ...sent } = attachedImage()
+  store.putBack(1, [sent])
+  expect(store.trayOf(1).files).toEqual([{ ...sent, preview }, attachedFile()])
+})

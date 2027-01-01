@@ -477,3 +477,23 @@ func TestItIsToldWhenAChatWasSummedUp(t *testing.T) {
 		t.Errorf("heard of %d chats that were summed up, want 1", len(compacted))
 	}
 }
+
+func TestAMessageToAnAgentThatWorksWaitsAtThatAgent(t *testing.T) {
+	f := severalAgents(t, 2)
+	f.ask(t, 1, chattest.AskInSteps)
+	f.waitState(t, 1, chat.AgentWorking)
+	f.ask(t, 1, "never mind")
+	if now := f.chatOf(t, 2); len(now.Waiting) != 0 {
+		t.Errorf("agent 2 has %+v waiting", now.Waiting)
+	}
+	waiting := f.chatOf(t, 1).Waiting
+	f.chatOf(t, 2)
+	if message, err := f.TakeBack(t.Context(), waiting[0].ID); err != nil || message.Text != "never mind" {
+		t.Errorf("TakeBack() = %+v, %v", message, err)
+	}
+	if err := f.SendNow(waiting[0].ID); !errors.Is(err, chat.ErrAlreadyRead) {
+		t.Errorf("SendNow() of what was taken back: error = %v", err)
+	}
+	f.ask(t, 1, chattest.EndStep)
+	f.waitState(t, 1, chat.AgentDone)
+}

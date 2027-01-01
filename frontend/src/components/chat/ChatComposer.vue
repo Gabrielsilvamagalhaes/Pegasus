@@ -43,12 +43,14 @@ const props = defineProps<{
 const emit = defineEmits<{ send: []; stop: []; paste: [event: ClipboardEvent] }>()
 /**
  * What else is chosen for the next message, beside its tab, what answers it, the files above
- * the text, and the button that attaches some.
+ * the text, the button that attaches some, and what waits from before.
  */
 defineSlots<{
   default?(): unknown
   engine?(): unknown
   files?(): unknown
+  /** What floats above the field, over the end of the chat. */
+  above?(): unknown
   attach?(): unknown
 }>()
 const draft = defineModel<string>('draft', { required: true })
@@ -92,7 +94,7 @@ const note = computed(() => props.failureText || obstacleText.value)
 /** Where nothing is written before the end, only the end tells whether there is a text. */
 const hasSpoken = computed(() => voice.value.step === 'listening' && voice.value.spoken !== '')
 const isFree = computed(
-  () => !isAnswering.value && !props.isSending && !props.isAttaching && !obstacleText.value,
+  () => props.turn !== 'stopping' && !props.isSending && !props.isAttaching && !obstacleText.value,
 )
 const hasContent = computed(() => draft.value.trim() !== '' || props.hasFiles)
 const canSend = computed(
@@ -109,24 +111,22 @@ function onFieldKeydown(event: KeyboardEvent): void {
   event.preventDefault()
   if (canSend.value && !event.repeat) dictation.sendAll(sendDraft)
 }
-function onRoundButtonClick(): void {
-  if (isAnswering.value) emit('stop')
-  else if (canSend.value) dictation.sendAll(sendDraft)
+function onSendClick(): void {
+  if (canSend.value) dictation.sendAll(sendDraft)
 }
 function onEscape(event: KeyboardEvent): void {
   if (voice.value.step === 'idle' || event.defaultPrevented) return
   event.stopPropagation()
   dictation.cancel()
 }
-const roundButton = computed(() =>
-  isAnswering.value
-    ? { icon: 'haltAnswer' as const, label: t('chat.stop'), off: props.turn === 'stopping' }
-    : { icon: 'send' as const, label: t('chat.send'), off: !canSend.value },
+const invitation = computed(
+  () => props.placeholder || t(isAnswering.value ? 'chat.placeholderWorking' : 'chat.placeholder'),
 )
 </script>
 
 <template>
   <div class="around">
+    <slot name="above" />
     <p v-if="note" :id="noteId" role="status" :class="{ failure: failureText }">{{ note }}</p>
     <form
       class="composer"
@@ -162,7 +162,7 @@ const roundButton = computed(() =>
           v-model="draft"
           name="chat-message"
           rows="2"
-          :placeholder="placeholder || t('chat.placeholder')"
+          :placeholder="invitation"
           :aria-label="placeholder || t('chat.field')"
           :aria-describedby="note ? noteId : undefined"
           aria-autocomplete="list"
@@ -190,32 +190,43 @@ const roundButton = computed(() =>
             :current="current"
           />
           <slot />
-          <span class="break" />
-          <slot name="engine" />
-          <div class="end">
-            <slot name="attach" />
-            <ChatContextRing v-if="context" :use="context" />
-            <DictateButton
-              v-if="isOffered"
-              :step="voice.step"
-              :level="voice.level"
-              :animation="voice.animation"
-              @start="dictation.start"
-              @finish="dictation.finish"
-            />
-            <!-- One button in one place: it keeps the focus when its meaning changes. -->
-            <button
-              type="button"
-              class="round"
-              name="chat-send"
-              :class="{ answering: isAnswering }"
-              :aria-disabled="roundButton.off"
-              :aria-label="roundButton.label"
-              :title="roundButton.label"
-              @click="onRoundButtonClick"
-            >
-              <WindowIcon :name="roundButton.icon" />
-            </button>
+          <div class="second">
+            <slot name="engine" />
+            <div class="end">
+              <slot name="attach" />
+              <ChatContextRing v-if="context" :use="context" />
+              <DictateButton
+                v-if="isOffered"
+                :step="voice.step"
+                :level="voice.level"
+                :animation="voice.animation"
+                @start="dictation.start"
+                @finish="dictation.finish"
+              />
+              <button
+                v-if="isAnswering"
+                type="button"
+                class="round halt"
+                name="chat-stop"
+                :aria-disabled="turn === 'stopping'"
+                :aria-label="t('chat.stop')"
+                :title="t('chat.stop')"
+                @click="emit('stop')"
+              >
+                <WindowIcon name="haltAnswer" />
+              </button>
+              <button
+                type="button"
+                class="round"
+                name="chat-send"
+                :aria-disabled="!canSend"
+                :aria-label="t('chat.send')"
+                :title="t('chat.send')"
+                @click="onSendClick"
+              >
+                <WindowIcon name="send" />
+              </button>
+            </div>
           </div>
         </div>
     </form>
@@ -224,6 +235,7 @@ const roundButton = computed(() =>
 
 <style scoped>
 .around {
+  position: relative;
   display: grid;
   flex: none;
   gap: 8px;
@@ -277,15 +289,19 @@ textarea {
   padding: 4px 6px 6px;
 }
 
-/* Where it works, then what answers. In a wide chat all of it fits in one line. It is a
-   line without height, so the gap above and below it counts twice. */
-.break {
-  flex-basis: 100%;
+/* What answers, below where it works. The name of the model is cut before a button goes to
+   a line of its own. In a wide chat all of it fits in one line. */
+.second {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
 }
 
 @container composer (min-width: 440px) {
-  .break {
-    display: none;
+  .second {
+    flex: 0 1 auto;
   }
 }
 
@@ -297,9 +313,15 @@ textarea {
 .end {
   position: relative;
   display: flex;
-  gap: 6px;
-  min-width: 0;
+  flex: none;
+  gap: 4px;
   margin-left: auto;
+}
+
+/* Narrower than high, so that there is room to stop beside sending. */
+.end > :deep(button:not(.round)),
+.end > :deep(.context > button) {
+  width: 26px;
 }
 
 .round {
@@ -315,7 +337,7 @@ textarea {
   background: color-mix(in srgb, var(--you) 85%, var(--text));
 }
 
-.round.answering {
+.round.halt {
   border-color: var(--field-border);
   background: var(--surface-selected);
   color: var(--text);

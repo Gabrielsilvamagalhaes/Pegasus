@@ -21,8 +21,9 @@ const (
 	maxPrinted = 4096
 	// pipeWait is how long a child of the ended process may keep its output open.
 	pipeWait = 2 * time.Second
-	// outboxSize is more than a turn needs: its message and the requests of Pegasus.
-	outboxSize = 8
+	// outboxSize is more than a turn needs: its message, the requests of Pegasus, and each
+	// of MaxWaiting messages sent, taken back and sent again.
+	outboxSize = 64
 )
 
 // patience is how long each way to end something may take before the next, harder

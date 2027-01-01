@@ -53,11 +53,7 @@ func quoted(text string) string {
 func (c *fakeClaude) answer(line string) int {
 	// What Claude Code reads as a command.
 	isCommand := strings.Contains(line, `"client_composed":false`)
-	place, text, isMessage := readMessage(line)
-	if !isMessage {
-		answerRequest(line)
-		return 0
-	}
+	place, text, _ := readMessage(line)
 	_ = os.WriteFile(c.session, nil, recordLimit)
 	if text == AskForeign {
 		say(initLine, ownTool+`,"Bash"`)
@@ -87,8 +83,8 @@ func (c *fakeClaude) answerText(opening, text string) int {
 	case AskLong:
 		say(compactLine)
 		sayText("I go on.")
-	case AskSlow, AskDeaf, AskStone:
-		return c.answerSlowly(text)
+	case AskSlow, AskDeaf, AskStone, AskInSteps:
+		return c.answerLong(text)
 	case AskLimit:
 		say(limitLine + "\n" + failLine)
 		return 0
@@ -105,6 +101,13 @@ func (c *fakeClaude) answerText(opening, text string) int {
 func sayHostAfter(lines string) {
 	say(lines)
 	sayText("It is web-prod-1.")
+}
+
+func (c *fakeClaude) answerLong(text string) int {
+	if text == AskInSteps {
+		return c.answerInSteps()
+	}
+	return c.answerSlowly(text)
 }
 
 func crash() int {
@@ -137,6 +140,7 @@ func (c *fakeClaude) answerSlowly(text string) int {
 			if !isOpen {
 				time.Sleep(time.Hour)
 			}
+			c.enqueue(line)
 			if text == AskSlow && strings.Contains(line, `"interrupt"`) {
 				say(saidLine, quoted("One, two"))
 				say(stopLine)

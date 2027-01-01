@@ -6,6 +6,8 @@ import type {
   ChatMessage,
   ChatSnapshot,
   ChatSummary,
+  ChatWaitingId,
+  ChatWaitingMessage,
   ClaudeSignIn,
 } from '../../../types/chat/chat'
 import type { ChatModel } from '../../../types/chat/chatEngine'
@@ -34,6 +36,19 @@ export function chatAttachment(over: Partial<ChatAttachment> = {}): ChatAttachme
   return { id: 'file-1', name: 'app.log', kind: 'text', size: 1024, ...over }
 }
 
+/** A message that waits for the agent, overridable field by field. */
+export function chatWaiting(over: Partial<ChatWaitingMessage> = {}): ChatWaitingMessage {
+  return {
+    id: 'waiting-1',
+    text: '',
+    attachments: [],
+    skill: '',
+    isUrgent: false,
+    isReturned: false,
+    ...over,
+  }
+}
+
 /** A skill of the user, overridable field by field. */
 export function chatSkill(name: string, over: Partial<ChatSkill> = {}): ChatSkill {
   return { name, plugin: '', description: '', argumentHint: '', ...over }
@@ -49,6 +64,7 @@ export function chatSnapshot(over: Partial<ChatSnapshot> = {}): ChatSnapshot {
     turn: 'idle',
     failure: null,
     context: null,
+    waiting: [],
     items: [],
     ...over,
   }
@@ -109,6 +125,7 @@ export class FakeChatService implements ChatService {
   async send(message: ChatMessage): Promise<void> {
     if (this.error) throw this.error
     this.sent.push(message)
+    if (this.chat.turn !== 'idle') return this.keepWaiting(message)
     const position = this.chat.items.length
     this.change({ turn: 'working', failure: null }, [
       chatItem({
@@ -118,6 +135,21 @@ export class FakeChatService implements ChatService {
         attachments: message.attachments.map((id) => chatAttachment({ id })),
       }),
     ])
+  }
+
+  async takeBack(id: ChatWaitingId): Promise<void> {
+    if (this.error) throw this.error
+    this.calls.push(`takeBack ${id}`)
+    this.change({ waiting: this.chat.waiting.filter((message) => message.id !== id) })
+  }
+
+  async sendNow(id: ChatWaitingId): Promise<void> {
+    if (this.error) throw this.error
+    this.calls.push(`sendNow ${id}`)
+    const waiting = this.chat.waiting.map((message) =>
+      message.id === id ? { ...message, isUrgent: true } : message,
+    )
+    this.change({ waiting })
   }
 
   async stop(): Promise<void> {
@@ -156,6 +188,12 @@ export class FakeChatService implements ChatService {
     if (grown) all[growth.position] = { ...grown, text: grown.text + growth.text }
     this.chat = { ...this.chat, ...rest, revision: this.chat.revision + 1, items: all }
     for (const listener of this.listeners) listener({ ...this.chat, items, growth })
+  }
+
+  private keepWaiting({ text, attachments }: ChatMessage): void {
+    const files = attachments.map((id) => chatAttachment({ id }))
+    const message = chatWaiting({ id: `waiting-${this.sent.length}`, text, attachments: files })
+    this.change({ waiting: [...this.chat.waiting, message] })
   }
 
   private replace(chat: ChatSnapshot): ChatSnapshot {

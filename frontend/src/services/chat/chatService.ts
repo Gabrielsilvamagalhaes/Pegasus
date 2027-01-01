@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   ChatSnapshot,
   ChatSummary,
+  ChatWaitingId,
   ClaudeSignIn,
 } from '../../types/chat/chat'
 import type { ChatModel } from '../../types/chat/chatEngine'
@@ -24,8 +25,15 @@ export interface ChatService {
   models(): Promise<ChatModel[]>
   /** What a message can begin with. Runs `claude` too. */
   skills(): Promise<ChatSkill[]>
-  /** Resolves once the message is on its way. Nothing was sent when it rejects. */
+  /**
+   * Resolves once the message is on its way, or waits for an agent that works. Nothing was
+   * sent when it rejects.
+   */
   send(message: ChatMessage): Promise<void>
+  /** Takes a message back that waits. Rejects when the agent read it meanwhile. */
+  takeBack(id: ChatWaitingId): Promise<void>
+  /** Interrupts the agent, so that it reads a message that waits at once. */
+  sendNow(id: ChatWaitingId): Promise<void>
   /** Asks for the end of the answer. The end itself comes as a change. */
   stop(): Promise<void>
   /** Leaves the open chat, which ends its answer, and returns an empty one. */

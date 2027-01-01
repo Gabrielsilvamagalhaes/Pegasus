@@ -16,6 +16,7 @@ const empty = {
   failure: null,
   context: null,
   items: null,
+  waiting: null,
 }
 
 /** Answers as the generated functions do, and notes what they were asked. */

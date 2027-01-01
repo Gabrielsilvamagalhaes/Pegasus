@@ -37,7 +37,7 @@ func contentOf(t *testing.T, line []byte) []map[string]any {
 }
 
 func TestMessageLineHasTheFilesBetweenThePlaceAndTheText(t *testing.T) {
-	line, err := chat.MessageLine(chat.Message{Text: "/disk-check /var", Attachments: diskFiles()}, "disk-check", nil)
+	line, err := chat.MessageLine(chat.Message{Text: "/disk-check /var", Attachments: diskFiles()}, "disk-check")
 	if err != nil {
 		t.Fatal(err)
 	}

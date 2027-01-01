@@ -34,6 +34,9 @@ const (
 	codeChatEngine         ErrorCode = "chat.invalid_engine"
 	codeChatSkillsUnread   ErrorCode = "chat.skills_unread"
 	codeChatAttachmentGone ErrorCode = "chat.attachment_gone"
+	codeChatTooManyFiles   ErrorCode = "chat.too_many_files"
+	codeChatAlreadyRead    ErrorCode = "chat.already_read"
+	codeChatTooManyWaiting ErrorCode = "chat.too_many_waiting"
 )
 
 // chatHosts is the part of host.Repository the chat uses.
@@ -117,7 +120,7 @@ func (c *ChatService) ChatModels(ctx context.Context) ([]claudecode.Model, error
 	return models, nil
 }
 
-// SendChatMessage asks the agent. It fails without sending anything while the agent
+// SendChatMessage asks the agent, or writes to it while it works. It fails without sending anything while the agent
 // is blocked, or when it may not use the host of the chosen tab.
 //
 //	err := service.SendChatMessage(ctx, ChatMessage{Text: "Is the disk full?"})
@@ -184,6 +187,30 @@ func (c *ChatService) ChatSkills(ctx context.Context) ([]chat.Skill, error) {
 		return nil, codeError(err, chatFailureCode)
 	}
 	return skills, nil
+}
+
+// TakeBackChatMessage takes back a message that waits for the agent, with its files. It
+// fails when the agent read it meanwhile.
+//
+//	err := service.TakeBackChatMessage(ctx, snapshot.Waiting[0].ID)
+func (c *ChatService) TakeBackChatMessage(ctx context.Context, id chat.WaitingID) error {
+	message, err := c.chats.TakeBack(ctx, id)
+	if err != nil {
+		return codeError(err, chatFailureCode)
+	}
+	c.attachments.PutBack(message.Attachments)
+	return nil
+}
+
+// SendChatMessageNow has the agent read a message that waits at once, which ends the step
+// it is at.
+//
+//	err := service.SendChatMessageNow(snapshot.Waiting[0].ID)
+func (c *ChatService) SendChatMessageNow(id chat.WaitingID) error {
+	if err := c.chats.SendNow(id); err != nil {
+		return codeError(err, chatFailureCode)
+	}
+	return nil
 }
 
 // StopChatAnswer ends the answer that is being written. It returns at once.
@@ -256,7 +283,10 @@ var chatCodes = []struct {
 	{chat.ErrLastAgent, codeChatLastAgent},
 	{chat.ErrInvalidEngine, codeChatEngine},
 	{chat.ErrSkillsUnread, codeChatSkillsUnread},
+	{chat.ErrAlreadyRead, codeChatAlreadyRead},
+	{chat.ErrTooManyWaiting, codeChatTooManyWaiting},
 	{attachment.ErrGone, codeChatAttachmentGone},
+	{attachment.ErrTooMany, codeChatTooManyFiles},
 }
 
 func chatFailureCode(err error) ErrorCode {

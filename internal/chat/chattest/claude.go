@@ -20,8 +20,10 @@ import (
 )
 
 const (
-	switchName  = "PEGASUS_FAKE_CLAUDE"
-	recordName  = "PEGASUS_FAKE_CLAUDE_RECORD"
+	switchName = "PEGASUS_FAKE_CLAUDE"
+	recordName = "PEGASUS_FAKE_CLAUDE_RECORD"
+	// quietName is set for a fake that says nothing of its queue.
+	quietName   = "PEGASUS_FAKE_CLAUDE_QUIET"
 	recordLimit = 0o600
 )
 
@@ -32,6 +34,10 @@ const (
 	AskCommand = "run a command"
 	// AskSlow writes a piece of an answer and waits for a request to stop.
 	AskSlow = "answer slowly"
+	// AskInSteps runs `hostname` in the session "s1" until EndStep is sent, and reads then
+	// all that was sent meanwhile.
+	AskInSteps = "work in steps"
+	EndStep    = "end the step"
 	// AskDeaf is AskSlow for one that hears a signal alone.
 	AskDeaf = "answer and hear nothing"
 	// AskStone is AskSlow for one that must be killed.
@@ -131,6 +137,7 @@ type fakeClaude struct {
 	session string
 	lines   chan string
 	signals chan os.Signal
+	queue   []queuedMessage
 }
 
 func runClaude(args []string) int {
@@ -143,7 +150,10 @@ func runClaude(args []string) int {
 	signal.Notify(claude.signals, syscall.SIGINT)
 	go claude.readLines()
 	for line := range claude.lines {
-		if code := claude.answer(line); code != 0 {
+		if !claude.enqueue(line) {
+			answerRequest(line)
+		}
+		if code := claude.answerQueue(); code != 0 {
 			return code
 		}
 	}

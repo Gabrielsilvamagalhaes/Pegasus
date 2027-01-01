@@ -7,6 +7,7 @@ import { useChatAttachments } from '../../composables/chat/useChatAttachments'
 import { useChatPlace } from '../../composables/chat/useChatPlace'
 import { useChatReadiness } from '../../composables/chat/useChatReadiness'
 import { useChatSending } from '../../composables/chat/useChatSending'
+import { useWaitingMessages } from '../../composables/chat/useWaitingMessages'
 import { useAgentsBar } from '../../composables/chatagents/useAgentsBar'
 import { useAgentTeam } from '../../composables/chatagents/useAgentTeam'
 import { useFailureText } from '../../composables/useFailureText'
@@ -42,6 +43,7 @@ import ChatMessages from './ChatMessages.vue'
 import ChatModeChoice from './ChatModeChoice.vue'
 import ChatSetup from './ChatSetup.vue'
 import EarlierChats from './EarlierChats.vue'
+import WaitingMessages from './WaitingMessages.vue'
 
 const props = defineProps<{
   service: ChatService
@@ -87,6 +89,11 @@ const { sendDraft, retry } = useChatSending({ chat, send: conversation.send }, p
 )
 const messages = useTemplateRef<InstanceType<typeof ChatMessages>>('messages')
 const isListOpen = ref(false)
+const { waiting, edit, remove, sendNow } = useWaitingMessages(props.service, {
+  chat,
+  ...conversation,
+})
+const covered = ref(0)
 
 /** A chat that has something to show is shown, whatever Claude Code would say now. */
 const openStep = computed(() =>
@@ -107,6 +114,11 @@ const setupFailure = computed(() =>
 async function onAttach(): Promise<void> {
   await attachments.choose()
   panel.isFieldWanted = true
+}
+function onStop(): void {
+  // The button goes away with the answer.
+  panel.isFieldWanted = true
+  void conversation.stop()
 }
 function onPreviewClose(): void {
   sent.seen = null
@@ -201,6 +213,7 @@ async function onOpen(id: ChatId): Promise<void> {
       :can-retry="!current?.obstacle"
       :team="team"
       :clipboard="clipboard"
+      :covered="covered"
       @retry="retry"
       @start-new="onStartNew"
       @select-agent="onSelectAgent"
@@ -228,8 +241,18 @@ async function onOpen(id: ChatId): Promise<void> {
       :is-attaching="isAttaching"
       @paste="attachments.paste"
       @send="sendDraft"
-      @stop="conversation.stop"
+      @stop="onStop"
     >
+      <template #above>
+        <WaitingMessages
+          v-model:covered="covered"
+          :messages="waiting"
+          :is-asking="requests.length > 0"
+          @edit="edit"
+          @remove="remove"
+          @send-now="sendNow"
+        />
+      </template>
       <ChatModeChoice
         v-if="policies && workingHostId && current"
         :service="policies"

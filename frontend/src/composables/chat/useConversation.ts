@@ -1,7 +1,7 @@
 import { onScopeDispose, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ChatService } from '../../services/chat/chatService'
-import type { ChatId, ChatMessage, ChatSnapshot } from '../../types/chat/chat'
+import type { ChatId, ChatMessage, ChatSnapshot, ChatWaitingId } from '../../types/chat/chat'
 import { createChatChangeQueue } from './chatChanges'
 
 /** The open chat and what the user can do with it. */
@@ -14,6 +14,10 @@ export interface Conversation {
   isBusy: Readonly<Ref<boolean>>
   /** Says whether the message was sent. */
   send(message: ChatMessage): Promise<boolean>
+  /** Says whether a message that waited is back. */
+  takeBack(id: ChatWaitingId): Promise<boolean>
+  /** Interrupts the agent for a message that waits. */
+  sendNow(id: ChatWaitingId): Promise<void>
   stop(): Promise<void>
   startNew(): Promise<void>
   open(id: ChatId): Promise<boolean>
@@ -78,7 +82,7 @@ function useFollowedChat(service: ChatService) {
 
 /**
  * Holds the open chat while the scope lives. One thing the user asks for goes on at a
- * time, apart from stopping an answer.
+ * time, apart from stopping an answer and from what is done with the messages that wait.
  *
  * @example const { chat, send, stop } = useConversation(service)
  */
@@ -119,6 +123,8 @@ export function useConversation(service: ChatService): Conversation {
     failure,
     isBusy,
     send: (message) => exclusively(() => service.send(message)),
+    takeBack: (id) => attempt(() => service.takeBack(id)),
+    sendNow: async (id) => void (await attempt(() => service.sendNow(id))),
     stop: async () => void (await attempt(() => service.stop())),
     startNew: async () => void (await exclusively(async () => visit(await service.startNew()))),
     open: (id) => exclusively(async () => visit(await service.open(id))),
