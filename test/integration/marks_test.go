@@ -40,6 +40,31 @@ func (d *commandDesk) marksUpTo(t *testing.T, last session.MarkKind, before int)
 	return marks
 }
 
+// expectFirstRun returns once the prompt after the command is drawn too. The result of
+// the command can come before its marks, and marksAfter would then take them for marks
+// of what it does.
+func (d *commandDesk) expectFirstRun(t *testing.T, command, want string) {
+	t.Helper()
+	d.expectRun(t, command, want, 0)
+	d.marksUpToPrompt(t, len(d.marksUpToFirst(t, session.MarkCommandEnded)))
+}
+
+// marksUpToFirst returns the marks up to the first of a kind, whatever came after it.
+func (d *commandDesk) marksUpToFirst(t *testing.T, kind session.MarkKind) []session.Mark {
+	t.Helper()
+	marks := []session.Mark{}
+	check(t, WaitFor(t.Context(), "the first mark "+string(kind), func(context.Context) error {
+		all := d.observer.Marks()
+		end := slices.IndexFunc(all, func(mark session.Mark) bool { return mark.Kind == kind })
+		if end < 0 {
+			return fmt.Errorf("got marks %+v", all)
+		}
+		marks = all[:end+1]
+		return nil
+	}))
+	return marks
+}
+
 func (d *commandDesk) expectMarks(t *testing.T, what string, marks []session.Mark, want ...string) {
 	t.Helper()
 	got := []string{}
@@ -54,7 +79,7 @@ func (d *commandDesk) expectMarks(t *testing.T, what string, marks []session.Mar
 func TestMarksTellHowEveryLineEnds(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		desk := login(t, server, user)
-		desk.expectRun(t, "cd /tmp", "", 0)
+		desk.expectFirstRun(t, "cd /tmp", "")
 		for line, exitCode := range map[string]int{"true": 0, "false": 1, "(exit 130)": 130, "no-such-program": 127, "ls /missing | cat": 0} {
 			marks := desk.marksAfter(t, func() { desk.press(t, line+"\r") })
 			desk.expectMarks(t, line, marks, "line_started 0 ", fmt.Sprintf("prompt %d /tmp", exitCode))
@@ -90,7 +115,7 @@ func TestMarksCarryAnyNameOfADirectory(t *testing.T) {
 	inBashAndZsh(t, func(t *testing.T, server *Server, user string) {
 		configure(t, server, user, "export LC_ALL=C.UTF-8", "cd /tmp")
 		desk := login(t, server, user)
-		desk.expectRun(t, "echo ready", "ready", 0)
+		desk.expectFirstRun(t, "echo ready", "ready")
 		for name, shown := range names {
 			server.Exec(t.Context(), t, "mkdir", "-p", name)
 			server.Exec(t.Context(), t, "ln", "-sfn", name, "/tmp/next")
@@ -132,7 +157,7 @@ func TestMarksSurviveTheSettingsOfTheUser(t *testing.T) {
 			t.Run(setting, func(t *testing.T) {
 				configure(t, server, user, setting)
 				desk := login(t, server, user)
-				desk.expectRun(t, "mkdir -p '/tmp/é 1' && cd '/tmp/é 1'", "", 0)
+				desk.expectFirstRun(t, "mkdir -p '/tmp/é 1' && cd '/tmp/é 1'", "")
 				marks := desk.marksAfter(t, func() { desk.press(t, "false\r") })
 				want := "prompt 1 /tmp/é 1"
 				if strings.HasPrefix(setting, "readonly LC_ALL") {
