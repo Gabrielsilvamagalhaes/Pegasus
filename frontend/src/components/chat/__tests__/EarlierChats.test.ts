@@ -10,8 +10,8 @@ beforeEach(() => {
 
 async function openList(services = chatServices()) {
   services.chat.summaries = [
-    { id: 'c2', title: 'Disk full', updatedAt: 1_767_000_000_000 },
-    { id: 'c1', title: 'Backups', updatedAt: 1_766_000_000_000 },
+    { id: 'c2', title: 'Disk full', updatedAt: 1_767_000_000_000, agents: 3 },
+    { id: 'c1', title: 'Backups', updatedAt: 1_766_000_000_000, agents: 1 },
   ]
   const mounted = await mountChat(services)
   await mounted.wrapper.get('[name=earlier-chats]').trigger('click')

@@ -30,6 +30,8 @@ export interface AgentTeam {
   views: readonly AgentView[]
   front: AgentView | null
   isPaused: boolean
+  /** The agents that came back with the chat, until the user writes. */
+  cameBack: readonly ChatAgentNumber[]
   /** The agents the user closed and can bring back. */
   closed: readonly ChatAgentNumber[]
   /** Null while there is room for one more. */
@@ -79,9 +81,9 @@ export function useAgentViews(
   }
   return computed(() => {
     if (!status.value?.isSeveral) return null
-    const { agents, isPaused, max, closed } = status.value
+    const { agents, isPaused, max, closed, cameBack } = status.value
     const views = agents.map(toView)
     const front = views.find(({ isFront }) => isFront) ?? null
-    return { views, front, isPaused, closed, limit: views.length < max ? null : max }
+    return { views, front, isPaused, closed, cameBack, limit: views.length < max ? null : max }
   })
 }

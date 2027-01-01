@@ -128,3 +128,11 @@ test('an agent that is closed has no answer to read', async () => {
   await flushPromises()
   expect(label()).toBe('Panels')
 })
+
+test('an agent that came back with an earlier chat has no answer of the one before it', async () => {
+  const { agents, tell, label } = await mountOutcomes()
+  await tell({ agent: 2 })
+  agents.change({ agents: [chatAgent(1), chatAgent(2)], cameBack: [2] })
+  await flushPromises()
+  expect(label()).toBe('Panels')
+})

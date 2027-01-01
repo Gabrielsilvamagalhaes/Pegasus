@@ -54,6 +54,7 @@ export interface ChatBindings {
   StartNewChat(): PromiseLike<SentChatSnapshot>
   EarlierChats(): PromiseLike<ChatSummary[] | null>
   OpenEarlierChat(id: ChatId): PromiseLike<SentChatSnapshot>
+  OpenEarlierChatInstead(id: ChatId): PromiseLike<SentChatSnapshot>
   DeleteChat(id: ChatId): PromiseLike<SentChatSnapshot>
 }
 
@@ -136,6 +137,7 @@ export function createWailsChatService(
     startNew: async () => readChatSnapshot(await bindings.StartNewChat()),
     earlier: async () => (await bindings.EarlierChats()) ?? [],
     open: async (id) => readChatSnapshot(await bindings.OpenEarlierChat(id)),
+    openInstead: async (id) => readChatSnapshot(await bindings.OpenEarlierChatInstead(id)),
     remove: async (id) => readChatSnapshot(await bindings.DeleteChat(id)),
   }
 }

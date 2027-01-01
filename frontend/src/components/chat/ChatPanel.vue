@@ -10,6 +10,7 @@ import { useChatSending } from '../../composables/chat/useChatSending'
 import { useWaitingMessages } from '../../composables/chat/useWaitingMessages'
 import { useAgentsBar } from '../../composables/chatagents/useAgentsBar'
 import { useAgentTeam } from '../../composables/chatagents/useAgentTeam'
+import { useEarlierChatOpening } from '../../composables/chatagents/useEarlierChatOpening'
 import { useFailureText } from '../../composables/useFailureText'
 import type { AgentAccessService } from '../../services/agentaccess/agentAccessService'
 import type { ApprovalService } from '../../services/approval/approvalService'
@@ -26,12 +27,13 @@ import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import { useClaudeCodeStore } from '../../stores/claudecode/useClaudeCodeStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
-import type { ChatId } from '../../types/chat/chat'
 import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import AgentsBar from '../chatagents/AgentsBar.vue'
 import AgentsBarButtons from '../chatagents/AgentsBarButtons.vue'
 import CloseAgentDialog from '../chatagents/CloseAgentDialog.vue'
+import EndAgentsDialog from '../chatagents/EndAgentsDialog.vue'
 import RestingAgentsStrip from '../chatagents/RestingAgentsStrip.vue'
+import ReturnedAgentsNote from '../chatagents/ReturnedAgentsNote.vue'
 import AttachButton from './AttachButton.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import ChatAttachments from './ChatAttachments.vue'
@@ -81,8 +83,10 @@ const agentTeam = useAgentTeam(
   props.approvals,
   attachments.forgetAgent,
 )
-const { team, resting, goOnFailure, closing, engine: frontEngine } = agentTeam
+const { team, working, resting, goOnFailure, closing, engine: frontEngine } = agentTeam
 const { engine } = frontEngine
+const earlier = useEarlierChatOpening(props.agents, { ...conversation, failure })
+const { asking } = earlier
 const { bar, toggle: toggleBar, chooseLook } = useAgentsBar(props.agentsBar)
 const { sendDraft, retry } = useChatSending({ chat, send: conversation.send }, place, engine, () =>
   messages.value?.goToEnd(),
@@ -142,8 +146,8 @@ function onReopenAgent(number: ChatAgentNumber): void {
   panel.isFieldWanted = true
   void agentTeam.reopen(number)
 }
-async function onOpen(id: ChatId): Promise<void> {
-  if (!(await conversation.open(id))) return
+async function onOpen(opening: Promise<boolean>): Promise<void> {
+  if (!(await opening)) return
   isListOpen.value = false
   await nextTick()
   messages.value?.goToEnd()
@@ -180,6 +184,12 @@ async function onOpen(id: ChatId): Promise<void> {
     @keep="agentTeam.keep"
     @confirm="agentTeam.confirmClose"
   />
+  <EndAgentsDialog
+    v-if="asking"
+    :working="working"
+    @keep="earlier.keep"
+    @confirm="onOpen(earlier.confirm())"
+  />
   <AttachmentPreview
     v-if="sent.seen"
     :file="sent.seen"
@@ -191,7 +201,8 @@ async function onOpen(id: ChatId): Promise<void> {
     :service="service"
     :open-id="chat?.id ?? ''"
     :remove="conversation.remove"
-    @open="onOpen"
+    :has-agents="team !== null"
+    @open="(id) => onOpen(earlier.open(id))"
   />
   <ChatSetup
     v-else-if="openStep"
@@ -226,6 +237,7 @@ async function onOpen(id: ChatId): Promise<void> {
       @go-on="agentTeam.letGoOn"
       @dismiss="agentTeam.dismissResting"
     />
+    <ReturnedAgentsNote v-else-if="team?.cameBack.length" :agents="team.cameBack" />
     <ChatComposer
       v-model:draft="store.draft"
       v-model:choice="store.choice"

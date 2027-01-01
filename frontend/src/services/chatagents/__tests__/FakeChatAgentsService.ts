@@ -32,7 +32,15 @@ export class FakeChatAgentsService implements ChatAgentsService {
     agents: ChatAgent[] = [chatAgent(1)],
     isSeveral = true,
   ) {
-    const rest = { isPaused: false, isResting: false, canOpen: true, front: 1, max: 4, closed: [] }
+    const rest = {
+      isPaused: false,
+      isResting: false,
+      canOpen: true,
+      front: 1,
+      max: 4,
+      closed: [],
+      cameBack: [],
+    }
     this.current = { isSeveral, agents, ...rest }
   }
 

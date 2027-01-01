@@ -90,7 +90,7 @@ func (t *Team) openFor(from *seat, asked NewAgent) (OpenedAgent, error) {
 	s.chats.open.summary.Title = titleOf(asked.Work)
 	s.shown.Title = s.chats.open.summary.Title
 	noteWritten(from, s, false)
-	t.put(s, letter{from: from.number, text: asked.Message, wantsAnswer: true})
+	t.put(s, letter{from: from.number, chat: from.shown.ID, text: asked.Message, wantsAnswer: true})
 	return OpenedAgent{Number: s.number, Delivery: t.delivery(s)}, nil
 }
 

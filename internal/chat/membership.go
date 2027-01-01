@@ -58,6 +58,8 @@ func (m membership) relayArguments() []string {
 type letter struct {
 	// from is nobody for a notice of Pegasus.
 	from AgentNumber
+	// chat is the one it was written in.
+	chat ID
 	text string
 	// wantsAnswer is unset for an answer and for a notice.
 	wantsAnswer bool

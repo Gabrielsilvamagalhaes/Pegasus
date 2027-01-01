@@ -11,6 +11,8 @@ import EarlierChatRow from './EarlierChatRow.vue'
 const props = defineProps<{
   service: ChatService
   openId: ChatId
+  /** Whether the agents of a chat come back with it. */
+  hasAgents: boolean
   /** Deletes a chat and says whether that went well. */
   remove: (id: ChatId) => Promise<boolean>
 }>()
@@ -37,6 +39,7 @@ async function onDeleteConfirm(id: ChatId): Promise<void> {
         v-for="chat in chats"
         :key="chat.id"
         :chat="chat"
+        :agents="hasAgents ? chat.agents : 1"
         :is-open="chat.id === openId"
         :is-asking="chat.id === asking"
         @open="emit('open', chat.id)"

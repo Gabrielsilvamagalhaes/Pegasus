@@ -29,7 +29,9 @@ const (
 		body = excluded.body, tool = excluded.tool, session_id = excluded.session_id, exit_code = excluded.exit_code,
 		attachments = excluded.attachments, engine_model = excluded.engine_model,
 		engine_effort = excluded.engine_effort`
-	selectChats = `SELECT id, title, updated_at FROM chats ORDER BY updated_at DESC, id LIMIT ?`
+	selectChats = `SELECT c.id, c.title, c.updated_at,
+		MAX(1, (SELECT COUNT(*) FROM chat_team_members m WHERE m.team_id = l.team_id))
+		FROM chats c LEFT JOIN chat_last_teams l ON l.chat_id = c.id ORDER BY c.updated_at DESC, c.id LIMIT ?`
 	selectChat  = `SELECT id, title, updated_at FROM chats WHERE id = ?`
 	selectItems = `SELECT position, kind, state, body, tool, session_id, exit_code, attachments,
 		engine_model, engine_effort FROM chat_items
@@ -105,7 +107,7 @@ func (r *Repository) List(ctx context.Context) ([]Summary, error) {
 	summaries := []Summary{}
 	for rows.Next() {
 		var summary Summary
-		if err := rows.Scan(&summary.ID, &summary.Title, &summary.UpdatedAt); err != nil {
+		if err := rows.Scan(&summary.ID, &summary.Title, &summary.UpdatedAt, &summary.Agents); err != nil {
 			return nil, fmt.Errorf("list the chats: %w", err)
 		}
 		summaries = append(summaries, summary)

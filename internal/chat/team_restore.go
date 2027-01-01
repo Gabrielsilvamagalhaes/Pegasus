@@ -15,6 +15,11 @@ import (
 func (t *Team) Restore(ctx context.Context, saved []SavedAgent) {
 	t.serial.Lock()
 	defer t.serial.Unlock()
+	t.seatSaved(ctx, saved)
+	t.noteAgents()
+}
+
+func (t *Team) seatSaved(ctx context.Context, saved []SavedAgent) {
 	t.mu.Lock()
 	chosen, gone := seatable(saved, t.isSeveral), slices.Clone(t.seats)
 	t.mu.Unlock()
@@ -27,8 +32,18 @@ func (t *Team) Restore(ctx context.Context, saved []SavedAgent) {
 	for _, each := range chosen {
 		seats = append(seats, t.restoredSeat(ctx, each, chosen, heard))
 	}
-	t.seatInstead(seats, seats[max(slices.IndexFunc(chosen, isInFront), 0)])
-	t.noteAgents()
+	front := seats[max(slices.IndexFunc(chosen, isInFront), 0)]
+	front.takeUnread(gone)
+	t.seatInstead(seats, front)
+}
+
+// takeUnread has the agent hold what the user wrote to agents that ended before they read
+// it, as that is still the user's to send.
+func (s *seat) takeUnread(gone []*seat) {
+	for _, each := range gone {
+		s.chats.hold(each.chats.letGoOfUnread())
+	}
+	s.shown.Waiting = s.chats.Current().Waiting
 }
 
 // seatInstead gives the seats to the agents that came back.
@@ -116,8 +131,19 @@ func (s *seat) takeUp(saved SavedAgent, all []SavedAgent) {
 		}
 	}
 	for _, each := range saved.Letters {
-		s.inbox = append(s.inbox, letter{from: each.From, text: each.Text, wantsAnswer: each.WantsAnswer})
+		s.inbox = append(s.inbox, letter{
+			from: each.From, chat: chatOf(all, each.From), text: each.Text, wantsAnswer: each.WantsAnswer,
+		})
 	}
+}
+
+func chatOf(all []SavedAgent, number AgentNumber) ID {
+	for _, each := range all {
+		if each.Number == number {
+			return each.ChatID
+		}
+	}
+	return ""
 }
 
 // LetGoOn lets every agent go on that waits for the user: those that came back with

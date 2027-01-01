@@ -15,9 +15,10 @@ export type SentChatAgent = Omit<ChatAgent, 'state' | 'waitsFor' | 'sessions'> &
   waitsFor: ChatAgentNumber[] | null
   sessions: TerminalSessionId[] | null
 }
-export type SentChatAgentsStatus = Omit<ChatAgentsStatus, 'agents' | 'closed'> & {
+export type SentChatAgentsStatus = Omit<ChatAgentsStatus, 'agents' | 'closed' | 'cameBack'> & {
   agents: SentChatAgent[] | null
   closed: ChatAgentNumber[] | null
+  cameBack: ChatAgentNumber[] | null
 }
 
 /** The functions Wails generates for ChatAgentsService in internal/app. */
@@ -66,7 +67,12 @@ export function createWailsChatAgentsService(
   return {
     status: async () => {
       const sent = await bindings.ChatAgents()
-      return { ...sent, agents: (sent.agents ?? []).map(readAgent), closed: sent.closed ?? [] }
+      return {
+        ...sent,
+        agents: (sent.agents ?? []).map(readAgent),
+        closed: sent.closed ?? [],
+        cameBack: sent.cameBack ?? [],
+      }
     },
     onChanged: (listener) => {
       const names: ChatAgentsEvent[] = ['chat:agents-changed', 'terminal:ended']

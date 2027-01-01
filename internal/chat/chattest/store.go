@@ -18,6 +18,7 @@ type FakeStore struct {
 	err       error
 	summaries map[chat.ID]chat.Summary
 	items     map[chat.ID]map[int]chat.Item
+	teams     [][]chat.SavedAgent
 }
 
 // FailWith makes every later call fail, or succeed again with nil.
@@ -84,4 +85,51 @@ func (f *FakeStore) Delete(_ context.Context, id chat.ID) error {
 	delete(f.summaries, id)
 	delete(f.items, id)
 	return f.err
+}
+
+// Link implements chat.Store.
+//
+//	err := store.Link(ctx, first, second)
+func (f *FakeStore) Link(_ context.Context, from, to chat.SavedAgent) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return f.err
+	}
+	for index, team := range f.teams {
+		if has(team, from) || has(team, to) {
+			f.teams[index] = withAgents(team, from, to)
+			return nil
+		}
+	}
+	f.teams = append(f.teams, withAgents(nil, from, to))
+	return nil
+}
+
+// TeamOf implements chat.Store.
+//
+//	team, err := store.TeamOf(ctx, id)
+func (f *FakeStore) TeamOf(_ context.Context, id chat.ID) ([]chat.SavedAgent, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, team := range f.teams {
+		if has(team, chat.SavedAgent{ChatID: id}) {
+			return slices.Clone(team), f.err
+		}
+	}
+	return nil, f.err
+}
+
+func has(team []chat.SavedAgent, member chat.SavedAgent) bool {
+	return slices.ContainsFunc(team, func(other chat.SavedAgent) bool { return other.ChatID == member.ChatID })
+}
+
+func withAgents(team []chat.SavedAgent, members ...chat.SavedAgent) []chat.SavedAgent {
+	for _, member := range members {
+		if !has(team, member) {
+			team = append(team, member)
+		}
+	}
+	slices.SortFunc(team, func(a, b chat.SavedAgent) int { return int(a.Number - b.Number) })
+	return team
 }

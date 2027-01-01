@@ -4,7 +4,13 @@ import { useI18n } from 'vue-i18n'
 import type { ChatSummary } from '../../types/chat/chat'
 import WindowIcon from '../icons/WindowIcon.vue'
 
-const props = defineProps<{ chat: ChatSummary; isOpen: boolean; isAsking: boolean }>()
+const props = defineProps<{
+  chat: ChatSummary
+  /** How many agents come back with it. */
+  agents: number
+  isOpen: boolean
+  isAsking: boolean
+}>()
 const emit = defineEmits<{ open: []; ask: []; keep: []; confirm: [] }>()
 
 const { t } = useI18n()
@@ -52,7 +58,13 @@ async function onKeepClick(): Promise<void> {
         @click="emit('open')"
       >
         <span class="title">{{ chat.title }}</span>
-        <time class="muted" :datetime="time.toISOString()">{{ shownTime }}</time>
+        <span class="muted second">
+          <time :datetime="time.toISOString()">{{ shownTime }}</time>
+          <span v-if="agents > 1" class="team">
+            <WindowIcon name="agents" :size="13" />
+            {{ t('chatagents.returning.count', { count: agents }) }}
+          </span>
+        </span>
       </button>
       <button
         ref="trash"
@@ -95,6 +107,18 @@ li {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.second,
+.team {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.team {
+  margin-left: auto;
+  color: var(--text);
 }
 
 .muted {

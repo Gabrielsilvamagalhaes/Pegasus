@@ -113,7 +113,7 @@ func (t *Team) post(from *seat, to AgentNumber, text string) (Delivery, error) {
 		return "", fmt.Errorf("agent %d: %w", to, ErrAgentStopped)
 	}
 	noteWritten(from, target, isAnswer)
-	t.put(target, letter{from: from.number, text: text, wantsAnswer: !isAnswer})
+	t.put(target, letter{from: from.number, chat: from.shown.ID, text: text, wantsAnswer: !isAnswer})
 	return t.delivery(target), nil
 }
 
@@ -222,7 +222,7 @@ func (t *Team) answerFor(s *seat) {
 	if s.shown.Turn != TurnIdle {
 		return
 	}
-	answer := letter{from: s.number, text: shortened(words)}
+	answer := letter{from: s.number, chat: s.shown.ID, text: shortened(words)}
 	if failure := s.shown.Failure; failure != nil {
 		answer = letter{text: fmt.Sprintf(failedFormat, s.number.name(), failure.Kind)}
 	} else if words == "" {
@@ -285,11 +285,12 @@ func (t *Team) nextLetters() (*seat, []letter) {
 func (t *Team) handOver(ctx context.Context, s *seat, letters []letter) {
 	err := s.chats.receive(ctx, letters)
 	t.mu.Lock()
-	isTooLate := t.isHalted
+	isTooLate, pairs := t.isHalted, []pair{}
 	s.reading = nil
 	switch {
 	case err == nil:
 		t.noteAsked(s, letters)
+		pairs = t.pairsOf(s, letters)
 	case errors.Is(err, ErrAnswering) && !t.isHalted:
 		s.inbox = append(letters, s.inbox...)
 	default:
@@ -297,6 +298,7 @@ func (t *Team) handOver(ctx context.Context, s *seat, letters []letter) {
 		t.returnLetters(s, letters)
 	}
 	t.mu.Unlock()
+	s.keepPairs(ctx, pairs)
 	if isTooLate {
 		// The user stopped all agents while the letters were on their way.
 		s.chats.Stop()

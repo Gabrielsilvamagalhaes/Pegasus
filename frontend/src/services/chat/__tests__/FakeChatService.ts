@@ -172,6 +172,11 @@ export class FakeChatService implements ChatService {
     return this.replace(chatSnapshot({ id, title: id }))
   }
 
+  async openInstead(id: ChatId): Promise<ChatSnapshot> {
+    this.calls.push(`openInstead ${id}`)
+    return this.replace(chatSnapshot({ id, title: id }))
+  }
+
   async remove(id: ChatId): Promise<ChatSnapshot> {
     if (this.error) throw this.error
     this.calls.push(`remove ${id}`)

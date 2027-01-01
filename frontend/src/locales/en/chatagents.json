@@ -79,6 +79,14 @@
     "keep": "Keep it",
     "confirm": "Close"
   },
+  "returning": {
+    "title": "{names} is still working | {names} are still working",
+    "text": "This chat comes back with its own agents. The ones open now close, and what {names} does ends. Their chats stay in Earlier chats. | This chat comes back with its own agents. The ones open now close, and what {names} do ends. Their chats stay in Earlier chats.",
+    "keep": "Keep them",
+    "confirm": "Open it",
+    "back": "{names} came back with this chat. Nobody works until you write.",
+    "count": "{count} agents"
+  },
   "tab": "{name} works in this tab",
   "setting": {
     "title": "Chat",
