@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -221,6 +222,10 @@ func TestAFolderEndsAtTheFileThatFails(t *testing.T) {
 			"changed after the user was asked", transfer.FolderChanged, false},
 		"the tab closed": {func(desk *transferDesk) { _ = desk.registry.Sessions().Close(desk.id) },
 			"the session ended", transfer.FolderCutOff, false},
+		"the connection ended before the session": {func(desk *transferDesk) {
+			desk.remote.CommitErr = broken
+			time.AfterFunc(20*time.Millisecond, func() { _ = desk.registry.Sessions().Close(desk.id) })
+		}, "the session ended", transfer.FolderCutOff, false},
 		"no room for the earlier version": {func(desk *transferDesk) { desk.history.Err = broken },
 			"could not be recorded", transfer.FolderFailed, false},
 	}

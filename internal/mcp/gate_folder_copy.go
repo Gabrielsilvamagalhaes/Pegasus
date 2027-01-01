@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/transfer"
 )
@@ -32,6 +33,7 @@ func (f *folderAttempt) copyAll(ctx context.Context, client ClientID) (TransferO
 	err := f.copyInto(ctx, tally, progress)
 	if err != nil {
 		// A connection that ended can show as a failed request first.
+		f.awaitSessionEnd(ctx)
 		f.stopIfChanged(ctx)
 	}
 	progress.End(folderStateOf(ctx, err), errors.Is(err, transfer.ErrCommit))
@@ -82,6 +84,19 @@ func (f *folderAttempt) copyFile(ctx context.Context, file transfer.FolderFile, 
 	read, err := opened.Run(ctx)
 	f.settle(err)
 	return read, err
+}
+
+// sessionEndGrace is far longer than a session takes to notice that its connection ended.
+const sessionEndGrace = 250 * time.Millisecond
+
+// awaitSessionEnd gives the session of a copy that failed the time to end too, so that the
+// user reads that it was cut off and not that the file failed.
+func (f *folderAttempt) awaitSessionEnd(ctx context.Context) {
+	select {
+	case <-f.gate.sessions.SessionEnd(f.found.ID):
+	case <-ctx.Done():
+	case <-time.After(sessionEndGrace):
+	}
 }
 
 // checkShown fails when the file that is replaced is not the one the user was shown.
