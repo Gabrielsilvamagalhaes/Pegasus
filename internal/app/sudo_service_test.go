@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentsmd"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
@@ -50,6 +51,7 @@ func newSudoDesk(t *testing.T) *sudoDesk {
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, FakeHostSources{}).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.Connect(sudoAgent)
+	deps.agentsMD = agentsmd.NewStore(t.TempDir(), deps.hosts)
 	desk.SudoService = newSudoService(deps, desk.events.emit)
 	desk.hosts = NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))
 	desk.deps = deps

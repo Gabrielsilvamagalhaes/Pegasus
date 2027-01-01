@@ -59,6 +59,7 @@ export class FakeEditorKit implements EditorKit {
   shown: EditorBuffer | null = null
   label = ''
   fontsFollowed = 0
+  focused = 0
   difference: TextDifference | null = null
   phrases: EditorPhrases = {}
   /** Plays Ctrl+S. */
@@ -82,7 +83,9 @@ export class FakeEditorKit implements EditorKit {
         this.shown = buffer
         this.label = label
       },
-      focus: () => {},
+      focus: () => {
+        this.focused++
+      },
       followFont: () => {
         this.fontsFollowed++
       },

@@ -76,6 +76,9 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a
   question (the default), or the host is in auto mode. Pegasus tells you the risks before you turn auto
   mode on, in the settings of the host or in the chat, where you can switch between it and approvals.
+- Each host can have an `AGENTS.md` with your rules, such as what runs there and what never to touch. Every
+  agent gets it before it works on the host, and again when you change it. You write it in the settings
+  of the host or from the chat. It stays on this computer, not on the server, and replaces no approval.
 - Outside auto mode you are asked about every file transfer, every input typed into a running command,
   except Ctrl+C alone, and, where the login is not `root`, every command that names `sudo` or a program
   like it. In auto mode you are asked about none of that. A command for a terminal

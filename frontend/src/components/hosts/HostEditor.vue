@@ -89,7 +89,9 @@ async function onHostSubmit(): Promise<void> {
             <component :is="extra" v-for="(extra, index) in settingsSections" :key="index" :host="saved" />
           </div>
         </div>
-        <component :is="extra" v-for="(extra, index) in hostPolicySections" :key="index" :host="saved" />
+        <div v-if="saved" class="column">
+          <component :is="extra" v-for="(extra, index) in hostPolicySections" :key="index" :host="saved" />
+        </div>
       </div>
     </div>
   </div>
@@ -123,6 +125,10 @@ form,
 
 .alone {
   grid-template-columns: minmax(0, 460px);
+}
+
+.column + .column {
+  gap: 24px;
 }
 
 form {

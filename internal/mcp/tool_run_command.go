@@ -94,7 +94,7 @@ func (RunCommandInput) toolInput() {}
 //
 //	mcp.RunCommandOutput{Status: mcp.StatusDenied}
 type RunCommandOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control, handed_back or sudo_password_misdirected; run_command_output also has no_command and outcome_unknown, and send_input screen_changed, answering_sudo and first_key_typed"`
+	Status CommandStatus `json:"status" jsonschema:"completed, running, running_or_waiting_for_input, denied, approval_timed_out, user_in_control, handed_back, rules_changed, rules_unreadable or sudo_password_misdirected; run_command_output also has no_command and outcome_unknown, and send_input screen_changed, answering_sudo and first_key_typed"`
 	// ExitCode is nil unless the command completed.
 	ExitCode  *int   `json:"exit_code,omitempty" jsonschema:"only for a completed command"`
 	Output    string `json:"output" jsonschema:"what the command printed, without escape sequences"`
@@ -104,6 +104,8 @@ type RunCommandOutput struct {
 	// isTakenOver is for the gates: the command ran when the user took over.
 	isTakenOver bool
 	Notice      string `json:"notice,omitempty" jsonschema:"what to know or do about this result"`
+	// AgentsMD is only set by the rules gate.
+	AgentsMD *AgentsMD `json:"agents_md,omitempty" jsonschema:"only for rules_changed: the rules of the user for this host, which you follow"`
 }
 
 func (RunCommandOutput) toolOutput() {}

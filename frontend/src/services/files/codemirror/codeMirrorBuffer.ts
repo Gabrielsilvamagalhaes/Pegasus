@@ -110,6 +110,11 @@ export class CodeMirrorBuffer implements EditorBuffer {
     this.tell()
   }
 
+  write(text: string): void {
+    this.change({ changes: { from: 0, to: this.state.doc.length, insert: text } })
+    this.tell()
+  }
+
   onChanged(listener: () => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)

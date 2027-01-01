@@ -416,3 +416,14 @@ func TestSeveralAgentsAreOffUntilTurnedOn(t *testing.T) {
 		t.Error("the choice was not kept")
 	}
 }
+
+func TestItIsToldWhenAChatWasSummedUp(t *testing.T) {
+	f := severalAgents(t, 2)
+	compacted := make(chan struct{}, 1)
+	f.OnCompacted(func() { compacted <- struct{}{} })
+	f.ask(t, 2, chattest.AskLong)
+	f.waitState(t, 2, chat.AgentDone)
+	if len(compacted) != 1 {
+		t.Errorf("heard of %d chats that were summed up, want 1", len(compacted))
+	}
+}

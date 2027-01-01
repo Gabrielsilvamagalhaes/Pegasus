@@ -15,7 +15,7 @@ defineProps<{ name: string; text?: string; label: string; menuLabel: string; ico
 defineSlots<{
   default(props: { close: () => void }): unknown
   heading?(): unknown
-  below?(): unknown
+  below?(props: { close: () => void }): unknown
 }>()
 
 const menuId = useId()
@@ -75,7 +75,7 @@ function onFocusout({ relatedTarget }: FocusEvent): void {
       >
         <slot :close="close" />
       </div>
-      <slot name="below" />
+      <slot name="below" :close="close" />
     </div>
   </div>
 </template>

@@ -72,6 +72,7 @@ func composeChats(deps *dependencies, database *sqlitedb.Database, emit func(str
 		emit(chatChanged, change)
 	})
 	team.OnAgentsChanged(tell)
+	team.OnCompacted(deps.agentRules.Repeat)
 	followChatTerminals(deps.agentSessions, tell)
 	setting := chat.NewSeveralSetting(context.Background(), database, team)
 	// After the setting, which says how many agents can come back.

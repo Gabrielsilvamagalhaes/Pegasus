@@ -36,6 +36,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/sftpchannel` | SFTP channels on live sessions | SFTP client |
 | `internal/transfer` | Upload, download and edit by the agent | |
 | `internal/agentchange` | The versions of the files that agents changed, encrypted, and undo and redo of a change | |
+| `internal/agentsmd` | The user's `AGENTS.md` for each host, a file on this computer with rules for the agents | |
 | `internal/linediff` | How a text became another, line by line, pure logic | |
 | `internal/files` | The files panel of the user | |
 | `internal/mcp` | MCP server, tools and gates | MCP Go SDK |
@@ -207,6 +208,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | --- | --- | --- |
 | Audit | #16 | Records `call.Input`, calls `next`, then records `call.Decision()` and the outcome. How a command ends it hears from the session, see `session.CommandObserver` |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
+| Rules | | Gives the agent the user's `AGENTS.md` of the host before it works there, and again when it changed. See "The AGENTS.md of a host" |
 | Free tab | | On a host in auto mode, has `open_session` pass over a tab of the user that is busy, so the agent opens a session of its own |
 | Takeover | #19 | Has the user asked about every `run_command` while they have the terminal, and answers `handed_back` for a call from before they returned it. It decides nothing by itself: see "Who controls a terminal" |
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
@@ -620,6 +622,31 @@ tab says so.
   connection is safe.
 - The file keeps its owner, group and mode, by the rules of `internal/files`. A service that read the new
   file does not notice the undo.
+
+### The AGENTS.md of a host
+
+The user can write rules for the agents of each host, in Markdown. `internal/agentsmd` keeps them at
+`servers/<name of the host>-<start of its ID>/AGENTS.md` in the data folder of Pegasus, so any editor can
+open them. Renaming the host renames the folder, and deleting the host deletes the file.
+
+- The file is on this computer and never on the server: whoever gets into a server could otherwise give
+  orders to the agent there. An `AGENTS.md` on a server stays data, as everything a server prints. The
+  transfer tools do not reach the folder, as it is one of Pegasus.
+- `mcp.NewRulesGate` gives the text to every agent, in the field `agents_md`. `open_session` carries it with
+  its result. A later call that finds another text than the agent has is not run: it answers
+  `rules_changed` with the new text, and the agent decides again with it.
+- When the file exists and cannot be read, is no UTF-8 or has more than 16 KB, every command,
+  input and file transfer on that host answers `rules_unreadable`. The agent never works without the rules
+  of the user.
+- The rules approve nothing and block nothing. The policy, the approvals and `sudo` work as before, and a
+  model can still fail to follow a rule.
+- Claude Code may drop the text when it compacts a chat. It says so (`compact_boundary`), and
+  `chat.Team.OnCompacted` has the gate give the rules again to every agent, as it does not say which one. An agent outside
+  the chat compacts unnoticed, so it gets them again only with a change or a new connection.
+- The chat shows a line of the kind `rules` when the agent got a file. SQLite keeps the name and ID of the
+  host with it and not the text. The text goes to the model, so the editor asks to leave passwords out.
+- The editor saves over the version it loaded. When another program wrote the file meanwhile, the user
+  chooses between the two.
 
 ### What an agent types into a running command
 

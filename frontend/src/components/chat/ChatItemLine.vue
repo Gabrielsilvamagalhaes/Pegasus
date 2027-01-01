@@ -4,6 +4,7 @@ import type { AgentTeam } from '../../composables/chatagents/useAgentViews'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { ChatItem } from '../../types/chat/chat'
 import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
+import AgentsMdLine from '../agentsmd/AgentsMdLine.vue'
 import AgentLetter from '../chatagents/AgentLetter.vue'
 import AgentOpenedCard from '../chatagents/AgentOpenedCard.vue'
 import ChatCommandRow from './ChatCommandRow.vue'
@@ -60,6 +61,7 @@ const said = computed(() => {
     :team="team"
     @select="emit('selectAgent', $event)"
   />
+  <AgentsMdLine v-else-if="item.kind === 'rules'" :item="item" />
   <ChatToolLine v-else :item="item" />
 </template>
 

@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { Host } from '../../types/hosts/host'
 import AgentAccessSection from '../agentaccess/AgentAccessSection.vue'
+import AgentsMdSection from '../agentsmd/AgentsMdSection.vue'
 import SavedPasswordSection from '../credentials/SavedPasswordSection.vue'
 import KeyAuthSection from '../keyauth/KeyAuthSection.vue'
 import PolicySection from '../policy/PolicySection.vue'
@@ -26,5 +27,8 @@ export const hostFormSections: readonly Component[] = [
   SudoPasswordSection,
 ]
 
-/** What the agent may do on the host, in the second column. Saved as the ones above. */
-export const hostPolicySections: readonly Component[] = [PolicySection]
+/**
+ * What the agent is told and what it may do on the host, in the second column. The policy is
+ * saved as the ones above, and AGENTS.md in its own editor.
+ */
+export const hostPolicySections: readonly Component[] = [AgentsMdSection, PolicySection]

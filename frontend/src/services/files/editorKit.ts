@@ -16,6 +16,8 @@ export interface EditorBuffer {
   toSave(): TextToSave
   /** Puts the text of the server in its place, which the user can undo. */
   load(text: string): void
+  /** Puts another text in its place, as if the user had typed it. */
+  write(text: string): void
   onChanged(listener: () => void): Unsubscribe
 }
 

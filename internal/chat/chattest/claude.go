@@ -46,6 +46,8 @@ const (
 	AskSkill = "/disk-check /var"
 	// AskForkedSkill runs `hostname` in a skill that runs apart.
 	AskForkedSkill = "/apart"
+	// AskLong has the chat summed up before the answer.
+	AskLong = "long"
 )
 
 // What the fake says of its context when it is asked.

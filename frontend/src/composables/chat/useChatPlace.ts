@@ -14,6 +14,8 @@ export type ChatPlaceObstacle = 'ended' | 'waiting' | 'notSaved' | 'notAllowed' 
 /** A tab the agent could work in. */
 export interface ChatPlaceOption {
   tabId: TabId
+  /** Null for a tab of a host that is not saved. */
+  hostId: HostId | null
   name: string
   directory: string
   obstacle: ChatPlaceObstacle | null
@@ -55,6 +57,7 @@ export function useChatPlace(
   }
   const toOption = (tab: SessionTab): ChatPlaceOption => ({
     tabId: tab.tabId,
+    hostId: tab.hostId || null,
     name: tab.label || `${tab.user}@${tab.address}`,
     directory: directories.directoryOf(tab.sessionId),
     obstacle: obstacleIn(tab),
