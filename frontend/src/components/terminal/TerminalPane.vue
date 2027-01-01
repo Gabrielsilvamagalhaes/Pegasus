@@ -2,6 +2,7 @@
 import { inject, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useUsedCommands } from '../../composables/commandhistory/useUsedCommands'
 import { useBlockTexts } from '../../composables/terminal/useBlockTexts'
+import { useKeyboardArrival } from '../../composables/terminal/useKeyboardArrival'
 import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
 import { type AttachedTerminal, useTerminalStream } from '../../composables/terminal/useTerminalStream'
 import { commandHistoryServiceKey } from '../../services/commandhistory/commandHistoryService'
@@ -55,6 +56,11 @@ function focusIfMine(): void {
   if (props.focused && (isTerminalFocused() || !isFieldInUse())) attached?.focus()
 }
 
+// A terminal can appear by itself, as on reconnection: never take a field's focus.
+const arrive = useKeyboardArrival(() => {
+  if (document.activeElement === null || document.activeElement === document.body) focusIfMine()
+})
+
 onMounted(() => {
   if (!container.value) return
   attached = stream.attach(container.value, props.sessionId)
@@ -62,8 +68,7 @@ onMounted(() => {
   attached.setFontSize(fontSize.size())
   attached.setCursor(preferences.chosen)
   attached.setTheme(themes.shown)
-  // A terminal can appear by itself, as on reconnection: never take a field's focus.
-  if (document.activeElement === null || document.activeElement === document.body) focusIfMine()
+  arrive()
 })
 watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
 watch(
