@@ -244,6 +244,11 @@ func (t *Team) leadsTo(from, to *seat, seen []*seat) bool {
 	return false
 }
 
+// canRead runs under mu and tells whether letters can begin a turn of the agent.
+func (s *seat) canRead() bool {
+	return s.shown.Turn == TurnIdle && !s.isStopped && !s.isResting && s.sending == 0
+}
+
 // nextLetters takes the letters of an agent that can read them now.
 func (t *Team) nextLetters() (*seat, []letter) {
 	t.mu.Lock()
@@ -252,7 +257,7 @@ func (t *Team) nextLetters() (*seat, []letter) {
 		return nil, nil
 	}
 	for _, s := range t.seats {
-		if len(s.inbox) > 0 && s.shown.Turn == TurnIdle && !s.isStopped && !s.isResting {
+		if len(s.inbox) > 0 && s.canRead() {
 			s.inbox, s.reading = nil, s.inbox
 			return s, s.reading
 		}

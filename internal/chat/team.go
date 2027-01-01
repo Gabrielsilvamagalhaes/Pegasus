@@ -138,6 +138,8 @@ type seat struct {
 	// isResting is set for an agent that came back with something left to do, until the
 	// user lets it go on or its next turn begins.
 	isResting bool
+	// sending counts the messages of the user on their way to it. Letters wait for them.
+	sending int
 	// hasEnded is set from the end of a turn until its answers are sent.
 	hasEnded bool
 	inbox    []letter

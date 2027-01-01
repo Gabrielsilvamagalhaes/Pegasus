@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -283,6 +285,48 @@ func TestAgentsThatWaitInACircleGoOn(t *testing.T) {
 	f.wait(t, "end of the circle", func() bool {
 		return !slices.ContainsFunc(f.Status().Agents, func(a chat.Agent) bool { return a.State != chat.AgentDone })
 	})
+}
+
+// Found in the CI of PR 122: the letters began a turn first, and the user was refused.
+func TestTheUserIsHeardBeforeTheLettersOfAStoppedAgent(t *testing.T) {
+	f := severalAgents(t, 2)
+	told, letGo := f.holdSendAfterStop(t, 2)
+	f.ask(t, 1, chattest.AskSlow)
+	f.ask(t, 2, chattest.AskSlow)
+	f.write(t, 1, 2, "a")
+	f.Stop()
+	f.wait(t, "news of the stop", func() bool { return told.Load() == 1 })
+	sent := make(chan error, 1)
+	go func() { sent <- f.Send(context.Background(), chat.Message{Text: "go on"}) }()
+	f.wait(t, "message on its way", func() bool { return told.Load() == 2 })
+	f.write(t, 1, 2, "b")
+	time.Sleep(50 * time.Millisecond)
+	letGo()
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	f.wait(t, "letters", func() bool { return slices.Equal(f.received(t, 2), []string{"1:a", "1:b"}) })
+	items := f.chatOf(t, 2).Items
+	isMessage := func(item chat.Item) bool { return item.Text == "go on" }
+	isLetter := func(item chat.Item) bool { return item.Kind == chat.KindFromAgent }
+	if slices.IndexFunc(items, isMessage) > slices.IndexFunc(items, isLetter) {
+		t.Errorf("the letters came before the message of the user: %+v", items)
+	}
+}
+
+// holdSendAfterStop counts what is told while the agent is stopped: first the stop, and
+// then the next message of the user, which stays on its way until the function is called.
+func (f *teamFixture) holdSendAfterStop(t *testing.T, number chat.AgentNumber) (*atomic.Int32, func()) {
+	t.Helper()
+	told, held := &atomic.Int32{}, make(chan struct{})
+	f.OnAgentsChanged(func() {
+		if f.stateOf(number) == chat.AgentStopped && told.Add(1) == 2 {
+			<-held
+		}
+	})
+	letGo := sync.OnceFunc(func() { close(held) })
+	t.Cleanup(letGo)
+	return told, letGo
 }
 
 func TestTheAgentsPauseUntilTheUserLetsThemGoOn(t *testing.T) {
