@@ -17,12 +17,13 @@ import type { TabExtension } from './tabExtensions'
 
 /** The tabs that show together, in one frame. A tab by itself has none. */
 const props = defineProps<{ tabIds: readonly TabId[]; decorations: readonly TabExtension[] }>()
+const emit = defineEmits<{ menu: [tabId: TabId, event: MouseEvent] }>()
 
 const { t } = useI18n()
 const store = useTabStore()
 const split = useSplitStore()
 const closeTab = useTabClosing(injectRequired(terminalServiceKey))
-const onTabHold = useTabDrag()
+const onTabHold = useTabDrag('row')
 const nameOf = useTabName()
 const tabs = computed(() =>
   props.tabIds.flatMap((tabId) => store.tabs.filter((tab) => tab.tabId === tabId)),
@@ -44,6 +45,7 @@ const isInFront = (tabId: TabId) =>
       :active="isInFront(tab.tabId)"
       :decorations="decorations"
       @pointerdown="onTabHold($event, tab.tabId)"
+      @contextmenu.prevent="emit('menu', tab.tabId, $event)"
       @activate="store.activate(tab.tabId)"
       @close="closeTab(tab.tabId)"
     />

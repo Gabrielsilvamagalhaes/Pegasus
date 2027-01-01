@@ -60,6 +60,13 @@ test('finds open tabs before saved hosts, then actions', async () => {
   ])
 })
 
+test('finds a renamed tab by its name and by its server', async () => {
+  const { tabId, find } = await openSearch()
+  useTabStore().rename(tabId, 'Checkout errors')
+  expect(await find('checkout')).toEqual([tabId])
+  expect(await find('web')).toEqual([tabId, 'host-b'])
+})
+
 test('picking a host connects to it and closes the search', async () => {
   const { wrapper, find, pickFirst } = await openSearch()
   await find('db-1')

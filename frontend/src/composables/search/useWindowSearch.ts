@@ -6,6 +6,7 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import type { PickerOption } from '../../types/picker/pickerOption'
+import type { SessionTab } from '../../types/tabs/tab'
 import { isFound, targetText } from '../hosts/hostSearch'
 
 /** Something the search can do. */
@@ -69,6 +70,15 @@ function useSearchActions(): () => SearchResult[] {
   ]
 }
 
+const ownName = (tab: SessionTab) => tab.program?.name || tab.label || targetText(tab)
+
+/** What its title leaves out. A tab with a name of the user is found by its server too. */
+function detailOf(tab: SessionTab): string {
+  const target = targetText(tab)
+  const names = tab.customName ? [ownName(tab), target] : [ownName(tab) === target ? '' : target]
+  return [...new Set(names)].join(' ')
+}
+
 function useTabResults(): () => SearchResult[] {
   const { t } = useI18n()
   const store = useTabStore()
@@ -76,8 +86,8 @@ function useTabResults(): () => SearchResult[] {
     store.tabs.map((tab) => ({
       key: tab.tabId,
       icon: 'terminal',
-      title: tab.program?.name || tab.label || targetText(tab),
-      detail: tab.label || tab.program ? targetText(tab) : '',
+      title: tab.customName || ownName(tab),
+      detail: detailOf(tab),
       notes: [t('search.openTab')],
       run: () => store.activate(tab.tabId),
     }))

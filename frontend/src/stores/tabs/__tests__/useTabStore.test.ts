@@ -22,6 +22,24 @@ test('gives each session one tab and shows none by itself', () => {
   expect(tabs.activeTab).toBeNull()
 })
 
+test('a name of the user stays through a new session, and an empty one takes it away', () => {
+  const { service, tabs, first } = twoTabs()
+  tabs.rename(first, '  Logs ')
+  tabs.replaceSession(service, first, liveSession('c'))
+  expect(tabs.tabs.map(({ customName }) => customName)).toEqual(['Logs', undefined])
+  tabs.rename(first, ' ')
+  expect(tabs.tabs[0]?.customName).toBeUndefined()
+})
+
+test('the neighbour of a closed tab is the one beside it in the list', async () => {
+  const { service, tabs, first, second } = twoTabs()
+  const third = tabs.adopt(service, liveSession('c'))
+  tabs.order = [third, first, second]
+  tabs.activate(third)
+  await tabs.close(service, third)
+  expect([tabs.activeTabId, tabs.order]).toEqual([first, [first, second]])
+})
+
 test('records why each session ended', () => {
   const { service, tabs } = twoTabs()
   service.end('exited', 'b')

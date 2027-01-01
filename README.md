@@ -15,6 +15,9 @@ As an SSH client:
 - Reopens the tabs of the last time when it starts, with their order, splits and folders. Those on screen
   connect at once, the others when you go to them. What was running is not started again, and the text of
   the terminals is never written to disk. **Settings**, in **Preferences**, turns this off.
+- Puts the tabs in the order you want: drag one in the list, or move it with Ctrl+Shift+Page Up and Page
+  Down. Ctrl+Shift+R or a double click gives a terminal a name of its own, which is only for you: requests
+  for approval and the audit log keep the name of the server.
 - Keeps running in the system tray when you close the window, so sessions, forwarded ports and the agent
   go on. The menu of the icon opens Pegasus, shows what waits for your approval, stops the agent and quits.
   **Settings**, in **Preferences**, turns this off. GNOME shows such icons only with an extension, which

@@ -9,6 +9,7 @@ import { terminalServiceKey } from '../../../services/terminal/terminalService'
 import { useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
 import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
 import { useSplitStore } from '../../../stores/tabs/useSplitStore'
+import { useTabRenameStore } from '../../../stores/tabs/useTabRenameStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
@@ -83,6 +84,38 @@ test('goes from tab to tab, around the ends', async () => {
   expect(tabs.activeTabId).toBeNull()
   await press('PageUp', ctrl)
   expect(tabs.activeTabId).toBe(second)
+})
+
+test('moves what is in front, and the next tab is the next one of the list', async () => {
+  const { press, first = '', second = '' } = mountShortcuts()
+  const tabs = useTabStore()
+  tabs.activate(second)
+  await press('PageUp', ctrlShift)
+  await press('PageUp', ctrlShift)
+  expect(tabs.order).toEqual([second, first])
+  await press('PageDown', ctrl)
+  expect(tabs.activeTabId).toBe(first)
+  useViewTabStore().open({ kind: 'audit' })
+  await press('PageUp', ctrlShift)
+  expect(tabs.order).toEqual([second, 'audit', first])
+})
+
+test('asks for a name where the list shows, and never under a view', async () => {
+  const { press, first = '' } = mountShortcuts()
+  const tabs = useTabStore()
+  const sidebar = useSidebarStore()
+  const naming = useTabRenameStore()
+  sidebar.isHidden = true
+  sidebar.view = 'files'
+  await press('R', ctrlShift)
+  expect(naming.renamed).toBeNull()
+  tabs.activate(first)
+  tabs.covered = true
+  await press('R', ctrlShift)
+  expect(naming.renamed).toBeNull()
+  tabs.covered = false
+  await press('R', ctrlShift)
+  expect([naming.renamed, sidebar.isHidden, sidebar.view]).toEqual([first, false, 'sessions'])
 })
 
 test('closes the tab in front, and nothing without one', async () => {

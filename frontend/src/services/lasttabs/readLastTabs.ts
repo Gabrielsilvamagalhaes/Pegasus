@@ -1,5 +1,6 @@
 import type { LastTab, LastTabs } from '../../types/lasttabs/lastTab'
 import { mostPanes, type SplitLayout, type SplitNode } from '../../types/tabs/split'
+import { longestTabName } from '../../types/tabs/tab'
 import { tabsIn } from '../tabs/splitLayout'
 
 type Fields = Record<string, unknown>
@@ -36,7 +37,8 @@ function readTab(saved: unknown): LastTab | null {
     directory: textOf(rest.directory),
   }
   if (!tab.tabId || !tab.address || !tab.user || !isPort(port)) return null
-  return { ...tab, port, isPrivate: isPrivate === true }
+  const customName = textOf(rest.customName).trim().slice(0, longestTabName) || undefined
+  return { ...tab, customName, port, isPrivate: isPrivate === true }
 }
 
 function readLayout(saved: unknown): SplitLayout | null {

@@ -33,6 +33,16 @@ test('says who is connected until the shell tells where it is', async () => {
   expect(wrapper.text()).toBe('…/app/current')
 })
 
+test('a tab with a name of the user still says which server it is', async () => {
+  const named = { ...tab, customName: 'Checkout errors' }
+  const wrapper = mount(TabDetail, { props: { tab: named }, ...plugins() })
+  useSessionDirectoryStore().note('s1', '/srv/app')
+  await nextTick()
+  expect(wrapper.text()).toBe('web-1 /srv/app')
+  await wrapper.setProps({ tab: { ...named, endReason: 'connection_lost' } })
+  expect(wrapper.text()).toBe('web-1 Connection lost')
+})
+
 test('says why the session ended, not where it was', () => {
   useSessionDirectoryStore().note('s1', '/srv/app')
   const wrapper = mount(TabDetail, {

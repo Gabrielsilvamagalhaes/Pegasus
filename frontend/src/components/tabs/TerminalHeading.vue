@@ -17,7 +17,7 @@ const props = defineProps<{ tab: SessionTab; focused: boolean }>()
 const { t } = useI18n()
 const tabs = useTabStore()
 const split = useSplitStore()
-const onTabHold = useTabDrag()
+const onTabHold = useTabDrag('heading')
 const nameOf = useTabName()
 const name = computed(() => nameOf(props.tab))
 </script>

@@ -36,11 +36,12 @@ function useOpenTabs(): () => LastTabs {
   const store = useTabStore()
   const stateOf = useTabStates()
   const toLastTab = (tab: SessionTab): LastTab => {
-    const { tabId, sessionId, hostId, label, address, port, user } = tab
-    return { tabId, sessionId, hostId, label, address, port, user, ...stateOf(tab) }
+    const { tabId, sessionId, hostId, label, customName, address, port, user } = tab
+    return { tabId, sessionId, hostId, label, customName, address, port, user, ...stateOf(tab) }
   }
   return () => {
-    const kept = store.tabs.filter(comesBack)
+    const listed = store.order.flatMap((key) => store.tabs.filter(({ tabId }) => tabId === key))
+    const kept = listed.filter(comesBack)
     const others = store.tabs.filter((tab) => !comesBack(tab))
     const isFrontKept = kept.some(({ tabId }) => tabId === store.activeTabId)
     const front = isFrontKept ? store.activeTabId : (kept.at(-1)?.tabId ?? null)

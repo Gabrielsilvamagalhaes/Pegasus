@@ -1,7 +1,18 @@
 /** What a shortcut can do, in the order the settings list it. */
 export const shortcutGroups = [
   { id: 'window', actions: ['search', 'settings', 'sidebar', 'chat', 'docker', 'dictate'] },
-  { id: 'tabs', actions: ['newConnection', 'closeTab', 'nextTab', 'previousTab'] },
+  {
+    id: 'tabs',
+    actions: [
+      'newConnection',
+      'closeTab',
+      'nextTab',
+      'previousTab',
+      'moveTabUp',
+      'moveTabDown',
+      'renameTab',
+    ],
+  },
   {
     id: 'split',
     actions: ['splitRight', 'enlarge', 'paneLeft', 'paneRight', 'paneUp', 'paneDown'],

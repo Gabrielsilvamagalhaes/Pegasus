@@ -6,6 +6,7 @@ import { liveSession } from '../../../services/terminal/__tests__/liveSessionFix
 import { useLastTabsStore } from '../../../stores/lasttabs/useLastTabsStore'
 import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
 import { useSplitStore } from '../../../stores/tabs/useSplitStore'
+import { useTabListStore } from '../../../stores/tabs/useTabListStore'
 import { useSessionDirectoryStore } from '../../../stores/terminal/useSessionDirectoryStore'
 import type { LastTabs } from '../../../types/lasttabs/lastTab'
 import { hostsOf, mountLastTabs, threeTabs } from './mountLastTabs'
@@ -229,4 +230,26 @@ test('keeps folder, privacy and order at each change, also of a session that end
   await click('[data-tab=tab-3] [name=close-tab]')
   expect(storage.kept.tabs.map(({ label }) => label)).toEqual(['web', 'db'])
   expect(storage.kept.activeTabId).toBe('tab-2')
+})
+
+test('names and the order of the list come back, and a name survives the connection', async () => {
+  const [web, db, ci] = [
+    lastTab('web', { customName: 'Checkout errors' }),
+    lastTab('db'),
+    lastTab('ci'),
+  ]
+  const kept = { tabs: [web, db, ci], splits: [], activeTabId: 'web' }
+  const { credentials, rows, storage, tabs } = await mountLastTabs({ kept })
+  expect(rows()[0]).toEqual(['Checkout errors', 'web Connecting…'])
+  credentials.succeed('web')
+  await flushPromises()
+  expect(rows()[0]?.[0]).toBe('Checkout errors')
+  tabs.rename('tab-3', 'Nightly')
+  useTabListStore().moveTo('tab-3', 0)
+  await flushPromises()
+  expect(storage.kept.tabs.map(({ label, customName }) => [label, customName])).toEqual([
+    ['ci', 'Nightly'],
+    ['web', 'Checkout errors'],
+    ['db', undefined],
+  ])
 })

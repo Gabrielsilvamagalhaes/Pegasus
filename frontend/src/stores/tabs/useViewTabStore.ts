@@ -53,11 +53,13 @@ export const useViewTabStore = defineStore('viewTabs', (): ViewTabStore => {
       const viewId = idOf(view)
       if (!views.value.some((known) => known.viewId === viewId)) {
         views.value = [...views.value, { ...view, viewId }]
+        tabs.order = [...tabs.order, viewId]
       }
       tabs.showView(viewId)
     },
     close: (viewId) => {
       views.value = views.value.filter((view) => view.viewId !== viewId)
+      tabs.order = tabs.order.filter((key) => key !== viewId)
       if (tabs.activeViewId === viewId) tabs.leaveView()
     },
   }

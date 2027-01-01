@@ -1,7 +1,7 @@
 import { useSplitStore } from '../../stores/tabs/useSplitStore'
-import { useTabDragStore } from '../../stores/tabs/useTabDragStore'
-import { useTabStore } from '../../stores/tabs/useTabStore'
-import type { TabId } from '../../types/tabs/tab'
+import { type DragHandle, useTabDragStore } from '../../stores/tabs/useTabDragStore'
+import { useTabListStore } from '../../stores/tabs/useTabListStore'
+import type { ListKey } from '../../types/tabs/tabList'
 
 /** Less than this is a click by a hand that is not still. */
 const leastMove = 6
@@ -10,16 +10,6 @@ const leastMove = 6
 function isOnTab({ target }: PointerEvent): boolean {
   const button = target instanceof Element ? target.closest('button') : null
   return !button || button.getAttribute('role') === 'tab'
-}
-
-/** Whether there is a terminal in view to put another one beside. */
-function useDropPossible(): () => boolean {
-  const tabs = useTabStore()
-  const split = useSplitStore()
-  return () => {
-    const isOneAtATime = split.isAlone && !split.isEnlarged
-    return tabs.activeTabId !== null && !tabs.covered && !split.isNarrow && !isOneAtATime
-  }
 }
 
 /** What to do as the drag goes on. */
@@ -63,30 +53,45 @@ function followPointer({ move, drop, end }: DragSteps): void {
   )
 }
 
-/**
- * Lets the user drag a tab beside a terminal that is on screen. Call the result when the
- * pointer goes down on the tab.
- *
- * @example const onTabHold = useTabDrag(); // <TabItem @pointerdown="onTabHold($event, tab.tabId)" />
- */
-export function useTabDrag(): (event: PointerEvent, tabId: TabId) => void {
+/** Puts the dragged tab where it is: in the list, or beside a terminal. */
+function useTabDrop(): () => void {
   const drag = useTabDragStore()
   const split = useSplitStore()
-  const isDropPossible = useDropPossible()
-  return (event, tabId) => {
+  const list = useTabListStore()
+  return () => {
+    const { dragged, landing, place } = drag
+    if (!dragged) return
+    const { key, handle } = dragged
+    if (!drag.isOverSidebar) {
+      if (place) split.place(key, place)
+    } else if (landing !== null) {
+      if (handle === 'heading') list.takeOutTo(key, landing)
+      else list.moveTo(key, landing)
+    }
+  }
+}
+
+/**
+ * Lets the user drag a tab to another place in the list, or beside a terminal that is on
+ * screen. Call the result when the pointer goes down on the tab.
+ *
+ * @example const onTabHold = useTabDrag('row'); // <TabItem @pointerdown="onTabHold($event, tab.tabId)" />
+ */
+export function useTabDrag(handle: DragHandle): (event: PointerEvent, key: ListKey) => void {
+  const drag = useTabDragStore()
+  const split = useSplitStore()
+  const drop = useTabDrop()
+  return (event, key) => {
     // A finger scrolls the list.
     if (event.button !== 0 || event.pointerType === 'touch' || !isOnTab(event)) return
     const { clientX, clientY } = event
     followPointer({
       move: ({ clientX: x, clientY: y }) => {
-        const isHeldStill = Math.hypot(x - clientX, y - clientY) < leastMove
-        if (!drag.dragged && (isHeldStill || !isDropPossible())) return
+        if (!drag.dragged && Math.hypot(x - clientX, y - clientY) < leastMove) return
         split.cancelNewPane()
-        drag.dragged = { tabId, x, y }
+        drag.dragged = { key, handle, x, y }
       },
-      drop: () => {
-        if (drag.dragged && drag.place) split.place(tabId, drag.place)
-      },
+      drop,
       end: () => {
         drag.dragged = null
         drag.place = null

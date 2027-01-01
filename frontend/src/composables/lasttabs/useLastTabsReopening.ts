@@ -43,7 +43,9 @@ function useTabsInPlace(terminal: TerminalService) {
     new Map(
       tabs.map((tab) => {
         const running = sessions.find(({ sessionId }) => sessionId === tab.sessionId)
-        return [tab.tabId, running ? store.adopt(terminal, running) : store.addWaiting(tab)]
+        const tabId = running ? store.adopt(terminal, running) : store.addWaiting(tab)
+        if (tab.customName) store.rename(tabId, tab.customName)
+        return [tab.tabId, tabId]
       }),
     )
 }

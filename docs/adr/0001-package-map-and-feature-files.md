@@ -1043,6 +1043,21 @@ Up to 4 tabs show at once. This is all in the frontend: the backend has one sess
   gives its place to the others but its keyboard to none (issue #12).
 - A request of the agent can be answered in any terminal on screen. Its buttons wait again whenever the split
   moves them, as they do when they appear (issue #15).
+
+### The order and the names of the tabs
+
+Also in the frontend alone. The agent neither moves nor renames a tab.
+
+- `useTabStore.order` has the keys of all tabs, terminals and views, in the order of the list. `tabs` itself
+  is never sorted: the terminals are drawn from it, and moving their elements in the page would lose what was
+  scrolled back and the focus.
+- `useTabListStore` makes the list out of that order, with a split as one entry, and is the only one that
+  moves entries. `tabOrder.ts` has the arithmetic as pure functions.
+- There is one drag (`useTabDragStore`) and the place under the pointer decides what it does: `useListLanding`
+  answers over the list, `TabDropZone` over a terminal.
+- A name belongs to the tab, as `customName`, and survives a new session in it. Requests, the audit log and
+  the bar at the bottom use the server's own name, so a renamed tab cannot make one server pass for another.
+- Names and the order of the terminals come back with the tabs of the last time. Views do not come back.
 - A pane keeps its element and its place in the DOM, so a terminal keeps its scrollback when it moves. One
   that is hidden keeps its size, or its programs would draw again each time it shows.
 - While the user chooses what opens in a new pane, it has the identifier `newPaneId` in the tree on screen
@@ -1056,7 +1071,7 @@ Up to 4 tabs show at once. This is all in the frontend: the backend has one sess
 The tabs that were open come back when Pegasus starts. The frontend keeps them, at every change, so that
 they come back after a crash too: there is no moment of closing to rely on.
 
-- What is kept is where each tab connects, its folder, whether the user keeps it from the agent, the splits
+- What is kept is where each tab connects, its name, its folder, whether the user keeps it from the agent, the splits
   and the tab in front (`services/lasttabs/lastTabsStorage.ts`). It has no secret and no text of a terminal.
 - A tab that came back is a `SessionTab` with `waiting`, without a session. It connects in its own place
   through `useReconnect`, like a tab that lost its connection, so it keeps its place in a split.
