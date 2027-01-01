@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useAwaitedQuestion } from '../../composables/credentials/useAwaitedQuestion'
 import { useCredentialQuestions } from '../../composables/credentials/useCredentialQuestions'
 import { useSecretKeyboardGuard } from '../../composables/secretentry/useSecretKeyboardGuard'
+import { useNewPaneLayer } from '../../composables/tabs/useNewPaneLayer'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
@@ -21,6 +22,13 @@ const isAwaited = useAwaitedQuestion()
 const isUnderEditor = computed(
   () => (hosts.editing !== null || settings.isOpen) && !entries.interrupted,
 )
+const newPane = useNewPaneLayer()
+/** A question about the host that the new pane waits for is asked in it. */
+const inNewPane = computed(() => {
+  const { current } = store
+  const isItsOwn = current?.opener === 'user' && current.hostId === hosts.requested?.id
+  return isItsOwn && !entries.interrupted ? newPane.value : null
+})
 useCredentialQuestions(injectRequired(credentialServiceKey))
 // Here because this layer is always mounted. It covers every secret dialog.
 useSecretKeyboardGuard()
@@ -31,7 +39,8 @@ useSecretKeyboardGuard()
   <div
     v-if="store.current || entries.interrupted"
     class="credential-layer"
-    :class="{ locking: entries.interrupted }"
+    :class="{ locking: entries.interrupted, 'in-pane': inNewPane }"
+    :style="inNewPane ?? {}"
     :inert="isUnderEditor"
   >
     <!-- First: the next question must not appear under the keys meant for the last. -->

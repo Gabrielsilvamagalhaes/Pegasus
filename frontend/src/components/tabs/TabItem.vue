@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useTabName } from '../../composables/tabs/useTabName'
 import type { SessionTab } from '../../types/tabs/tab'
 import TabDetail from './TabDetail.vue'
 import TabRow from './TabRow.vue'
@@ -13,10 +13,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ activate: []; close: [] }>()
 
-const { t } = useI18n()
-const title = computed(
-  () => props.tab.program?.name || props.tab.label || t('tabs.bar.target', { ...props.tab }),
-)
+const nameOf = useTabName()
+const title = computed(() => nameOf(props.tab))
 </script>
 
 <template>

@@ -20,3 +20,13 @@ export function isFieldFocused(): boolean {
 export function isFieldInUse(): boolean {
   return isFieldFocused() && !document.activeElement?.closest('[inert]')
 }
+
+/**
+ * Whether the focus is in a terminal. Another terminal beside it can take it when the user
+ * goes there, which a field never allows.
+ *
+ * @example if (isTerminalFocused()) nextTerminal.focus()
+ */
+export function isTerminalFocused(): boolean {
+  return !!document.activeElement?.matches('.screen textarea')
+}

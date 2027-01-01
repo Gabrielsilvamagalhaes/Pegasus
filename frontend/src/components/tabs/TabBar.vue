@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { useTabClosing } from '../../composables/files/useTabClosing'
 import { useViewClosing } from '../../composables/tabs/useViewClosing'
-import { injectRequired } from '../../services/injectRequired'
-import { terminalServiceKey } from '../../services/terminal/terminalService'
+import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import WindowIcon from '../icons/WindowIcon.vue'
-import TabItem from './TabItem.vue'
+import TabGroup from './TabGroup.vue'
 import { type TabExtension, tabDecorationEntries } from './tabExtensions'
 import ViewTabItem from './ViewTabItem.vue'
 
@@ -16,10 +14,9 @@ withDefaults(defineProps<{ decorations?: readonly TabExtension[] }>(), {
 })
 
 const { t } = useI18n()
-const service = injectRequired(terminalServiceKey)
 const store = useTabStore()
+const split = useSplitStore()
 const viewTabs = useViewTabStore()
-const closeTab = useTabClosing(service)
 const closeView = useViewClosing()
 </script>
 
@@ -40,14 +37,11 @@ const closeView = useViewClosing()
     </div>
     <p v-if="!store.tabs.length && !viewTabs.views.length">{{ t('tabs.bar.empty') }}</p>
     <div v-else class="list" data-glass-rows=".tab" role="tablist" aria-orientation="vertical" :aria-label="t('tabs.bar.title')">
-      <TabItem
-        v-for="tab in store.tabs"
-        :key="tab.tabId"
-        :tab="tab"
-        :active="tab.tabId === store.activeTabId && !store.activeViewId"
+      <TabGroup
+        v-for="tabIds in split.groups"
+        :key="tabIds[0]"
+        :tab-ids="tabIds"
         :decorations="decorations"
-        @activate="store.activate(tab.tabId)"
-        @close="closeTab(tab.tabId)"
       />
       <ViewTabItem
         v-for="view in viewTabs.views"

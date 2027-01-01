@@ -1,0 +1,31 @@
+{
+  "button": "Split right",
+  "buttonKeys": "Split right ({keys})",
+  "full": "Up to {most} terminals side by side",
+  "group": "Side by side: {names}",
+  "strip": "Terminals side by side",
+  "showAll": "Show all",
+  "showAllKeys": "Show all ({keys})",
+  "heading": {
+    "drag": "Drag to another place",
+    "enlarge": "Enlarge {name}",
+    "takeOut": "Take {name} out. It stays open in its own tab"
+  },
+  "line": {
+    "size": "Size of the terminals",
+    "title": "Drag to resize. Double click for equal sizes"
+  },
+  "drop": {
+    "here": "{name} goes here",
+    "full": "Up to {most} terminals fit side by side. Take one out first."
+  },
+  "newPane": {
+    "title": "New terminal",
+    "detail": "Choose what opens here",
+    "cancel": "Cancel (Esc)",
+    "find": "Host or open tab",
+    "another": "Another terminal on {name}",
+    "moves": "Open tab, moves",
+    "toOpen": "to open"
+  }
+}

@@ -179,8 +179,8 @@
     padding: 12px 8px 6px;
   }
 
-  /* What is covered would show through. */
-  & :is(.workspace, .host-layer, .view-layer, .credential-layer)[inert],
+  /* What is covered would show through. Beside a pane that connects it stays in view. */
+  & :is(.workspace:not(.in-view), .host-layer, .view-layer, .credential-layer)[inert],
   & main:has(> .view-layer:not([style*="display: none"])) .workspace {
     visibility: hidden;
   }

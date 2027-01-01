@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
+import { companionOf, splitsWithout, tabsIn } from '../../services/tabs/splitLayout'
 import type { TerminalService, Unsubscribe } from '../../services/terminal/terminalService'
+import type { SplitNode } from '../../types/tabs/split'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
 import type { ViewId } from '../../types/tabs/viewTab'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
@@ -26,6 +28,8 @@ export interface TabSelectionState {
 export interface TabStore extends TabSelectionState {
   tabs: ShallowRef<SessionTab[]>
   activeTab: ComputedRef<SessionTab | null>
+  /** The tabs that show side by side: see useSplitStore.ts, which changes them. */
+  splits: ShallowRef<SplitNode[]>
   /** Returns the tab of the session, opening one if it has none. Shows nothing new. */
   adopt(service: TerminalService, session: LiveSession): TabId
   /** Puts another session in a tab, as a reconnection does. */
@@ -40,6 +44,12 @@ export interface TabStore extends TabSelectionState {
 }
 
 type Tabs = ShallowRef<SessionTab[]>
+
+/** The tabs and how they stand on screen. */
+interface TabPlaces extends TabSelectionState {
+  tabs: Tabs
+  splits: ShallowRef<SplitNode[]>
+}
 
 /** Keeps each tab's `endReason` in step with its session. */
 function useEndWatchers(tabs: Tabs) {
@@ -84,19 +94,22 @@ function useTabSelection(): TabSelectionState {
   }
 }
 
-/** The tab next to a removed one, so closing does not jump to the form. */
-function neighbourOf(tabs: readonly SessionTab[], removed: number): TabId | null {
-  return (tabs[removed] ?? tabs[removed - 1])?.tabId ?? null
+/** The tab beside a removed one on screen or in the list, so closing does not jump to the form. */
+function neighbourOf({ tabs, splits }: TabPlaces, tabId: TabId): TabId | null {
+  const split = splits.value.find((layout) => tabsIn(layout).includes(tabId))
+  if (split) return companionOf(split, tabId)
+  const index = tabs.value.findIndex((tab) => tab.tabId === tabId)
+  return (tabs.value[index + 1] ?? tabs.value[index - 1])?.tabId ?? null
 }
 
-function removeTab(tabs: Tabs, selection: TabSelectionState, tabId: TabId): SessionTab | null {
-  const index = tabs.value.findIndex((tab) => tab.tabId === tabId)
-  const removed = tabs.value[index]
+function removeTab(places: TabPlaces, tabId: TabId): SessionTab | null {
+  const { tabs, splits, activeTabId } = places
+  const removed = tabs.value.find((tab) => tab.tabId === tabId)
   if (!removed) return null
+  const next = neighbourOf(places, tabId)
   tabs.value = tabs.value.filter((tab) => tab !== removed)
-  if (selection.activeTabId.value === tabId) {
-    selection.activeTabId.value = neighbourOf(tabs.value, index)
-  }
+  splits.value = splitsWithout(splits.value, tabId)
+  if (activeTabId.value === tabId) activeTabId.value = next
   return removed
 }
 
@@ -123,13 +136,9 @@ function tabAdopter(tabs: Tabs, watchers: EndWatchers): TabStore['adopt'] {
   }
 }
 
-function tabCloser(
-  tabs: Tabs,
-  selection: TabSelectionState,
-  watchers: EndWatchers,
-): TabStore['close'] {
+function tabCloser(places: TabPlaces, watchers: EndWatchers): TabStore['close'] {
   return async (service, tabId) => {
-    const removed = removeTab(tabs, selection, tabId)
+    const removed = removeTab(places, tabId)
     if (!removed) return
     watchers.stop(removed.sessionId)
     await endSession(service, removed.sessionId)
@@ -140,41 +149,31 @@ function tabCloser(
  * No other tab takes the place of the one on screen: its terminal would get the
  * focus, and what the user is typing would go to another shell (issue #12).
  */
-function tabWithdrawer(
-  tabs: Tabs,
-  selection: TabSelectionState,
-  watchers: EndWatchers,
-): TabStore['withdraw'] {
+function tabWithdrawer(places: TabPlaces, watchers: EndWatchers): TabStore['withdraw'] {
   return (tabId) => {
-    if (selection.activeTabId.value === tabId) selection.activeTabId.value = null
-    const removed = removeTab(tabs, selection, tabId)
+    if (places.activeTabId.value === tabId) places.activeTabId.value = null
+    const removed = removeTab(places, tabId)
     if (removed) watchers.stop(removed.sessionId)
   }
 }
 
 /** The new session may already have a tab of its own, from the backend event. */
-function mergeDuplicate(
-  tabs: Tabs,
-  selection: TabSelectionState,
-  tabId: TabId,
-  id: TerminalSessionId,
-): void {
+function mergeDuplicate(places: TabPlaces, tabId: TabId, id: TerminalSessionId): void {
+  const { tabs, splits, activeTabId } = places
   const duplicate = tabs.value.find((tab) => tab.sessionId === id && tab.tabId !== tabId)
   if (!duplicate) return
-  if (selection.activeTabId.value === duplicate.tabId) selection.activeTabId.value = tabId
+  if (activeTabId.value === duplicate.tabId) activeTabId.value = tabId
   tabs.value = tabs.value.filter((tab) => tab !== duplicate)
+  splits.value = splitsWithout(splits.value, duplicate.tabId)
 }
 
-function tabReplacer(
-  tabs: Tabs,
-  selection: TabSelectionState,
-  watchers: EndWatchers,
-): TabStore['replaceSession'] {
+function tabReplacer(places: TabPlaces, watchers: EndWatchers): TabStore['replaceSession'] {
+  const { tabs } = places
   return (service, tabId, session) => {
     const old = tabs.value.find((tab) => tab.tabId === tabId)
     if (!old || old.sessionId === session.sessionId) return
     const known = tabs.value.find((tab) => tab.sessionId === session.sessionId)
-    mergeDuplicate(tabs, selection, tabId, session.sessionId)
+    mergeDuplicate(places, tabId, session.sessionId)
     const next = { ...session, tabId, endReason: known?.endReason ?? null }
     tabs.value = tabs.value.map((tab) => (tab.tabId === tabId ? next : tab))
     watchers.stop(old.sessionId)
@@ -191,7 +190,9 @@ function tabReplacer(
  */
 export const useTabStore = defineStore('tabs', (): TabStore => {
   const tabs = shallowRef<SessionTab[]>([])
+  const splits = shallowRef<SplitNode[]>([])
   const selection = useTabSelection()
+  const places: TabPlaces = { tabs, splits, ...selection }
   const watchers = useEndWatchers(tabs)
   const activeTab = computed(
     () => tabs.value.find((tab) => tab.tabId === selection.activeTabId.value) ?? null,
@@ -199,10 +200,11 @@ export const useTabStore = defineStore('tabs', (): TabStore => {
   return {
     tabs,
     activeTab,
+    splits,
     ...selection,
     adopt: tabAdopter(tabs, watchers),
-    replaceSession: tabReplacer(tabs, selection, watchers),
-    close: tabCloser(tabs, selection, watchers),
-    withdraw: tabWithdrawer(tabs, selection, watchers),
+    replaceSession: tabReplacer(places, watchers),
+    close: tabCloser(places, watchers),
+    withdraw: tabWithdrawer(places, watchers),
   }
 })

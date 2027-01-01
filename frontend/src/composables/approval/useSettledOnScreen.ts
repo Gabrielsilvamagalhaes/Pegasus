@@ -11,11 +11,15 @@ function isWindowInUse(): boolean {
  * Tells whether something has been in front of the user for a moment, so that a
  * click on it is meant for it. It starts over when it comes back on screen, and
  * when the window gets the focus: the click that brings the window to the front
- * also lands on whatever the agent put there meanwhile (issue #15).
+ * also lands on whatever the agent put there meanwhile (issue #15). It starts over at
+ * another `place` too: a split that changes moves it under the pointer.
  *
  * @example const settled = useSettledOnScreen(() => props.shown)
  */
-export function useSettledOnScreen(isShown: () => boolean): Readonly<Ref<boolean>> {
+export function useSettledOnScreen(
+  isShown: () => boolean,
+  place: () => string = () => '',
+): Readonly<Ref<boolean>> {
   const settled = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   function startOver(): void {
@@ -26,7 +30,7 @@ export function useSettledOnScreen(isShown: () => boolean): Readonly<Ref<boolean
       settled.value = true
     }, settleMilliseconds)
   }
-  watch(isShown, startOver)
+  watch([isShown, place], startOver)
   onMounted(() => {
     startOver()
     window.addEventListener('focus', startOver)

@@ -7,6 +7,7 @@ import { useTerminalControl } from '../../composables/takeover/useTerminalContro
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { injectRequired } from '../../services/injectRequired'
 import { takeoverServiceKey } from '../../services/takeover/takeoverService'
+import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import ApprovalLateFailure from './ApprovalLateFailure.vue'
@@ -17,9 +18,10 @@ const props = defineProps<{ tab: SessionTab }>()
 const service = injectRequired(approvalServiceKey)
 const waiting = useTabApprovals(service, () => props.tab)
 const tabs = useTabStore()
+const split = useSplitStore()
 const dialog = useTopModalDialog()
 const isShown = computed(
-  () => tabs.activeTabId === props.tab.tabId && !tabs.covered && !dialog.value,
+  () => split.isVisible(props.tab.tabId) && !tabs.covered && !dialog.value,
 )
 const request = computed(() => waiting.value[0] ?? null)
 const control = useTerminalControl(injectRequired(takeoverServiceKey), props.tab.sessionId)
@@ -37,6 +39,7 @@ const { answering, failure, lateFailure, approveOnce, alwaysAllow, deny, dismiss
     :request="request"
     :host-name="tab.label"
     :shown="isShown"
+    :place="JSON.stringify(split.boxOf(tab.tabId))"
     :answering="answering"
     :failure="failure"
     :blocked="blocked"

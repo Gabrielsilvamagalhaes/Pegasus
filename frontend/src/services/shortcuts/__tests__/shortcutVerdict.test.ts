@@ -30,7 +30,7 @@ test('no two actions come with the same keys', () => {
   expect(new Set(all).size).toBe(all.length)
 })
 
-test('only the actions of the window and of its tabs work everywhere', () => {
+test('only the actions of the window, its tabs and its splits work everywhere', () => {
   expect(shortcutActions.filter(isWindowShortcut)).toEqual([
     'search',
     'settings',
@@ -42,5 +42,11 @@ test('only the actions of the window and of its tabs work everywhere', () => {
     'closeTab',
     'nextTab',
     'previousTab',
+    'splitRight',
+    'enlarge',
+    'paneLeft',
+    'paneRight',
+    'paneUp',
+    'paneDown',
   ])
 })

@@ -17,6 +17,12 @@ export const defaultShortcuts: ShortcutBindings = {
   closeTab: ['Ctrl+Shift+W'],
   nextTab: ['Ctrl+PageDown'],
   previousTab: ['Ctrl+PageUp'],
+  splitRight: ['Ctrl+Shift+D'],
+  enlarge: ['Ctrl+Shift+Enter'],
+  paneLeft: ['Ctrl+Shift+Left'],
+  paneRight: ['Ctrl+Shift+Right'],
+  paneUp: ['Ctrl+Shift+Up'],
+  paneDown: ['Ctrl+Shift+Down'],
   copy: ['Ctrl+Shift+C', 'Ctrl+Insert'],
   paste: ['Ctrl+Shift+V', 'Shift+Insert'],
   takeSuggestion: ['Right', 'Tab'],
@@ -39,6 +45,7 @@ export const shortcutActions: readonly ShortcutAction[] = shortcutGroups.flatMap
 export function isWindowShortcut(action: ShortcutAction): action is WindowShortcut {
   return shortcutGroups.some(
     ({ id, actions }) =>
-      (id === 'window' || id === 'tabs') && (actions as readonly ShortcutAction[]).includes(action),
+      (id === 'window' || id === 'tabs' || id === 'split') &&
+      (actions as readonly ShortcutAction[]).includes(action),
   )
 }

@@ -78,3 +78,24 @@ test('showing the connection form leaves every tab open', () => {
   expect(tabs.activeTab).toBeNull()
   expect(tabs.tabs).toHaveLength(2)
 })
+
+test('closing a tab of a split shows the one that takes its room', async () => {
+  const { service, tabs, first, second } = twoTabs()
+  const third = tabs.adopt(service, liveSession('c'))
+  tabs.splits = [{ way: 'row', share: 0.5, first, second: third }]
+  tabs.activate(third)
+  await tabs.close(service, third)
+  // The list has another tab after it, and the split is what the user looks at.
+  expect(tabs.activeTabId).toBe(first)
+  expect(tabs.splits).toEqual([])
+  expect(tabs.tabs.map((tab) => tab.tabId)).toEqual([first, second])
+})
+
+test('withdrawing a tab of a split gives the keyboard to no other (issue #12)', () => {
+  const { tabs, first, second } = twoTabs()
+  tabs.splits = [{ way: 'row', share: 0.5, first, second }]
+  tabs.activate(second)
+  tabs.withdraw(second)
+  expect(tabs.activeTabId).toBeNull()
+  expect(tabs.splits).toEqual([])
+})

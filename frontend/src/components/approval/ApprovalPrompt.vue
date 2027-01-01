@@ -16,6 +16,8 @@ const props = defineProps<{
   hostName: string
   /** Whether the tab is on screen and nothing covers it. */
   shown: boolean
+  /** Where the tab stands among those beside it. */
+  place?: string
   answering: boolean
   failure: CallFailure | null
   /** Why the agent cannot go on in the terminal of the user yet, if it needs that. */
@@ -29,7 +31,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const settled = useSettledOnScreen(() => props.shown)
+const settled = useSettledOnScreen(
+  () => props.shown,
+  () => props.place ?? '',
+)
 const isRead = ref(false)
 
 // A kind this window does not know can be denied only.
@@ -152,6 +157,17 @@ h2 {
   .approval > :deep(.size) {
     top: 15px;
     right: 14px;
+  }
+}
+
+/* Beside other terminals. */
+@container terminal-layers (max-width: 420px) {
+  .approval > :deep(.size) {
+    position: static;
+  }
+
+  .approval:has(> .size) h2 {
+    padding-right: 0;
   }
 }
 

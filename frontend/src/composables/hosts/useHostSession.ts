@@ -6,6 +6,7 @@ import type { TerminalService } from '../../services/terminal/terminalService'
 import { useCredentialStore } from '../../stores/credentials/useCredentialStore'
 import { useSecretEntryStore } from '../../stores/credentials/useSecretEntryStore'
 import { useHostStore } from '../../stores/hosts/useHostStore'
+import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { Host, HostId } from '../../types/hosts/host'
 import type { TabId } from '../../types/tabs/tab'
@@ -44,7 +45,7 @@ function useArrivedTab(arrived: HostAttempts['arrived']) {
   const store = useHostStore()
   const credentials = useCredentialStore()
   const entries = useSecretEntryStore()
-  const tabs = useTabStore()
+  const split = useSplitStore()
   const isCovered = () => store.editing || credentials.current || entries.held
   return (hostId: HostId, tabId: TabId, isStillAwaited: boolean): void => {
     if (store.requested?.id !== hostId) return
@@ -53,7 +54,7 @@ function useArrivedTab(arrived: HostAttempts['arrived']) {
       return
     }
     store.dismissRequest()
-    tabs.activate(tabId)
+    split.arrive(tabId)
   }
 }
 
@@ -144,6 +145,7 @@ function useAnnouncedSession(
 ): Pick<HostSessionState, 'connected' | 'showSession'> {
   const store = useHostStore()
   const tabs = useTabStore()
+  const split = useSplitStore()
   const announced = computed(() => {
     const tabId = store.requested && arrived.get(store.requested.id)
     return tabs.tabs.find((tab) => tab.tabId === tabId)?.tabId ?? null
@@ -157,7 +159,7 @@ function useAnnouncedSession(
   return {
     connected: computed(() => announced.value !== null),
     showSession: () => {
-      if (announced.value) tabs.activate(announced.value)
+      if (announced.value) split.arrive(announced.value)
     },
   }
 }

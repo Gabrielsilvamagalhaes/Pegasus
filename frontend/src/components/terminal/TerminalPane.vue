@@ -5,7 +5,7 @@ import { useBlockTexts } from '../../composables/terminal/useBlockTexts'
 import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
 import { type AttachedTerminal, useTerminalStream } from '../../composables/terminal/useTerminalStream'
 import { commandHistoryServiceKey } from '../../services/commandhistory/commandHistoryService'
-import { isFieldInUse } from '../../services/credentials/fieldInUse'
+import { isFieldInUse, isTerminalFocused } from '../../services/credentials/fieldInUse'
 import { injectRequired } from '../../services/injectRequired'
 import { fontSizeStorageKey } from '../../services/terminal/fontSizeStorage'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
@@ -48,10 +48,11 @@ const stream = useTerminalStream(
 )
 let attached: AttachedTerminal | null = null
 
+// The user can also go to this terminal from one beside it, which stays on screen.
 // The terminal can get the keyboard by itself, as when what covered it goes
 // away: never take the focus of a field (issue #5).
 function focusIfMine(): void {
-  if (props.focused && !isFieldInUse()) attached?.focus()
+  if (props.focused && (isTerminalFocused() || !isFieldInUse())) attached?.focus()
 }
 
 onMounted(() => {

@@ -1,10 +1,13 @@
 import { useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
 import { useSettingsStore } from '../../stores/settings/useSettingsStore'
+import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import { usePanelStore } from '../../stores/window/usePanelStore'
 import { narrowWindow, useSidebarStore } from '../../stores/window/useSidebarStore'
+import type { SplitShortcut } from '../../types/shortcuts/shortcut'
+import { newPaneId } from '../../types/tabs/split'
 import type { TabId } from '../../types/tabs/tab'
 import { useViewClosing } from '../tabs/useViewClosing'
 import type { WindowShortcutRuns } from './useWindowShortcuts'
@@ -12,12 +15,16 @@ import type { WindowShortcutRuns } from './useWindowShortcuts'
 /** The tabs as the sidebar lists them: those of the sessions and then the views. */
 function useListedTabs(): () => { isInFront: boolean; show(): void }[] {
   const store = useTabStore()
+  const split = useSplitStore()
   const viewTabs = useViewTabStore()
   return () => [
-    ...store.tabs.map(({ tabId }) => ({
-      isInFront: tabId === store.activeTabId && !store.activeViewId,
-      show: () => store.activate(tabId),
-    })),
+    ...split.groups
+      .flat()
+      .filter((tabId) => tabId !== newPaneId)
+      .map((tabId) => ({
+        isInFront: tabId === store.activeTabId && !store.activeViewId,
+        show: () => store.activate(tabId),
+      })),
     ...viewTabs.views.map(({ viewId }) => ({
       isInFront: viewId === store.activeViewId,
       show: () => store.showView(viewId),
@@ -42,10 +49,29 @@ function useFrontClosing(closeTab: (tabId: TabId) => void): () => void {
   const tabs = useTabStore()
   const closeView = useViewClosing()
   const settings = useSettingsStore()
+  const split = useSplitStore()
   return () => {
     if (settings.isOpen) settings.close()
     else if (tabs.activeViewId) closeView(tabs.activeViewId)
+    else if (split.isChoosing) split.cancelNewPane()
     else if (tabs.activeTabId) closeTab(tabs.activeTabId)
+  }
+}
+
+/** The keys of the terminals side by side. They do nothing while something covers these. */
+function useSplitRuns(): Record<SplitShortcut, () => void> {
+  const tabs = useTabStore()
+  const split = useSplitStore()
+  const uncovered = (run: () => void) => () => {
+    if (!tabs.covered) run()
+  }
+  return {
+    splitRight: uncovered(split.openNewPane),
+    enlarge: uncovered(split.toggleEnlarged),
+    paneLeft: uncovered(() => split.goTo('left')),
+    paneRight: uncovered(() => split.goTo('right')),
+    paneUp: uncovered(() => split.goTo('up')),
+    paneDown: uncovered(() => split.goTo('down')),
   }
 }
 
@@ -78,5 +104,6 @@ export function useWindowActions(parts: {
     closeTab: useFrontClosing(parts.closeTab),
     nextTab: () => showTabBy(1),
     previousTab: () => showTabBy(-1),
+    ...useSplitRuns(),
   }
 }

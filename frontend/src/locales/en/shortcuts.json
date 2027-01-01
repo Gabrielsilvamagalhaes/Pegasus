@@ -11,6 +11,7 @@
   "groups": {
     "window": "Window",
     "tabs": "Tabs",
+    "split": "Side by side",
     "terminal": "Terminal",
     "files": "Files"
   },
@@ -25,6 +26,12 @@
     "closeTab": "Close tab",
     "nextTab": "Next tab",
     "previousTab": "Previous tab",
+    "splitRight": "Split right",
+    "enlarge": "Enlarge the terminal, or show all",
+    "paneLeft": "Terminal on the left",
+    "paneRight": "Terminal on the right",
+    "paneUp": "Terminal above",
+    "paneDown": "Terminal below",
     "copy": "Copy",
     "paste": "Paste",
     "takeSuggestion": "Take the suggested command",
