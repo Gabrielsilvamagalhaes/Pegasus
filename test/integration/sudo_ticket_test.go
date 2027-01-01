@@ -222,10 +222,11 @@ const hiddenSudo = "sh /tmp/hidden.sh 2>/dev/null; echo root-$?"
 // needs no more.
 func (d *panicDesk) usesSudo(t *testing.T, round int) {
 	t.Helper()
-	d.press(t, fmt.Sprintf("echo round-$((%[1]d+40)); sudo -k; sudo echo unlocked-$((%[1]d+60))\r", round))
+	d.press(t, fmt.Sprintf("echo round-$((%[1]d+40)); sudo -k; sudo echo unlocked-$((%[1]d+60)); echo over-$((%[1]d+70))\r", round))
 	d.expect(t, fmt.Sprintf("round-%d\r\n[pegasus sudo", round+40))
 	d.press(t, string(TestPassword)+"\r")
-	d.expect(t, fmt.Sprintf("unlocked-%d\r\n", round+60))
+	// Until sudo has ended, it takes what is typed away from the shell.
+	d.expect(t, fmt.Sprintf("unlocked-%d\r\nover-%d\r\n", round+60, round+70))
 	d.press(t, fmt.Sprintf("%s-$((%d+50))\r", hiddenSudo, round))
 	d.expect(t, fmt.Sprintf("root-0-%d", round+50))
 }
