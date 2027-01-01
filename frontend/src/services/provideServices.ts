@@ -24,6 +24,7 @@ import * as hostKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhae
 import * as hostBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hostservice'
 import * as hostTrialBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/hosttrialservice'
 import * as keyAuthBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/keyauthservice'
+import * as lastConnectionBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/lastconnectionservice'
 import * as monitoringBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/monitoringservice'
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
@@ -91,6 +92,8 @@ import { forwardServiceKey } from './forward/forwardService'
 import { createWailsForwardService } from './forward/wailsForwardService'
 import { createLocalGlassLookStorage, glassLookStorageKey } from './glass/glassLookStorage'
 import { createGlassPainterKey, createWebglGlassPainter } from './glass/glassPainter'
+import { lastConnectionServiceKey } from './hostcards/lastConnectionService'
+import { createWailsLastConnectionService } from './hostcards/wailsLastConnectionService'
 import { drawIconImage } from './hosticons/drawIconImage'
 import { hostIconServiceKey } from './hosticons/hostIconService'
 import { createWailsHostIconService } from './hosticons/wailsHostIconService'
@@ -163,6 +166,10 @@ export function provideServices(app: App): void {
   app.provide(terminalServiceKey, createWailsTerminalService(terminalBindings, Events))
   app.provide(terminalScreenKey, openXtermScreen)
   app.provide(hostServiceKey, createWailsHostService(hostBindings))
+  app.provide(
+    lastConnectionServiceKey,
+    createWailsLastConnectionService(lastConnectionBindings, Events),
+  )
   app.provide(databaseServiceKey, createWailsDatabaseService(databaseBindings, Events))
   app.provide(sqlEditorKey, loadCodeMirrorSql)
   app.provide(dictationServiceKey, createWailsDictationService(dictationBindings, Events))

@@ -273,3 +273,31 @@
     background: var(--glass-menu);
   }
 }
+
+/* The start screen: the cards are panes on the glass of the workspace. */
+[data-material="glass"] {
+  & .host-card,
+  & .no-hosts,
+  & .connect .login,
+  & .server-search > .field {
+    border-radius: 18px;
+    background: rgb(255 255 255 / 7%);
+  }
+
+  & .host-card:hover {
+    background: rgb(255 255 255 / 13%);
+  }
+
+  & .server-search > .field,
+  & .host-card > .tags > span {
+    border-radius: 999px;
+  }
+
+  & .server-search > .field {
+    padding: 0 20px;
+  }
+
+  & .host-card > .head > .tile {
+    border-radius: 12px;
+  }
+}

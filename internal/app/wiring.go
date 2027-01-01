@@ -78,6 +78,8 @@ type dependencies struct {
 	files          *FilesService
 	keyDialog      keyFileDialog
 	hostIcons      *HostIconService
+	// lastConnections notes when the user connects to each host.
+	lastConnections *LastConnectionService
 	// usedCommands is what the user ran on each host.
 	usedCommands *commandhistory.Repository
 	// agentHistory is what agents changed in files, and agentChanges shows and undoes it.
@@ -106,7 +108,7 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	deps.registry = session.NewRegistry(dialer, deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
-	deps.hostIcons = composeHostIcons(wails, deps.registry, deps.hosts)
+	deps.hostIcons, deps.lastConnections = composeHostIcons(wails, deps.registry, deps.hosts), composeLastConnections(deps.registry, deps.hosts, wails.Event.Emit)
 	deps.tray, deps.files = composeTray(&deps, database), composeWailsFiles(wails, deps.registry)
 	deps.closeGuard = guardWindowClose(wails, deps.registry, deps.tray, raiser)
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
@@ -218,7 +220,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(composeTerminalService(deps)), application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
 		application.NewService(NewHostImportService(userSSHConfig(), deps.hosts)),
-		application.NewService(composeBridgeService(deps)), application.NewService(deps.forwards), application.NewService(deps.files), application.NewService(deps.hostIcons),
+		application.NewService(composeBridgeService(deps)), application.NewService(deps.forwards), application.NewService(deps.files), application.NewService(deps.hostIcons), application.NewService(deps.lastConnections),
 		application.NewService(NewClaudeCodeService(newClaudeCodeClient(), deps.agentServer)),
 		application.NewService(NewHostKeyService(deps.hostKeyPrompt, deps.knownHosts)),
 		application.NewService(NewVaultService(deps.hostSecrets, deps.prompts)),
@@ -296,6 +298,7 @@ func registerNews() {
 	application.RegisterEvent[application.Void](agentChangesChanged)
 	application.RegisterEvent[application.Void](folderCopiesChanged)
 	application.RegisterEvent[application.Void](hostIconsChanged)
+	application.RegisterEvent[application.Void](lastConnectionsChanged)
 	application.RegisterEvent[application.Void](panicChanged)
 	application.RegisterEvent[application.Void](serverAlertsChanged)
 	application.RegisterEvent[application.Void](trayRequestsWanted)

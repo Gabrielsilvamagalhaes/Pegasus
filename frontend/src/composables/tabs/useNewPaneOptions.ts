@@ -1,9 +1,10 @@
-import { type ComputedRef, computed, type Ref, shallowRef } from 'vue'
+import { type ComputedRef, computed, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { tabsIn } from '../../services/tabs/splitLayout'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
+import type { Host } from '../../types/hosts/host'
 import type { PickerOption } from '../../types/picker/pickerOption'
 import { type ConnectionTarget, targetText } from '../hosts/hostSearch'
 import { hasWords } from '../search/useWindowSearch'
@@ -64,6 +65,16 @@ function useMovableTabs() {
   })
 }
 
+function hostOption(host: Host): PickerOption {
+  return {
+    key: `host-${host.id}`,
+    icon: 'server',
+    title: host.name,
+    detail: targetText(host),
+    notes: [host.tags.join(', ')].filter(Boolean),
+  }
+}
+
 /**
  * Lists what can open in the new pane of a split, by what the user typed.
  *
@@ -71,25 +82,27 @@ function useMovableTabs() {
  */
 export function useNewPaneOptions(typed: Ref<string>): NewPaneOptions {
   const split = useSplitStore()
-  const servers = useServerPicker(typed, shallowRef(new Set()))
+  const store = useHostStore()
+  const servers = useServerPicker(typed)
   const another = useAnotherTerminal(typed)
   const movable = useMovableTabs()
   const options = computed(() => {
     if (servers.target.value) return []
     const open = [...(another.option.value ? [another.option.value] : []), ...movable.value]
-    const hosts = servers.options.value
-      .filter(({ key }) => key !== `host-${another.host.value?.id}`)
-      .map((host): PickerOption => ({ ...host, icon: 'server' }))
+    const hosts = servers.hosts.value
+      .filter(({ id }) => id !== another.host.value?.id)
+      .map(hostOption)
     return [...open.filter((option) => hasWords(option, typed.value)), ...hosts]
   })
   return {
     options,
     target: servers.target,
     emptyText: computed(() => (options.value.length ? '' : servers.emptyText.value)),
-    pick: (option) => {
-      if (option.key === anotherKey) another.open()
-      else if (option.icon === 'terminal') split.arrive(option.key)
-      else servers.pick(option)
+    pick: ({ key, icon }) => {
+      if (key === anotherKey) return another.open()
+      if (icon === 'terminal') return split.arrive(key)
+      const host = servers.hosts.value.find(({ id }) => `host-${id}` === key)
+      if (host) store.requestConnect(host)
     },
   }
 }

@@ -65,8 +65,9 @@ export class FakeCredentialService implements CredentialService {
   private settledListeners = new Set<(id: CredentialQuestionId) => void>()
   private notSavedListeners = new Set<(notSaved: CredentialNotSaved) => void>()
 
-  openHost(id: HostId): Promise<TerminalSessionId> {
+  openHost(id: HostId, _size?: TerminalSize, signal?: AbortSignal): Promise<TerminalSessionId> {
     this.opened.push(id)
+    signal?.addEventListener('abort', () => this.fail(id, 'credentials.cancelled'))
     return new Promise((resolve, reject) => {
       this.openings.push({ hostId: id, resolve, reject })
     })

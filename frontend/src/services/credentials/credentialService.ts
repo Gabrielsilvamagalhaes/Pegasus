@@ -17,9 +17,10 @@ import type { Unsubscribe } from '../terminal/terminalService'
 export interface CredentialService {
   /**
    * Connects to a saved host. It asks through `onAsked` when no saved password
-   * works, so it may stay pending while the user types.
+   * works, so it may stay pending while the user types. Aborting `signal` gives up on it,
+   * and it rejects as if its question had been dismissed.
    */
-  openHost(id: HostId, size: TerminalSize): Promise<TerminalSessionId>
+  openHost(id: HostId, size: TerminalSize, signal?: AbortSignal): Promise<TerminalSessionId>
   /**
    * `openHost` for the tab of a session that ended. A tab that the user keeps from the
    * agent stays so, from the first moment of the new session.

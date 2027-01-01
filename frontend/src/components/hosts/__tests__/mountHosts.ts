@@ -5,6 +5,8 @@ import { type Component, defineComponent, h } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { credentialServiceKey } from '../../../services/credentials/credentialService'
+import { FakeLastConnectionService } from '../../../services/hostcards/__tests__/FakeLastConnectionService'
+import { lastConnectionServiceKey } from '../../../services/hostcards/lastConnectionService'
 import { FakeHostImportService } from '../../../services/hostimport/__tests__/FakeHostImportService'
 import { hostImportServiceKey } from '../../../services/hostimport/hostImportService'
 import { FakeHostService } from '../../../services/hosts/__tests__/FakeHostService'
@@ -29,6 +31,7 @@ enableAutoUnmount(afterEach)
 export interface MountedHosts {
   hosts: FakeHostService
   imports: FakeHostImportService
+  connections: FakeLastConnectionService
   credentials: FakeCredentialService
   terminal: FakeTerminalService
   screens: FakeTerminalScreen[]
@@ -57,9 +60,10 @@ export async function mountHosts(
   layer: Component = HostWorkspaceLayer,
   terminals = false,
   translations = createTranslations(),
+  hosts = new FakeHostService(savedHosts()),
 ): Promise<MountedHosts> {
-  const hosts = new FakeHostService(savedHosts())
   const imports = new FakeHostImportService()
+  const connections = new FakeLastConnectionService()
   const credentials = new FakeCredentialService()
   const fakes = terminalFakes()
   const terminal = service ?? fakes.terminal
@@ -71,6 +75,7 @@ export async function mountHosts(
     ...hostSectionFakes(),
     [hostServiceKey as symbol]: hosts,
     [hostImportServiceKey as symbol]: imports,
+    [lastConnectionServiceKey as symbol]: connections,
     [credentialServiceKey as symbol]: credentials,
     [terminalServiceKey as symbol]: terminal,
   }
@@ -80,6 +85,7 @@ export async function mountHosts(
   return {
     hosts,
     imports,
+    connections,
     credentials,
     terminal,
     screens: fakes.screens,

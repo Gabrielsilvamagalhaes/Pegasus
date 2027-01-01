@@ -29,7 +29,8 @@ interface CancellableOpening extends PromiseLike<string> {
 
 /** The functions of TerminalService that open a saved host. */
 export interface SavedHostBindings {
-  OpenSavedHost(id: string, size: TerminalSize): PromiseLike<string>
+  /** Wails cancels the context of the call in Go. */
+  OpenSavedHost(id: string, size: TerminalSize): PromiseLike<string> & { cancel?(): unknown }
   ReopenSavedHost(id: string, size: TerminalSize, ended: string): PromiseLike<string>
   OpenLastTab(
     id: string,
@@ -90,6 +91,21 @@ function subscriptionsOf(events: CredentialEventSource): Subscriptions {
   }
 }
 
+/** Cancels the call when `signal` says so. Its failure is then the one of a dismissed question. */
+async function untilAborted(
+  opening: ReturnType<SavedHostBindings['OpenSavedHost']>,
+  signal?: AbortSignal,
+): Promise<string> {
+  signal?.addEventListener('abort', () => void opening.cancel?.(), { once: true })
+  try {
+    return await opening
+  } catch (error) {
+    if (!signal?.aborted) throw error
+    const detail = 'the user cancelled the connection'
+    throw new Error(detail, { cause: { code: 'credentials.cancelled', detail } })
+  }
+}
+
 /**
  * Creates the CredentialService that talks to the Go backend.
  *
@@ -102,7 +118,7 @@ export function createWailsCredentialService(
 ): CredentialService {
   return {
     ...subscriptionsOf(events),
-    openHost: async (id, size) => savedHosts.OpenSavedHost(id, size),
+    openHost: async (id, size, signal) => untilAborted(savedHosts.OpenSavedHost(id, size), signal),
     reopenHost: async (id, size, ended) => savedHosts.ReopenSavedHost(id, size, ended),
     openLastTab: async (id, size, { tabId, directory, isPrivate }, signal) => {
       const call = savedHosts.OpenLastTab(id, size, { tabId, directory, private: isPrivate })

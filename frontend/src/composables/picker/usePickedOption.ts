@@ -1,5 +1,6 @@
-import { type ComputedRef, computed, ref, watch } from 'vue'
+import { type ComputedRef, computed } from 'vue'
 import type { PickerOption } from '../../types/picker/pickerOption'
+import { useRestartingIndex } from './useRestartingIndex'
 
 /** Which option Enter picks, and the keys that change it. */
 export interface PickedOption {
@@ -23,17 +24,8 @@ export function usePickedOption(
   pick: (option: PickerOption) => void,
   submitEmpty: () => void,
 ): PickedOption {
-  const index = ref(0)
+  const index = useRestartingIndex(() => options().map((option) => option.key))
   const current = computed(() => options()[index.value] ?? null)
-  watch(
-    () =>
-      options()
-        .map((option) => option.key)
-        .join('\n'),
-    () => {
-      index.value = 0
-    },
-  )
   return {
     current,
     pointAt: (option) => {

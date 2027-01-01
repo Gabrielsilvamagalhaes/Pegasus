@@ -22,7 +22,7 @@ export function useHostLayerCover(): ComputedRef<boolean> {
       settings.isOpen ||
       hosts.editing !== null ||
       databases.editing !== null ||
-      hosts.requested !== null ||
+      hosts.panelHost !== null ||
       credentials.current !== null ||
       entries.covers,
   )
