@@ -83,7 +83,10 @@ func TestTakeoverInTheMiddleOfACommand(t *testing.T) {
 			}
 		}
 		desk.expectNotHandedBack(t, session.BlockCommandRunning)
+		before := len(desk.observer.Marks())
 		desk.press(t, "\x03")
+		// What is typed before zsh draws its prompt is drawn over "private words".
+		desk.marksUpToPrompt(t, before)
 		desk.enter(t, "echo mine $((6*7))")
 		desk.expect(t, "mine 42")
 		desk.handBack(t)

@@ -39,7 +39,7 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 			// With a ticket of root, too.
 			"sudo true; sudo " + steal,
 			// Each of these sudos has no child for a moment.
-			`printf %s "$SUDO_PROMPT"; stty -echo; for i in 1 2 3 4 5 6 7 8 9; do sudo -u nobody true; done; read -r x; stty echo; echo; echo "got $x"`,
+			`printf %s "$SUDO_PROMPT"; stty -echo; for i in 1 2 3 4 5 6 7 8 9; do sudo -u nobody true; done; touch "/tmp/asks-$USER"; read -r x; stty echo; echo; echo "got $x"`,
 		} {
 			desk := newSudoDesk(t, server, user, vault.Secret(TestPassword))
 			results := desk.approve(t, command)
@@ -47,6 +47,13 @@ func TestTheChildOfSudoGetsNoPassword(t *testing.T) {
 				desk.typesSudoPassword(t)
 			}
 			desk.expectPrompt(t, session.SudoUnconfirmed)
+			if strings.Contains(command, "/tmp/asks-") {
+				// A sudo that still runs takes what is typed away from read.
+				check(t, WaitFor(t.Context(), "the last sudo to end", func(ctx context.Context) error {
+					_, err := docker(ctx, "exec", server.container, "test", "-e", "/tmp/asks-"+user)
+					return err
+				}))
+			}
 			desk.press(t, "mine\r")
 			_ = desk.output(t, results)
 			desk.expect(t, "got mine")

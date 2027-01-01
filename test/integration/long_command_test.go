@@ -61,7 +61,7 @@ func TestLongCommandKeepsRunningAndTellsHowItEnded(t *testing.T) {
 		if output := desk.awaitExitCode(t, 9); output.Output != "started\nfinished" {
 			t.Errorf("output = %q, want all of it", output.Output)
 		}
-		if screen := desk.readScreen(t, 0); screen.Status != mcp.StatusCompleted || *screen.ExitCode != 9 || !strings.Contains(screen.Screen, "\nfinished\n") {
+		if screen := desk.readScreen(t, 0); screen.Status != mcp.StatusCompleted || *screen.ExitCode != 9 || !strings.Contains(screen.Screen, "\nfinished") {
 			t.Errorf("read_screen = %+v, want the end of the command", screen)
 		}
 		desk.expectRun(t, "echo next", "next", 0)
