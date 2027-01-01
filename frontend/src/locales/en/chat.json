@@ -64,6 +64,7 @@
     "list_hosts": "Looks up the servers",
     "list_agents": "Looks up the other agents",
     "message_agent": "Writes to another agent",
+    "read_skill_file": "Reads {file} from your skills",
     "list_sessions": "Looks up the terminals",
     "read_screen": "Reads the terminal",
     "run_command_output": "Reads the output",

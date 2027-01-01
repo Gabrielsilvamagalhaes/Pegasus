@@ -25,12 +25,27 @@ var (
 type Colleague struct {
 	team *Team
 	seat *seat
+	// isOneOfSeveral is as it was when the door was opened.
+	isOneOfSeveral bool
 }
 
 // Number returns whose this is.
 //
 //	name := "agent-" + colleague.Number().String()
 func (c *Colleague) Number() AgentNumber { return c.seat.number }
+
+// IsOneOfSeveral is unset for the only agent of the chat, which has nobody to write to.
+//
+//	if colleague.IsOneOfSeveral() { offerToWrite() }
+func (c *Colleague) IsOneOfSeveral() bool { return c.isOneOfSeveral }
+
+// ChosenSkill returns a skill that the user chose in the chat of the agent. It fails with
+// ErrSkillNotChosen.
+//
+//	skill, err := colleague.ChosenSkill("superpowers:brainstorming")
+func (c *Colleague) ChosenSkill(name string) (ChosenSkill, error) {
+	return c.seat.chats.skillChosen(name)
+}
 
 // Others returns the other agents, without those who are closed.
 //

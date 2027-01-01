@@ -196,12 +196,11 @@ func TestTwoCallsAtOnceGiveOneTab(t *testing.T) {
 func TestTheTabChosenInTheChatGoesBeforeTheOneOnScreen(t *testing.T) {
 	desk := tabDesk(t, echoing)
 	chosen, onScreen := desk.id, desk.openTab(t)
-	desk.NoteChatTab("", chosen)
+	desk.NoteChatTab(commandOwner, chosen)
 	desk.NoteShownTab(onScreen)
 	if got := desk.openFor(t, commandOwner); got != chosen {
 		t.Errorf("Open() = %q, want the tab chosen in the chat", got)
 	}
-	desk.NoteChatTab("", "")
 	if got := desk.openFor(t, otherOwner); got != onScreen {
 		t.Errorf("Open() = %q, want the tab on screen", got)
 	}

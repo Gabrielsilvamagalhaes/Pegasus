@@ -73,7 +73,7 @@ func (a *AgentSessions) tabsOfUser(owner OwnerID, id host.ID) []ID {
 		}
 	}
 	a.mutex.Lock()
-	preferred := []ID{a.sharing.shown, a.sharing.ofChat[""], a.sharing.ofChat[owner]}
+	preferred := []ID{a.sharing.shown, a.sharing.ofChat[owner]}
 	a.mutex.Unlock()
 	for _, first := range preferred {
 		if index := slices.Index(tabs, first); index > 0 {
@@ -97,10 +97,9 @@ func (a *AgentSessions) NoteShownTab(id ID) {
 // or that there is none with an empty ID. It goes before the one on screen: the user may
 // look elsewhere before the agent of the chat opens its session.
 //
-// owner is the agent it was chosen for when the chat has several, and empty for the only
-// one, which is not told from other clients.
+// owner is the agent of the chat that it was chosen for.
 //
-//	agentSessions.NoteChatTab("", id)
+//	agentSessions.NoteChatTab(owner, id)
 func (a *AgentSessions) NoteChatTab(owner OwnerID, id ID) {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()

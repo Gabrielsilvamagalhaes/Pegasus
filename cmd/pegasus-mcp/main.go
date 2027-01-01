@@ -3,7 +3,7 @@
 // understands none of it. It logs to stderr: stdout carries the protocol.
 //
 // The one argument it takes is the path of another socket of the application, which the
-// chat gives each of its agents when there are several.
+// chat gives each of its agents.
 package main
 
 import (

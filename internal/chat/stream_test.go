@@ -18,8 +18,12 @@ func TestReadStreamLine(t *testing.T) {
 		want []Event
 	}{
 		"init": {
-			`{"type":"system","subtype":"init","tools":["mcp__pegasus__run_command"],"mcp_servers":[{"name":"pegasus","status":"connected"}]}`,
-			[]Event{{Kind: EventReady, Tools: []string{"mcp__pegasus__run_command"}, Servers: map[string]string{"pegasus": "connected"}}},
+			`{"type":"system","subtype":"init","tools":["mcp__pegasus__run_command"],"mcp_servers":[{"name":"pegasus","status":"connected"}],` +
+				`"plugins":[{"name":"superpowers","path":"/plugins/superpowers","source":"superpowers@official"}]}`,
+			[]Event{{
+				Kind: EventReady, Tools: []string{"mcp__pegasus__run_command"}, Servers: map[string]string{"pegasus": "connected"},
+				Plugins: map[string]string{"superpowers": "/plugins/superpowers"},
+			}},
 		},
 		"another system message": {`{"type":"system","subtype":"post_turn_summary"}`, nil},
 		"a retry":                {`{"type":"system","subtype":"api_retry","attempt":1,"error":"overloaded"}`, []Event{{Kind: EventRetrying}}},

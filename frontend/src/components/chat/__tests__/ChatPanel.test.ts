@@ -95,6 +95,7 @@ describe('a chat', () => {
         chatItem({ ...command, position: 2, text: 'rm x', state: 'denied', sessionId: 'gone' }),
         chatItem({ position: 3, kind: 'tool', tool: 'upload_file', text: '/srv/a' }),
         chatItem({ position: 4, kind: 'tool', tool: 'dance', state: 'failed' }),
+        chatItem({ position: 5, kind: 'tool', tool: 'read_skill_file', text: 'disk/a.md' }),
       ],
     })
     const { wrapper } = await mountChat(services)
@@ -106,6 +107,7 @@ describe('a chat', () => {
     ])
     expect(rows.map((row) => row.element.disabled)).toEqual([false, false, true])
     expect(wrapper.text()).toContain('Copies a file to /srv/a')
+    expect(wrapper.text()).toContain('Reads disk/a.md from your skills')
     expect(wrapper.text()).toContain('Uses dance (Did not run)')
     await rows[1]?.trigger('click')
     expect(tabs.activeTabId).toBe(db)

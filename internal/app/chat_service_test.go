@@ -56,7 +56,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 		account: &FakeChatAccount{Signed: claudecode.SignedOut}, files: &attachment.Shelf{},
 	}
 	folder := t.TempDir()
-	chats := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(f.programs, f.store, folder) }, nil)
+	chats := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(f.programs, f.store, folder) }, chattest.NewDoors())
 	chats.OnChanged(func(chat.Change) {
 		select {
 		case f.changes <- struct{}{}:

@@ -4,7 +4,7 @@ Desktop SSH client (Termius-style) with an MCP bridge that lets Claude Code work
 
 ## Architecture rules
 
-- **Core** packages live in `internal/`: `ssh`, `session` (with the OSC 133 parser in `session/osc133`), `termscreen`, `policy`, `audit`, `vault`, `mcp`, `host`, `sqlitedb`, `approval`, `forward`, `transfer`, `sftpchannel`, `files`, `claudecode`, `update`, `chat`, `commandhistory`, `sshconfig`, `docker`, `database`, `mysql` (with `mysql/sqltext`), `querybook`, `monitoring`, `region`, `ipcountry`, `agentchange`, `linediff`, `systemtray`, `speechmodel`, `dictation`, `attachment`, `releasenotes`, `serveralert`, `serverports`, `agentsmd`. Core imports the standard library, other core packages and the one third-party lib it wraps. Wails is imported by `internal/app` alone, which wires core to the frontend.
+- **Core** packages live in `internal/`: `ssh`, `session` (with the OSC 133 parser in `session/osc133`), `termscreen`, `policy`, `audit`, `vault`, `mcp`, `host`, `sqlitedb`, `approval`, `forward`, `transfer`, `sftpchannel`, `files`, `claudecode`, `update`, `chat`, `commandhistory`, `sshconfig`, `docker`, `database`, `mysql` (with `mysql/sqltext`), `querybook`, `monitoring`, `region`, `ipcountry`, `agentchange`, `linediff`, `systemtray`, `speechmodel`, `dictation`, `attachment`, `releasenotes`, `serveralert`, `serverports`, `agentsmd`, `skillfiles`. Core imports the standard library, other core packages and the one third-party lib it wraps. Wails is imported by `internal/app` alone, which wires core to the frontend.
 - `policy` (the command classifier), `linediff`, `mysql/sqltext` and the OSC 133 marker parser are pure logic: values in, values out, no I/O.
 - Two binaries: `cmd/pegasus` is the app and hosts the MCP server; `cmd/pegasus-mcp` is a stdio-to-Unix-socket relay with no logic of its own.
 - **Secrets** (passwords, passphrases, key material) exist only in the OS keyring and in memory on their way to the SSH connection. SQLite, logs, error messages, MCP tool results and frontend state hold references to a secret, never its value.
@@ -69,7 +69,7 @@ internal/<core>/     ssh, session, session/osc133, termscreen, policy, audit,
                      querybook, monitoring, region, ipcountry,
                      agentchange, linediff, systemtray, speechmodel,
                      dictation, attachment, releasenotes, serveralert, serverports,
-                     agentsmd
+                     agentsmd, skillfiles
 test/integration/    Docker sshd tests, build tag `integration`
 frontend/src/        views/, components/, composables/, stores/, services/, types/, locales/
 ```

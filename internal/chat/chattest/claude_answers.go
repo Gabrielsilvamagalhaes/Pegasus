@@ -11,7 +11,8 @@ import (
 )
 
 const (
-	initLine = `{"type":"system","subtype":"init","tools":[%s],"mcp_servers":[{"name":"pegasus","status":"connected"}]}`
+	initLine = `{"type":"system","subtype":"init","tools":[%s],"mcp_servers":[{"name":"pegasus","status":"connected"}],` +
+		`"plugins":[{"name":"superpowers","path":"/plugins/superpowers"}]}`
 	ownTool  = `"mcp__pegasus__run_command"`
 	startOf  = `{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}`
 	pieceOf  = `{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":%s}},"parent_tool_use_id":null}`

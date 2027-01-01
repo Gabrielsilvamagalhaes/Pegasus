@@ -54,6 +54,9 @@ type ToolInput struct {
 	SessionID  string `json:"session_id"`
 	Command    string `json:"command"`
 	RemotePath string `json:"remote_path"`
+	// Skill and Path are of read_skill_file.
+	Skill string `json:"skill"`
+	Path  string `json:"path"`
 	// Agent and Message are of message_agent, and Message of open_agent too.
 	Agent   AgentNumber `json:"agent"`
 	Message string      `json:"message"`
@@ -94,6 +97,8 @@ type Event struct {
 	// Tools and Servers are of EventReady. Servers has the status of each by name.
 	Tools   []string
 	Servers map[string]string
+	// Plugins is of EventReady too, and has the folder of each plugin by name.
+	Plugins map[string]string
 	// Text is of EventGrew, EventSaid, EventFailed and EventTurnEnded.
 	Text   string
 	Call   ToolCall
@@ -172,6 +177,7 @@ type streamLine struct {
 	ParentToolUseID *string         `json:"parent_tool_use_id"`
 	Tools           []string        `json:"tools"`
 	MCPServers      []streamServer  `json:"mcp_servers"`
+	Plugins         []streamPlugin  `json:"plugins"`
 	Event           streamPiece     `json:"event"`
 	Message         streamMessage   `json:"message"`
 	Error           json.RawMessage `json:"error"`
@@ -191,6 +197,11 @@ type streamResponse struct {
 type streamServer struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
+}
+
+type streamPlugin struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
 }
 
 // streamPiece is an event of the Messages API: a message while it is written.
@@ -231,11 +242,7 @@ type streamBlock struct {
 func (l streamLine) systemEvents() []Event {
 	switch l.Subtype {
 	case "init":
-		servers := make(map[string]string, len(l.MCPServers))
-		for _, server := range l.MCPServers {
-			servers[server.Name] = server.Status
-		}
-		return []Event{{Kind: EventReady, Tools: l.Tools, Servers: servers}}
+		return []Event{l.readyEvent()}
 	case "api_retry":
 		return []Event{{Kind: EventRetrying}}
 	case "compact_boundary":
@@ -243,6 +250,20 @@ func (l streamLine) systemEvents() []Event {
 	default:
 		return nil
 	}
+}
+
+func (l streamLine) readyEvent() Event {
+	ready := Event{
+		Kind: EventReady, Tools: l.Tools,
+		Servers: make(map[string]string, len(l.MCPServers)), Plugins: make(map[string]string, len(l.Plugins)),
+	}
+	for _, server := range l.MCPServers {
+		ready.Servers[server.Name] = server.Status
+	}
+	for _, plugin := range l.Plugins {
+		ready.Plugins[plugin.Name] = plugin.Path
+	}
+	return ready
 }
 
 func (p streamPiece) events() []Event {

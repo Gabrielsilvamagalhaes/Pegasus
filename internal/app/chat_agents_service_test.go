@@ -14,6 +14,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/skillfiles"
 )
 
 // FakeChatAgentServer keeps each door until it is closed.
@@ -101,7 +102,7 @@ func newChatAgentsFixture(t *testing.T) *chatAgentsFixture {
 		server: &FakeChatAgentServer{Doors: make(chan mcp.Door, chat.MaxAgents)},
 		tabs:   &FakeChatAgentTabs{Chosen: map[session.OwnerID]session.ID{}}, folder: filepath.Join(t.TempDir(), "p"),
 	}
-	doors := newChatAgentDoors(f.server, f.tabs, &FakeChatAccount{}, f.folder)
+	doors := newChatAgentDoors(f.server, f.tabs, &FakeChatAccount{}, f.folder, skillfiles.NewLibrary(t.TempDir()))
 	programs, store, folder := chattest.NewPrograms(t), &chattest.FakeStore{}, t.TempDir()
 	team := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(programs, store, folder) }, doors)
 	team.OnChanged(func(change chat.Change) { doors.noteTab(change.Agent, change.SessionID) })
@@ -127,7 +128,7 @@ func TestEachAgentOfTheChatHasADoorOfItsOwn(t *testing.T) {
 	}
 	f.send(t, "s1")
 	door := <-f.server.Doors
-	if door.Name != "agent-1" || len(door.Tools) != 3 {
+	if door.Name != "agent-1" || len(door.Tools) != 4 {
 		t.Errorf("door = %q with %d tools", door.Name, len(door.Tools))
 	}
 	socket := filepath.Join(f.folder, "agent-1.sock")
@@ -157,14 +158,19 @@ func TestEachAgentOfTheChatHasADoorOfItsOwn(t *testing.T) {
 	}
 }
 
-func TestTheTabOfTheOnlyAgentCountsForWhoeverComes(t *testing.T) {
+func TestTheOnlyAgentHasADoorWithoutTheToolsOfATeam(t *testing.T) {
 	f := newChatAgentsFixture(t)
 	f.send(t, "s1")
-	if got := f.tabs.chosenFor(""); got != "s1" {
-		t.Errorf("chosen tab = %q", got)
+	door := <-f.server.Doors
+	if door.Name != "agent-1" || len(door.Tools) != 1 {
+		t.Errorf("door = %q with %d tools, want the one for skills", door.Name, len(door.Tools))
 	}
 	if got := f.ChatAgents().Agents[0].Sessions; len(got) != 0 {
-		t.Errorf("Sessions = %v of an agent nobody can tell from others", got)
+		t.Errorf("Sessions = %v of an agent that did not come yet", got)
+	}
+	door.Arrived("agent-1-A")
+	if got := f.tabs.chosenFor("agent-1-A"); got != "s1" {
+		t.Errorf("chosen tab = %q", got)
 	}
 }
 
