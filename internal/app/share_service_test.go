@@ -124,22 +124,3 @@ func TestAPrivateTabConnectsAgainAsAPrivateOne(t *testing.T) {
 		}
 	}
 }
-
-func TestATabOfTheLastTimeOpensAsTheUserLeftIt(t *testing.T) {
-	desk := newSudoDesk(t)
-	terminal := composeTerminalService(desk.deps)
-	for _, isPrivate := range []bool{true, false} {
-		last := session.LastTab{Directory: "/srv", Private: isPrivate}
-		id, err := terminal.OpenLastTab(t.Context(), desk.saved.ID, TerminalSize{Columns: 80, Rows: 24}, last)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := desk.deps.agentSessions.IsKeptPrivate(id); got != isPrivate {
-			t.Errorf("IsKeptPrivate() = %t, want %t", got, isPrivate)
-		}
-	}
-	_, err := terminal.OpenLastTab(t.Context(), "gone", TerminalSize{Columns: 80, Rows: 24}, session.LastTab{})
-	if coded := new(CodedError); !errors.As(err, &coded) {
-		t.Errorf("OpenLastTab() error = %v for a host that is gone, want a coded one", err)
-	}
-}

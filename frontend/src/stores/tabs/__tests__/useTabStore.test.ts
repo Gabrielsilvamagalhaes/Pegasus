@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
+import { lastTab } from '../../../services/lasttabs/__tests__/lastTabFixtures'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useTabStore } from '../useTabStore'
@@ -98,4 +99,18 @@ test('withdrawing a tab of a split gives the keyboard to no other (issue #12)', 
   tabs.withdraw(second)
   expect(tabs.activeTabId).toBeNull()
   expect(tabs.splits).toEqual([])
+})
+
+test('a tab of the last time has no session to end, closed or connected', async () => {
+  const { service, tabs } = twoTabs()
+  const waiting = tabs.addWaiting(lastTab('x', { directory: '/srv', isPrivate: true }))
+  const closed = tabs.addWaiting(lastTab('y'))
+  expect(tabs.tabs[2]).toMatchObject({
+    endReason: 'not_opened',
+    waiting: { directory: '/srv', isPrivate: true },
+  })
+  tabs.replaceSession(service, waiting, liveSession('c'))
+  await tabs.close(service, closed)
+  expect(tabs.tabs[2]).toEqual({ ...liveSession('c'), tabId: waiting, endReason: null })
+  expect(service.closed).toEqual([])
 })

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { companionOf, splitsWithout, tabsIn } from '../../services/tabs/splitLayout'
 import type { TerminalService, Unsubscribe } from '../../services/terminal/terminalService'
+import type { LastTab } from '../../types/lasttabs/lastTab'
 import type { SplitNode } from '../../types/tabs/split'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
 import type { ViewId } from '../../types/tabs/viewTab'
@@ -32,6 +33,8 @@ export interface TabStore extends TabSelectionState {
   splits: ShallowRef<SplitNode[]>
   /** Returns the tab of the session, opening one if it has none. Shows nothing new. */
   adopt(service: TerminalService, session: LiveSession): TabId
+  /** Adds a tab of the last time, which waits to be connected. Shows nothing new. */
+  addWaiting(last: LastTab): TabId
   /** Puts another session in a tab, as a reconnection does. */
   replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void
   /** Removes the tab and ends its session. */
@@ -122,16 +125,36 @@ async function endSession(service: TerminalService, id: TerminalSessionId): Prom
   }
 }
 
+/** A tab of the last time that was never connected has no session to end. */
+async function endSessionOf(service: TerminalService, tab: SessionTab): Promise<void> {
+  if (!tab.waiting) await endSession(service, tab.sessionId)
+}
+
 type EndWatchers = ReturnType<typeof useEndWatchers>
 
-function tabAdopter(tabs: Tabs, watchers: EndWatchers): TabStore['adopt'] {
+function tabNames(): () => TabId {
   let created = 0
+  return () => `tab-${++created}`
+}
+
+function tabAdopter(tabs: Tabs, watchers: EndWatchers, nextName: () => TabId): TabStore['adopt'] {
   return (service, session) => {
     const existing = tabs.value.find((tab) => tab.sessionId === session.sessionId)
     if (existing) return existing.tabId
-    const tabId = `tab-${++created}`
+    const tabId = nextName()
     tabs.value = [...tabs.value, { ...session, tabId, endReason: null }]
     watchers.start(service, session.sessionId)
+    return tabId
+  }
+}
+
+function waitingTabAdder(tabs: Tabs, nextName: () => TabId): TabStore['addWaiting'] {
+  return ({ hostId, label, address, port, user, directory, isPrivate }) => {
+    const tabId = nextName()
+    const place = { hostId, label, address, port, user, opener: 'user' as const }
+    const waiting = { directory, isPrivate }
+    const sessionId = `waiting-${tabId}`
+    tabs.value = [...tabs.value, { ...place, tabId, sessionId, endReason: 'not_opened', waiting }]
     return tabId
   }
 }
@@ -141,7 +164,7 @@ function tabCloser(places: TabPlaces, watchers: EndWatchers): TabStore['close'] 
     const removed = removeTab(places, tabId)
     if (!removed) return
     watchers.stop(removed.sessionId)
-    await endSession(service, removed.sessionId)
+    await endSessionOf(service, removed)
   }
 }
 
@@ -178,7 +201,7 @@ function tabReplacer(places: TabPlaces, watchers: EndWatchers): TabStore['replac
     tabs.value = tabs.value.map((tab) => (tab.tabId === tabId ? next : tab))
     watchers.stop(old.sessionId)
     if (!known) watchers.start(service, session.sessionId)
-    void endSession(service, old.sessionId)
+    void endSessionOf(service, old)
   }
 }
 
@@ -194,6 +217,7 @@ export const useTabStore = defineStore('tabs', (): TabStore => {
   const selection = useTabSelection()
   const places: TabPlaces = { tabs, splits, ...selection }
   const watchers = useEndWatchers(tabs)
+  const nextName = tabNames()
   const activeTab = computed(
     () => tabs.value.find((tab) => tab.tabId === selection.activeTabId.value) ?? null,
   )
@@ -202,7 +226,8 @@ export const useTabStore = defineStore('tabs', (): TabStore => {
     activeTab,
     splits,
     ...selection,
-    adopt: tabAdopter(tabs, watchers),
+    adopt: tabAdopter(tabs, watchers, nextName),
+    addWaiting: waitingTabAdder(tabs, nextName),
     replaceSession: tabReplacer(places, watchers),
     close: tabCloser(places, watchers),
     withdraw: tabWithdrawer(places, watchers),

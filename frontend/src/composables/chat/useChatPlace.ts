@@ -9,7 +9,7 @@ import type { HostId } from '../../types/hosts/host'
 import type { SessionTab, TabId } from '../../types/tabs/tab'
 
 /** Why the agent cannot work in a tab. Each has a text under `chat.place`. */
-export type ChatPlaceObstacle = 'ended' | 'notSaved' | 'notAllowed' | 'private'
+export type ChatPlaceObstacle = 'ended' | 'waiting' | 'notSaved' | 'notAllowed' | 'private'
 
 /** A tab the agent could work in. */
 export interface ChatPlaceOption {
@@ -41,7 +41,13 @@ export function useChatPlace(
   const directories = useSessionDirectoryStore()
   const access = useTabAccessStore()
 
-  function obstacleIn({ endReason, hostId, sessionId }: SessionTab): ChatPlaceObstacle | null {
+  function obstacleIn({
+    endReason,
+    waiting,
+    hostId,
+    sessionId,
+  }: SessionTab): ChatPlaceObstacle | null {
+    if (waiting) return 'waiting'
     if (endReason) return 'ended'
     if (!hostId) return 'notSaved'
     if (!allowed.value.has(hostId)) return 'notAllowed'

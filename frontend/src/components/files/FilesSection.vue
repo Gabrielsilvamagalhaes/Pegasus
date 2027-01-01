@@ -25,6 +25,7 @@ const tab = computed(() => tabs.activeTab)
 const place = computed(() => {
   if (!tab.value) return 'none'
   if (!tab.value.endReason) return null
+  if (tab.value.waiting) return 'waiting'
   return reconnects.attempts.get(tab.value.tabId)?.connecting ? 'connecting' : 'ended'
 })
 </script>

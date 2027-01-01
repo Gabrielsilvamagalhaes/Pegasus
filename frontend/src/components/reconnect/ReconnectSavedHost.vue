@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hostPlace } from '../../composables/hosts/hostPlace'
 import { useReconnect } from '../../composables/reconnect/useReconnect'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
@@ -23,15 +24,10 @@ function onReconnectSubmit(): void {
   const { hostId, sessionId } = props.tab
   // Leaving the host earlier must not dismiss the question asked now.
   credentials.returnToHost(hostId)
-  // The host may have been edited since: the backend connects to what it is now.
-  const saved = hosts.hosts.find((host) => host.id === hostId)
-  const current = saved && {
-    label: saved.name,
-    address: saved.address,
-    port: saved.port,
-    user: saved.user,
-  }
-  void reconnect(() => service.reopenHost(hostId, initialTerminalSize, sessionId), current)
+  void reconnect(
+    () => service.reopenHost(hostId, initialTerminalSize, sessionId),
+    hostPlace(hosts.hosts, hostId),
+  )
 }
 </script>
 

@@ -64,9 +64,40 @@ function connected() {
   const savedHosts = {
     OpenSavedHost: async (id: string) => `session of ${id}`,
     ReopenSavedHost: async (id: string, _size: unknown, ended: string) => `${id} after ${ended}`,
+    OpenLastTab: () => FakeOpening.resolve('') as FakeOpening,
   }
   return { vault, events, service: createWailsCredentialService(vault, savedHosts, events) }
 }
+
+/** A call that the test settles, and that remembers that it was stopped. */
+class FakeOpening extends Promise<string> {
+  cancelled = 0
+  cancel(): void {
+    this.cancelled++
+  }
+}
+
+test('opens a tab of the last time, and stops when the user gives up', async () => {
+  const sent: unknown[] = []
+  const opening = FakeOpening.resolve('s1') as FakeOpening
+  const savedHosts = {
+    OpenSavedHost: async () => '',
+    ReopenSavedHost: async () => '',
+    OpenLastTab: (...args: unknown[]) => {
+      sent.push(args)
+      return opening
+    },
+  }
+  const events = new FakeCredentialEvents()
+  const service = createWailsCredentialService(new FakeVaultBindings(), savedHosts, events)
+  const giveUp = new AbortController()
+  const last = { tabId: 'tab-1', directory: '/srv', isPrivate: true }
+  const size = { columns: 80, rows: 24 }
+  expect(await service.openLastTab('a', size, last, giveUp.signal)).toBe('s1')
+  expect(sent).toEqual([['a', size, { tabId: 'tab-1', directory: '/srv', private: true }]])
+  giveUp.abort()
+  expect(opening.cancelled).toBe(1)
+})
 
 test('passes each call to its binding', async () => {
   const { vault, service } = connected()

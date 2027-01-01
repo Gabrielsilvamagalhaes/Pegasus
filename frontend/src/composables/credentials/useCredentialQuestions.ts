@@ -8,7 +8,8 @@ import type { CredentialQuestion, CredentialQuestionId } from '../../types/crede
 function useQuestionAsker(service: CredentialService): (question: CredentialQuestion) => void {
   const store = useCredentialStore()
   return (question) => {
-    if (question.opener === 'user' && store.hasLeft(question.hostId)) {
+    const isLeft = question.opener === 'user' && store.hasLeft(question.hostId)
+    if (isLeft && !question.tabId) {
       dismissLeftQuestion(service, question.questionId)
       return
     }

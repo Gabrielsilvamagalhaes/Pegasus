@@ -10,7 +10,10 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
 const tabs = useTabStore()
-const place = computed(() => (tabs.activeTab ? 'ended' : 'none'))
+const place = computed(() => {
+  if (!tabs.activeTab) return 'none'
+  return tabs.activeTab.waiting ? 'waiting' : 'ended'
+})
 const host = computed(() => tabs.activeTab?.label || tabs.activeTab?.address || '')
 </script>
 

@@ -21,6 +21,7 @@ const title = computed(() => nameOf(props.tab))
   <TabRow
     :title="title"
     :active="active"
+    :class="{ waiting: tab.waiting }"
     :data-tab="tab.tabId"
     @activate="emit('activate')"
     @close="emit('close')"
@@ -29,3 +30,11 @@ const title = computed(() => nameOf(props.tab))
     <component :is="mark" v-for="(mark, index) in decorations" :key="index" :tab="tab" />
   </TabRow>
 </template>
+
+<style scoped>
+/* Not connected yet: nothing runs in it. */
+.waiting :deep(.symbol),
+.waiting:not(.active) :deep(.title) {
+  color: var(--text-muted);
+}
+</style>

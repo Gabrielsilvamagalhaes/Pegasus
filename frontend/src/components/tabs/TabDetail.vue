@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useWaitingState } from '../../composables/lasttabs/useWaitingState'
 import { shortDirectory } from '../../composables/tabs/shortDirectory'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
@@ -9,7 +10,9 @@ const props = defineProps<{ tab: SessionTab }>()
 
 const { t } = useI18n()
 const directories = useSessionDirectoryStore()
+const waitingStateOf = useWaitingState()
 const detail = computed(() => {
+  if (props.tab.waiting) return t(`lasttabs.state.${waitingStateOf(props.tab.tabId)}`)
   if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
   const { program, label, address } = props.tab
   if (program) return t(`docker.tab.${program.kind}`, { host: label || address })

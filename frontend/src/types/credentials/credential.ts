@@ -1,5 +1,6 @@
 import type { CallFailure } from '../../services/callFailure'
 import type { HostId } from '../hosts/host'
+import type { TabId } from '../tabs/tab'
 import type { SessionOpener, TerminalTarget } from '../terminal/terminal'
 
 /** Identifies one question to the user. The backend creates it. */
@@ -11,6 +12,8 @@ export type CredentialReason = 'missing' | 'rejected' | 'unreadable'
 /** A connection waiting for the user to type a credential. It holds no secret. */
 export interface CredentialQuestion extends TerminalTarget {
   questionId: CredentialQuestionId
+  /** The tab of the last time that waits for the answer, and shows the question itself. */
+  tabId?: TabId
   hostId: HostId
   /** The name of the host. */
   label: string

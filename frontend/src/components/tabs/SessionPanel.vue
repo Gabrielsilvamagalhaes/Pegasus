@@ -8,6 +8,7 @@ import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import EditorSection from '../files/EditorSection.vue'
+import WaitingPane from '../lasttabs/WaitingPane.vue'
 import SessionBar from '../terminal/SessionBar.vue'
 import TerminalPane from '../terminal/TerminalPane.vue'
 import TerminalHeading from './TerminalHeading.vue'
@@ -49,14 +50,22 @@ function onTerminalUse(): void {
       :style="box ? areaStyle(box) : undefined"
     >
       <TerminalHeading v-if="box" :tab="tab" :focused="hasKeyboard" />
+      <WaitingPane
+        v-if="tab.waiting"
+        :tab="tab"
+        :focused="hasKeyboard && !store.covered"
+        @pointerdown="onTerminalUse"
+        @focusin="onTerminalUse"
+      />
       <TerminalPane
+        v-else
         :session-id="tab.sessionId"
         :host-id="tab.hostId"
         :focused="hasKeyboard && !store.covered"
         @pointerdown="onTerminalUse"
         @focusin="onTerminalUse"
       />
-      <div class="overlays">
+      <div v-if="!tab.waiting" class="overlays">
         <component :is="layer" v-for="(layer, index) in overlays" :key="index" :tab="tab" />
       </div>
     </div>

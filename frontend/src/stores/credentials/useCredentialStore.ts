@@ -7,12 +7,15 @@ import type {
   OpenCredentialQuestion,
 } from '../../types/credentials/credential'
 import type { HostId } from '../../types/hosts/host'
+import type { TabId } from '../../types/tabs/tab'
 
 /** The questions waiting for the user. No state or action ever holds a secret. */
 export interface CredentialStore {
   questions: ShallowRef<OpenCredentialQuestion[]>
   /** The one on screen. It stays there while others arrive. */
   current: ComputedRef<OpenCredentialQuestion | null>
+  /** The question that a tab of the last time shows in its own place. */
+  questionOfTab(tabId: TabId): OpenCredentialQuestion | null
   notSaved: ShallowRef<CredentialNotSaved | null>
   /** Whose question the user answered last. A new object each time. */
   lastAnswered: ShallowRef<{ hostId: HostId } | null>
@@ -76,6 +79,20 @@ function useQuestionList(questions: QuestionList) {
   }
 }
 
+/** The questions asked inside tabs, which never take the screen from each other. */
+function useTabQuestions() {
+  const asked = shallowRef<OpenCredentialQuestion[]>([])
+  return {
+    questionOfTab: (tabId: TabId) => asked.value.find((one) => one.tabId === tabId) ?? null,
+    askInTab: (question: CredentialQuestion) => {
+      asked.value = [...asked.value, { ...question, previous: null, left: false }]
+    },
+    settleInTab: (id: CredentialQuestionId) => {
+      asked.value = asked.value.filter(({ questionId }) => questionId !== id)
+    },
+  }
+}
+
 /** The hosts the user walked away from while they were still connecting. */
 function useLeftHosts(
   leaveQuestions: (id: HostId) => void,
@@ -101,9 +118,16 @@ export const useCredentialStore = defineStore('credentials', (): CredentialStore
   const notSaved = shallowRef<CredentialNotSaved | null>(null)
   const lastAnswered = shallowRef<{ hostId: HostId } | null>(null)
   const { leaveQuestions, ...list } = useQuestionList(questions)
+  const { questionOfTab, askInTab, settleInTab } = useTabQuestions()
   return {
     questions,
     ...list,
+    questionOfTab,
+    ask: (question) => (question.tabId ? askInTab(question) : list.ask(question)),
+    settle: (id) => {
+      settleInTab(id)
+      list.settle(id)
+    },
     ...useLeftHosts(leaveQuestions),
     notSaved,
     lastAnswered,

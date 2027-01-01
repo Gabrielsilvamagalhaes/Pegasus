@@ -2,7 +2,7 @@
 import { useI18n } from 'vue-i18n'
 
 /** Why there are no files to show, and the way on. */
-defineProps<{ place: 'none' | 'connecting' | 'ended'; host: string }>()
+defineProps<{ place: 'none' | 'connecting' | 'ended' | 'waiting'; host: string }>()
 const emit = defineEmits<{ showSessions: [] }>()
 
 const { t } = useI18n()

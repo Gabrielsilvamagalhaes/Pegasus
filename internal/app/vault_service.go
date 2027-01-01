@@ -37,6 +37,8 @@ type QuestionID string
 //	emit("credentials:asked", CredentialAsked{QuestionID: id, CredentialQuestion: question})
 type CredentialAsked struct {
 	QuestionID QuestionID `json:"questionId"`
+	// TabID names the tab of the last time that waits for the answer, and asks for it.
+	TabID string `json:"tabId,omitempty"`
 	session.CredentialQuestion
 }
 
@@ -196,7 +198,7 @@ func newCredentialPrompts(emit func(string, ...any) bool) *credentialPrompts {
 func (p *credentialPrompts) AskCredential(
 	ctx context.Context, question session.CredentialQuestion,
 ) (session.CredentialAnswer, error) {
-	waiting := p.add(question)
+	waiting := p.add(question, waitingTab(ctx))
 	id := waiting.asked.QuestionID
 	defer p.emit("credentials:settled", CredentialSettled{QuestionID: id})
 	defer p.take(id)
@@ -224,9 +226,9 @@ func (p *credentialPrompts) CredentialNotSaved(question session.CredentialQuesti
 	})
 }
 
-func (p *credentialPrompts) add(question session.CredentialQuestion) pendingQuestion {
+func (p *credentialPrompts) add(question session.CredentialQuestion, tabID string) pendingQuestion {
 	waiting := pendingQuestion{
-		asked:   CredentialAsked{QuestionID: QuestionID(rand.Text()), CredentialQuestion: question},
+		asked:   CredentialAsked{QuestionID: QuestionID(rand.Text()), TabID: tabID, CredentialQuestion: question},
 		outcome: make(chan credentialOutcome, 1),
 	}
 	p.mutex.Lock()

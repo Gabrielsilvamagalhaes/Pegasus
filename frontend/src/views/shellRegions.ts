@@ -15,6 +15,7 @@ import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
 import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import SigningNotice from '../components/keyauth/SigningNotice.vue'
+import LastTabsNote from '../components/lasttabs/LastTabsNote.vue'
 import PanicControl from '../components/panic/PanicControl.vue'
 import SearchSection from '../components/search/SearchSection.vue'
 import ServerAlertSection from '../components/serveralert/ServerAlertSection.vue'
@@ -74,6 +75,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'side', content: DockerSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: WindowShortcuts },
+  { region: 'notices', content: LastTabsNote },
   { region: 'notices', content: SigningNotice },
   { region: 'notices', content: CredentialNotice },
   { region: 'notices', content: ServerAlertSection },

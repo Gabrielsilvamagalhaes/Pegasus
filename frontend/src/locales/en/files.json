@@ -18,6 +18,10 @@
       "title": "Connecting to {host}",
       "text": "The files show here once the session is open."
     },
+    "waiting": {
+      "title": "{host} is not connected",
+      "text": "Connect it in its tab, and its files show here."
+    },
     "ended": {
       "title": "The session with {host} ended",
       "text": "Reconnect in its tab, and the files show here again. Text that you did not save is still in the editor."
