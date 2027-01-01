@@ -15,8 +15,11 @@ export function placeThumbs(root: ParentNode): void {
 function placeThumb(group: HTMLElement, chosen: HTMLElement): void {
   const outer = group.getBoundingClientRect()
   const inner = (chosen.closest<HTMLElement>('[data-glass-tab]') ?? chosen).getBoundingClientRect()
-  const left = Math.round(inner.left - outer.left + group.scrollLeft)
-  const right = Math.round(outer.width - left - inner.width)
+  // What opens grows to its size (glass-arrives in styles/glassMotion.css), and nothing
+  // measures again once it has: the edges are those of the full size.
+  const scale = outer.width / group.offsetWidth || 1
+  const left = Math.round((inner.left - outer.left) / scale + group.scrollLeft)
+  const right = Math.round((outer.width - inner.width) / scale - left)
   const before = Number.parseFloat(group.style.getPropertyValue('--thumb-left'))
   if (before !== left) group.dataset.glassGo = left > before ? 'right' : 'left'
   group.style.setProperty('--thumb-left', `${left}px`)
