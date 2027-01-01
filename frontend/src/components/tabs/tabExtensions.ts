@@ -8,6 +8,7 @@ import CommandStatusMark from '../commandstatus/CommandStatusMark.vue'
 import FolderCopyLayer from '../foldercopy/FolderCopyLayer.vue'
 import DisconnectedMark from '../reconnect/DisconnectedMark.vue'
 import ReconnectOverlay from '../reconnect/ReconnectOverlay.vue'
+import PortsButton from '../serverports/PortsButton.vue'
 import PrivateTabNote from '../share/PrivateTabNote.vue'
 import TabAccessSwitch from '../share/TabAccessSwitch.vue'
 import SudoPromptLayer from '../sudo/SudoPromptLayer.vue'
@@ -51,4 +52,4 @@ export const tabOverlayEntries: readonly TabExtension[] = [
  *
  * @example TabAccessSwitch,
  */
-export const tabActionEntries: readonly TabExtension[] = [TabAccessSwitch]
+export const tabActionEntries: readonly TabExtension[] = [PortsButton, TabAccessSwitch]

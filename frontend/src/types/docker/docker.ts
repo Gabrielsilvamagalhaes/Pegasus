@@ -8,6 +8,14 @@ export interface ContainerSearch {
   condition: ContainerCondition | null
 }
 
+/** A TCP port of a container that is open on the server, and where the server reaches it. */
+export interface PublishedPort {
+  /** Such as "127.0.0.1:8080 → 80/tcp". */
+  text: string
+  address: string
+  port: number
+}
+
 /** One container of a server. */
 export interface Container {
   id: string
@@ -20,6 +28,7 @@ export interface Container {
   status: string
   /** The ones open on the server, such as "127.0.0.1:8080 → 80/tcp". */
   ports: string[]
+  published: PublishedPort[]
   networks: string[]
   /** Names of volumes and folders of the server. */
   volumes: string[]

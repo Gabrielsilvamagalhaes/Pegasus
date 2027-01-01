@@ -1,0 +1,48 @@
+{
+  "name": "Ports",
+  "button": "Ports of this server | Ports of this server, {count} open on this computer | Ports of this server, {count} open on this computer",
+  "hintOfButton": "Ports of this server",
+  "title": "Ports of {host}",
+  "refresh": "Refresh",
+  "closeList": "Close",
+  "opened": "Open on this computer",
+  "listening": "Listening on the server",
+  "reading": "Reading the ports…",
+  "none": "Nothing else listens on this server.",
+  "unnamed": "A program of another user",
+  "port": "Port",
+  "open": "Open",
+  "openPort": "Open port {port} in the browser",
+  "openOf": "Open port {port} of {name} in the browser",
+  "openPage": "Open {address} in the browser",
+  "opening": "Opening port {port}…",
+  "openingShort": "Opening…",
+  "copy": "Copy the address",
+  "close": "Close tunnel",
+  "closeOf": "Close tunnel of port {port}",
+  "another": "Another port",
+  "wrongNumber": "Use a number from 1 to 65535.",
+  "hint": "Only this computer can use an open port. It closes when you disconnect from the server.",
+  "note": {
+    "taken": "{port} is in use on this computer, so it is {localPort} here.",
+    "notWeb": "This is not a web page, so the browser did not open. Use the address in another program.",
+    "certificate": "The browser warns first: the certificate is for the name of the site, not for localhost."
+  },
+  "failed": {
+    "no_answer": "Port {port} does not answer.",
+    "forbidden": "This server does not allow tunnels.",
+    "no_browser": "The browser did not open.",
+    "other": "Port {port} did not open."
+  },
+  "errors": {
+    "unreadable": "The server did not tell which ports it has. You can still open one by its number.",
+    "invalid_port": "Use a number from 1 to 65535.",
+    "no_answer": "The program behind it may still be starting, or nothing listens there.",
+    "container_starting": "The container runs, but the program in it may still be starting.",
+    "forbidden": "Its SSH settings have AllowTcpForwarding turned off.",
+    "no_free_port": "This computer has no free port for it.",
+    "no_browser": "The port is open. Use its address in a browser yourself.",
+    "session_ended": "The session with the server ended.",
+    "unknown": "The server did not answer: {detail}"
+  }
+}

@@ -63,11 +63,14 @@ func TestReadOverview(t *testing.T) {
 	expect(t, overview, err, docker.Overview{Engine: "29.10.2", Compose: "2.32.4", Containers: []docker.Container{
 		{
 			ID: jobID, Name: "job", Image: "acme/job:1", Condition: docker.Stopped, Status: "Exited (0) 3 hours ago",
-			Ports: []string{}, Networks: []string{"bridge", "shop_default"}, Volumes: []string{"shop_up"},
+			Ports: []string{}, Published: []docker.PublishedPort{}, Networks: []string{"bridge", "shop_default"}, Volumes: []string{"shop_up"},
 		},
 		{
 			ID: webID, Name: "web", Image: "acme/web:1", Condition: docker.Running, IsUp: true, Status: "Up 6 days",
 			Ports: []string{"127.0.0.1:8080 → 80/tcp", "443 → 443/tcp"}, Networks: []string{"shop_default"},
+			Published: []docker.PublishedPort{
+				{Text: "127.0.0.1:8080 → 80/tcp", Address: "127.0.0.1", Port: 8080}, {Text: "443 → 443/tcp", Address: "127.0.0.1", Port: 443},
+			},
 			Volumes: []string{"shop_up", "/srv/shop"}, Project: "shop", Folder: "/srv/shop",
 		},
 	}})

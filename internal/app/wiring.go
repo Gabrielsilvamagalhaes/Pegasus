@@ -44,6 +44,7 @@ type dependencies struct {
 	closeGuard    *WindowCloseGuard
 	agentServer   *mcp.Server
 	forwards      *ForwardService
+	serverPorts   *ServerPortsService
 	knownHosts    *ssh.KnownHostStore
 	hostKeyPrompt *hostKeyPrompt
 	hostSecrets   *vault.HostSecrets
@@ -114,7 +115,7 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
 	composeDesktopTellers(&deps, database, wails)
 	deps.forwards, deps.dictation = composeForwards(database, deps.registry, wails.Event.Emit), composeDictation(deps.hosts, database, executablePath(), wails.Event.Emit)
-	deps.updates = composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
+	deps.serverPorts, deps.updates = composeServerPorts(sessionServers{deps.registry, deps.hosts}, wails.Event.Emit), composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
 	composeTrayPanel(&deps, wails.Event.Emit)
 	offerTrayIcon(wails, deps.panel)
 	return deps
@@ -234,7 +235,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
 		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.serverAlerts), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})),
-		application.NewService(composeSSHKeyService(deps)), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.notifier),
+		application.NewService(composeSSHKeyService(deps)), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.serverPorts), application.NewService(deps.notifier),
 	}
 }
 
@@ -291,6 +292,7 @@ func registerLoginEvents() {
 // registerNews declares the events that carry nothing: something is to be read again.
 func registerNews() {
 	application.RegisterEvent[DatabaseEnded](databaseEnded)
+	application.RegisterEvent[application.Void](serverPortsChanged)
 	application.RegisterEvent[application.Void]("agentclients:changed")
 	application.RegisterEvent[application.Void](chatAgentsChanged)
 	application.RegisterEvent[application.Void](updateChanged)

@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, inject, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { groupContainers } from '../../composables/docker/containerGroups'
 import { useContainerActions } from '../../composables/docker/useContainerActions'
 import { useContainerTab } from '../../composables/docker/useContainerTab'
+import { useServerPorts } from '../../composables/serverports/useServerPorts'
 import type { DockerService } from '../../services/docker/dockerService'
+import { serverPortsServiceKey } from '../../services/serverports/serverPortsService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { TerminalService } from '../../services/terminal/terminalService'
+import { linkOpenerKey } from '../../services/window/linkOpener'
 import type { Container, ContainerSearch } from '../../types/docker/docker'
 import type { SessionTab } from '../../types/tabs/tab'
 import ContainerFilter from './ContainerFilter.vue'
@@ -25,6 +28,11 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+// Optional: without the service a port is text.
+const portsService = inject(serverPortsServiceKey, null)
+const ports =
+  portsService &&
+  useServerPorts(portsService, inject(linkOpenerKey, null), () => props.tab.sessionId)
 const search = ref<ContainerSearch>({ text: '', condition: null })
 const groups = computed(() => groupContainers(props.containers, search.value))
 const shut = reactive(new Set<string>())
@@ -71,6 +79,7 @@ function onGroupToggle(project: string): void {
         :key="container.id"
         :container="container"
         :working="working.get(container.id)"
+        :ports="ports"
         @change="(action) => change(action, [container], container.name)"
         @open="(program) => open(program, container)"
         @copy="(text) => clipboard.write(text)"

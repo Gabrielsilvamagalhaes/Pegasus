@@ -29,6 +29,7 @@ import * as monitoringBindings from '../../bindings/github.com/Gabrielsilvamagal
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
 import * as serverAlertBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/serveralertservice'
+import * as serverPortsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/serverportsservice'
 import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shareservice'
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as sshKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sshkeyservice'
@@ -124,6 +125,8 @@ import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { serverAlertServiceKey } from './serveralert/serverAlertService'
 import { createWailsServerAlertService } from './serveralert/wailsServerAlertService'
+import { serverPortsServiceKey } from './serverports/serverPortsService'
+import { createWailsServerPortsService } from './serverports/wailsServerPortsService'
 import { shareServiceKey } from './share/shareService'
 import { createWailsShareService } from './share/wailsShareService'
 import { shellIntegrationServiceKey } from './shellintegration/shellIntegrationService'
@@ -222,6 +225,7 @@ export function provideServices(app: App): void {
     createWailsCommandStatusService(commandStatusBindings, Events),
   )
   app.provide(takeoverServiceKey, createWailsTakeoverService(controlBindings, Events))
+  app.provide(serverPortsServiceKey, createWailsServerPortsService(serverPortsBindings, Events))
   app.provide(shareServiceKey, createWailsShareService(shareBindings))
   app.provide(
     shellIntegrationServiceKey,

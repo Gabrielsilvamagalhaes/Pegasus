@@ -32,6 +32,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/approval` | Pending requests, decisions, timeout | |
 | `internal/audit` | Record of what the agent did | |
 | `internal/forward` | Local port forwards | |
+| `internal/serverports` | Shows the ports that listen on a server and opens them on this computer, for the user | |
 | `internal/sftpchannel` | SFTP channels on live sessions | SFTP client |
 | `internal/transfer` | Upload, download and edit by the agent | |
 | `internal/agentchange` | The versions of the files that agents changed, encrypted, and undo and redo of a change | |
@@ -1157,6 +1158,24 @@ audit and no database.
 Left for later: downloading a folder, dragging files into the tree, moving an entry to another folder,
 showing and changing modes and owners, a search in all files, and noticing a change on the server before the
 user saves or opens the file again.
+
+### Ports of a server in the browser
+
+The port of a container is a link, and "Ports" in the bar under the terminal lists what listens on the
+server. A click opens the port on this computer and the browser on it. Nothing is saved: a tunnel that
+should come back with each session is a forward in the settings of the host.
+
+- `serverports` uses the runner of `forward`, one of its own, and listens on `127.0.0.1` alone. Nothing of
+  it is reachable through MCP.
+- The port has the same number here when that is free on `127.0.0.1` and on `::1`, where a browser asks
+  for `localhost` too, or else the next free one. Below 1024 it is 8000 more, as Linux keeps those.
+- It is asked what it speaks before it opens: HTTP, then HTTPS. The browser opens for these two. Any other
+  port keeps its tunnel, and the window shows the address. One that does not answer is not opened.
+- It goes over the oldest live session to the server, moves to another when that one ends, and closes with
+  the last one. So it belongs to address, port and user, as the Docker panel does, and not to a tab.
+- `ss` lists the ports, or `netstat` where BusyBox is all there is. Both name only the programs of the user
+  that is logged in. Names of containers come from `docker ps`, and the list does without them when Docker
+  does not answer.
 
 ### What an update of Pegasus guarantees
 

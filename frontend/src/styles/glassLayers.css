@@ -269,7 +269,12 @@
    * WebKitGTK does not blur what is under some menus, as those of the chat, while the
    * wallpaper is drawn by the shader. Then this keeps that text from mixing with theirs.
    */
-  & .menu[data-glass="over"] > .glass-frost {
+  & .ports-popover {
+    /* It stands on the lines of the terminal, which are denser than what is under a menu. */
+    --glass-menu: color-mix(in srgb, var(--solid-raised) 94%, transparent);
+  }
+
+  & :is(.menu, .ports-popover)[data-glass="over"] > .glass-frost {
     background: var(--glass-menu);
   }
 }

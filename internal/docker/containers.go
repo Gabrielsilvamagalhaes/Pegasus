@@ -32,8 +32,10 @@ type Container struct {
 	// Status is what Docker says, such as "Up 6 days" or "Exited (0) 3 hours ago".
 	Status string `json:"status"`
 	// Ports are the ones open on the server, such as "127.0.0.1:8080 → 8080/tcp".
-	Ports    []string `json:"ports"`
-	Networks []string `json:"networks"`
+	Ports []string `json:"ports"`
+	// Published are the TCP ones of Ports, each by itself.
+	Published []PublishedPort `json:"published"`
+	Networks  []string        `json:"networks"`
 	// Volumes are names of volumes and folders of the server.
 	Volumes []string `json:"volumes"`
 	// Project is the one of Docker Compose, empty for none, and Folder where it is.
@@ -109,10 +111,11 @@ func containerOf(row []string) Container {
 	state, status := row[3], row[4]
 	// A service of a swarm pins the digest, which says nothing to a person.
 	image, _, _ := strings.Cut(row[2], "@")
+	ports := publishedPorts(row[5])
 	return Container{
 		ID: row[0], Name: row[1], Image: image, Status: status,
 		Condition: conditionOf(state, status), IsUp: isUp(state),
-		Ports: publishedPorts(row[5]), Networks: splitNames(row[6]), Volumes: splitNames(row[7]),
+		Ports: ports, Published: tcpPorts(ports), Networks: splitNames(row[6]), Volumes: splitNames(row[7]),
 		Project: row[8], Folder: row[9],
 	}
 }
