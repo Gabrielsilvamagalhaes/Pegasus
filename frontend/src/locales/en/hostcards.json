@@ -1,0 +1,28 @@
+{
+  "title": "Saved hosts",
+  "arrows": "Arrows",
+  "connect": "Connect to {name}",
+  "connecting": "Connecting…",
+  "cancel": "Cancel",
+  "retry": "Try again",
+  "open": "Open now | Open now | {count} tabs open",
+  "showTab": "Go to tab",
+  "current": "{name} is chosen",
+  "never": "Not connected yet",
+  "last": {
+    "now": "Last connected just now",
+    "minutes": "Last connected {count} minute ago | Last connected {count} minutes ago",
+    "hours": "Last connected {count} hour ago | Last connected {count} hours ago",
+    "yesterday": "Last connected yesterday",
+    "days": "Last connected {count} day ago | Last connected {count} days ago",
+    "date": "Last connected on {day}"
+  },
+  "empty": {
+    "title": "No saved hosts yet",
+    "explanation": "Each host you save becomes a card here. For a server you will use once, type user{'@'}address above.",
+    "import": "Import from ~/.ssh/config"
+  },
+  "errors": {
+    "storage": "The last connections could not be read: {detail}"
+  }
+}

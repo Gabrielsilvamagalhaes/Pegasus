@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { CredentialNotSaved, CredentialQuestion } from '../../../types/credentials/credential'
+import { readCallFailure } from '../../callFailure'
 import {
   type BackendQuestion,
   type CredentialEventPayloads,
@@ -142,4 +143,31 @@ test('turns events into what the screen knows', () => {
   expect(notSaved).toEqual([
     { hostId: 'a', label: 'db-1', kind: 'password', failure: { code, detail: 'no', params: {} } },
   ])
+})
+
+test('a connection given up on is cancelled in the backend, as if its question was dismissed', async () => {
+  const cancelled: string[] = []
+  const openings = {
+    OpenSavedHost: (id: string) => {
+      let refuse = (_reason: Error) => {}
+      const opening = new Promise<string>((_, reject) => {
+        refuse = reject
+      })
+      const cancel = () => {
+        cancelled.push(id)
+        refuse(new Error('promise cancelled'))
+      }
+      return Object.assign(opening, { cancel })
+    },
+    ReopenSavedHost: async () => '',
+    OpenLastTab: () => FakeOpening.resolve('') as FakeOpening,
+  }
+  const events = new FakeCredentialEvents()
+  const service = createWailsCredentialService(new FakeVaultBindings(), openings, events)
+  const attempt = new AbortController()
+  const opening = service.openHost('a', { columns: 80, rows: 24 }, attempt.signal)
+  const failure = opening.catch(readCallFailure)
+  attempt.abort()
+  expect(await failure).toMatchObject({ code: 'credentials.cancelled' })
+  expect(cancelled).toEqual(['a'])
 })
