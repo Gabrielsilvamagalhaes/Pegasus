@@ -1,11 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
 import { expect, test } from 'vitest'
 import { FakeApprovalService } from '../../../services/approval/__tests__/FakeApprovalService'
-import { useApprovalNotices } from '../useApprovalNotices'
+import { useNoticeSetting } from '../useNoticeSetting'
 
 test('shows what is saved, also when a change is not', async () => {
   const service = new FakeApprovalService()
-  const { isEnabled, failure, choose } = useApprovalNotices(service)
+  const { isEnabled, failure, choose } = useNoticeSetting(service)
   expect(isEnabled.value).toBeNull()
   await flushPromises()
   expect(isEnabled.value).toBe(true)

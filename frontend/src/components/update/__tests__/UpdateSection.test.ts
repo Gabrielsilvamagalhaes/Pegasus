@@ -9,10 +9,10 @@ import {
 import { updateServiceKey } from '../../../services/update/updateService'
 import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
 import type { UpdateState } from '../../../types/update/update'
+import cornerSource from '../../window/cornerToast.css?raw'
 import UpdateDialog from '../UpdateDialog.vue'
 import UpdateSection from '../UpdateSection.vue'
 import UpdateToast from '../UpdateToast.vue'
-import toastSource from '../UpdateToast.vue?raw'
 
 let unmount = () => {}
 beforeEach(() => setActivePinia(createPinia()))
@@ -198,5 +198,5 @@ test('the toast leads to the command where Pegasus cannot install, and gives way
 // It is in the body, after a window as high as the page: any other place made the page 1px
 // higher, and a scroll bar showed along the whole window in 0.7.0.
 test('what a screen reader hears of an update takes no room under the window', () => {
-  expect(toastSource).toMatch(/\.said \{\s*position: fixed;\s*top: 0;/)
+  expect(cornerSource).toMatch(/\.said \{\s*position: fixed;\s*top: 0;/)
 })

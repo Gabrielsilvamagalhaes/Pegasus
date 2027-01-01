@@ -3,9 +3,10 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { longSize } from '../../services/files/fileSize'
 import type { MemoryReading, UsagePoint } from '../../types/monitoring/monitoring'
+import type { AlertLimit } from '../../types/serveralert/serverAlert'
 import UsagePanel from './UsagePanel.vue'
 
-const props = defineProps<{ memory: MemoryReading; points: readonly UsagePoint[] }>()
+const props = defineProps<{ memory: MemoryReading; points: readonly UsagePoint[]; limit?: AlertLimit }>()
 
 const { t } = useI18n()
 const partOf = (used: number, total: number) =>
@@ -29,5 +30,6 @@ const facts = computed(() => {
     :detail="partOf(memory.total - memory.available, memory.total)"
     :points="points"
     :facts="facts"
+    :limit="limit"
   />
 </template>

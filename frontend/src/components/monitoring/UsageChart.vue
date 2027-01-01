@@ -5,7 +5,12 @@ import { usageSpan } from '../../composables/monitoring/usage'
 import type { UsagePoint } from '../../types/monitoring/monitoring'
 
 /** The last minutes as a line, from 0 to 100 percent. The newest point is at the right. */
-const props = defineProps<{ title: string; points: readonly UsagePoint[] }>()
+const props = defineProps<{
+  title: string
+  points: readonly UsagePoint[]
+  /** In percent, drawn as a line across the chart. */
+  limit?: number
+}>()
 
 const width = 300
 const height = 72
@@ -17,9 +22,10 @@ const placed = computed(() => {
   const end = props.points.at(-1)?.at ?? 0
   return props.points.map((point) => ({ ...point, left: 1 - (end - point.at) / usageSpan }))
 })
+const topOf = (share: number) => (height - 1 - share * (height - 2)).toFixed(1)
 const line = computed(() => {
   const at = ({ left, share }: { left: number; share: number }) =>
-    `${(left * width).toFixed(1)} ${(height - 1 - share * (height - 2)).toFixed(1)}`
+    `${(left * width).toFixed(1)} ${topOf(share)}`
   return placed.value.length > 1 ? `M${placed.value.map(at).join('L')}` : ''
 })
 const area = computed(() => {
@@ -60,6 +66,7 @@ function onChartMove({ currentTarget, clientX }: MouseEvent): void {
       <path class="grid" :d="`M0 1H${width}M0 ${height / 2}H${width}M0 ${height - 1}H${width}`" />
       <path class="area" :d="area" />
       <path class="line" :d="line" />
+      <path v-if="limit" class="limit" :d="`M0 ${topOf(limit / 100)}H${width}`" />
     </svg>
     <template v-if="pointed">
       <span class="cursor" :style="{ left: `${pointed.left * 100}%` }" />
@@ -109,6 +116,11 @@ path {
   stroke: var(--measure);
   stroke-width: 2;
   stroke-linejoin: round;
+}
+
+.limit {
+  stroke: var(--danger);
+  stroke-dasharray: 4 4;
 }
 
 .cursor {

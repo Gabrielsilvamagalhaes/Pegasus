@@ -4,10 +4,10 @@ import { usageSpan } from '../../../composables/monitoring/usage'
 import { createTranslations } from '../../../locales/createTranslations'
 import UsageChart from '../UsageChart.vue'
 
-function show(shares: readonly number[]) {
+function show(shares: readonly number[], limit?: number) {
   const points = shares.map((share, index) => ({ at: (index * usageSpan) / 2, share }))
   return mount(UsageChart, {
-    props: { title: 'CPU', points },
+    props: { title: 'CPU', points, limit },
     global: { plugins: [createTranslations()] },
   })
 }
@@ -30,4 +30,9 @@ test('the pointer tells the value under it, until it leaves', async () => {
   expect(chart.get('.tip').text()).toContain('42% at')
   await plot.trigger('mouseleave')
   expect(chart.find('.tip').exists()).toBe(false)
+})
+
+test('a limit is a line across the chart at its height', () => {
+  expect(show([0, 1], 50).get('path.limit').attributes('d')).toBe('M0 36.0H300')
+  expect(show([0, 1]).find('path.limit').exists()).toBe(false)
 })

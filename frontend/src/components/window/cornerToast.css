@@ -1,0 +1,85 @@
+/* What tells of something in a corner of the window: .corner-toast, and .said for a screen reader. */
+/* Over the sidebar of a narrow window (50) and under the menus (60). */
+.corner-toast {
+  position: fixed;
+  z-index: 55;
+  right: 20px;
+  bottom: 64px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  width: 360px;
+  padding: 14px;
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 10px 30px rgb(10 13 20 / 55%);
+  animation: corner-toast-in 0.2s ease-out;
+}
+
+/* The buttons of a request of the agent are in this place, and it cannot wait. */
+body:has(.overlays > .approval) .corner-toast {
+  display: none;
+}
+
+@keyframes corner-toast-in {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+
+.content {
+  display: grid;
+  gap: 10px;
+}
+
+.text {
+  display: grid;
+  gap: 3px;
+}
+
+strong {
+  font-size: 13px;
+}
+
+/* What apt says of an update can be long. Its details have all of it. */
+.text p {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Fixed: it is under the whole window, which an absolute place would make 1px taller. */
+.said {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The width of narrowWindow in useSidebarStore.ts. */
+@media (max-width: 760px) {
+  .corner-toast {
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .corner-toast {
+    animation: none;
+  }
+}

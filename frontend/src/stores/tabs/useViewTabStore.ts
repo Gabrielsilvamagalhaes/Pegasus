@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { type ShallowRef, shallowRef } from 'vue'
 import type { ConnectionId } from '../../types/database/connection'
 import type { ViewId, ViewTab, WindowView } from '../../types/tabs/viewTab'
+import type { TerminalTarget } from '../../types/terminal/terminal'
 import { useTabStore } from './useTabStore'
 
 /** The tabs that show something other than a session. */
@@ -23,11 +24,18 @@ export function databaseViewId(connectionId: ConnectionId): ViewId {
   return `database ${connectionId}`
 }
 
+/**
+ * The ID of the view with the monitoring of a server.
+ *
+ * @example tabs.activeViewId === monitoringViewId(alert.server)
+ */
+export function monitoringViewId({ user, address, port }: TerminalTarget): ViewId {
+  return `monitoring ${user}@${address}:${port}`
+}
+
 function idOf(view: WindowView): ViewId {
   if (view.kind === 'database') return databaseViewId(view.connectionId)
-  if (view.kind !== 'monitoring') return view.kind
-  const { user, address, port } = view.server
-  return `monitoring ${user}@${address}:${port}`
+  return view.kind === 'monitoring' ? monitoringViewId(view.server) : view.kind
 }
 
 /**

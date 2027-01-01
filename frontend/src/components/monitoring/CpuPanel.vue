@@ -2,9 +2,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CpuReading, UsagePoint } from '../../types/monitoring/monitoring'
+import type { AlertLimit } from '../../types/serveralert/serverAlert'
 import UsagePanel from './UsagePanel.vue'
 
-const props = defineProps<{ cpu: CpuReading; points: readonly UsagePoint[] }>()
+const props = defineProps<{ cpu: CpuReading; points: readonly UsagePoint[]; limit?: AlertLimit }>()
 
 const { t } = useI18n()
 const facts = computed(() =>
@@ -21,5 +22,6 @@ const facts = computed(() =>
     :detail="t('monitoring.cpu.ofCores', cpu.cores)"
     :points="points"
     :facts="facts"
+    :limit="limit"
   />
 </template>

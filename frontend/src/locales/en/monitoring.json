@@ -42,7 +42,7 @@
     "type": "Type",
     "used": "Used",
     "free": "Free",
-    "almostFull": "{percent}%, almost full",
+    "above": "{percent}%, above {limit}%",
     "failed": "Storage could not be read. The server answered: {said}"
   },
   "ended": {

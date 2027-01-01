@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import type { Filesystem } from '../../types/monitoring/monitoring'
+import type { AlertLimit } from '../../types/serveralert/serverAlert'
 import StorageRow from './StorageRow.vue'
 
-defineProps<{ filesystems: readonly Filesystem[]; failure: string }>()
+defineProps<{
+  filesystems: readonly Filesystem[]
+  failure: string
+  /** Above it there is an alert, on any of them. */
+  limit?: AlertLimit
+}>()
 
 const columns = ['mountedOn', 'device', 'type', 'used', 'free'] as const
 
@@ -27,6 +33,7 @@ const { t } = useI18n()
           v-for="filesystem in filesystems"
           :key="filesystem.mountedOn"
           :filesystem="filesystem"
+          :limit="limit?.isOn ? limit.percent : undefined"
         />
       </tbody>
     </table>
