@@ -56,8 +56,11 @@ export interface TerminalEventSource {
   ): () => void
 }
 
-function toTabProgram({ kind, name }: BackendSession['program']): TabProgram | undefined {
-  return kind === 'docker-shell' || kind === 'docker-logs' ? { kind, name } : undefined
+const programKinds: readonly TabProgram['kind'][] = ['docker-shell', 'docker-logs', 'service-logs']
+
+function toTabProgram({ kind: sent, name }: BackendSession['program']): TabProgram | undefined {
+  const kind = programKinds.find((known) => known === sent)
+  return kind && { kind, name }
 }
 
 function toLiveSession({ program, ...sent }: BackendSession): LiveSession {

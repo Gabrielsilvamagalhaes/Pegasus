@@ -1,5 +1,6 @@
 import { useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
 import { useSettingsStore } from '../../stores/settings/useSettingsStore'
+import { useSystemdPanelStore } from '../../stores/systemd/useSystemdPanelStore'
 import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabListStore } from '../../stores/tabs/useTabListStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
@@ -95,11 +96,12 @@ function useListRuns(): Pick<WindowShortcutRuns, 'moveTabUp' | 'moveTabDown' | '
 /**
  * What the shortcuts of the window do: the same as its buttons.
  *
- * @example useWindowShortcuts(useWindowActions({ closeTab, hasDocker: true }))
+ * @example useWindowShortcuts(useWindowActions({ closeTab, hasDocker: true, hasServices: true }))
  */
 export function useWindowActions(parts: {
   closeTab(tabId: TabId): void
   hasDocker: boolean
+  hasServices: boolean
 }): WindowShortcutRuns {
   const tabs = useTabStore()
   const panels = usePanelStore()
@@ -107,6 +109,7 @@ export function useWindowActions(parts: {
   const sidebar = useSidebarStore()
   const chat = useChatPanelStore()
   const docker = useDockerPanelStore()
+  const services = useSystemdPanelStore()
   const showTabBy = useTabStep()
   return {
     search: () => {
@@ -116,6 +119,7 @@ export function useWindowActions(parts: {
     sidebar: () => sidebar.toggle(window.matchMedia(narrowWindow).matches),
     chat: () => chat.toggle(),
     docker: () => parts.hasDocker && docker.toggle(),
+    services: () => parts.hasServices && services.toggle(),
     dictate: () => chat.dictate(),
     newConnection: () => tabs.showNewConnection(),
     closeTab: useFrontClosing(parts.closeTab),

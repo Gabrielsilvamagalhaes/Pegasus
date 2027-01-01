@@ -34,7 +34,7 @@ export type SessionOpener = 'user' | 'agent'
 
 /** What a tab runs in place of the login shell, and the title it has because of that. */
 export interface TabProgram {
-  kind: 'docker-shell' | 'docker-logs'
+  kind: 'docker-shell' | 'docker-logs' | 'service-logs'
   name: string
 }
 

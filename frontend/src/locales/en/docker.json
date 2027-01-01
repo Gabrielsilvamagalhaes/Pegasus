@@ -246,7 +246,7 @@
   "tab": {
     "docker-shell": "Shell on {host}",
     "docker-logs": "Logs on {host}",
-    "container": "The container in this tab",
+    "program": "The container in this tab",
     "ended": {
       "docker-shell": "The shell of the container ended.",
       "docker-logs": "The logs ended."

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { programFeature } from '../../composables/tabs/programFeature'
 import { useLostTabStore } from '../../stores/reconnect/useLostTabStore'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
@@ -45,15 +46,22 @@ const isCaredFor = computed(() => losses.shownOf(props.tab.tabId) !== null)
 const endedText = computed(() => {
   if (isCaredFor.value) return ''
   const { program, endReason } = props.tab
-  if (program && endReason === 'exited') return t(`docker.tab.ended.${program.kind}`)
+  if (program && endReason === 'exited') {
+    return t(`${programFeature(program)}.tab.ended.${program.kind}`)
+  }
   return endReason && endReason !== 'not_opened' ? t(`terminal.ended.${endReason}`) : ''
+})
+const programTitle = computed(() => {
+  const { program } = props.tab
+  return program && t(`${programFeature(program)}.tab.program`)
 })
 </script>
 
 <template>
   <div class="bar">
-    <span v-if="tab.program" class="fact program" :title="t('docker.tab.container')">
-      <SystemLogo name="docker" :size="14" />
+    <span v-if="tab.program" class="fact program" :title="programTitle">
+      <WindowIcon v-if="tab.program.kind === 'service-logs'" name="server" :size="14" />
+      <SystemLogo v-else name="docker" :size="14" />
       <span class="value">{{ tab.program.name }}</span>
     </span>
     <span class="fact" :title="targetTitle">

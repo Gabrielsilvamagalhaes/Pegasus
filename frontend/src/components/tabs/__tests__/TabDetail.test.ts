@@ -73,3 +73,16 @@ test('a tab of a container says what runs there and why it ended', () => {
   expect(ended.text()).toContain('redis')
   expect(ended.get('.ended').text()).toBe('The logs ended.')
 })
+
+test('a tab with the log of a service says so in its own words', () => {
+  const program = { kind: 'service-logs', name: 'nginx' } as const
+  const live = mount(TabDetail, { props: { tab: { ...tab, program } }, ...plugins() })
+  expect(live.text()).toBe('Logs on web-1')
+  const ended = mount(SessionBar, {
+    props: { tab: { ...tab, program, endReason: 'exited' }, actions: [] },
+    shallow: true,
+    ...plugins(),
+  })
+  expect(ended.get('.program').attributes('title')).toBe('The service in this tab')
+  expect(ended.get('.ended').text()).toBe('The logs ended.')
+})

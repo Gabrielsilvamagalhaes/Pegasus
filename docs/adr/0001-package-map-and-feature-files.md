@@ -53,6 +53,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/region` | Finds where a server is hosted, from its provider or its address | |
 | `internal/ipcountry` | Country of an IP address, from tables made of DB-IP Lite by `go generate` | |
 | `internal/sshconfig` | Reads the hosts of `~/.ssh/config`, writes nothing | |
+| `internal/systemd` | Reads and controls the services that systemd runs on a server, for the user | |
 | `internal/systemtray` | Whether the desktop shows tray icons, and what closing the window does | godbus |
 | `internal/speechmodel` | The speech models: which there are, their download, which one is in use | |
 | `internal/dictation` | Records the microphone and runs whisper.cpp on what was said | |

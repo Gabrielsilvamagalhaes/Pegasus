@@ -1,0 +1,23 @@
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+}
+
+.running {
+  background: var(--success);
+}
+
+.stopped {
+  border-color: var(--text-muted);
+}
+
+.failing {
+  background: var(--danger);
+}
+
+.working {
+  border: 1.5px dashed var(--you);
+}

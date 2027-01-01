@@ -2,6 +2,8 @@
 import { onMounted, ref, useTemplateRef } from 'vue'
 import GlassPlate from '../glass/GlassPlate.vue'
 import type { IconName } from '../icons/iconShapes'
+import SystemLogo from '../icons/SystemLogo.vue'
+import type { SystemName } from '../icons/systemLogos'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /** One action of a menu. */
@@ -17,6 +19,10 @@ export interface PlacedMenuItem {
   keys?: string
   /** Shows that there is such an action, which does nothing now. */
   isDisabled?: boolean
+  /** The mark of a system, in place of `icon`. */
+  logo?: SystemName
+  /** Makes it a choice, which is on or off. */
+  isChecked?: boolean
   /** A second line, under the text. */
   detail?: string
   /** The second line tells of something wrong. */
@@ -57,7 +63,7 @@ onMounted(() => {
 })
 
 function buttons(): HTMLElement[] {
-  return [...(menu.value?.querySelectorAll<HTMLElement>('[role=menuitem]:not([disabled])') ?? [])]
+  return [...(menu.value?.querySelectorAll<HTMLElement>('[role^=menuitem]:not([disabled])') ?? [])]
 }
 
 function focusItem(index: number): void {
@@ -111,12 +117,12 @@ function onMenuKey(event: KeyboardEvent): void {
     :aria-label="label"
     :style="{ left: `${place.left}px`, top: `${place.top}px` }"
     data-glass="over"
-    data-glass-rows="[role=menuitem]"
+    data-glass-rows="[role^=menuitem]"
     @keydown="onMenuKey"
   >
     <GlassPlate />
     <template
-      v-for="{ name, text, isDangerous, startsGroup, icon, keys, isDisabled, detail, isAlarming, heading, run } in items"
+      v-for="{ name, text, isDangerous, startsGroup, icon, keys, isDisabled, detail, isAlarming, heading, run, logo, isChecked } in items"
       :key="name"
     >
       <hr v-if="startsGroup">
@@ -125,19 +131,22 @@ function onMenuKey(event: KeyboardEvent): void {
         type="button"
         class="quiet"
         :class="{ delete: isDangerous, tall: detail }"
-        role="menuitem"
+        :role="isChecked === undefined ? 'menuitem' : 'menuitemcheckbox'"
+        :aria-checked="isChecked"
         tabindex="-1"
         :name="name"
         :disabled="isDisabled"
         @click="onItemClick(run)"
       >
-        <WindowIcon v-if="icon" class="symbol" :name="icon" :size="18" />
+        <SystemLogo v-if="logo" :name="logo" :size="18" />
+        <WindowIcon v-else-if="icon" class="symbol" :name="icon" :size="18" />
         <span v-if="detail" class="lines">
           <strong>{{ text }}</strong>
           <span :class="{ alarming: isAlarming }">{{ detail }}</span>
         </span>
         <template v-else>{{ text }}</template>
         <kbd v-if="keys">{{ keys }}</kbd>
+        <WindowIcon v-if="isChecked" class="chosen" name="done" :size="16" />
       </button>
     </template>
     <slot />
@@ -200,6 +209,11 @@ function onMenuKey(event: KeyboardEvent): void {
   padding-left: 24px;
   color: var(--text-muted);
   font: 400 12px var(--font-terminal);
+}
+
+.chosen {
+  margin-left: auto;
+  color: var(--you);
 }
 
 .lines {

@@ -8,6 +8,7 @@ import { liveSession } from '../../../services/terminal/__tests__/liveSessionFix
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
 import { useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
 import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
+import { useSystemdPanelStore } from '../../../stores/systemd/useSystemdPanelStore'
 import { useSplitStore } from '../../../stores/tabs/useSplitStore'
 import { useTabRenameStore } from '../../../stores/tabs/useTabRenameStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
@@ -19,7 +20,7 @@ import WindowShortcuts from '../WindowShortcuts.vue'
 
 enableAutoUnmount(afterEach)
 
-/** A window with two tabs, whose chat opens with F4 and whose Docker with F8. */
+/** A window with two tabs, whose chat opens with F4, its Docker with F8 and its services with F9. */
 function mountShortcuts() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -31,7 +32,11 @@ function mountShortcuts() {
     global: {
       plugins: [pinia],
       provide: {
-        [shortcutStorageKey as symbol]: new FakeShortcutStorage({ chat: ['F4'], docker: ['F8'] }),
+        [shortcutStorageKey as symbol]: new FakeShortcutStorage({
+          chat: ['F4'],
+          docker: ['F8'],
+          services: ['F9'],
+        }),
         [terminalServiceKey as symbol]: terminal,
       },
     },
@@ -65,10 +70,12 @@ test('opens the chat to dictate', async () => {
   expect([chat.isOpen, chat.isDictationWanted]).toEqual([true, true])
 })
 
-test('without the service of Docker its shortcut opens nothing', async () => {
+test('a panel without its service opens with no shortcut', async () => {
   const { press } = mountShortcuts()
   await press('F8')
+  await press('F9')
   expect(useDockerPanelStore().isOpen).toBe(false)
+  expect(useSystemdPanelStore().isOpen).toBe(false)
 })
 
 test('goes from tab to tab, around the ends', async () => {

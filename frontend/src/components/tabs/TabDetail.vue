@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useWaitingState } from '../../composables/lasttabs/useWaitingState'
+import { programFeature } from '../../composables/tabs/programFeature'
 import { shortDirectory } from '../../composables/tabs/shortDirectory'
 import { useOwnTabName } from '../../composables/tabs/useTabName'
 import { useLostTabStore } from '../../stores/reconnect/useLostTabStore'
@@ -23,7 +24,9 @@ const state = computed(() => {
   }
   if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
   const { program, label, address } = props.tab
-  if (program) return t(`docker.tab.${program.kind}`, { host: label || address })
+  if (program) {
+    return t(`${programFeature(program)}.tab.${program.kind}`, { host: label || address })
+  }
   const directory = directories.directoryOf(props.tab.sessionId)
   if (directory) return shortDirectory(directory)
   // A tab without a name has the target for its title.

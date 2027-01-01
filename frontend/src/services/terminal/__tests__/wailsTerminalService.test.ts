@@ -147,11 +147,14 @@ test('lists sessions and reports the ones opened', async () => {
   expect(program.kind).toBe('')
 })
 
-test('tells what a session runs in place of a login shell', async () => {
-  const { events, service } = createFixture()
-  const program = { kind: 'docker-shell', name: 'redis' }
-  const opened: unknown[] = []
-  service.onOpened((session) => opened.push(session.program))
-  events.emit('session:opened', { ...backendSession, program })
-  expect(opened).toEqual([program])
-})
+test.each(['docker-shell', 'service-logs'])(
+  'tells that a session runs %s in place of a login shell',
+  async (kind) => {
+    const { events, service } = createFixture()
+    const program = { kind, name: 'redis' }
+    const opened: unknown[] = []
+    service.onOpened((session) => opened.push(session.program))
+    events.emit('session:opened', { ...backendSession, program })
+    expect(opened).toEqual([program])
+  },
+)

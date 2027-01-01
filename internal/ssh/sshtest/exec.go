@@ -16,3 +16,11 @@ func (f *FakeConnection) Exec(_ context.Context, command string) (string, error)
 	}
 	return f.ExecOutput, nil
 }
+
+// ExecInput is Exec, and keeps the input in Inputs.
+//
+//	output, err := connection.ExecInput(ctx, "sudo -S true", "secret\n")
+func (f *FakeConnection) ExecInput(ctx context.Context, command, input string) (string, error) {
+	f.Inputs = append(f.Inputs, input)
+	return f.Exec(ctx, command)
+}

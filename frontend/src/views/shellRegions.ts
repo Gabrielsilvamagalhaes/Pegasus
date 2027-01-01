@@ -1,7 +1,6 @@
 import type { Component } from 'vue'
 import ActivityMenu from '../components/activity/ActivityMenu.vue'
 import ChatSection from '../components/chat/ChatSection.vue'
-import ChatToggle from '../components/chat/ChatToggle.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
 import DatabaseEditorLayer from '../components/database/DatabaseEditorLayer.vue'
@@ -9,7 +8,6 @@ import DatabaseSection from '../components/database/DatabaseSection.vue'
 import QueryBookDialogs from '../components/database/QueryBookDialogs.vue'
 import UnappliedChangesDialog from '../components/database/UnappliedChangesDialog.vue'
 import DockerSection from '../components/docker/DockerSection.vue'
-import DockerToggle from '../components/docker/DockerToggle.vue'
 import FilesSection from '../components/files/FilesSection.vue'
 import UnsavedTabDialog from '../components/files/UnsavedTabDialog.vue'
 import HostKeyPrompt from '../components/hostkey/HostKeyPrompt.vue'
@@ -17,12 +15,14 @@ import HostList from '../components/hosts/HostList.vue'
 import HostWorkspaceLayer from '../components/hosts/HostWorkspaceLayer.vue'
 import SigningNotice from '../components/keyauth/SigningNotice.vue'
 import LastTabsNote from '../components/lasttabs/LastTabsNote.vue'
+import PanelsMenu from '../components/panels/PanelsMenu.vue'
 import PanicControl from '../components/panic/PanicControl.vue'
 import SearchSection from '../components/search/SearchSection.vue'
 import ServerAlertSection from '../components/serveralert/ServerAlertSection.vue'
 import SettingsLayer from '../components/settings/SettingsLayer.vue'
 import SettingsRow from '../components/settings/SettingsRow.vue'
 import WindowShortcuts from '../components/shortcuts/WindowShortcuts.vue'
+import SystemdSection from '../components/systemd/SystemdSection.vue'
 import CloseWindowDialog from '../components/tabs/CloseWindowDialog.vue'
 import TabBar from '../components/tabs/TabBar.vue'
 import ViewLayer from '../components/tabs/ViewLayer.vue'
@@ -61,8 +61,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'header', content: WindowStart },
   { region: 'header', content: SearchSection },
   { region: 'header', content: ActivityMenu },
-  { region: 'header', content: ChatToggle },
-  { region: 'header', content: DockerToggle },
+  { region: 'header', content: PanelsMenu },
   { region: 'header', content: PanicControl },
   { region: 'header', content: WindowControls },
   { region: 'sidebar', content: SidebarViews },
@@ -74,6 +73,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'sidebar', content: UpdateSection },
   { region: 'side', content: ChatSection },
   { region: 'side', content: DockerSection },
+  { region: 'side', content: SystemdSection },
   { region: 'notices', content: CloseWindowDialog },
   { region: 'notices', content: WindowShortcuts },
   { region: 'notices', content: LastTabsNote },

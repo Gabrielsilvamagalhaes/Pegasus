@@ -23,6 +23,9 @@ type Executor interface {
 	// does not say that it did, because the output may lack its end. It returns
 	// as soon as ctx ends, which kills the command, and leaves the connection open.
 	Exec(ctx context.Context, command string) (string, error)
+	// ExecInput is Exec for a command that reads input and then the end of it. This is how
+	// a secret gets to a command: every user of the server can read the command itself.
+	ExecInput(ctx context.Context, command, input string) (string, error)
 }
 
 // execAnswer is what Exec returns.
@@ -33,9 +36,14 @@ type execAnswer struct {
 
 // Exec implements Executor.
 func (c *clientConnection) Exec(ctx context.Context, command string) (string, error) {
+	return c.ExecInput(ctx, command, "")
+}
+
+// ExecInput implements Executor.
+func (c *clientConnection) ExecInput(ctx context.Context, command, input string) (string, error) {
 	answers := make(chan execAnswer, 1)
 	isOpen := c.commands.start(func() {
-		output, err := c.runCommand(ctx, command)
+		output, err := c.runCommand(ctx, command, input)
 		if err != nil {
 			output = "" // it may lack its end
 		}
@@ -55,23 +63,23 @@ func (c *clientConnection) Exec(ctx context.Context, command string) (string, er
 }
 
 // runCommand can go on after ctx ended, see runningCommands.
-func (c *clientConnection) runCommand(ctx context.Context, command string) (string, error) {
+func (c *clientConnection) runCommand(ctx context.Context, command, input string) (string, error) {
 	channel, err := c.client.NewSession()
 	if err != nil {
 		return "", fmt.Errorf("open a channel for a command: %w", err)
 	}
 	defer func() { _ = channel.Close() }()
 	defer killWith(ctx, channel)()
-	return readCommand(channel, command)
+	return readCommand(channel, command, input)
 }
 
-func readCommand(channel *gossh.Session, command string) (string, error) {
+func readCommand(channel *gossh.Session, command, input string) (string, error) {
 	stdout, err := channel.StdoutPipe()
 	if err != nil {
 		return "", fmt.Errorf("open the output of a command: %w", err)
 	}
-	if err := channel.Start(command); err != nil {
-		return "", fmt.Errorf("start a command: %w", err)
+	if err := startWithInput(channel, command, input); err != nil {
+		return "", err
 	}
 	output, err := io.ReadAll(io.LimitReader(stdout, maxExecOutput))
 	if err != nil {
@@ -81,6 +89,21 @@ func readCommand(channel *gossh.Session, command string) (string, error) {
 		return string(output), nil // the command may still be printing
 	}
 	return string(output), awaitExit(channel)
+}
+
+// startWithInput does not mind a command that ends without reading its input, which
+// Session.Stdin would report as a failure of the command.
+func startWithInput(channel *gossh.Session, command, input string) error {
+	stdin, err := channel.StdinPipe()
+	if err != nil {
+		return fmt.Errorf("open the input of a command: %w", err)
+	}
+	if err := channel.Start(command); err != nil {
+		return fmt.Errorf("start a command: %w", err)
+	}
+	_, _ = io.WriteString(stdin, input)
+	_ = stdin.Close()
+	return nil
 }
 
 // awaitExit tells output that is complete from the one of a channel that closed,

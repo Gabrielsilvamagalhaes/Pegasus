@@ -37,6 +37,7 @@ import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/
 import * as shellIntegrationBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shellintegrationservice'
 import * as sshKeyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sshkeyservice'
 import * as sudoBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/sudoservice'
+import * as systemdBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/systemdservice'
 import * as terminalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/terminalservice'
 import * as trayBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/trayservice'
 import * as updateBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/updateservice'
@@ -151,6 +152,8 @@ import { createWailsShellIntegrationService } from './shellintegration/wailsShel
 import { createLocalShortcutStorage, shortcutStorageKey } from './shortcuts/shortcutStorage'
 import { sudoServiceKey } from './sudo/sudoService'
 import { createWailsSudoService } from './sudo/wailsSudoService'
+import { systemdServiceKey } from './systemd/systemdService'
+import { createWailsSystemdService } from './systemd/wailsSystemdService'
 import { createWailsWindowCloseService, windowCloseServiceKey } from './tabs/windowCloseService'
 import { takeoverServiceKey } from './takeover/takeoverService'
 import { createWailsTakeoverService } from './takeover/wailsTakeoverService'
@@ -173,6 +176,10 @@ import { chatWidthStorageKey, createLocalChatWidthStorage } from './window/chatW
 import { createLocalDockerWidthStorage, dockerWidthStorageKey } from './window/dockerWidthStorage'
 import { createLocalEditorShareStorage, editorShareStorageKey } from './window/editorShareStorage'
 import { createWailsLinkOpener, linkOpenerKey } from './window/linkOpener'
+import {
+  createLocalSystemdWidthStorage,
+  systemdWidthStorageKey,
+} from './window/systemdWidthStorage'
 import { createWailsWindowFrame, windowFrameKey } from './window/windowFrame'
 
 /**
@@ -200,6 +207,7 @@ export function provideServices(app: App): void {
     createLocalDictationPreferencesStorage(window.localStorage, navigator.language),
   )
   app.provide(dockerServiceKey, createWailsDockerService(dockerBindings))
+  app.provide(systemdServiceKey, createWailsSystemdService(systemdBindings))
   app.provide(hostImportServiceKey, createWailsHostImportService(hostImportBindings))
   app.provide(filesServiceKey, createWailsFilesService(filesBindings, Events))
   app.provide(editorKitKey, loadCodeMirrorKit)
@@ -221,6 +229,7 @@ export function provideServices(app: App): void {
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
   app.provide(chatEngineStorageKey, createLocalChatEngineStorage(window.localStorage))
   app.provide(dockerWidthStorageKey, createLocalDockerWidthStorage(window.localStorage))
+  app.provide(systemdWidthStorageKey, createLocalSystemdWidthStorage(window.localStorage))
   app.provide(openingStorageKey, createLocalOpeningStorage(window.localStorage))
   app.provide(windowOpeningKey, createWindowOpening(document))
   app.provide(windowFrameKey, createWailsWindowFrame(Window, Events))

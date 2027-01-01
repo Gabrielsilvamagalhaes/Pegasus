@@ -68,6 +68,8 @@ type FakeConnection struct {
 	ExecOutput string
 	// Commands are the ones of Exec, in order.
 	Commands []string
+	// Inputs are what ExecInput gave its commands, in order.
+	Inputs []string
 	// ProgramShell is what OpenProgram returns, which fails without it.
 	ProgramShell *FakeShell
 	// Programs are the commands of OpenProgram, in order.
