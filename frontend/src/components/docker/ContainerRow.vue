@@ -72,7 +72,7 @@ function onConfirm(action: ContainerAction): void {
 <template>
   <div class="row" :data-container="name">
     <div class="head">
-      <div class="main" :class="{ linked }">
+      <div class="identity" :class="{ linked }">
         <button
           type="button"
           class="quiet about"

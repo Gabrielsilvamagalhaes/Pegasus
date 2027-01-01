@@ -71,7 +71,8 @@ const note = computed(() =>
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
-  min-width: 0;
+  /* The port is at the end of the address: the buttons go below it before it is cut off. */
+  min-width: min(196px, 100%);
 }
 
 .address {

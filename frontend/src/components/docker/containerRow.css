@@ -9,7 +9,8 @@
   padding: 0 6px 0 4px;
 }
 
-.main {
+/* Not .main: glass.css gives every .main the margin of the pane in the middle. */
+.identity {
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);

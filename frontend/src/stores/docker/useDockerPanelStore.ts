@@ -3,8 +3,11 @@ import { type Ref, ref, watch } from 'vue'
 import { createPanelWidth, type PanelWidth } from '../window/panelWidth'
 import { useChatPanelStore } from '../window/useChatPanelStore'
 
-/** How wide the Docker panel is at first, and how narrow and wide it can get, in pixels. */
-export const dockerWidths = { usual: 400, narrowest: 320, widest: 760 } as const
+/**
+ * How wide the Docker panel is at first, and how narrow and wide it can get, in pixels. Any
+ * narrower and the names of its five views do not fit.
+ */
+export const dockerWidths = { usual: 400, narrowest: 336, widest: 760 } as const
 
 /** Whether the Docker panel is on screen and how wide the user made it. */
 export interface DockerPanelStore extends PanelWidth {

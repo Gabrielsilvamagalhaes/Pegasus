@@ -96,3 +96,10 @@ test('Docker measures only while the containers show and one runs', async () => 
   await click('[name=docker-containers]')
   expect(docker.measured).toHaveLength(2)
 })
+
+test('glass.css finds none of its own classes in a container', async () => {
+  // PR 122 and PR 124 met here: .main moved the name away from its bars in Liquid Glass.
+  const { row } = await mountDocker(containers(), measuredDocker())
+  expect(row('api').find('.meter').exists()).toBe(true)
+  expect(row('api').findAll('.main, .bar')).toEqual([])
+})
