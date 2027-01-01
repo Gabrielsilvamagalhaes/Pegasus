@@ -97,6 +97,7 @@
     "none": "No tab",
     "obstacle": "The agent cannot work in this tab. {reason} Choose another one below.",
     "ended": "Its session has ended.",
+    "waiting": "It is not connected yet.",
     "notSaved": "Its host is not saved.",
     "notAllowed": "The agent may not use this host: allow it in the settings of the host.",
     "private": "You keep it to yourself: the switch below the terminal lets the agent in."

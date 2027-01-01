@@ -1,15 +1,21 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { expect, test } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useLastTabsStore } from '../../../stores/lasttabs/useLastTabsStore'
+import { useTabStore } from '../../../stores/tabs/useTabStore'
 import CloseWindowDialog from '../CloseWindowDialog.vue'
 import { terminalFakes } from './mountWorkspace'
 
+beforeEach(() => setActivePinia(createPinia()))
+
 function mountDialog() {
-  const { closing, provide } = terminalFakes()
+  const { closing, terminal, provide } = terminalFakes()
   const global = { plugins: [createTranslations()], provide }
   const wrapper = mount(CloseWindowDialog, { global, attachTo: document.body })
   const dialog = () => wrapper.get<HTMLDialogElement>('dialog').element
-  return { closing, wrapper, dialog }
+  return { closing, terminal, wrapper, dialog }
 }
 
 test('asks before closing over active sessions, and can be refused', async () => {
@@ -48,4 +54,19 @@ test('says how many changes of a database would be lost', async () => {
   closing.requestClose(0)
   await flushPromises()
   expect(wrapper.text()).toContain('1 change of a database is not applied.')
+})
+
+test('says that the tabs come back, when they do', async () => {
+  const { closing, terminal, wrapper } = mountDialog()
+  closing.requestClose(1)
+  const tabs = useTabStore()
+  tabs.adopt(terminal, liveSession('agents', { opener: 'agent' }))
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('come back')
+  tabs.adopt(terminal, liveSession('users'))
+  await flushPromises()
+  expect(wrapper.text()).toContain('Your tabs come back the next time you open Pegasus.')
+  useLastTabsStore().isOn = false
+  await flushPromises()
+  expect(wrapper.text()).not.toContain('come back')
 })

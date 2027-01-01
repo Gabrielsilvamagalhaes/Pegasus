@@ -1,0 +1,37 @@
+{
+  "state": {
+    "idle": "Not connected",
+    "connecting": "Connecting…",
+    "password": "Needs the password",
+    "failed": "Could not connect"
+  },
+  "pane": {
+    "connecting": "Connecting to {name}…",
+    "idle": "Not connected",
+    "failed": "Could not connect to {name}",
+    "connect": "Connect",
+    "again": "Try again",
+    "cancel": "Cancel"
+  },
+  "login": {
+    "title": "Log in to {name}",
+    "target": "{user}{'@'}{address}:{port}",
+    "password": "Password",
+    "note": "This server is not saved, so Pegasus did not keep its password.",
+    "submit": "Connect",
+    "connecting": "Connecting…",
+    "cancel": "Cancel"
+  },
+  "connectOthers": "Connect the other one | Connect the other {count}",
+  "explain": {
+    "text": "Your tabs from last time are back. What you had running was not started again.",
+    "change": "Change this",
+    "dismiss": "Dismiss"
+  },
+  "setting": {
+    "title": "Opening Pegasus",
+    "label": "Reopen the tabs from last time",
+    "note": "The tabs on screen connect as Pegasus opens, and the others when you go to them. What you had running is not started again."
+  },
+  "comeBack": "Your tabs come back the next time you open Pegasus."
+}

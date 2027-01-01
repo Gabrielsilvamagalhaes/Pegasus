@@ -4,6 +4,8 @@ import type {
   CredentialQuestionId,
 } from '../../../types/credentials/credential'
 import type { HostId } from '../../../types/hosts/host'
+import type { LastTabState } from '../../../types/lasttabs/lastTab'
+import type { TabId } from '../../../types/tabs/tab'
 import type { TerminalSessionId, TerminalSize } from '../../../types/terminal/terminal'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { CredentialService } from '../credentialService'
@@ -47,6 +49,8 @@ export class FakeCredentialService implements CredentialService {
   readonly opened: HostId[] = []
   /** The ended sessions whose tab was connected again. */
   readonly reopened: TerminalSessionId[] = []
+  /** The tabs of the last time that were connected, with what they had. */
+  readonly lastTabs: (LastTabState & { tabId: TabId })[] = []
   readonly answers: { id: CredentialQuestionId; secret: string; save: boolean }[] = []
   readonly dismissed: CredentialQuestionId[] = []
   readonly passwords = new Map<HostId, string>()
@@ -74,6 +78,17 @@ export class FakeCredentialService implements CredentialService {
     ended: TerminalSessionId,
   ): Promise<TerminalSessionId> {
     this.reopened.push(ended)
+    return this.openHost(id)
+  }
+
+  openLastTab(
+    id: HostId,
+    _size: TerminalSize,
+    last: LastTabState & { tabId: TabId },
+    signal: AbortSignal,
+  ): Promise<TerminalSessionId> {
+    this.lastTabs.push(last)
+    signal.addEventListener('abort', () => this.fail(id, 'terminal.unknown'), { once: true })
     return this.openHost(id)
   }
 

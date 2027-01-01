@@ -108,6 +108,7 @@ import { userAgentServiceKey } from './keyauth/userAgentService'
 import { createWailsKeyAuthService } from './keyauth/wailsKeyAuthService'
 import { createWailsSshKeyService } from './keyauth/wailsSshKeyService'
 import { createWailsUserAgentService } from './keyauth/wailsUserAgentService'
+import { createLocalLastTabsStorage, lastTabsStorageKey } from './lasttabs/lastTabsStorage'
 import { monitoringServiceKey } from './monitoring/monitoringService'
 import { createWailsMonitoringService } from './monitoring/wailsMonitoringService'
 import { createLocalOpeningStorage, openingStorageKey } from './opening/openingStorage'
@@ -186,6 +187,7 @@ export function provideServices(app: App): void {
     terminalPreferencesStorageKey,
     createLocalTerminalPreferencesStorage(window.localStorage),
   )
+  app.provide(lastTabsStorageKey, createLocalLastTabsStorage(window.localStorage))
   app.provide(shortcutStorageKey, createLocalShortcutStorage(window.localStorage))
   app.provide(chatWidthStorageKey, createLocalChatWidthStorage(window.localStorage))
   app.provide(chatEngineStorageKey, createLocalChatEngineStorage(window.localStorage))

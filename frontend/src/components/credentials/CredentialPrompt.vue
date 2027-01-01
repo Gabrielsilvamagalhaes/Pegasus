@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+import { computed, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useCredentialAnswer } from '../../composables/credentials/useCredentialAnswer'
 import { useFailureText } from '../../composables/useFailureText'
@@ -19,6 +19,7 @@ const { answering, failure, answer, dismiss } = useCredentialAnswer(
   injectRequired(credentialServiceKey),
   props.question,
 )
+const titleId = useId()
 const saveInput = useTemplateRef<HTMLInputElement>('saveInput')
 
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
@@ -29,7 +30,7 @@ const saveText = computed(() =>
 
 <template>
   <SecretPrompt
-    aria-labelledby="credential-title"
+    :aria-labelledby="titleId"
     :entry="{ id: question.questionId, name: question.label }"
     :label="t(`credentials.kind.${question.kind}.label`)"
     :submit-text="t('credentials.prompt.submit')"
@@ -39,7 +40,7 @@ const saveText = computed(() =>
     :dismiss="dismiss"
     :takes-focus="() => takesFocus(question)"
   >
-    <h1 id="credential-title">{{ t('credentials.prompt.title', { name: question.label }) }}</h1>
+    <h1 :id="titleId">{{ t('credentials.prompt.title', { name: question.label }) }}</h1>
     <p>{{ t('credentials.prompt.target', { ...question }) }}</p>
     <p v-if="question.previous" class="other-host">
       {{ t('credentials.prompt.otherHost', { previous: question.previous }) }}

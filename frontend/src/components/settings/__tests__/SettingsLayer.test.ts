@@ -10,6 +10,8 @@ import { FakeFileIconStorage } from '../../../services/files/__tests__/FakeFileI
 import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
 import { FakeFontStorage } from '../../../services/fonts/__tests__/FakeFontStorage'
 import { fontStorageKey } from '../../../services/fonts/fontStorage'
+import { FakeLastTabsStorage } from '../../../services/lasttabs/__tests__/FakeLastTabsStorage'
+import { lastTabsStorageKey } from '../../../services/lasttabs/lastTabsStorage'
 import { FakeOpeningStorage } from '../../../services/opening/__tests__/FakeOpening'
 import { openingStorageKey } from '../../../services/opening/openingStorage'
 import { FakeServerAlertService } from '../../../services/serveralert/__tests__/FakeServerAlertService'
@@ -38,6 +40,7 @@ function mountSettings() {
   const serverAlerts = new FakeServerAlertService()
   const updates = new FakeUpdateService()
   const claudeCode = new FakeClaudeCodeService()
+  const lastTabs = new FakeLastTabsStorage()
   const preferences = new FakeTerminalPreferencesStorage()
   const wrapper = mount(
     { components: { SettingsRow, SettingsLayer }, template: '<SettingsRow /><SettingsLayer />' },
@@ -53,6 +56,7 @@ function mountSettings() {
           [terminalClipboardKey as symbol]: new FakeTerminalClipboard(),
           [terminalPreferencesStorageKey as symbol]: preferences,
           [fontSizeStorageKey as symbol]: new FakeFontSizeStorage(),
+          [lastTabsStorageKey as symbol]: lastTabs,
           [openingStorageKey as symbol]: new FakeOpeningStorage(),
           [fontStorageKey as symbol]: new FakeFontStorage(),
           [themeStorageKey as symbol]: new FakeThemeStorage(),
@@ -70,7 +74,17 @@ function mountSettings() {
     await click('open-settings')
     await click(`settings-${tab}`)
   }
-  return { approvals, serverAlerts, updates, claudeCode, preferences, wrapper, click, open }
+  return {
+    approvals,
+    serverAlerts,
+    lastTabs,
+    updates,
+    claudeCode,
+    preferences,
+    wrapper,
+    click,
+    open,
+  }
 }
 
 test('the row in the sidebar tells of Claude Code and opens the settings', async () => {
@@ -165,4 +179,14 @@ test('the switch for updates shows what is saved', async () => {
   await box.setValue(false)
   await flushPromises()
   expect(box.element.checked).toBe(false)
+})
+
+test('the tabs of the last time come back until the user turns it off', async () => {
+  const { wrapper, lastTabs, open } = mountSettings()
+  await open('preferences')
+  const box = wrapper.get<HTMLInputElement>('[name=reopen-tabs]')
+  expect(box.element.checked).toBe(true)
+  await box.setValue(false)
+  await flushPromises()
+  expect([box.element.checked, lastTabs.on]).toEqual([false, false])
 })

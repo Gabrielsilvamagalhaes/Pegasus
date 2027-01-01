@@ -22,10 +22,20 @@ export interface VaultBindings {
   ForgetPassword(id: string): PromiseLike<void>
 }
 
+/** A call that Wails can stop. */
+interface CancellableOpening extends PromiseLike<string> {
+  cancel(): void | PromiseLike<void>
+}
+
 /** The functions of TerminalService that open a saved host. */
 export interface SavedHostBindings {
   OpenSavedHost(id: string, size: TerminalSize): PromiseLike<string>
   ReopenSavedHost(id: string, size: TerminalSize, ended: string): PromiseLike<string>
+  OpenLastTab(
+    id: string,
+    size: TerminalSize,
+    last: { tabId: string; directory: string; private: boolean },
+  ): CancellableOpening
 }
 
 /** Payloads of the events internal/app emits, by event name. */
@@ -94,6 +104,11 @@ export function createWailsCredentialService(
     ...subscriptionsOf(events),
     openHost: async (id, size) => savedHosts.OpenSavedHost(id, size),
     reopenHost: async (id, size, ended) => savedHosts.ReopenSavedHost(id, size, ended),
+    openLastTab: async (id, size, { tabId, directory, isPrivate }, signal) => {
+      const call = savedHosts.OpenLastTab(id, size, { tabId, directory, private: isPrivate })
+      signal.addEventListener('abort', () => void call.cancel(), { once: true })
+      return call
+    },
     listQuestions: async () => ((await vault.ListCredentialQuestions()) ?? []).map(toQuestion),
     answer: async (questionId, secret, save) =>
       vault.AnswerCredential({ questionId, secret, save }),

@@ -5,6 +5,8 @@ import type {
   CredentialQuestionId,
 } from '../../types/credentials/credential'
 import type { HostId } from '../../types/hosts/host'
+import type { LastTabState } from '../../types/lasttabs/lastTab'
+import type { TabId } from '../../types/tabs/tab'
 import type { TerminalSessionId, TerminalSize } from '../../types/terminal/terminal'
 import type { Unsubscribe } from '../terminal/terminalService'
 
@@ -23,6 +25,16 @@ export interface CredentialService {
    * agent stays so, from the first moment of the new session.
    */
   reopenHost(id: HostId, size: TerminalSize, ended: TerminalSessionId): Promise<TerminalSessionId>
+  /**
+   * `openHost` for a tab of the last time. What it asks carries the tab. It gives up once
+   * `signal` aborts.
+   */
+  openLastTab(
+    id: HostId,
+    size: TerminalSize,
+    last: LastTabState & { tabId: TabId },
+    signal: AbortSignal,
+  ): Promise<TerminalSessionId>
   /** The questions already waiting, oldest first. */
   listQuestions(): Promise<CredentialQuestion[]>
   onAsked(listener: (question: CredentialQuestion) => void): Unsubscribe

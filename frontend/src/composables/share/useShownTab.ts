@@ -11,7 +11,7 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
 export function useShownTab(service: ShareService): void {
   const tabs = useTabStore()
   watch(
-    () => tabs.activeTab?.sessionId ?? null,
+    () => (tabs.activeTab?.waiting ? null : (tabs.activeTab?.sessionId ?? null)),
     (id) => {
       service.noteShownTab(id).catch((error) => {
         console.info(JSON.stringify({ event: 'shown_tab_unnoted', reason: String(error) }))

@@ -18,6 +18,10 @@
       "title": "No session in front",
       "text": "Open a session, and the containers of its server show here."
     },
+    "waiting": {
+      "title": "{host} is not connected",
+      "text": "Connect it in its tab, and its containers show here."
+    },
     "ended": {
       "title": "The session with {host} ended",
       "text": "Reconnect in its tab, and the containers show here again."

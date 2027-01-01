@@ -25,6 +25,8 @@ export interface PasswordLogin extends TerminalTarget {
   hostId?: string
   /** The name shown for the session. */
   label?: string
+  /** Where the shell starts, for a tab of the last time. Left out for the home folder. */
+  directory?: string
 }
 
 /** Who asked for a session. */

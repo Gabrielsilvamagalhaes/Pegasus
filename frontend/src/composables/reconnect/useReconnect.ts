@@ -17,6 +17,8 @@ export interface Reconnect {
   reconnect(
     open: () => Promise<TerminalSessionId>,
     session?: Partial<LiveSession>,
+    /** Aborts when the user gives up, which is no failure. */
+    signal?: AbortSignal,
   ): Promise<boolean>
 }
 
@@ -65,7 +67,7 @@ export function useReconnect(service: TerminalService, tab: () => SessionTab): R
   return {
     connecting: computed(() => attempt.value?.connecting ?? false),
     failure: computed(() => attempt.value?.failure ?? null),
-    reconnect: async (open, changes) => {
+    reconnect: async (open, changes, signal) => {
       const ended = tab()
       if (!store.start(ended.tabId)) return false
       try {
@@ -73,7 +75,8 @@ export function useReconnect(service: TerminalService, tab: () => SessionTab): R
         store.finish(ended.tabId)
         return true
       } catch (error) {
-        noteFailure(ended.tabId, error)
+        if (signal?.aborted) store.finish(ended.tabId)
+        else noteFailure(ended.tabId, error)
         return false
       }
     },

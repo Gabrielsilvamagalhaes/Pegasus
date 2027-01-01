@@ -5,6 +5,7 @@ import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../stores/tabs/useViewTabStore'
 import WindowIcon from '../icons/WindowIcon.vue'
+import ConnectOtherTabs from '../lasttabs/ConnectOtherTabs.vue'
 import TabGroup from './TabGroup.vue'
 import { type TabExtension, tabDecorationEntries } from './tabExtensions'
 import ViewTabItem from './ViewTabItem.vue'
@@ -52,6 +53,7 @@ const closeView = useViewClosing()
         @close="closeView(view.viewId)"
       />
     </div>
+    <ConnectOtherTabs />
   </section>
 </template>
 

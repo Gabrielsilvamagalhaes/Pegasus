@@ -177,23 +177,6 @@ func (t *TerminalService) ReopenSavedHost(
 	return opened, nil
 }
 
-// OpenLastTab is OpenSavedHost for a tab that was there when Pegasus last ran. One that
-// the user kept from the agent stays so from the first moment of the session.
-//
-//	id, err := service.OpenLastTab(ctx, saved.ID, size, session.LastTab{Directory: "/srv"})
-func (t *TerminalService) OpenLastTab(
-	ctx context.Context, id host.ID, size TerminalSize, last session.LastTab,
-) (session.ID, error) {
-	opened, err := t.savedHosts.OpenAgain(ctx, id, ssh.WindowSize(size), last)
-	if err != nil {
-		return "", codeError(err, terminalFailureCode)
-	}
-	if last.Private {
-		t.privacy.KeepPrivacy(opened)
-	}
-	return opened, nil
-}
-
 func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (session.ID, error) {
 	request := session.OpenRequest{
 		Target: ssh.Target{

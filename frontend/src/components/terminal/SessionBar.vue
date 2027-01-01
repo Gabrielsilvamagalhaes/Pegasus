@@ -24,7 +24,9 @@ const address = computed(() =>
 )
 const directories = useSessionDirectoryStore()
 const directory = computed(() =>
-  props.tab.endReason ? '' : directories.directoryOf(props.tab.sessionId),
+  props.tab.endReason
+    ? (props.tab.waiting?.directory ?? '')
+    : directories.directoryOf(props.tab.sessionId),
 )
 const targetTitle = computed(() => {
   const [copy, paste] = [shortcuts.bindings.copy[0], shortcuts.bindings.paste[0]]
@@ -39,7 +41,7 @@ const targetTitle = computed(() => {
 const endedText = computed(() => {
   const { program, endReason } = props.tab
   if (program && endReason === 'exited') return t(`docker.tab.ended.${program.kind}`)
-  return endReason ? t(`terminal.ended.${endReason}`) : ''
+  return endReason && endReason !== 'not_opened' ? t(`terminal.ended.${endReason}`) : ''
 })
 </script>
 
@@ -59,6 +61,8 @@ const endedText = computed(() => {
     </span>
     <span v-if="endedText" class="ended" role="status">{{ endedText }}</span>
     <span class="space" />
+    <!-- There is nothing to act on until it is connected. -->
+    <template v-if="!tab.waiting">
     <component :is="action" v-for="(action, index) in actions" :key="index" :tab="tab" />
     <SplitButton />
     <FontSizeButtons />
@@ -82,6 +86,7 @@ const endedText = computed(() => {
     >
       <WindowIcon name="leave" :size="17" />
     </button>
+    </template>
   </div>
 </template>
 
