@@ -23,6 +23,7 @@ import {
 } from '../../../services/takeover/__tests__/FakeTakeoverService'
 import { takeoverServiceKey } from '../../../services/takeover/takeoverService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
+import { useSplitStore } from '../../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import CredentialLayer from '../../credentials/CredentialLayer.vue'
 import {
@@ -251,6 +252,24 @@ test.each<[string, (tabs: ReturnType<typeof useTabStore>, isAway: boolean) => vo
     expect(wrapper.get<HTMLButtonElement>(always).element.disabled).toBe(false)
   },
 )
+
+test('a request in a terminal beside the one in front is answered there', async () => {
+  const mounted = await mountWindow()
+  const { tabs } = useTabStore()
+  const [mine, agents] = tabs.map(({ tabId }) => tabId)
+  useSplitStore().place(mine ?? '', { tabId: agents ?? '', side: 'left' })
+  await wait(700)
+  // The split moved the buttons, which a click already on its way must not press.
+  useSplitStore().resize([], 0.3)
+  await flushPromises()
+  mounted.wrapper.get<HTMLButtonElement>(approve).element.click()
+  await flushPromises()
+  expect(mounted.approvals.answers).toEqual([])
+  await wait(700)
+  await mounted.click(approve)
+  expect(mounted.approvals.answers).toHaveLength(1)
+  expect(useTabStore().activeTabId).toBe(mine)
+})
 
 test('the click that closes a dialog over the request does not answer it', async () => {
   const { wrapper } = await mountWindow()

@@ -6,6 +6,7 @@ import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirect
 import type { SessionTab } from '../../types/tabs/tab'
 import SystemLogo from '../icons/SystemLogo.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
+import SplitButton from '../tabs/SplitButton.vue'
 import { type TabExtension, tabActionEntries } from '../tabs/tabExtensions'
 import FontSizeButtons from './FontSizeButtons.vue'
 
@@ -59,6 +60,7 @@ const endedText = computed(() => {
     <span v-if="endedText" class="ended" role="status">{{ endedText }}</span>
     <span class="space" />
     <component :is="action" v-for="(action, index) in actions" :key="index" :tab="tab" />
+    <SplitButton />
     <FontSizeButtons />
     <button
       v-if="tab.endReason"
@@ -90,7 +92,7 @@ const endedText = computed(() => {
   flex: none;
   gap: 4px 6px;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--session-bar);
   padding: 6px 10px;
   border-top: 1px solid var(--border);
   background: var(--surface-raised);
@@ -151,10 +153,9 @@ const endedText = computed(() => {
   }
 }
 
-/* A short window gives its rows to the terminal. */
+/* It is lower there: see --session-bar. */
 @media (max-height: 460px) {
   .bar {
-    min-height: 34px;
     padding: 2px 6px;
   }
 }

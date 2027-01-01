@@ -48,4 +48,18 @@ main[data-region='workspace'] {
   overflow: auto;
   background: var(--surface);
 }
+
+/* Over the new pane of a split alone, which its style says the place of. */
+:is(.host-layer, .credential-layer).in-pane {
+  right: auto;
+  bottom: auto;
+
+  & > :first-child {
+    padding-top: 16px;
+  }
+
+  & h1 {
+    font-size: 17px;
+  }
+}
 </style>

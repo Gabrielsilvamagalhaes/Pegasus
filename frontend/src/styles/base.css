@@ -38,6 +38,17 @@
   --font-ui: "Schibsted Grotesk Variable", system-ui, sans-serif;
   --font-terminal: "JetBrains Mono", "DejaVu Sans Mono", monospace;
   --radius: 8px;
+  /* How tall the bar under the terminals is, and the name over each one of a split. */
+  --session-bar: 44px;
+  --pane-heading: 30px;
+  --split-strip: 38px;
+}
+
+/* A short window gives its rows to the terminal. */
+@media (max-height: 460px) {
+  :root {
+    --session-bar: 34px;
+  }
 }
 
 *,

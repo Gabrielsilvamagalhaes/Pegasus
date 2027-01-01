@@ -99,4 +99,15 @@ p {
 strong {
   color: var(--text);
 }
+
+/* Beside other terminals: what sudo wants goes before the button. */
+@container terminal-layers (max-width: 420px) {
+  .sudo-prompt {
+    flex-wrap: wrap;
+  }
+
+  p {
+    flex-basis: 100%;
+  }
+}
 </style>

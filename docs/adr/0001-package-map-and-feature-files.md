@@ -1018,6 +1018,27 @@ computer, and nothing is sent that they did not see as text.
 - The text joins the draft and is never sent by itself. Words with a digit are listed below it, because a
   wrong port or address does harm. The rules for commands stay as they are: the agent asks as for typed text.
 
+### Terminals side by side
+
+Up to 4 tabs show at once. This is all in the frontend: the backend has one session per tab as before.
+
+- A split is a tree of two parts each (`types/tabs/split.ts`), and `splitLayout.ts` has all its geometry as
+  pure functions. `useTabStore` holds the trees, because it has to know them when a tab goes away.
+  `useSplitStore` says what is on screen and is the only one that changes them for the user.
+- There is still one tab in front, the one with the keyboard. The files, Docker, the chat, the bar of the
+  session and the tab an agent shares follow it. A terminal that the user goes into becomes that tab.
+- Only the user changes a split. A tab that the agent opens stays out of it, and a tab that the backend ends
+  gives its place to the others but its keyboard to none (issue #12).
+- A request of the agent can be answered in any terminal on screen. Its buttons wait again whenever the split
+  moves them, as they do when they appear (issue #15).
+- A pane keeps its element and its place in the DOM, so a terminal keeps its scrollback when it moves. One
+  that is hidden keeps its size, or its programs would draw again each time it shows.
+- While the user chooses what opens in a new pane, it has the identifier `newPaneId` in the tree on screen
+  and is in no stored one. A host that connects for it asks for its password over that pane alone. The
+  other terminals go on showing their output then, and take no input.
+- One terminal shows at a time while an open file needs the height, while the user enlarged it and while the
+  workspace is narrower than 520 pixels.
+
 ### The files of a server
 
 The sidebar shows the files of the server of the tab in front, and an editor over the terminal opens

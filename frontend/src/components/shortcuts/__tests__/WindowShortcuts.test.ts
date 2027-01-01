@@ -8,6 +8,7 @@ import { liveSession } from '../../../services/terminal/__tests__/liveSessionFix
 import { terminalServiceKey } from '../../../services/terminal/terminalService'
 import { useDockerPanelStore } from '../../../stores/docker/useDockerPanelStore'
 import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
+import { useSplitStore } from '../../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { useViewTabStore } from '../../../stores/tabs/useViewTabStore'
 import { useChatPanelStore } from '../../../stores/window/useChatPanelStore'
@@ -113,4 +114,24 @@ test('closes the settings before the session that they hide', async () => {
   await press(',', ctrl)
   await press('W', ctrlShift)
   expect([useSettingsStore().isOpen, useTabStore().tabs.length]).toEqual([false, 2])
+})
+
+test('splits to the side, and goes around the terminals beside each other', async () => {
+  const { press, first = '', second = '' } = mountShortcuts()
+  const tabs = useTabStore()
+  const split = useSplitStore()
+  tabs.activate(first)
+  await press('D', ctrlShift)
+  expect(split.isChoosing).toBe(true)
+  // Ctrl+Shift+W closes what is in front: the new pane, not the terminal beside it.
+  await press('W', ctrlShift)
+  expect([split.isChoosing, tabs.tabs.length]).toEqual([false, 2])
+  split.place(second, { tabId: first, side: 'right' })
+  await press('ArrowLeft', ctrlShift)
+  expect(tabs.activeTabId).toBe(first)
+  await press('Enter', ctrlShift)
+  expect(split.isAlone).toBe(true)
+  tabs.covered = true
+  await press('ArrowRight', ctrlShift)
+  expect(tabs.activeTabId).toBe(first)
 })

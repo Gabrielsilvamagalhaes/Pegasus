@@ -3,6 +3,10 @@ export const shortcutGroups = [
   { id: 'window', actions: ['search', 'settings', 'sidebar', 'chat', 'docker', 'dictate'] },
   { id: 'tabs', actions: ['newConnection', 'closeTab', 'nextTab', 'previousTab'] },
   {
+    id: 'split',
+    actions: ['splitRight', 'enlarge', 'paneLeft', 'paneRight', 'paneUp', 'paneDown'],
+  },
+  {
     id: 'terminal',
     actions: ['copy', 'paste', 'takeSuggestion', 'fontLarger', 'fontSmaller', 'fontReset'],
   },
@@ -15,7 +19,13 @@ type ShortcutGroup = (typeof shortcutGroups)[number]
 export type ShortcutAction = ShortcutGroup['actions'][number]
 
 /** What works wherever the focus is. */
-export type WindowShortcut = Extract<ShortcutGroup, { id: 'window' | 'tabs' }>['actions'][number]
+export type WindowShortcut = Extract<
+  ShortcutGroup,
+  { id: 'window' | 'tabs' | 'split' }
+>['actions'][number]
+
+/** What the keys do with terminals side by side. */
+export type SplitShortcut = Extract<ShortcutGroup, { id: 'split' }>['actions'][number]
 
 /** Keys pressed together, written as `Ctrl+Shift+P`: Ctrl, Alt and Shift in this order. */
 export type KeyCombination = string

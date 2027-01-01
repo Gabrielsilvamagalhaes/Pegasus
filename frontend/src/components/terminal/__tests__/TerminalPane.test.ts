@@ -70,6 +70,18 @@ test('has the font that is drawn, also when another one is', async () => {
   expect(screen.fontFamily).toBe('Fira Code')
 })
 
+test.each([
+  ['a terminal beside it', '<div class="screen"><textarea></textarea></div>', true],
+  ['a field', '<div><textarea></textarea></div>', false],
+])('the keyboard goes to it from %s: %s', async (_, beside, isTaken) => {
+  const { screen, wrapper } = mountPane()
+  document.body.innerHTML = beside
+  document.querySelector('textarea')?.focus()
+  await wrapper.setProps({ focused: true })
+  expect(screen.focused).toBe(isTaken)
+  document.body.innerHTML = ''
+})
+
 test('gives the blocks their texts', () => {
   const texts = mountPane().surroundings[0]?.texts
   expect([texts?.agent, texts?.copyOutput, texts?.exitCode(130)]).toEqual([

@@ -26,6 +26,12 @@ beforeEach(() => {
       closeTab: note('closeTab'),
       nextTab: note('nextTab'),
       previousTab: note('previousTab'),
+      splitRight: note('splitRight'),
+      enlarge: note('enlarge'),
+      paneLeft: note('paneLeft'),
+      paneRight: note('paneRight'),
+      paneUp: note('paneUp'),
+      paneDown: note('paneDown'),
     }),
   )
 })
@@ -51,6 +57,13 @@ test('runs a shortcut and keeps its keys from the terminal', () => {
   expect(reachesTerminal(searchKeys)).toBe(false)
   expect(reachesTerminal({ key: 'PageDown', ctrlKey: true })).toBe(false)
   expect(ran).toEqual(['search', 'nextTab'])
+})
+
+test('the keys of the terminals side by side are not for the shell', () => {
+  for (const key of ['D', 'Enter', 'ArrowLeft', 'ArrowDown']) {
+    expect(reachesTerminal({ ...searchKeys, key })).toBe(false)
+  }
+  expect(ran).toEqual(['splitRight', 'enlarge', 'paneLeft', 'paneDown'])
 })
 
 test.each<KeyboardEventInit>([

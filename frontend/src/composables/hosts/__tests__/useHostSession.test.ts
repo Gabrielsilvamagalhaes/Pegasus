@@ -7,8 +7,10 @@ import {
 } from '../../../services/credentials/__tests__/FakeCredentialService'
 import { savedHosts } from '../../../services/hosts/__tests__/hostFixtures'
 import { FakeTerminalService } from '../../../services/terminal/__tests__/FakeTerminalService'
+import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { useCredentialStore } from '../../../stores/credentials/useCredentialStore'
 import { useHostStore } from '../../../stores/hosts/useHostStore'
+import { useSplitStore } from '../../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../../stores/tabs/useTabStore'
 import { useHostSession } from '../useHostSession'
 
@@ -38,6 +40,19 @@ test('a click connects in a tab, by ID and without a password', async () => {
     user: 'root',
   })
   expect(host.requested.value).toBeNull()
+})
+
+test('a host opens in the new pane that waits for it', async () => {
+  const { first, service, terminal, store, tabs } = hostPair()
+  const split = useSplitStore()
+  tabs.activate(tabs.adopt(terminal, liveSession('a')))
+  split.openNewPane()
+  await flushPromises()
+  store.requestConnect(first)
+  service.succeed(first.id)
+  await flushPromises()
+  expect(tabs.activeTab?.hostId).toBe(first.id)
+  expect(split.boxes.panes.size).toBe(2)
 })
 
 test('connects several hosts at once without stealing the screen', async () => {

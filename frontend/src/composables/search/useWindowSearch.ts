@@ -83,7 +83,12 @@ function useTabResults(): () => SearchResult[] {
     }))
 }
 
-function hasWords({ title, detail = '' }: PickerOption, typed: string): boolean {
+/**
+ * Whether every word typed is in the title or the detail of an option.
+ *
+ * @example hasWords({ key: 'a', title: 'web-1' }, 'web') // true
+ */
+export function hasWords({ title, detail = '' }: PickerOption, typed: string): boolean {
   const text = `${title} ${detail}`.toLowerCase()
   return typed
     .toLowerCase()

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useHostSession } from '../../composables/hosts/useHostSession'
+import { useNewPaneLayer } from '../../composables/tabs/useNewPaneLayer'
 import { useFailureText } from '../../composables/useFailureText'
 import { credentialServiceKey } from '../../services/credentials/credentialService'
 import { injectRequired } from '../../services/injectRequired'
@@ -10,6 +11,7 @@ import { terminalServiceKey } from '../../services/terminal/terminalService'
 defineProps<{ inert: boolean }>()
 
 const { t } = useI18n()
+const inNewPane = useNewPaneLayer()
 const textOf = useFailureText()
 const { requested, connecting, failure, connected, showSession, retry, cancel } = useHostSession(
   injectRequired(terminalServiceKey),
@@ -28,7 +30,7 @@ const cancelText = computed(() =>
 
 <template>
   <!-- No button takes the focus here: a key still being typed must not press it. -->
-  <div v-if="requested" class="host-layer" :inert="inert">
+  <div v-if="requested" class="host-layer" :class="{ 'in-pane': inNewPane }" :style="inNewPane ?? {}" :inert="inert">
     <div class="attempt">
       <h1>{{ t('hosts.connect.title', { name: requested.name }) }}</h1>
       <p>{{ t('hosts.list.target', { ...requested }) }}</p>
