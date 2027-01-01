@@ -17,6 +17,11 @@
   animation: corner-toast-in 0.2s ease-out;
 }
 
+/* It is outside of #app, which opening.css hides, and comes in once the window is open. */
+[data-opening] .corner-toast {
+  display: none;
+}
+
 /* The buttons of a request of the agent are in this place, and it cannot wait. */
 body:has(.overlays > .approval) .corner-toast {
   display: none;

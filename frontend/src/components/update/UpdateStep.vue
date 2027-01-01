@@ -1,19 +1,30 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { releaseAddress, releasesAddress } from '../../composables/update/releasePages'
 import { downloadedPercent, megabytes } from '../../composables/update/updateProgress'
+import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
+import { linkOpenerKey } from '../../services/window/linkOpener'
 import type { UpdateState } from '../../types/update/update'
+import WindowIcon from '../icons/WindowIcon.vue'
 
+/** The next step of an update, with the button for it. */
 const props = defineProps<{ state: UpdateState }>()
-const emit = defineEmits<{ check: []; install: []; cancel: []; restart: [] }>()
+const emit = defineEmits<{ install: []; cancel: []; restart: []; close: [] }>()
 
 const { t } = useI18n()
+const links = inject(linkOpenerKey, null)
+const clipboard = inject(terminalClipboardKey, null)
 
 const isWaiting = computed(() => props.state.phase === 'idle' || props.state.phase === 'checking')
-const checkText = computed(() => {
-  if (props.state.phase === 'checking') return t('update.step.checking')
-  if (props.state.available) return ''
-  return t(props.state.checked ? 'update.step.latest' : 'update.step.unknown')
+const isOffered = computed(() => isWaiting.value && props.state.available !== '')
+/** What GitHub says of the offered version when Pegasus knows nothing, or of them all. */
+const page = computed(() => {
+  const { available, news } = props.state
+  if (!available) return { text: t('update.dialog.github'), address: releasesAddress }
+  if (news.length) return null
+  const text = t('update.dialog.githubVersion', { version: available })
+  return { text, address: releaseAddress(available) }
 })
 const offerText = computed(() => {
   if (props.state.manualCommand) return t('update.step.manual')
@@ -30,71 +41,104 @@ const progressText = computed(() => {
 
 <template>
   <section class="step">
-    <!-- Keys keep the buttons apart: a focused one never turns into another. -->
-    <template v-if="isWaiting">
-      <p v-if="checkText" role="status">{{ checkText }}</p>
-      <template v-if="state.available">
-        <p>{{ offerText }}</p>
-        <code v-if="state.manualCommand">{{ state.manualCommand }}</code>
+    <button v-if="page" type="button" class="quiet page" name="open-release-page" @click="links?.open(page.address)">
+      {{ page.text }}
+      <WindowIcon name="link" :size="14" />
+    </button>
+    <progress
+      v-if="state.phase === 'downloading'"
+      :value="downloadedPercent(state)"
+      max="100"
+      :aria-label="t('update.step.progress')"
+    />
+    <div class="text">
+      <p v-if="isOffered">{{ offerText }}</p>
+      <p v-else-if="state.phase === 'downloading'">{{ progressText }}</p>
+      <p v-else-if="state.phase === 'installing'" role="status">{{ t('update.step.installing') }}</p>
+      <template v-else-if="state.phase === 'installed'">
+        <p role="status">{{ t('update.step.installed', { ...state }) }}</p>
+        <p data-field="sessions">{{ t('update.step.restartSessions', state.activeSessions) }}</p>
       </template>
-      <div class="actions">
-        <button
-          v-if="state.available && !state.manualCommand"
-          key="install"
-          type="button"
-          name="install-update"
-          class="primary"
-          :disabled="state.phase === 'checking'"
-          @click="emit('install')"
-        >
-          {{ t('update.step.install') }}
-        </button>
-        <button key="check" type="button" name="check-update" :disabled="state.phase === 'checking'" @click="emit('check')">
-          {{ t('update.step.check') }}
-        </button>
-      </div>
-    </template>
-    <template v-else-if="state.phase === 'downloading'">
-      <progress :value="downloadedPercent(state)" max="100" :aria-label="t('update.step.progress')" />
-      <p>{{ progressText }}</p>
-      <div class="actions">
-        <button key="cancel" type="button" name="cancel-update" @click="emit('cancel')">
-          {{ t('update.step.cancel') }}
-        </button>
-      </div>
-    </template>
-    <p v-else-if="state.phase === 'installing'" role="status">{{ t('update.step.installing') }}</p>
-    <template v-else>
-      <p role="status">{{ t('update.step.installed', { ...state }) }}</p>
-      <p data-field="sessions">{{ t('update.step.restartSessions', state.activeSessions) }}</p>
-      <div class="actions">
-        <button key="restart" type="button" name="restart-pegasus" class="primary" @click="emit('restart')">
-          {{ t('update.step.restart') }}
-        </button>
-      </div>
-    </template>
+    </div>
+    <code v-if="isOffered && state.manualCommand">{{ state.manualCommand }}</code>
+    <div class="actions">
+      <!-- Keys keep the buttons apart: a focused one never turns into another. -->
+      <button key="close" type="button" name="close-update" @click="emit('close')">
+        {{ t('update.dialog.close') }}
+      </button>
+      <button
+        v-if="isOffered && state.manualCommand && clipboard"
+        key="copy"
+        type="button"
+        name="copy-update-command"
+        class="primary"
+        @click="clipboard.write(state.manualCommand)"
+      >
+        {{ t('update.step.copy') }}
+      </button>
+      <button
+        v-if="isOffered && !state.manualCommand"
+        key="install"
+        type="button"
+        name="install-update"
+        class="primary"
+        :disabled="state.phase === 'checking'"
+        @click="emit('install')"
+      >
+        {{ t('update.step.install') }}
+      </button>
+      <button v-if="state.phase === 'downloading'" key="cancel" type="button" name="cancel-update" @click="emit('cancel')">
+        {{ t('update.step.cancel') }}
+      </button>
+      <button
+        v-if="state.phase === 'installed'"
+        key="restart"
+        type="button"
+        name="restart-pegasus"
+        class="primary"
+        @click="emit('restart')"
+      >
+        {{ t('update.step.restart') }}
+      </button>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .step {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
 }
 
-p {
-  margin: 0;
+.text {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--text-muted);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+  margin-left: auto;
+}
+
+progress,
+code {
+  flex: 1 0 100%;
+  width: 100%;
 }
 
 progress {
-  width: 100%;
   accent-color: var(--you);
+}
+
+.page {
+  padding: 0 8px;
+  margin-left: -8px;
+  color: var(--you);
 }
 
 code {

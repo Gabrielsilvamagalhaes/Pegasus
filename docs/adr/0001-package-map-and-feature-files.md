@@ -53,6 +53,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/speechmodel` | The speech models: which there are, their download, which one is in use | |
 | `internal/dictation` | Records the microphone and runs whisper.cpp on what was said | |
 | `internal/update` | Finds, checks and installs a newer release | |
+| `internal/releasenotes` | What each version brings the users, and the form it is written in | |
 
 A package that other packages fake ships its fakes in `<package>test`, as `sshtest` and
 `sessiontest` do.

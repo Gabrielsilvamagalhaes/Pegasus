@@ -39,6 +39,13 @@ type UpdateState struct {
 	// ManualCommand installs the version in a terminal. It is empty where Pegasus
 	// can do that itself.
 	ManualCommand string `json:"manualCommand"`
+	// News is what the offered version brings, with those skipped on the way to it, or
+	// else what the running one and those before it brought. The newest is first.
+	News []VersionNews `json:"news"`
+	// Updated tells that this version runs for the first time, in place of an older one.
+	Updated bool `json:"updated"`
+	// Previous is that older version, or empty when it is not known.
+	Previous string `json:"previous"`
 }
 
 // releaseUpdater is the part of update.Updater this service uses.
@@ -69,12 +76,13 @@ type confirmedClosing interface {
 // UpdateService is the frontend's access to updates of Pegasus. Only the interface
 // calls it: no tool of the agent reaches it.
 //
-//	service := NewUpdateService(updater, automatic, deps.registry, deps.closeGuard)
+//	service := NewUpdateService(updater, automatic, deps.registry, deps.closeGuard, running)
 type UpdateService struct {
 	updater   releaseUpdater
 	automatic automaticCheckSetting
 	sessions  sessionLister
 	window    confirmedClosing
+	running   runningNews
 	// isRestarting is read by Run once the window closed.
 	isRestarting atomic.Bool
 }
@@ -82,11 +90,12 @@ type UpdateService struct {
 // NewUpdateService returns the service over updater. It starts and stops it with
 // the application.
 //
-//	application.NewService(NewUpdateService(updater, automatic, deps.registry, deps.closeGuard))
+//	application.NewService(NewUpdateService(updater, automatic, deps.registry, deps.closeGuard, running))
 func NewUpdateService(
 	updater releaseUpdater, automatic automaticCheckSetting, sessions sessionLister, window confirmedClosing,
+	running runningNews,
 ) *UpdateService {
-	return &UpdateService{updater: updater, automatic: automatic, sessions: sessions, window: window}
+	return &UpdateService{updater: updater, automatic: automatic, sessions: sessions, window: window, running: running}
 }
 
 // composeUpdates needs the registry and the close guard. emit is
@@ -102,7 +111,7 @@ func composeUpdates(
 		Automatic: automatic, Clock: update.SystemClock{},
 	})
 	updater.OnChanged(func() { emit(updateChanged) })
-	return NewUpdateService(updater, automatic, deps.registry, deps.closeGuard)
+	return NewUpdateService(updater, automatic, deps.registry, deps.closeGuard, newsOfRunning(context.Background(), database, build))
 }
 
 // installedBuild describes this process. Go reads the path of the executable at
@@ -145,13 +154,14 @@ func (u *UpdateService) UpdateState() UpdateState {
 	state := UpdateState{
 		Current: build.Version(), Updatable: build.IsUpdatable(), Phase: status.Phase,
 		ReceivedBytes: status.Received, Checked: status.HasChecked, Automatic: u.automatic.Enabled(),
-		ActiveSessions: len(u.sessions.List()),
+		ActiveSessions: len(u.sessions.List()), News: u.running.news,
+		Updated: u.running.replaced.IsUpdate, Previous: u.running.replaced.Previous,
 	}
 	if status.Failure != nil {
 		state.Failure = codeError(status.Failure, updateFailureCode)
 	}
 	if release := status.Available; release != nil {
-		state.Available, state.SizeBytes = release.Version.String(), release.Size
+		state.Available, state.SizeBytes, state.News = release.Version.String(), release.Size, describeNews(status.News)
 		if status.NeedsTerminal {
 			state.ManualCommand = release.ManualCommand()
 		}

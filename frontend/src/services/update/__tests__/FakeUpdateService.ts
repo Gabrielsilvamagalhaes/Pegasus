@@ -1,4 +1,4 @@
-import type { UpdateState } from '../../../types/update/update'
+import { changeKinds, type UpdateState, type VersionNews } from '../../../types/update/update'
 import type { Unsubscribe } from '../../terminal/terminalService'
 import type { UpdateService } from '../updateService'
 
@@ -16,7 +16,26 @@ export function updateState(changes: Partial<UpdateState> = {}): UpdateState {
     automatic: true,
     activeSessions: 0,
     manualCommand: '',
+    news: [],
+    updated: false,
+    previous: '',
     ...changes,
+  }
+}
+
+/** A version that brought one change of each title, such as "fixed: Scroll bars". */
+export function versionNews(version: string, ...changes: string[]): VersionNews {
+  return {
+    version,
+    published: '2027-01-02',
+    changes: changes.map((change) => {
+      const [kind, title = ''] = change.split(': ')
+      return {
+        kind: changeKinds.find((known) => known === kind) ?? 'new',
+        title,
+        text: `${title}.`,
+      }
+    }),
   }
 }
 

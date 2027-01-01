@@ -9,26 +9,37 @@
     "developmentVersion": "Pegasus {version}, development build"
   },
   "dialog": {
-    "title": "Update Pegasus",
-    "current": "Running version",
-    "available": "New version",
-    "close": "Close"
+    "title": "What's new in Pegasus",
+    "current": "You have {current}",
+    "latest": "You have {current}, the latest version",
+    "skipped": "You have {current}, so this is {count} versions of changes",
+    "changes": "Changes",
+    "none": "This version does not say here what is new.",
+    "close": "Close",
+    "github": "All versions on GitHub",
+    "githubVersion": "Read about {version} on GitHub"
+  },
+  "kinds": {
+    "new": "New",
+    "improved": "Improved",
+    "fixed": "Fixed"
   },
   "step": {
     "unknown": "Pegasus has not looked for a new version yet.",
     "latest": "There is no newer version.",
     "checking": "Asking GitHub for the latest version.",
     "check": "Check now",
-    "offer": "Pegasus downloads {size} MB from GitHub, checks it, and your system asks for the administrator password. Your sessions stay open until you restart.",
-    "install": "Download and install",
+    "offer": "{size} MB from GitHub. Your sessions stay open until you restart.",
+    "install": "Update",
     "manual": "This system has no pkexec, so Pegasus cannot ask for the administrator password. Install the new version in a terminal, then close Pegasus and open it again:",
     "downloading": "{received} of {size} MB downloaded",
     "progress": "Download",
     "cancel": "Cancel download",
     "installing": "Your system asks for the administrator password, which Pegasus does not see, and then installs the new version. This can take a minute.",
-    "installed": "Pegasus {available} is installed. This window still runs {current}.",
+    "installed": "Pegasus {available} is installed.",
     "restartSessions": "No session is open. | Restarting ends {count} open session. | Restarting ends {count} open sessions.",
-    "restart": "Restart Pegasus"
+    "restart": "Restart Pegasus",
+    "copy": "Copy"
   },
   "automatic": "Check for updates automatically",
   "automaticNote": "Once a day, Pegasus asks GitHub for the latest version. It sends nothing about you or your hosts.",
@@ -45,7 +56,15 @@
     "command": "Show the command",
     "retry": "Try again",
     "details": "Details",
-    "later": "Later"
+    "later": "Later",
+    "updated": "Pegasus was updated to {version}",
+    "updatedNote": "What is new is also in Settings, Preferences.",
+    "updatedFromNote": "You had {previous}. What is new is also in Settings, Preferences.",
+    "news": "What's new",
+    "newsOnGitHub": "What's new, on GitHub",
+    "fixed": "Fixed: {title}",
+    "more": "and {count} more change | and {count} more changes",
+    "dismiss": "Dismiss"
   },
   "errors": {
     "check": "Pegasus could not learn what the latest version is. {detail}",

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { storeToRefs } from 'pinia'
+import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { releaseAddress } from '../../composables/update/releasePages'
 import { downloadedPercent } from '../../composables/update/updateProgress'
-import { updateToastOf } from '../../composables/update/updateToast'
+import { useUpdateToast } from '../../composables/update/useUpdateToast'
 import { useFailureText } from '../../composables/useFailureText'
 import type { UpdateService } from '../../services/update/updateService'
+import { linkOpenerKey } from '../../services/window/linkOpener'
 import { useSettingsStore } from '../../stores/settings/useSettingsStore'
 import { useUpdateStore } from '../../stores/update/useUpdateStore'
 import UpdateDialog from './UpdateDialog.vue'
@@ -15,18 +18,14 @@ const props = defineProps<{ service: UpdateService }>()
 const { t } = useI18n()
 const textOf = useFailureText()
 const settings = useSettingsStore()
-const update = useUpdateStore().updateOf(props.service)
+const links = inject(linkOpenerKey, null)
+const updates = useUpdateStore()
+const update = updates.updateOf(props.service)
 const { state } = update
-const isOpen = ref(false)
-/** Until Pegasus opens again, or until the user asks about the update. */
-const isPutOff = ref(false)
+const { isReading } = storeToRefs(updates)
+const { kind: toastKind, isOfferPutOff, putOff } = useUpdateToast(update, isReading)
 const failure = computed(() => update.failure.value ?? state.value?.failure ?? null)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
-const toastKind = computed(() => {
-  // The dialog says the same, and the window under it cannot be used.
-  if (!state.value || isOpen.value || isPutOff.value) return null
-  return updateToastOf(state.value, failure.value)
-})
 
 const developmentText = computed(() => {
   const version = state.value?.current
@@ -47,19 +46,26 @@ const rowText = computed(() => {
 })
 
 function openDialog(): void {
-  isOpen.value = true
+  isReading.value = true
   void update.refresh()
+}
+
+/** What an update brought is told once. A version without a text has a page on GitHub. */
+function onToastNews(): void {
+  if (toastKind.value === 'updated') putOff()
+  if (state.value?.news.length) openDialog()
+  else void links?.open(releaseAddress(state.value?.available ?? ''))
 }
 
 /** With nothing new it leads to the settings. A toast that was put off comes back. */
 function onRowClick(): void {
   if (!state.value?.available) settings.open('preferences')
-  else if (isPutOff.value) isPutOff.value = false
+  else if (isOfferPutOff.value) isOfferPutOff.value = false
   else openDialog()
 }
 
 function onInstall(): void {
-  isPutOff.value = false
+  isOfferPutOff.value = false
   void update.install()
 }
 </script>
@@ -82,17 +88,17 @@ function onInstall(): void {
         @cancel="update.cancelDownload()"
         @restart="update.restart()"
         @details="openDialog"
-        @later="isPutOff = true"
+        @news="onToastNews"
+        @later="putOff"
       />
       <UpdateDialog
-        v-if="isOpen"
+        v-if="isReading"
         :state="state"
         :failure="failure"
-        @check="update.check()"
         @install="onInstall"
         @cancel="update.cancelDownload()"
         @restart="update.restart()"
-        @close="isOpen = false"
+        @close="isReading = false"
       />
     </Teleport>
   </div>

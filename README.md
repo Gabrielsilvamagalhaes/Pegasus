@@ -141,12 +141,14 @@ The package installs:
 ### Update
 
 Pegasus updates itself. Shortly after it starts, and then once a day, it asks GitHub for the latest
-release. When there is a newer one, a notice in the corner of the window says so. Press **Update**
-there, or **Later** to hide it until Pegasus opens again; the row at the end of the sidebar brings it
+release. When there is a newer one, a notice in the corner of the window says so and names what it
+brings; **What's new** there has all the changes since the version you run. Press **Update**, or
+**Later** to hide the notice until Pegasus opens again; the row at the end of the sidebar brings it
 back. Pegasus downloads the `.deb`, compares it with the
 SHA-256 digest that GitHub gives, and your system asks for the administrator password, which Pegasus
 does not see. Sessions stay open until you press **Restart Pegasus**. **Settings**, in
-**Preferences**, has **Check now** and the switch that turns the automatic check off.
+**Preferences**, has **Check now**, **What's new** for the version you run, and the switch that turns
+the automatic check off.
 
 By hand, which releases `0.1.0-rc.1` and `0.1.0-rc.2` need once because they cannot update themselves:
 
@@ -256,6 +258,26 @@ CI (`.github/workflows/ci.yml`) runs the format checks, lint, vet, the generatio
 the frontend type check and all three layers on every pull request and on every push to `main`.
 
 ## Releasing
+
+First add what the version brings its users, in a pull request, as
+`internal/releasenotes/notes/1.2.3.md`. The first line is the day, and every change is one line under
+**New**, **Improved** or **Fixed**; a heading without changes is left out:
+
+```md
+<!-- 2027-01-02 -->
+
+## New
+
+- **Copy whole folders**: The agent can upload or download a folder. You approve it once.
+
+## Fixed
+
+- **Docker lists scroll to the end**: Images and volumes were cut off.
+```
+
+Write for somebody who uses Pegasus, not for who builds it. The text is inside the package and on the
+page of the release, above the pull requests that GitHub lists, where older versions of Pegasus read
+it. Without it the release workflow stops.
 
 Push a tag such as `v1.2.3` that points at a commit of `main`. The release workflow
 (`.github/workflows/release.yml`) refuses any other commit, runs the CI checks, builds the `.deb` with

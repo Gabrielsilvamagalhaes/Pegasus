@@ -22,6 +22,13 @@ type FakeReleases struct {
 	Err     error
 	Hold    bool
 	Asked   atomic.Int32
+	// Published is the answer of News, unless NewsErr is set.
+	Published []VersionNews
+	NewsErr   error
+}
+
+func (f *FakeReleases) News(context.Context) ([]VersionNews, error) {
+	return slices.Clone(f.Published), f.NewsErr
 }
 
 func (f *FakeReleases) Latest(context.Context) (Release, error) {

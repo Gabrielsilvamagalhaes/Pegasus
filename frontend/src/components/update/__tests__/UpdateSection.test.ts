@@ -2,11 +2,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
+import { FakeTerminalClipboard } from '../../../services/terminal/__tests__/FakeTerminalClipboard'
+import { terminalClipboardKey } from '../../../services/terminal/terminalClipboard'
 import {
   FakeUpdateService,
   updateState,
 } from '../../../services/update/__tests__/FakeUpdateService'
 import { updateServiceKey } from '../../../services/update/updateService'
+import { FakeLinkOpener } from '../../../services/window/__tests__/FakeLinkOpener'
+import { linkOpenerKey } from '../../../services/window/linkOpener'
 import { useSettingsStore } from '../../../stores/settings/useSettingsStore'
 import type { UpdateState } from '../../../types/update/update'
 import cornerSource from '../../window/cornerToast.css?raw'
@@ -20,11 +24,17 @@ afterEach(() => unmount())
 
 async function mountSection(changes: Partial<UpdateState> = {}) {
   const service = new FakeUpdateService(updateState(changes))
+  const links = new FakeLinkOpener()
+  const clipboard = new FakeTerminalClipboard()
   const wrapper = mount(UpdateSection, {
     attachTo: document.body,
     global: {
       plugins: [createTranslations()],
-      provide: { [updateServiceKey as symbol]: service },
+      provide: {
+        [updateServiceKey as symbol]: service,
+        [linkOpenerKey as symbol]: links,
+        [terminalClipboardKey as symbol]: clipboard,
+      },
     },
   })
   unmount = () => wrapper.unmount()
@@ -42,7 +52,7 @@ async function mountSection(changes: Partial<UpdateState> = {}) {
     service.become(changed)
     await flushPromises()
   }
-  return { service, wrapper, dialog, toast, press, change }
+  return { service, links, clipboard, wrapper, dialog, toast, press, change }
 }
 
 const offered: Partial<UpdateState> = { available: '0.2.0', sizeBytes: 10_600_000, checked: true }
@@ -87,14 +97,14 @@ test('goes from the offer to the restart in one dialog', async () => {
   const { service, dialog, press, change } = await mountSection(offered)
   await press('open-update')
   expect(dialog().get<HTMLDialogElement>('dialog').element.open).toBe(true)
-  expect(dialog().text()).toContain('downloads 10.6 MB from GitHub')
+  expect(dialog().text()).toContain('10.6 MB from GitHub')
   await press('install-update')
   await change({ phase: 'downloading', receivedBytes: 5_300_000 })
   expect(dialog().get('progress').attributes('value')).toBe('50')
   expect(dialog().text()).toContain('5.3 of 10.6 MB downloaded')
   await press('cancel-update')
   await change({ phase: 'installing' })
-  expect(dialog().get('.step').find('button').exists()).toBe(false)
+  expect(dialog().find('.step .primary').exists()).toBe(false)
   await change({ phase: 'installed', activeSessions: 2 })
   expect(dialog().text()).toContain('Restarting ends 2 open sessions.')
   await press('restart-pegasus')
@@ -146,10 +156,15 @@ test('asks again when a restart would end more sessions', async () => {
 })
 
 test('without pkexec it shows the command in place of the button', async () => {
-  const { dialog, press } = await mountSection({ ...offered, manualCommand: 'curl x && y' })
+  const { dialog, press, clipboard } = await mountSection({
+    ...offered,
+    manualCommand: 'curl x && y',
+  })
   await press('open-update')
   expect(dialog().get('code').text()).toBe('curl x && y')
   expect(dialog().find('[name=install-update]').exists()).toBe(false)
+  await press('copy-update-command')
+  expect(clipboard.text).toBe('curl x && y')
 })
 
 test('the toast goes from the offer to the restart', async () => {
@@ -199,4 +214,9 @@ test('the toast leads to the command where Pegasus cannot install, and gives way
 // higher, and a scroll bar showed along the whole window in 0.7.0.
 test('what a screen reader hears of an update takes no room under the window', () => {
   expect(cornerSource).toMatch(/\.said \{\s*position: fixed;\s*top: 0;/)
+})
+
+// In the body, it was drawn over the logo of the opening after an update.
+test('the toast waits for the window to open', () => {
+  expect(cornerSource).toMatch(/\[data-opening\] \.corner-toast \{\s*display: none;/)
 })

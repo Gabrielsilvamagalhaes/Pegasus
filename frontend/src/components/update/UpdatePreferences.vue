@@ -11,7 +11,8 @@ const props = defineProps<{ service: UpdateService }>()
 
 const { t } = useI18n()
 const textOf = useFailureText()
-const { state, failure, check, setAutomatic } = useUpdateStore().updateOf(props.service)
+const updates = useUpdateStore()
+const { state, failure, check, setAutomatic } = updates.updateOf(props.service)
 
 const versionText = computed(() => {
   const version = state.value?.current
@@ -40,6 +41,9 @@ const failureText = computed(() => {
         <div>{{ versionText }}</div>
         <div v-if="statusText" class="status" role="status">{{ statusText }}</div>
       </template>
+      <button v-if="state.news.length" type="button" name="read-news" @click="updates.isReading = true">
+        {{ t('update.toast.news') }}
+      </button>
       <button v-if="state.updatable" type="button" name="check-update" :disabled="isBusy" @click="check()">
         {{ t('update.step.check') }}
       </button>

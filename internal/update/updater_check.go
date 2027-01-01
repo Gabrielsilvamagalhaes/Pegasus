@@ -113,14 +113,33 @@ func (u *Updater) check() error {
 	if err != nil && u.running.Err() == nil {
 		slog.Warn("update_check_failed", "error", err.Error())
 	}
+	news := u.newsUpTo(ctx, latest)
 	u.change(func(status *Status) bool {
-		u.settleCheck(status, latest, err)
+		u.settleCheck(status, latest, news, err)
 		return true
 	})
 	return err
 }
 
-func (u *Updater) settleCheck(status *Status, latest Release, err error) {
+// newsUpTo returns what an update to latest brings. Without it the update is offered all
+// the same.
+func (u *Updater) newsUpTo(ctx context.Context, latest Release) []VersionNews {
+	if latest.Version.Compare(u.build.version) <= 0 {
+		return nil
+	}
+	news, err := u.parts.Releases.News(ctx)
+	if err != nil {
+		if u.running.Err() == nil {
+			slog.Warn("update_news_unread", "error", err.Error())
+		}
+		return nil
+	}
+	return newestFirst(news, func(version Version) bool {
+		return version.Compare(u.build.version) > 0 && version.Compare(latest.Version) <= 0
+	})
+}
+
+func (u *Updater) settleCheck(status *Status, latest Release, news []VersionNews, err error) {
 	status.Phase = PhaseIdle
 	isAsked := u.isAsked
 	u.isAsked = false
@@ -130,8 +149,8 @@ func (u *Updater) settleCheck(status *Status, latest Release, err error) {
 		}
 		return
 	}
-	status.HasChecked, status.Failure, status.Available = true, nil, nil
+	status.HasChecked, status.Failure, status.Available, status.News = true, nil, nil, nil
 	if latest.Version.Compare(u.build.version) > 0 {
-		status.Available = &latest
+		status.Available, status.News = &latest, news
 	}
 }

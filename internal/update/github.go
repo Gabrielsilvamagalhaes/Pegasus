@@ -15,7 +15,10 @@ const (
 	apiHost       = "api.github.com"
 	downloadHost  = "github.com"
 	contentDomain = ".githubusercontent.com"
-	latestURL     = "https://" + apiHost + "/repos/" + repository + "/releases/latest"
+	releasesURL   = "https://" + apiHost + "/repos/" + repository + "/releases"
+	latestURL     = releasesURL + "/latest"
+	// newsURL asks for the same number of releases whatever version runs.
+	newsURL = releasesURL + "?per_page=30"
 	// userAgent is the same for everybody: GitHub refuses a request without one.
 	userAgent = "Pegasus"
 	// maxAnswerSize leaves room for release notes, which GitHub limits to 125,000
@@ -84,25 +87,45 @@ func redirectsWithin(isAllowed func(host string) bool) func(*http.Request, []*ht
 //
 //	release, err := github.Latest(ctx)
 func (g *GitHub) Latest(ctx context.Context) (Release, error) {
-	answer, err := get(ctx, g.api, latestURL, "application/vnd.github+json")
+	body, err := g.ask(ctx, latestURL)
 	if err != nil {
 		return Release{}, err
 	}
+	return readRelease(body)
+}
+
+// News returns what the last final releases brought the users, without those that say
+// nothing about it.
+//
+//	news, err := github.News(ctx)
+func (g *GitHub) News(ctx context.Context) ([]VersionNews, error) {
+	body, err := g.ask(ctx, newsURL)
+	if err != nil {
+		return nil, err
+	}
+	return readNews(body)
+}
+
+func (g *GitHub) ask(ctx context.Context, address string) ([]byte, error) {
+	answer, err := get(ctx, g.api, address, "application/vnd.github+json")
+	if err != nil {
+		return nil, err
+	}
 	defer func() { _ = answer.Body.Close() }()
 	if answer.StatusCode == http.StatusNotFound {
-		return Release{}, ErrNoRelease
+		return nil, ErrNoRelease
 	}
 	if answer.StatusCode != http.StatusOK {
-		return Release{}, unexpectedStatus(answer)
+		return nil, unexpectedStatus(answer)
 	}
 	body, err := io.ReadAll(io.LimitReader(answer.Body, maxAnswerSize+1))
 	if err != nil {
-		return Release{}, fmt.Errorf("read the answer of GitHub: %w", err)
+		return nil, fmt.Errorf("read the answer of GitHub: %w", err)
 	}
 	if len(body) > maxAnswerSize {
-		return Release{}, fmt.Errorf("%w: an answer over %d bytes", ErrInvalidRelease, maxAnswerSize)
+		return nil, fmt.Errorf("%w: an answer over %d bytes", ErrInvalidRelease, maxAnswerSize)
 	}
-	return readRelease(body)
+	return body, nil
 }
 
 // Open starts the download of the package. The caller closes it.
