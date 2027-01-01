@@ -120,12 +120,28 @@ func TestReadImages(t *testing.T) {
 }
 
 func TestReadVolumes(t *testing.T) {
-	volumes, err := docker.ReadVolumes(context.Background(), serverThatSays(
-		`["old","local","/v/old"]`+"\n"+`["shop_up","local","/v/up"]`, webRow+"\n"+jobRow))
+	volumes, err := docker.ReadVolumes(context.Background(), &FakeDockerServer{Answers: []said{
+		{`["old","local","/v/old",""]` + "\n" + `["shop_up","local","/v/up","shop"]` + "\n" + `["nfs","acme","","" ]`, 0},
+		{webRow + "\n" + jobRow, 0},
+		// One volume went between the commands, and the others are still printed.
+		{`["old","2026-11-08T10:00:00Z"]` + "\n" + `["shop_up","2026-03-12T09:30:00+02:00"]` + "\nError response from daemon: no such volume", 1},
+		{`["old","1.229GB"]` + "\n\n" + `["shop_up","0B"]` + "\n" + `["nfs","N/A"]`, 0},
+	}})
 	expect(t, volumes, err, []docker.Volume{
-		{Name: "old", Driver: "local", Folder: "/v/old", UsedBy: []string{}},
-		{Name: "shop_up", Driver: "local", Folder: "/v/up", UsedBy: []string{"job", "web"}},
+		{Name: "old", Driver: "local", Folder: "/v/old", Created: "2026-11-08T10:00:00Z", Size: 1229000000, UsedBy: []string{}},
+		{
+			Name: "shop_up", Driver: "local", Folder: "/v/up", Project: "shop", Created: "2026-03-12T09:30:00+02:00",
+			UsedBy: []string{"job", "web"},
+		},
+		{Name: "nfs", Driver: "acme", Size: -1, UsedBy: []string{}},
 	})
+}
+
+func TestReadVolumesWhenTheSizesTakeTooLong(t *testing.T) {
+	volumes, err := docker.ReadVolumes(context.Background(), &FakeDockerServer{Answers: []said{
+		{`["old","local","/v/old",""]`, 0}, {"", 0}, {"", 1}, {"", 124},
+	}})
+	expect(t, volumes, err, []docker.Volume{{Name: "old", Driver: "local", Folder: "/v/old", Size: -1, UsedBy: []string{}}})
 }
 
 func TestReadNetworks(t *testing.T) {

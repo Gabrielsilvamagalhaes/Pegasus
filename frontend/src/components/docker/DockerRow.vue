@@ -8,6 +8,10 @@ defineProps<{
   detail?: string
   /** A word after the name. */
   tag?: string
+  /** What the line shows under the pointer, when not itself. */
+  hint?: string
+  /** The line is words, and not something of the server. */
+  prose?: boolean
   /** The fact is something that went wrong. */
   bad?: boolean
 }>()
@@ -21,7 +25,7 @@ defineSlots<{ default?(): unknown }>()
         <strong :title="name">{{ name }}</strong>
         <span v-if="tag" class="tag">{{ tag }}</span>
       </span>
-      <span class="line" :title="line">{{ line }}</span>
+      <span class="line" :class="{ prose }" :title="hint || line">{{ line }}</span>
     </div>
     <div class="facts">
       <span class="fact" :class="{ bad }">{{ fact }}</span>
@@ -67,6 +71,10 @@ strong,
 .line {
   color: var(--text-muted);
   font: 400 12px / 1.4 var(--font-terminal);
+}
+
+.prose {
+  font-family: var(--font-ui);
 }
 
 .facts {

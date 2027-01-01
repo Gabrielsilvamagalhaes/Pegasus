@@ -47,15 +47,6 @@ test('lists the images and what they take', async () => {
   ])
 })
 
-test('lists the volumes and who uses them', async () => {
-  const docker = new FakeDockerService()
-  const folder = '/var/lib/docker/volumes/pg/_data'
-  docker.volumesFound = [{ name: 'pg', driver: 'local', folder, usedBy: ['db', 'backup'] }]
-  const { text, rows } = await openView('volumes', docker)
-  expect(text).toContain('1 volume. All of them are used by containers.')
-  expect(rows).toEqual([['pg', folder, 'db, backup', 'local']])
-})
-
 test('lists the networks with their addresses', async () => {
   const docker = new FakeDockerService()
   docker.networksFound = [

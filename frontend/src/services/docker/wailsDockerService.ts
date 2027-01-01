@@ -3,6 +3,7 @@ import type {
   DockerNetwork,
   DockerOverview,
   DockerSwarm,
+  DockerUsage,
   DockerVolume,
   ImageName,
 } from '../../types/docker/docker'
@@ -14,6 +15,7 @@ import type { DockerService } from './dockerService'
 export interface DockerBindings {
   DockerOverview(id: string): PromiseLike<Bound<DockerOverview>>
   DockerImages(id: string): PromiseLike<Bound<DockerImages>>
+  DockerUsage(id: string): PromiseLike<Bound<DockerUsage>>
   DockerVolumes(id: string): PromiseLike<Bound<DockerVolume[]>>
   DockerNetworks(id: string): PromiseLike<Bound<DockerNetwork[]>>
   DockerSwarm(id: string): PromiseLike<Bound<DockerSwarm>>
@@ -21,6 +23,7 @@ export interface DockerBindings {
   UseDockerUser(id: string, user: string): PromiseLike<void>
   ChangeContainers(id: string, action: string, containers: string[]): PromiseLike<void>
   RemoveDockerImages(id: string, images: ImageName[]): PromiseLike<void>
+  RemoveDockerVolumes(id: string, names: string[]): PromiseLike<void>
   OpenContainerShell(
     id: string,
     container: string,
@@ -56,6 +59,7 @@ export function createWailsDockerService(bindings: DockerBindings): DockerServic
   return {
     overview: async (id) => read<DockerOverview>(bindings.DockerOverview(id)),
     images: async (id) => read<DockerImages>(bindings.DockerImages(id)),
+    usage: async (id) => read<DockerUsage>(bindings.DockerUsage(id)),
     volumes: async (id) => read<DockerVolume[]>(bindings.DockerVolumes(id)),
     networks: async (id) => read<DockerNetwork[]>(bindings.DockerNetworks(id)),
     swarm: async (id) => read<DockerSwarm>(bindings.DockerSwarm(id)),
@@ -68,6 +72,7 @@ export function createWailsDockerService(bindings: DockerBindings): DockerServic
         id,
         images.map(({ id, repository, tag }) => ({ id, repository, tag })),
       ),
+    removeVolumes: async (id, names) => bindings.RemoveDockerVolumes(id, [...names]),
     open: async (id, program, container, size) =>
       program === 'shell'
         ? bindings.OpenContainerShell(id, container.id, container.name, size)

@@ -3,7 +3,9 @@ import {
   dockerError,
   FakeDockerService,
 } from '../../../services/docker/__tests__/FakeDockerService'
-import { useImageRemoval } from '../useImageRemoval'
+import type { DockerImage } from '../../../types/docker/docker'
+import { imageKey } from '../imageNames'
+import { useDockerRemoval } from '../useDockerRemoval'
 
 const redis = { id: 'sha256:a', repository: 'redis', tag: '7', size: '41MB', usedBy: 0 }
 
@@ -12,7 +14,8 @@ function removalOf(docker: FakeDockerService) {
   const refresh = async () => {
     reads.push('read')
   }
-  return { reads, ...useImageRemoval(docker, { sessionId: () => 's', refresh }) }
+  const run = (images: readonly DockerImage[]) => docker.removeImages('s', images)
+  return { reads, ...useDockerRemoval<DockerImage>({ keyOf: imageKey, run, refresh }) }
 }
 
 test('an image that is going is not removed twice', async () => {

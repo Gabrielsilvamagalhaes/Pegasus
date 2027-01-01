@@ -88,8 +88,25 @@
     "copyImage": "Copy the image name",
     "remove": "Remove container…"
   },
+  "usage": {
+    "about": "CPU is a share of the only core. Updates every {seconds} seconds. | CPU is a share of the {count} cores. Updates every {seconds} seconds.",
+    "reading": "Reading CPU and memory…",
+    "failed": "CPU and memory could not be read.",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "ofLimit": "{used} of {limit}",
+    "notCounted": "Not counted here",
+    "project": "{cpu} CPU, {memory} memory",
+    "projectCpu": "{cpu} CPU",
+    "cpuDetail": "{percent} of the server, {used} of {count} core | {percent} of the server, {used} of {count} cores",
+    "limitDetail": "{used} of the {limit} it may use ({percent})",
+    "serverDetail": "{used} of the {total} of the server, no limit of its own ({percent})",
+    "notCountedDetail": "This server does not count the memory of each container."
+  },
   "facts": {
     "state": "State",
+    "cpu": "CPU",
+    "memory": "Memory",
     "image": "Image",
     "ports": "Ports",
     "networks": "Network",
@@ -140,7 +157,33 @@
   },
   "volumes": {
     "count": "{count} volume. | {count} volumes.",
-    "empty": "There are no volumes on this server."
+    "countAndSize": "{count} volume, {size}. | {count} volumes, {size}.",
+    "unused": "All of them are used by containers. | {count} not used. | {count} not used.",
+    "unusedAndSize": "All of them are used by containers. | {count} not used, {size}. | {count} not used, {size}.",
+    "empty": "There are no volumes on this server.",
+    "unnamed": "No name, {id}",
+    "project": "Project {name}",
+    "deleteUnused": "Delete unused…",
+    "delete": "Delete {name}",
+    "deleting": "Deleting…",
+    "inUse": "Used by {names}. Remove the container first. | Used by {names}. Remove the containers first.",
+    "keep": "Keep it",
+    "keepAll": "Keep all",
+    "ask": {
+      "sized": "Delete {name} and the {size} of files in it? They are lost for good.",
+      "unsized": "Delete {name} and the files in it? They are lost for good.",
+      "blank": "Delete {name}? It has no files in it."
+    },
+    "confirm": "Delete volume",
+    "pick": {
+      "title": "Which volumes should be deleted?",
+      "text": "Their files are lost for good. One with a name may hold the data of a project that is only down for now, so none of those is ticked.",
+      "none": "Delete volumes",
+      "confirm": "Delete {count} volume | Delete {count} volumes",
+      "confirmSize": "Delete {count} volume, {size} | Delete {count} volumes, {size}"
+    },
+    "failed": "{name} was not deleted.",
+    "failedSome": "Not all of the volumes were deleted."
   },
   "networks": {
     "count": "{count} network, {builtIn} of them made by Docker. | {count} networks, {builtIn} of them made by Docker.",
@@ -217,6 +260,7 @@
     "unreadable": "Docker answered with something Pegasus cannot read.",
     "invalid_id": "Pegasus did not find this container. Refresh the panel.",
     "invalid_image": "Pegasus cannot name this image to Docker. Refresh the panel.",
+    "invalid_volume": "Pegasus cannot name this volume to Docker. Refresh the panel.",
     "image_changed": "This tag is on another image now. Look at the list again.",
     "session_ended": "The session with the server ended.",
     "unknown": "The server did not run the command: {detail}",

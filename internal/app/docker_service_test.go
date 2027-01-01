@@ -73,10 +73,11 @@ func dockerReads(service *DockerService, id session.ID) []error {
 	ctx := context.Background()
 	_, overview := service.DockerOverview(ctx, id)
 	_, images := service.DockerImages(ctx, id)
+	_, usage := service.DockerUsage(ctx, id)
 	_, volumes := service.DockerVolumes(ctx, id)
 	_, networks := service.DockerNetworks(ctx, id)
 	_, swarm := service.DockerSwarm(ctx, id)
-	return []error{overview, images, volumes, networks, swarm}
+	return []error{overview, images, usage, volumes, networks, swarm}
 }
 
 func TestDockerServiceReadsAndChanges(t *testing.T) {
@@ -106,6 +107,19 @@ func TestDockerServiceRemovesImages(t *testing.T) {
 	}
 	expectDockerCode(t, service.RemoveDockerImages(t.Context(), "s", nil), "docker.invalid_image")
 	expectDockerCode(t, service.RemoveDockerImages(t.Context(), "gone", nil), codeDockerSessionEnded)
+}
+
+func TestDockerServiceRemovesVolumes(t *testing.T) {
+	host := &FakeDockerHost{Output: "pegasus-exit:0\n"}
+	service := NewDockerService(host, host, host)
+	if err := service.RemoveDockerVolumes(t.Context(), "s", []string{"old"}); err != nil {
+		t.Errorf("RemoveDockerVolumes() error = %v", err)
+	}
+	if len(host.Commands) != 1 || !strings.Contains(host.Commands[0], "docker volume rm old") {
+		t.Errorf("ran %q, want docker volume rm old", host.Commands)
+	}
+	expectDockerCode(t, service.RemoveDockerVolumes(t.Context(), "s", nil), "docker.invalid_volume")
+	expectDockerCode(t, service.RemoveDockerVolumes(t.Context(), "gone", nil), codeDockerSessionEnded)
 }
 
 func TestDockerServiceCodesEveryFailure(t *testing.T) {

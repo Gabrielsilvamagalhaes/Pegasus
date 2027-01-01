@@ -7,6 +7,7 @@ import type {
   DockerNetwork,
   DockerOverview,
   DockerSwarm,
+  DockerUsage,
   DockerVolume,
   ImageName,
 } from '../../types/docker/docker'
@@ -19,6 +20,8 @@ import type { TerminalSessionId, TerminalSize } from '../../types/terminal/termi
 export interface DockerService {
   overview(id: TerminalSessionId): Promise<DockerOverview>
   images(id: TerminalSessionId): Promise<DockerImages>
+  /** Measures the containers that run, which takes Docker about 2 seconds. */
+  usage(id: TerminalSessionId): Promise<DockerUsage>
   volumes(id: TerminalSessionId): Promise<DockerVolume[]>
   networks(id: TerminalSessionId): Promise<DockerNetwork[]>
   swarm(id: TerminalSessionId): Promise<DockerSwarm>
@@ -41,6 +44,11 @@ export interface DockerService {
    * the first reason.
    */
   removeImages(id: TerminalSessionId, images: readonly ImageName[]): Promise<void>
+  /**
+   * Settles once Docker removed the volumes and the files in them. It forces nothing: one that a
+   * container has stays. The others go, and it then rejects with the first reason.
+   */
+  removeVolumes(id: TerminalSessionId, names: readonly string[]): Promise<void>
   /** Opens a shell or the logs of a container as a session, which no agent can use at first. */
   open(
     id: TerminalSessionId,

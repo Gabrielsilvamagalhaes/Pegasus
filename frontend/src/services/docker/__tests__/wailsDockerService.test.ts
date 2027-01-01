@@ -12,8 +12,22 @@ class FakeDockerBindings implements DockerBindings {
     containers: null,
   })
   DockerImages: DockerBindings['DockerImages'] = async () => ({ images: null, size: '1GB' })
+  DockerUsage: DockerBindings['DockerUsage'] = async () => ({
+    cores: 4,
+    memory: 8,
+    countsMemory: true,
+    containers: null,
+  })
   DockerVolumes: DockerBindings['DockerVolumes'] = async () => [
-    { name: 'v', driver: 'local', folder: '/v', usedBy: null },
+    {
+      name: 'v',
+      driver: 'local',
+      folder: '/v',
+      project: '',
+      created: '',
+      size: -1,
+      usedBy: null,
+    },
   ]
   DockerNetworks: DockerBindings['DockerNetworks'] = async () => null
   DockerSwarm: DockerBindings['DockerSwarm'] = async () => ({
@@ -39,6 +53,10 @@ class FakeDockerBindings implements DockerBindings {
     this.calls.push(['remove', ...call])
   }
 
+  async RemoveDockerVolumes(...call: [string, string[]]): Promise<void> {
+    this.calls.push(['delete', ...call])
+  }
+
   async OpenContainerShell(...call: [string, string, string, TerminalSize]): Promise<string> {
     this.calls.push(['shell', ...call])
     return 'a'
@@ -59,6 +77,7 @@ test('a list that Go leaves out is empty', async () => {
     containers: [],
   })
   expect(await service.images('s')).toEqual({ images: [], size: '1GB' })
+  expect((await service.usage('s')).containers).toEqual([])
   expect(await service.volumes('s')).toMatchObject([{ name: 'v', usedBy: [] }])
   expect(await service.networks('s')).toEqual([])
   expect(await service.swarm('s')).toEqual({
@@ -89,6 +108,12 @@ test('removes images by their names alone', async () => {
   const image = { ...name, size: '41MB', usedBy: 0 }
   await createWailsDockerService(bindings).removeImages('s', [image])
   expect(bindings.calls).toEqual([['remove', 's', [name]]])
+})
+
+test('removes volumes by name', async () => {
+  const bindings = new FakeDockerBindings()
+  await createWailsDockerService(bindings).removeVolumes('s', ['old', 'older'])
+  expect(bindings.calls).toEqual([['delete', 's', ['old', 'older']]])
 })
 
 test('finds another user and keeps the choice', async () => {

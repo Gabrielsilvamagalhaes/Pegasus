@@ -93,6 +93,7 @@ const detail = computed(() => {
     <ContainerList
       v-show="view === 'containers'"
       :containers="found.containers"
+      :watched="view === 'containers' && !failure"
       :tab="tab"
       :service="service"
       :terminal="terminal"
