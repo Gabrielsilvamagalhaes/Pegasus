@@ -310,7 +310,9 @@ func (a *AgentSessions) Find(ctx context.Context, owner OwnerID, id ID) (AgentSe
 		return AgentSession{}, err
 	}
 	found := AgentSession{ID: entry.SessionID, HostID: entry.HostID, HostName: entry.Label, Shared: entry.Opener == OpenerUser}
-	found.Control, found.HandBacks = a.controlOf(id)
+	if found.Control, found.HandBacks, err = a.controlOf(id); err != nil {
+		return AgentSession{}, unknownToClient(id)
+	}
 	return found, nil
 }
 

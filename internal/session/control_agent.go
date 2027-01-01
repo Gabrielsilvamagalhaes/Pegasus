@@ -85,19 +85,19 @@ func (a *AgentSessions) announceControl(changed ControlState) {
 	}
 }
 
-// controlOf returns the user for a session that ended meanwhile: nobody types in it
-// for the agent.
-func (a *AgentSessions) controlOf(id ID) (controller Controller, handBacks int) {
+// controlOf fails for a session that ended meanwhile. To say that the user controls it
+// would tell the agent that they took it.
+func (a *AgentSessions) controlOf(id ID) (controller Controller, handBacks int, err error) {
 	live, err := a.registry.sessions.find(id)
 	if err != nil {
-		return ControllerUser, 0
+		return "", 0, err
 	}
 	// First: a hand-back after this makes a call outdated, and never too new.
 	handBacks = live.control.handBacksSoFar()
 	if live.control.current().Controller != ControllerAgent {
-		return ControllerUser, handBacks
+		return ControllerUser, handBacks, nil
 	}
-	return ControllerAgent, handBacks
+	return ControllerAgent, handBacks, nil
 }
 
 // leaveToUser gives the user the terminals that no client owns anymore.

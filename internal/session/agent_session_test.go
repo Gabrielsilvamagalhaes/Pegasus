@@ -15,13 +15,17 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh/sshtest"
 )
 
-// FakeAgentAccess answers with Allowed, or fails with Err.
+// FakeAgentAccess answers with Allowed, or fails with Err, after Meanwhile if there is one.
 type FakeAgentAccess struct {
-	Allowed bool
-	Err     error
+	Allowed   bool
+	Err       error
+	Meanwhile func()
 }
 
 func (f *FakeAgentAccess) AgentAllowed(context.Context, host.ID) (bool, error) {
+	if f.Meanwhile != nil {
+		f.Meanwhile()
+	}
 	return f.Allowed, f.Err
 }
 
@@ -236,6 +240,19 @@ func TestAShellThatExitedIsGoneBeforeItsTabShowsIt(t *testing.T) {
 	}
 	if _, err := f.Find(t.Context(), "one", id); !errors.Is(err, session.ErrUnknownSession) || len(f.list(t, "one")) != 0 {
 		t.Errorf("Find() error = %v and %d listed, want ErrUnknownSession and none", err, len(f.list(t, "one")))
+	}
+}
+
+func TestASessionThatEndsWhileItIsLookedUpWasNotTakenByTheUser(t *testing.T) {
+	f := newAgentFixture(t, sessiontest.NewFakeObserver())
+	id := f.open(t, "one")
+	f.access.Meanwhile = func() {
+		for !errors.Is(f.registry.Sessions().Close(id), session.ErrUnknownSession) {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if found, err := f.Find(t.Context(), "one", id); !errors.Is(err, session.ErrUnknownSession) {
+		t.Errorf("Find() = %+v, %v, want ErrUnknownSession", found, err)
 	}
 }
 
