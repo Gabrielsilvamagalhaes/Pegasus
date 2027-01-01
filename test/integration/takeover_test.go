@@ -83,9 +83,12 @@ func TestTakeoverInTheMiddleOfACommand(t *testing.T) {
 			}
 		}
 		desk.expectNotHandedBack(t, session.BlockCommandRunning)
+		// zsh does not always start a new line after Ctrl+C, and its prompt then clears the
+		// one with "private words". So does what is typed before the prompt.
+		desk.press(t, "\r")
+		desk.expect(t, "private words\r\n")
 		before := len(desk.observer.Marks())
 		desk.press(t, "\x03")
-		// What is typed before zsh draws its prompt is drawn over "private words".
 		desk.marksUpToPrompt(t, before)
 		desk.enter(t, "echo mine $((6*7))")
 		desk.expect(t, "mine 42")
