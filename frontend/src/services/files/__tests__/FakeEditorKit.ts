@@ -59,6 +59,8 @@ export class FakeEditorKit implements EditorKit {
   shown: EditorBuffer | null = null
   label = ''
   fontsFollowed = 0
+  /** The line the cursor was sent to. */
+  line = 0
   focused = 0
   difference: TextDifference | null = null
   phrases: EditorPhrases = {}
@@ -85,6 +87,9 @@ export class FakeEditorKit implements EditorKit {
       },
       focus: () => {
         this.focused++
+      },
+      goToLine: (line) => {
+        this.line = line
       },
       followFont: () => {
         this.fontsFollowed++

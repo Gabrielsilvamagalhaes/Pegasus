@@ -1180,7 +1180,7 @@ they come back after a crash too: there is no moment of closing to rely on.
 
 The sidebar shows the files of the server of the tab in front, and an editor over the terminal opens
 them. `internal/files` works on the live SSH connection of the session, over one SFTP channel of its own
-(`internal/sftpchannel`). It opens no login, asks for no credential and uses no sudo. Only the user
+(`internal/sftpchannel`). It opens no login, asks for no credential and uses sudo only where the user chose that: see below. Only the user
 reaches it: there is no tool for it, and no agent sees which files are open. A text goes to no log, no
 audit and no database.
 
@@ -1216,6 +1216,20 @@ audit and no database.
 - The open files belong to the tab and not to the session, so a text that is not saved survives a lost
   connection. Closing the file, the tab or the window, and the restart of an update, ask or refuse while there
   is one, and a tab that the agent closes stays. They are kept in memory alone: a crash loses them.
+- `files.Root` opens, saves and creates as root, and `sftpchannel.Sessions.OpenAsRoot` gets it there: it starts
+  the `sftp-server` of the host with sudo in an SSH channel of its own. There is no terminal in it that
+  could be read, and nothing goes through the shell of the user's tab. A changed `PATH` of the account can
+  still put another program called sudo in its place, as it can for a user who types the password.
+  Each call has its own sudo with `-k`, which neither uses a ticket nor leaves one for the agent.
+- The first call has nothing typed: it uses the saved password of the host, or `sudo -n` without one. Only
+  when sudo wants another does the editor ask. A password is sent once per click, so a typing mistake does not lock the account.
+  The text goes only after the started program wrote a random mark, so no password can land in a file.
+- A file of root is written into, not replaced, so owner, mode, access list and SELinux label stay. The
+  exception is sudoers: its text goes through `visudo -c` first and then replaces the file in one step,
+  because a broken one or half of one leaves the server without sudo.
+- A file that sudo read is not read again by itself. A new file in a folder that is closed to the user is
+  only a text in the editor until its first save. Renaming, deleting and uploading have no way through sudo,
+  so that a wrong click deletes nothing of the system.
 - CodeMirror 6 is behind `EditorKit` and loads with the first file, and the colours of a language with the
   first text in it.
 

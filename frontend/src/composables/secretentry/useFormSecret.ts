@@ -1,19 +1,20 @@
 import { onBeforeUnmount, onMounted, type Ref } from 'vue'
 import type { SecretEntry } from '../../stores/credentials/useSecretEntryStore'
-import { useSecretDeparture } from './useSecretDeparture'
+import { type SecretDeparture, useSecretDeparture } from './useSecretDeparture'
 
 /**
  * Protects an optional secret field inside a larger form the user opened, such
  * as the password in the host form. `section` is any element around the field.
  * Submitting the form is the user's decision, until they type in it again. So is Escape
- * in a dialog around it, which tells of it with `cancel` before it closes.
+ * in a dialog around it, which tells of it with `cancel` before it closes. What is returned tells of any other decision, such as a
+ * button that gives the question up.
  *
  * @example useFormSecret(section, () => ({ id: 'saved-password', name: host.name }))
  */
 export function useFormSecret(
   section: Readonly<Ref<HTMLElement | null>>,
   entry: () => SecretEntry,
-): void {
+): SecretDeparture {
   const { decide, undecide } = useSecretDeparture(section, entry)
   function onDialogCancel({ target }: Event): void {
     if (target instanceof Node && target.contains(section.value)) decide(Promise.resolve(true))
@@ -32,4 +33,5 @@ export function useFormSecret(
     for (const name of ['submit', 'input']) window.removeEventListener(name, onFormEvent, true)
     window.removeEventListener('cancel', onDialogCancel, true)
   })
+  return { decide, undecide }
 }

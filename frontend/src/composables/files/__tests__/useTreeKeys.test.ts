@@ -4,12 +4,13 @@ import { useTreeKeys } from '../useTreeKeys'
 
 function row(path: string, level: number, isUnfolded?: boolean): EntryRow {
   const kind = isUnfolded === undefined ? 'file' : 'folder'
-  const entry = { name: path, kind, isLink: false, size: 0 } as const
+  const entry = { name: path, kind, isLink: false, isClosed: false, size: 0 } as const
   const place = { key: path, path, level, position: 1, count: 1 }
   return { ...place, kind: 'entry', entry, isUnfolded: isUnfolded ?? false }
 }
 
-const folder = { entries: [], isCut: true, unlisted: 0, isReading: false, failure: null }
+const read = { isReading: false, failure: null, isRoots: false }
+const folder = { entries: [], isCut: true, unlisted: 0, ...read }
 const rows: TreeRow[] = [
   row('/open', 1, true),
   row('/open/a', 2),

@@ -59,12 +59,13 @@ func TestAProgramHasASessionOfItsOwnOnTheSameHost(t *testing.T) {
 
 func TestClosingAProgramLeavesTheLoginShell(t *testing.T) {
 	desk := newProgramDesk(t)
-	streams := make(chan *FakeStream, 1)
-	desk.connection.Subsystem = func(context.Context, string) (io.ReadWriteCloser, error) {
+	streams := make(chan *FakeStream, 2)
+	open := func(context.Context, string) (io.ReadWriteCloser, error) {
 		stream := &FakeStream{closed: make(chan struct{})}
 		streams <- stream
 		return stream, nil
 	}
+	desk.connection.Subsystem, desk.connection.Stream = open, open
 	id := desk.open(t)
 	tunnel, err := desk.registry.Tunnel(id)
 	if err != nil {
@@ -73,13 +74,18 @@ func TestClosingAProgramLeavesTheLoginShell(t *testing.T) {
 	if _, err := tunnel.OpenSubsystem(context.Background(), "sftp"); err != nil {
 		t.Fatalf("OpenSubsystem() error = %v", err)
 	}
+	if _, err := tunnel.OpenCommand(context.Background(), "sudo"); err != nil {
+		t.Fatalf("OpenCommand() error = %v", err)
+	}
 	if err := desk.registry.Sessions().Close(id); err != nil {
 		t.Fatalf("Close() error = %v", err)
 	}
-	select {
-	case <-(<-streams).closed:
-	case <-time.After(5 * time.Second):
-		t.Error("what was opened for the program is still open")
+	for range 2 {
+		select {
+		case <-(<-streams).closed:
+		case <-time.After(5 * time.Second):
+			t.Error("what was opened for the program is still open")
+		}
 	}
 	if listed := desk.registry.List(); len(listed) != 1 || listed[0].SessionID != desk.shell {
 		t.Errorf("List() = %+v, want the login shell alone", listed)

@@ -7,6 +7,7 @@ import { useFolderTreeStore } from '../../stores/files/useFolderTreeStore'
 import type { FolderListing } from '../../types/files/files'
 import type { FolderTree, TreeFolder } from '../../types/files/folderTree'
 import type { SessionTab } from '../../types/tabs/tab'
+import { wantsPassword } from './sudoCalls'
 
 /** The files of the server of one tab, and what reads them. None of it rejects. */
 export interface FolderTreeReader {
@@ -15,6 +16,8 @@ export interface FolderTreeReader {
   openRoot(path: string): Promise<CallFailure | null>
   /** Shows what is in a folder and reads it. */
   unfold(path: string): Promise<void>
+  /** Shows what is in a folder that is closed to the user. Rejects when sudo does not. */
+  unfoldAsRoot(path: string, password: string): Promise<void>
   fold(path: string): void
   toggle(path: string): Promise<void>
   /** Reads a folder again if it is on screen. */
@@ -33,15 +36,22 @@ const unread: TreeFolder = {
   unlisted: 0,
   isReading: true,
   failure: null,
+  isRoots: false,
 }
 
-function readFolder({ entries, isCut, unlisted }: FolderListing): TreeFolder {
+function readFolder({ entries, isCut, unlisted }: FolderListing, isRoots = false): TreeFolder {
   // Raw: a proxy for each of thousands of entries would be slow, and none changes.
   const ordered = markRaw(inReadingOrder(entries))
-  return { entries: ordered, isCut, unlisted, isReading: false, failure: null }
+  return { entries: ordered, isCut, unlisted, isReading: false, failure: null, isRoots }
 }
 
 type ReadFolder = (path: string) => Promise<void>
+
+/** Without a password sudo may not read a folder again, and then what it showed stays. */
+function unreadAgain(known: TreeFolder, failure: CallFailure): TreeFolder {
+  if (known.isRoots && wantsPassword(failure)) return { ...known, isReading: false }
+  return { ...unread, isReading: false, failure }
+}
 
 /** Reads a folder into the tree. Only the last of two readings of a folder counts. */
 function folderReader(service: FilesService, tree: () => FolderTree): ReadFolder {
@@ -49,13 +59,16 @@ function folderReader(service: FilesService, tree: () => FolderTree): ReadFolder
     const { folders, sessionId } = tree()
     const reading: TreeFolder = { ...(folders.get(path) ?? unread), isReading: true, failure: null }
     folders.set(path, reading)
+    const list = reading.isRoots
+      ? () => service.listFolderAsRoot(sessionId, path, '')
+      : () => service.listFolder(sessionId, path)
     const settle = (folder: TreeFolder) => {
       if (toRaw(folders.get(path)) === reading) folders.set(path, folder)
     }
     try {
-      settle(readFolder(await service.listFolder(sessionId, path)))
+      settle(readFolder(await list(), reading.isRoots))
     } catch (error) {
-      settle({ ...unread, isReading: false, failure: readCallFailure(error) })
+      settle(unreadAgain(reading, readCallFailure(error)))
     }
   }
 }
@@ -135,6 +148,11 @@ export function useFolderTree(service: FilesService, tab: () => SessionTab): Fol
     tree,
     openRoot,
     unfold,
+    unfoldAsRoot: async (path, password) => {
+      const { folders, sessionId, unfolded } = tree.value
+      folders.set(path, readFolder(await service.listFolderAsRoot(sessionId, path, password), true))
+      unfolded.add(path)
+    },
     fold,
     toggle: async (path) => (tree.value.unfolded.has(path) ? fold(path) : unfold(path)),
     refreshFolder: async (path) => (isShown(path) ? read(path) : undefined),

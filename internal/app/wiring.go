@@ -137,6 +137,8 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 func composeDesktopTellers(deps *dependencies, database *sqlitedb.Database, wails *application.App) {
 	focus := followWindowFocus(wails)
 	composeAgentBridge(deps, database, wails.Event.Emit, focus)
+	// Here, as the bridge builds the saved sudo passwords.
+	deps.files.withRoot(composeRootAccess(*deps))
 	deps.closeGuard.followAgents(deps.chats)
 	deps.serverAlerts = composeServerAlerts(deps, database, wails.Event.Emit, focus)
 }

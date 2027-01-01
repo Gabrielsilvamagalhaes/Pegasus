@@ -42,6 +42,9 @@ type Browser struct {
 	life context.Context
 	end  context.CancelFunc
 
+	// manner is how files are written.
+	manner manner
+
 	mutex sync.Mutex
 	lanes map[session.ID]*lane
 }
@@ -59,6 +62,8 @@ type lane struct {
 	// turn is held by whoever looks at client or opens it.
 	turn   chan struct{}
 	client *sftpchannel.Client
+
+	accounts knownAccounts
 }
 
 func (b *Browser) laneOf(id session.ID) *lane {

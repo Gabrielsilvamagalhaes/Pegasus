@@ -63,6 +63,7 @@ test('sorts folders first and numbers by their value', () => {
     name,
     kind,
     isLink: false,
+    isClosed: false,
     size: 0,
   })
   const names = ['a10', 'B', 'a2', 'A2', '.env', 'socket'].map((name) => entry(name))

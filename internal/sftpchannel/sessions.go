@@ -35,7 +35,7 @@ func (s Sessions) Open(ctx context.Context, id session.ID) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	stream, err := openStream(ctx, tunnel)
+	stream, err := openStream(ctx, func() (io.ReadWriteCloser, error) { return tunnel.OpenSubsystem(ctx, "sftp") })
 	if err != nil {
 		return nil, fmt.Errorf("open SFTP in session %q: %w", id, err)
 	}
@@ -58,7 +58,7 @@ func (s Sessions) explain(ctx context.Context, id session.ID, failure error) err
 	return fmt.Errorf("%w: session %q: %w", ErrNoSFTP, id, failure)
 }
 
-// opening is how the start of a subsystem went.
+// opening is how the start of a subsystem or a command went.
 type opening struct {
 	stream io.ReadWriteCloser
 	err    error
@@ -66,10 +66,10 @@ type opening struct {
 
 // openStream leaves a goroutine behind when the server does not answer at all. That one
 // ends with the connection.
-func openStream(ctx context.Context, tunnel session.Tunnel) (io.ReadWriteCloser, error) {
+func openStream(ctx context.Context, open func() (io.ReadWriteCloser, error)) (io.ReadWriteCloser, error) {
 	opened := make(chan opening)
 	go func() {
-		stream, err := tunnel.OpenSubsystem(ctx, "sftp")
+		stream, err := open()
 		select {
 		case opened <- opening{stream, err}:
 		case <-ctx.Done():

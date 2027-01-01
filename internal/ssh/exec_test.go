@@ -3,6 +3,7 @@ package ssh_test
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
@@ -25,6 +26,17 @@ func TestExecReturnsTheOutputOfTheCommand(t *testing.T) {
 	output, err := connect(t, newServer(t)).Exec(t.Context(), `echo "$SHELL"`)
 	if err != nil || output != `ran echo "$SHELL"` {
 		t.Errorf("Exec() = %q, %v, want what the server printed", output, err)
+	}
+}
+
+func TestACommandThatIsTalkedToStreamsItsOutput(t *testing.T) {
+	stream, err := connect(t, newServer(t)).OpenCommand(t.Context(), "id -u")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	if output, err := io.ReadAll(stream); err != nil || string(output) != "ran id -u" {
+		t.Errorf("the output = %q, %v; want what the server printed", output, err)
 	}
 }
 

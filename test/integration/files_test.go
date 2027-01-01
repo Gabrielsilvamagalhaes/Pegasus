@@ -33,12 +33,17 @@ type filesDesk struct {
 
 func openFilesDesk(t *testing.T) *filesDesk {
 	t.Helper()
+	return openFilesDeskAs(t, PasswordUser)
+}
+
+func openFilesDeskAs(t *testing.T, user string) *filesDesk {
+	t.Helper()
 	server := Start(t.Context(), t)
 	dialer := ssh.NewDialer(&net.Dialer{Timeout: ssh.ConnectTimeout}, ssh.AcceptAnyHostKey{})
 	registry := session.NewRegistry(dialer, sessiontest.NewFakeObserver())
 	t.Cleanup(registry.Sessions().CloseAll)
 	id, err := registry.Open(t.Context(), session.Origin{Opener: session.OpenerUser}, session.OpenRequest{
-		Target:      server.Target(PasswordUser),
+		Target:      server.Target(user),
 		Credentials: session.TypedPassword{Password: TestPassword},
 		Size:        ssh.WindowSize{Columns: 80, Rows: 24},
 	})
@@ -53,7 +58,7 @@ func openFilesDesk(t *testing.T) *filesDesk {
 		}
 	})
 	t.Cleanup(desk.copies.Close)
-	desk.shell(t, "mkdir "+siteFolder+" && chown pwuser: "+siteFolder)
+	desk.shell(t, "mkdir "+siteFolder+" && chown "+user+": "+siteFolder)
 	return desk
 }
 
@@ -127,7 +132,7 @@ func TestAFileOfRootIsOnlyWrittenWhereItAllowsThat(t *testing.T) {
 	closed, shared := desk.open(t, siteFolder+"/closed"), desk.open(t, siteFolder+"/shared")
 	_, err := desk.browser.Save(t.Context(), desk.id, closed.Path, "new", closed.Version)
 	var failure *files.Failure
-	if !errors.As(err, &failure) || !errors.Is(err, files.ErrNotWritable) || failure.FailureParams()["owner"] != "0" {
+	if !errors.As(err, &failure) || !errors.Is(err, files.ErrNotWritable) || failure.FailureParams()["owner"] != "root" {
 		t.Errorf("Save() error = %v, want ErrNotWritable and the owner", err)
 	}
 	// The owner cannot be given to a new file without root, so this one is written in place.

@@ -70,6 +70,7 @@ type FilesService struct {
 	dialogs fileDialogs
 	prompt  promptTyper
 	offers  uploadOffers
+	root    rootAccess
 }
 
 // NewFilesService returns the service. It closes browser and copies with the

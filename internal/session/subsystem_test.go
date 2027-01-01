@@ -12,3 +12,10 @@ func TestATunnelAsksItsConnectionForTheSubsystem(t *testing.T) {
 		t.Error("OpenSubsystem() succeeded, want the error of the connection")
 	}
 }
+
+func TestATunnelAsksItsConnectionForTheCommand(t *testing.T) {
+	tunnel := Tunnel{connection: &sshtest.FakeConnection{}}
+	if _, err := tunnel.OpenCommand(t.Context(), "true"); err == nil {
+		t.Error("OpenCommand() succeeded, want the error of the connection")
+	}
+}

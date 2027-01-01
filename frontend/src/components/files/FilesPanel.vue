@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useEditorKit } from '../../composables/files/useEditorKit'
 import { useEntryActions } from '../../composables/files/useEntryActions'
 import { useEntryDeletion } from '../../composables/files/useEntryDeletion'
@@ -7,11 +7,15 @@ import { useEntryNaming } from '../../composables/files/useEntryNaming'
 import { useFilesPanelStart } from '../../composables/files/useFilesPanelStart'
 import { useFileTexts } from '../../composables/files/useFileTexts'
 import { useFolderTree } from '../../composables/files/useFolderTree'
+import { useFolderUnlock } from '../../composables/files/useFolderUnlock'
 import { useSavedSizes } from '../../composables/files/useSavedSizes'
+import { useSudoAnswer } from '../../composables/files/useSudoAnswer'
 import type { LoadEditorKit } from '../../services/files/editorKit'
-import { folderOf, isWithin } from '../../services/files/filePath'
+import { folderOf, isWithin, nameOf } from '../../services/files/filePath'
 import type { FilesService } from '../../services/files/filesService'
+import { shownText } from '../../services/files/shownText'
 import { injectRequired } from '../../services/injectRequired'
+import { sudoServiceKey } from '../../services/sudo/sudoService'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import type { EntryRow } from '../../types/files/folderTree'
 import type { SessionTab } from '../../types/tabs/tab'
@@ -25,6 +29,7 @@ import FilesUnavailable from './FilesUnavailable.vue'
 import FileTree from './FileTree.vue'
 import FolderMenu from './FolderMenu.vue'
 import PathParts from './PathParts.vue'
+import SudoQuestionCard from './SudoQuestionCard.vue'
 import UploadQuestion from './UploadQuestion.vue'
 
 const props = defineProps<{
@@ -45,6 +50,12 @@ const naming = useEntryNaming({ service, texts, reader, tab })
 const deletion = useEntryDeletion({ service, reader, tab })
 const { failure, terminalFolder, start } = useFilesPanelStart(reader, tab)
 onMounted(start)
+const { unlock, openAsRoot } = useFolderUnlock(reader, actions.explain)
+const { answer, canKeep, keyringFailure } = useSudoAnswer(
+  inject(sudoServiceKey, null),
+  () => props.tab.hostId,
+)
+watch(keyringFailure, (reason) => reason && actions.explain(reason))
 useSavedSizes(reader, tab)
 
 const host = computed(() => props.tab.label || props.tab.address)
@@ -101,6 +112,7 @@ function askRename({ path }: EntryRow): void {
       <FileTree
         :tree="tree"
         :host="host"
+        :user="tab().user"
         :terminal-folder="terminalFolder"
         :naming="naming"
         @select="(path) => (tree.current = path)"
@@ -108,8 +120,18 @@ function askRename({ path }: EntryRow): void {
         @toggle="reader.toggle"
         @rename="askRename"
         @remove="deletion.ask"
+        @unlock="openAsRoot"
         @menu="(row, x, y) => (menu = { row, x, y })"
         @folder-menu="(folder, x, y) => (folderMenu = { folder, x, y })"
+      />
+      <SudoQuestionCard
+        v-if="unlock.question"
+        :holder="unlock"
+        :name="shownText(nameOf(unlock.path))"
+        :user="tab().user"
+        :can-keep="canKeep()"
+        @answer="(typed) => answer(unlock, typed)"
+        @cancel="unlock.question = null"
       />
     </template>
     <FilesNoticeLine v-if="notice" :notice="notice" @dismiss="notice = null" />

@@ -12,6 +12,8 @@ import { editorKitKey } from '../../../services/files/editorKit'
 import { filesServiceKey } from '../../../services/files/filesService'
 import { fileIconSetKey } from '../../../services/files/icons/fileIconSet'
 import { fileIconStorageKey } from '../../../services/files/icons/fileIconStorage'
+import { FakeSudoService } from '../../../services/sudo/__tests__/FakeSudoService'
+import { sudoServiceKey } from '../../../services/sudo/sudoService'
 import { liveSession } from '../../../services/terminal/__tests__/liveSessionFixture'
 import { FakeEditorShareStorage } from '../../../services/window/__tests__/FakeEditorShareStorage'
 import { editorShareStorageKey } from '../../../services/window/editorShareStorage'
@@ -29,9 +31,12 @@ export async function mountFiles(contents: Record<string, string>) {
   const fakes = terminalFakes()
   const service = new FakeFilesService(contents)
   const kit = new FakeEditorKit()
+  const sudo = new FakeSudoService()
   const shares = new FakeEditorShareStorage()
   const tabs = useTabStore()
-  tabs.activate(tabs.adopt(fakes.terminal, liveSession('a', { label: 'web-1' })))
+  tabs.activate(
+    tabs.adopt(fakes.terminal, liveSession('a', { label: 'web-1', hostId: 'h1', user: 'deploy' })),
+  )
   useSidebarStore().view = 'files'
   const window = defineComponent(() => () => [
     h(FilesSection),
@@ -41,6 +46,7 @@ export async function mountFiles(contents: Record<string, string>) {
   const provide = {
     ...fakes.provide,
     [filesServiceKey as symbol]: service,
+    [sudoServiceKey as symbol]: sudo,
     [editorKitKey as symbol]: kit.load,
     [fileIconSetKey as symbol]: new FakeFileIconSet().load,
     [fileIconStorageKey as symbol]: new FakeFileIconStorage(),
@@ -63,5 +69,5 @@ export async function mountFiles(contents: Record<string, string>) {
     await row(name).trigger('click')
     await flushPromises()
   }
-  return { ...fakes, service, kit, shares, tabs, wrapper, click, rows, row, openRow }
+  return { ...fakes, service, kit, sudo, shares, tabs, wrapper, click, rows, row, openRow }
 }

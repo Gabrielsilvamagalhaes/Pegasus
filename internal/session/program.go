@@ -55,6 +55,15 @@ func (p programConnection) DialTCP(ctx context.Context, remote ssh.Endpoint) (ne
 
 func (p programConnection) OpenSubsystem(ctx context.Context, name string) (io.ReadWriteCloser, error) {
 	stream, err := p.Connection.OpenSubsystem(ctx, name)
+	return p.endingWithProgram(stream, err)
+}
+
+func (p programConnection) OpenCommand(ctx context.Context, command string) (io.ReadWriteCloser, error) {
+	stream, err := p.Connection.OpenCommand(ctx, command)
+	return p.endingWithProgram(stream, err)
+}
+
+func (p programConnection) endingWithProgram(stream io.ReadWriteCloser, err error) (io.ReadWriteCloser, error) {
 	if err == nil {
 		context.AfterFunc(p.ctx, func() { _ = stream.Close() })
 	}

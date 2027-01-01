@@ -11,6 +11,7 @@ import type {
 import { childPath } from './filePath'
 
 function notesOf(folder: TreeFolder): FolderNote[] {
+  if (folder.failure?.code === 'files.no_permission') return ['closed', 'unlock']
   if (folder.failure) return ['failed']
   if (folder.isReading && !folder.entries.length) return ['reading']
   const notes: FolderNote[] = []

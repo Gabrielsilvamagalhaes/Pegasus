@@ -41,6 +41,9 @@ type Entry struct {
 	Kind   Kind   `json:"kind"`
 	IsLink bool   `json:"isLink"`
 	Size   int64  `json:"size"`
+	// IsClosed is set for a file or a folder that the user of the session may not read.
+	// It is a hint: the server has the last word.
+	IsClosed bool `json:"isClosed"`
 }
 
 // Listing is the content of a folder, folders first.
@@ -66,7 +69,7 @@ func (b *Browser) List(ctx context.Context, id session.ID, target string) (Listi
 		if err != nil {
 			return err
 		}
-		listing, err = list(ctx, server, folder)
+		listing, err = list(ctx, server, folder, b.readingRights(id, server))
 		return err
 	})
 	return listing, err
@@ -83,15 +86,15 @@ func folderAt(server *sftpchannel.Client, target string) (string, error) {
 	return target, checkPath(target)
 }
 
-func list(ctx context.Context, server *sftpchannel.Client, folder string) (Listing, error) {
+func list(ctx context.Context, server *sftpchannel.Client, folder string, isClosed closedCheck) (Listing, error) {
 	found, err := server.ReadDirUpTo(ctx, folder, maxListBytes)
 	isCut := errors.Is(err, sftpchannel.ErrTooLong)
 	if err != nil && !isCut {
 		return Listing{}, notAFolder(server, folder, err)
 	}
-	entries := entriesOf(found)
+	entries := entriesOf(found, isClosed)
 	listing := Listing{Path: folder, Unlisted: len(found) - len(entries), IsCut: isCut || len(entries) > MaxEntries}
-	resolveLinks(ctx, server, folder, entries)
+	resolveLinks(ctx, server, folder, entries, isClosed)
 	slices.SortFunc(entries, compareEntries)
 	listing.Entries = entries[:min(len(entries), MaxEntries)]
 	return listing, nil
@@ -106,7 +109,7 @@ func notAFolder(server *sftpchannel.Client, folder string, failure error) error 
 }
 
 // entriesOf leaves out what cannot be a name, and names that come twice.
-func entriesOf(found []fs.FileInfo) []Entry {
+func entriesOf(found []fs.FileInfo, isClosed closedCheck) []Entry {
 	entries, seen := make([]Entry, 0, len(found)), make(map[string]struct{}, len(found))
 	for _, info := range found {
 		name := info.Name()
@@ -116,7 +119,7 @@ func entriesOf(found []fs.FileInfo) []Entry {
 		seen[name] = struct{}{}
 		entries = append(entries, Entry{
 			Name: name, Kind: kindOf(info), Size: max(info.Size(), 0),
-			IsLink: info.Mode()&fs.ModeSymlink != 0,
+			IsLink: info.Mode()&fs.ModeSymlink != 0, IsClosed: isClosed(info),
 		})
 	}
 	return entries
@@ -135,7 +138,9 @@ func kindOf(info fs.FileInfo) Kind {
 
 // resolveLinks finds out what the links lead to. One that leads nowhere, or is not
 // looked at in time, stays KindOther.
-func resolveLinks(ctx context.Context, server *sftpchannel.Client, folder string, entries []Entry) {
+func resolveLinks(
+	ctx context.Context, server *sftpchannel.Client, folder string, entries []Entry, isClosed closedCheck,
+) {
 	links := []*Entry{}
 	for index := range entries {
 		if entries[index].IsLink {
@@ -144,7 +149,7 @@ func resolveLinks(ctx context.Context, server *sftpchannel.Client, folder string
 	}
 	_ = forEach(ctx, links, func(link *Entry) error {
 		if info, err := server.Stat(path.Join(folder, link.Name)); err == nil {
-			link.Kind, link.Size = kindOf(info), max(info.Size(), 0)
+			link.Kind, link.Size, link.IsClosed = kindOf(info), max(info.Size(), 0), isClosed(info)
 		}
 		return nil
 	})

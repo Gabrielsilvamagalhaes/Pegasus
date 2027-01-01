@@ -10,6 +10,8 @@ export interface FileEntry {
   kind: FileKind
   isLink: boolean
   size: number
+  /** The user of the session may not read it, as far as its permissions tell. */
+  isClosed: boolean
 }
 
 /** The content of a folder. */
@@ -33,6 +35,8 @@ export interface OpenedText {
   path: string
   text: string
   version: FileVersion
+  /** The owner of a file that the user of the session surely cannot write, or empty. */
+  lockedBy: string
 }
 
 /** How far an upload or a download is. The last three states are final. */

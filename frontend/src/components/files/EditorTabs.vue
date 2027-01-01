@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { savesAsRoot } from '../../composables/files/rootTexts'
 import { nameOf } from '../../services/files/filePath'
 import { shownText } from '../../services/files/shownText'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
@@ -9,14 +10,17 @@ import WindowIcon from '../icons/WindowIcon.vue'
 import FileKindIcon from './FileKindIcon.vue'
 
 /** A tab for each open file, and the button that saves the one in front. */
-defineProps<{ files: readonly OpenFile[]; shown: OpenFile | null }>()
+const props = defineProps<{ files: readonly OpenFile[]; shown: OpenFile | null }>()
 const emit = defineEmits<{ show: [file: OpenFile]; close: [file: OpenFile]; save: [] }>()
 
 const { t } = useI18n()
 const shortcuts = useShortcutStore()
+const isSudo = computed(() => props.shown !== null && savesAsRoot(props.shown))
+const saveText = computed(() => t(isSudo.value ? 'files.sudo.button' : 'files.editor.save'))
 const saveTitle = computed(() => {
   const keys = shortcuts.bindings.saveFile[0]
-  return keys ? t('files.editor.saveKeys', { keys }) : t('files.editor.save')
+  const action = saveText.value
+  return keys ? t('files.editor.withKeys', { action, keys }) : action
 })
 const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
 </script>
@@ -72,7 +76,8 @@ const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
       :title="saveTitle"
       @click="emit('save')"
     >
-      {{ t('files.editor.save') }}
+      <WindowIcon v-if="isSudo" name="shield" :size="15" />
+      {{ saveText }}
     </button>
   </div>
 </template>
@@ -152,6 +157,7 @@ const titleOf = (file: OpenFile) => shownText(nameOf(file.path))
 }
 
 .primary {
+  flex: none;
   padding: 0 12px;
   font-size: 13px;
 }

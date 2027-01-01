@@ -27,6 +27,26 @@ export interface FilesService {
   /** Rejects with `files.exists` when something has the path. */
   saveNewFile(id: TerminalSessionId, path: string, text: string): Promise<FileVersion>
   /**
+   * The same four by sudo. `password` is what the user typed, and empty to try the saved
+   * one or none. They reject with `files.sudo_password_needed` when the user has to type
+   * it, and with `files.sudo_refused` when it was wrong. Pass it on and never keep it.
+   */
+  listFolderAsRoot(id: TerminalSessionId, path: string, password: string): Promise<FolderListing>
+  openFileAsRoot(id: TerminalSessionId, path: string, password: string): Promise<OpenedText>
+  saveFileAsRoot(
+    id: TerminalSessionId,
+    path: string,
+    text: string,
+    expected: FileVersion,
+    password: string,
+  ): Promise<FileVersion>
+  saveNewFileAsRoot(
+    id: TerminalSessionId,
+    path: string,
+    text: string,
+    password: string,
+  ): Promise<FileVersion>
+  /**
    * The three that name an entry resolve to its path. A new one may have folders in its
    * name, as "conf.d/a.conf" does, and those that are missing are created.
    */

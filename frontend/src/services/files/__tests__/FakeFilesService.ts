@@ -33,9 +33,11 @@ export function fileCopy(changes: Partial<FileCopy> = {}): FileCopy {
   }
 }
 
-type FakeNode = Omit<FileEntry, 'name'> & { text: string }
+/** `lockedBy` names the other user that alone may write it. */
+type FakeNode = Omit<FileEntry, 'name'> & { text: string; lockedBy: string }
 
-const folderNode: FakeNode = { kind: 'folder', isLink: false, size: 0, text: '' }
+const ofUser = { isLink: false, isClosed: false, lockedBy: '' }
+const folderNode: FakeNode = { ...ofUser, kind: 'folder', size: 0, text: '' }
 
 /**
  * A server in memory. A path ending in / is a folder. `failures` rejects the call of that
@@ -46,6 +48,8 @@ export class FakeFilesService implements FilesService {
   listings: Record<string, Partial<FolderListing>> = {}
   /** What the next choice of files to upload is. */
   offer: UploadOffer = { id: '', names: [], taken: [] }
+  /** What sudo asks for, empty when it asks for nothing. */
+  sudoPassword = ''
   calls: string[] = []
   private nodes = new Map<string, FakeNode>([['/', folderNode]])
   private listeners = new Set<(copy: FileCopy) => void>()
@@ -63,7 +67,7 @@ export class FakeFilesService implements FilesService {
     const isFolder = path.endsWith('/')
     const real = isFolder ? path.slice(0, -1) : path
     if (real && !this.nodes.has(folderOf(real))) this.put(`${folderOf(real)}/`)
-    const file: FakeNode = { kind: 'file', isLink: false, size: text.length, text }
+    const file: FakeNode = { ...ofUser, kind: 'file', size: text.length, text }
     this.nodes.set(real || '/', { ...(isFolder ? folderNode : file), ...changes })
   }
 
@@ -77,7 +81,17 @@ export class FakeFilesService implements FilesService {
 
   async listFolder(id: string, path: string): Promise<FolderListing> {
     this.note('listFolder', id, path)
-    const folder = path || this.home
+    if (path) this.readable(path)
+    return this.listingOf(path || this.home)
+  }
+
+  async listFolderAsRoot(id: string, path: string, password: string): Promise<FolderListing> {
+    this.note('listFolderAsRoot', id, path)
+    this.passSudo(password)
+    return this.listingOf(path)
+  }
+
+  private listingOf(folder: string): FolderListing {
     if (this.find(folder).kind !== 'folder') throw filesError('not_a_folder', { path: folder })
     const paths = [...this.nodes.keys()].filter((known) => known !== '/')
     const entries = paths
@@ -88,14 +102,57 @@ export class FakeFilesService implements FilesService {
 
   async openFile(id: string, path: string): Promise<OpenedText> {
     this.note('openFile', id, path)
-    return { path, text: this.find(path).text, version: this.versionOf(path) }
+    this.readable(path)
+    return this.openedAt(path)
+  }
+
+  async openFileAsRoot(id: string, path: string, password: string): Promise<OpenedText> {
+    this.note('openFileAsRoot', id, path)
+    this.passSudo(password)
+    return this.openedAt(path)
+  }
+
+  private openedAt(path: string): OpenedText {
+    const { text, lockedBy } = this.find(path)
+    return { path, text, lockedBy, version: this.versionOf(path) }
   }
 
   async saveFile(id: string, path: string, text: string, expected: string): Promise<string> {
     this.note('saveFile', id, path)
+    const owner = this.nodes.get(path)?.lockedBy
+    if (owner) throw filesError('not_writable', { path, owner })
+    return this.replace(path, text, expected)
+  }
+
+  async saveFileAsRoot(
+    id: string,
+    path: string,
+    text: string,
+    expected: string,
+    password: string,
+  ): Promise<string> {
+    this.note('saveFileAsRoot', id, path)
+    this.passSudo(password)
+    return this.replace(path, text, expected)
+  }
+
+  private replace(path: string, text: string, expected: string): string {
     const version = this.versionOf(path)
     if (version !== expected) throw filesError('changed', { path, version })
-    this.put(path, text)
+    const { lockedBy = 'root', isClosed = false } = this.nodes.get(path) ?? {}
+    this.put(path, text, { lockedBy, isClosed })
+    return this.versionOf(path)
+  }
+
+  async saveNewFileAsRoot(
+    id: string,
+    path: string,
+    text: string,
+    password: string,
+  ): Promise<string> {
+    this.note('saveNewFileAsRoot', id, path)
+    this.passSudo(password)
+    this.addNew(path, text, { lockedBy: 'root' })
     return this.versionOf(path)
   }
 
@@ -107,6 +164,7 @@ export class FakeFilesService implements FilesService {
 
   async createFile(id: string, folder: string, name: string): Promise<string> {
     this.note('createFile', id, folder, name)
+    this.writable(folder)
     return this.addNew(childPath(folder, name))
   }
 
@@ -164,6 +222,21 @@ export class FakeFilesService implements FilesService {
     if (failure) throw failure
   }
 
+  private readable(path: string): void {
+    const { isClosed, lockedBy: owner } = this.find(path)
+    if (isClosed) throw filesError('no_permission', { path, owner })
+  }
+
+  private writable(folder: string): void {
+    const { lockedBy: owner } = this.find(folder)
+    if (owner) throw filesError('no_permission', { path: folder, owner })
+  }
+
+  private passSudo(password: string): void {
+    if (password === this.sudoPassword) return
+    throw filesError(password ? 'sudo_refused' : 'sudo_password_needed')
+  }
+
   private find(path: string): FakeNode {
     const node = this.nodes.get(path)
     if (!node) throw filesError('not_found', { path })
@@ -174,11 +247,11 @@ export class FakeFilesService implements FilesService {
     return this.nodes.has(path) ? `version of ${this.find(path).text}` : noFile
   }
 
-  private addNew(path: string, text = ''): string {
+  private addNew(path: string, text = '', changes: Partial<FakeNode> = {}): string {
     const real = path.replace(/\/$/, '')
     if (this.nodes.has(real)) throw filesError('exists', { path: real })
     // put() also adds the folders on the way, as the server does.
-    this.put(path, text)
+    this.put(path, text, changes)
     return real
   }
 }

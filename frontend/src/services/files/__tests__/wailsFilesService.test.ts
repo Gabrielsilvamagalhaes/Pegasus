@@ -19,17 +19,23 @@ class FakeFilesBindings implements FilesBindings {
 
   ListFolder = (...args: string[]) => {
     const entries = [
-      { name: 'a', kind: 'folder', isLink: true, size: 0 },
-      { name: 'b', kind: 'pipe', isLink: false, size: 0 },
+      { name: 'a', kind: 'folder', isLink: true, size: 0, isClosed: false },
+      { name: 'b', kind: 'pipe', isLink: false, size: 0, isClosed: false },
     ]
     const isEmpty = args[1] === '/empty'
     const listing = { path: '/srv', entries: isEmpty ? null : entries, isCut: false, unlisted: 1 }
     return this.answer('ListFolder', args, listing)
   }
   OpenFile = (...args: string[]) =>
-    this.answer('OpenFile', args, { path: '/a', text: 'x', version: 'v1' })
+    this.answer('OpenFile', args, { path: '/a', text: 'x', version: 'v1', lockedBy: '' })
   SaveFile = (...args: string[]) => this.answer('SaveFile', args, 'v2')
   SaveNewFile = (...args: string[]) => this.answer('SaveNewFile', args, 'v3')
+  ListFolderAsRoot = (...args: string[]) =>
+    this.answer('ListFolderAsRoot', args, { path: '/r', entries: null, isCut: false, unlisted: 0 })
+  OpenFileAsRoot = (...args: string[]) =>
+    this.answer('OpenFileAsRoot', args, { path: '/a', text: 'x', version: 'v4', lockedBy: 'root' })
+  SaveFileAsRoot = (...args: string[]) => this.answer('SaveFileAsRoot', args, 'v5')
+  SaveNewFileAsRoot = (...args: string[]) => this.answer('SaveNewFileAsRoot', args, 'v6')
   CreateFile = (...args: string[]) => this.answer('CreateFile', args, '/f')
   CreateFolder = (...args: string[]) => this.answer('CreateFolder', args, '/d')
   RenameEntry = (...args: string[]) => this.answer('RenameEntry', args, '/r')
@@ -125,4 +131,18 @@ test('reads the news about a copy until it is unsubscribed', () => {
   ])
   stop()
   expect(events.listener).toBeNull()
+})
+
+test('passes the calls by sudo on with the password last', async () => {
+  const { bindings, service } = createService()
+  expect((await service.listFolderAsRoot('s', '/r', 'pw')).entries).toEqual([])
+  expect((await service.openFileAsRoot('s', '/a', 'pw')).lockedBy).toBe('root')
+  expect(await service.saveFileAsRoot('s', '/a', 'text', 'v4', 'pw')).toBe('v5')
+  expect(await service.saveNewFileAsRoot('s', '/b', 'text', '')).toBe('v6')
+  expect(bindings.calls).toEqual([
+    'ListFolderAsRoot s /r pw',
+    'OpenFileAsRoot s /a pw',
+    'SaveFileAsRoot s /a text v4 pw',
+    'SaveNewFileAsRoot s /b text ',
+  ])
 })
