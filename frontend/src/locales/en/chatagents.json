@@ -20,7 +20,8 @@
     "done": "Done",
     "stopped": "You stopped it",
     "failed": "Ended with an error",
-    "paused": "Paused"
+    "paused": "Paused",
+    "cut_off": "Cut off when Pegasus closed"
   },
   "look": {
     "title": "Look of the agents bar",
@@ -58,6 +59,20 @@
     "text": "The agents sent each other 20 messages since you last wrote. They wait, so that they do not use up your plan.",
     "goOn": "Let them go on"
   },
+  "rest": {
+    "one": "The agent was cut off when Pegasus closed.",
+    "several": "{names} was cut off when Pegasus closed. | {names} were cut off when Pegasus closed.",
+    "letters": "Pegasus closed before the agents were done.",
+    "note": "Nothing runs until you say so.",
+    "goOnOne": "Go on",
+    "goOn": "Let it go on | Let them go on",
+    "dismiss": "Not now"
+  },
+  "quitting": {
+    "one": "The agent is still working. Quitting cuts it off.",
+    "several": "{names} is still working. Quitting cuts it off. | {names} are still working. Quitting cuts them off."
+  },
+  "comesBack": "The chat comes back the next time you open Pegasus.",
   "closing": {
     "title": "Close {name}?",
     "text": "It is still working. What it does now ends. Its chat stays in Earlier chats.",
@@ -67,6 +82,10 @@
   "tab": "{name} works in this tab",
   "setting": {
     "title": "Chat",
+    "reopening": {
+      "label": "Reopen the chat from last time",
+      "note": "When Pegasus opens, the chat is where you left it, with all its agents. Nothing runs until you say so."
+    },
     "label": "Several agents in the chat",
     "note": "Open up to four agents that share work and write to each other. Each one uses your Claude plan.",
     "off": "Turning this off closes every agent but the one in front. Their chats stay in Earlier chats.",

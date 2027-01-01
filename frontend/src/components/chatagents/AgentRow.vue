@@ -32,7 +32,7 @@ const whole = computed(() => {
       <span v-else class="lines">
         <span class="first">
           <strong>{{ view.name }}</strong>
-          <span class="note" :class="{ asking: view.state === 'asking' }">{{ view.stateText }}</span>
+          <span class="note" :class="{ asking: view.state === 'asking' || view.state === 'cut_off' }">{{ view.stateText }}</span>
         </span>
         <span class="second">
           <span class="note">{{ view.job }}</span>

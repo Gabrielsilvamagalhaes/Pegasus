@@ -46,6 +46,8 @@ type talk struct {
 	isRefused bool
 	// isStale is set when the next message needs a process that is started anew.
 	isStale bool
+	// isCutOff is set when Pegasus closed in the middle of the last turn.
+	isCutOff bool
 	// place is where the last message sent the agent.
 	place Place
 	// engine is what the process was started with.
@@ -119,6 +121,7 @@ func (c *Conversations) snapshotOf(t *talk) Snapshot {
 	snapshot := Snapshot{
 		Revision: c.revision, Agent: c.agent, ID: t.summary.ID, Title: t.summary.Title,
 		Turn: t.transcript.turn, Failure: t.transcript.failure, Context: t.transcript.contextUse(),
+		IsCutOff: t.isCutOff,
 	}
 	if snapshot.Turn != TurnIdle {
 		snapshot.SessionID = t.place.SessionID
@@ -151,7 +154,7 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 // openingOf is what a message of the user begins its turn with.
 func (c *Conversations) openingOf(ctx context.Context, message Message) (opening, error) {
 	skill := c.chosenSkill(ctx, message.Text)
-	line, err := messageLine(message, skill)
+	line, err := messageLine(message, skill, c.cutOffNotice())
 	asked := questionItem(message, skill)
 	return opening{written: []Item{asked}, place: &message.Place, line: line}, err
 }
@@ -268,6 +271,7 @@ func (t *talk) open(first opening) {
 	if first.place != nil {
 		t.place = *first.place
 	}
+	t.isCutOff = false
 	t.transcript.begin(first.written)
 }
 

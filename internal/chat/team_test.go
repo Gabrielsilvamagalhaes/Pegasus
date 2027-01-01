@@ -24,12 +24,28 @@ type teamFixture struct {
 
 func newTeam(t *testing.T) *teamFixture {
 	t.Helper()
+	return newTeamOn(t, newDisk(t))
+}
+
+// disk is what outlives Pegasus and its agents.
+type disk struct {
+	store    *chattest.FakeStore
+	programs *chattest.FakePrograms
+	folder   string
+}
+
+func newDisk(t *testing.T) disk {
+	t.Helper()
+	return disk{store: &chattest.FakeStore{}, programs: chattest.NewPrograms(t), folder: t.TempDir()}
+}
+
+func newTeamOn(t *testing.T, left disk) *teamFixture {
+	t.Helper()
 	f := &teamFixture{
-		doors: chattest.NewDoors(), programs: chattest.NewPrograms(t), store: &chattest.FakeStore{}, news: make(chan struct{}, 1),
+		doors: chattest.NewDoors(), programs: left.programs, store: left.store, news: make(chan struct{}, 1),
 	}
-	folder := t.TempDir()
 	f.Team = chat.NewTeam(func() *chat.Conversations {
-		chats := chat.NewConversations(f.programs, f.store, folder)
+		chats := chat.NewConversations(f.programs, f.store, left.folder)
 		chats.WithPatience(time.Second, time.Second, time.Second)
 		return chats
 	}, f.doors)

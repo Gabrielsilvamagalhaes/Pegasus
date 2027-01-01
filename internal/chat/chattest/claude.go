@@ -109,7 +109,8 @@ func (f *FakePrograms) Programs() (claudecode.Programs, error) { return f.found,
 func (f *FakePrograms) Started(t *testing.T) [][]string {
 	t.Helper()
 	written, err := os.ReadFile(f.record)
-	if err != nil {
+	// Empty while the first process is about to write its line.
+	if err != nil || len(written) == 0 {
 		return nil
 	}
 	var started [][]string

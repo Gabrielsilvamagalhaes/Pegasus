@@ -984,7 +984,19 @@ the process is started exactly as before, without the tools and the prompt below
   front and reads the chat of another when the user goes there. The messages between agents are kept
   with the chat, as lines of the kinds `to_agent` and `from_agent`.
 
-What is left: which agents were open is not kept when Pegasus quits. Their chats are in Earlier chats.
+- The agents that are open come back when Pegasus starts, also after a crash: `Team.noteAgents` has every
+  change saved in `chat_open_agents` (`chat.Reopening`), with their chats, numbers, engines, who waits for
+  whom and the messages that did not arrive. `SetReopensChat` turns it off.
+- Coming back starts nothing. An agent that was in the middle of a turn is `cut_off`, and it rests, as does
+  one with messages left, until `Team.LetGoOn` or a message of the user to it. Its next turn begins with a
+  notice to look at how far it got before it repeats anything. The others can write to it meanwhile, and
+  those messages are held.
+- The tab chosen for an agent, and whether the chat is on screen, are kept by the frontend
+  (`agentPlacesStorage`), as the tabs are. When that tab
+  does not come back the agent has none until the user chooses, rather than the one in front.
+
+What is left: the terminals agents opened, requests that waited for an approval, and what was typed and not
+sent do not come back.
 Two agents that open a session on the same host at once: the second is refused and has to try again.
 
 ### Dictation

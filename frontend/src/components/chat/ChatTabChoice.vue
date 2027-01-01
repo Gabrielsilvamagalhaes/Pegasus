@@ -15,7 +15,9 @@ const choice = defineModel<ChatPlaceChoice>({ required: true })
 
 const { t } = useI18n()
 const chosenId = computed(() => (typeof choice.value === 'object' ? choice.value.tabId : ''))
-const name = computed(() => props.current?.name ?? t('chat.place.none'))
+const name = computed(
+  () => props.current?.name ?? t(choice.value === 'gone' ? 'chat.place.gone' : 'chat.place.none'),
+)
 
 function onPlacePick(picked: ChatPlaceChoice, close: () => void): void {
   choice.value = picked

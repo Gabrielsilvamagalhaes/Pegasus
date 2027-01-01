@@ -62,7 +62,7 @@ export function useChatPlace(
 
   const tab = computed(() => {
     const chosen = choice.value
-    if (chosen === 'none') return null
+    if (chosen === 'none' || chosen === 'gone') return null
     const picked =
       chosen === 'front' ? null : store.tabs.find(({ tabId }) => tabId === chosen.tabId)
     return picked ?? store.activeTab

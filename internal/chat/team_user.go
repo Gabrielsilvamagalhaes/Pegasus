@@ -44,7 +44,7 @@ func (t *Team) GoOn() {
 	t.mu.Lock()
 	t.unattended, t.isPaused = 0, false
 	t.mu.Unlock()
-	t.onAgents()
+	t.noteAgents()
 	t.wake()
 }
 
@@ -77,7 +77,7 @@ func (t *Team) StopAll() {
 	for _, s := range all {
 		s.chats.Stop()
 	}
-	t.onAgents()
+	t.noteAgents()
 }
 
 // List returns the chats the user can go on with, the latest first.
@@ -168,10 +168,10 @@ func (s *seat) leaving(t *Team, replace func() Snapshot) Snapshot {
 // showing notes a chat that no change told of.
 func (t *Team) showing(s *seat, snapshot Snapshot) Snapshot {
 	t.mu.Lock()
-	s.shown, s.isStopped = snapshot, false
+	s.shown, s.isStopped, s.isResting = snapshot, false, false
 	s.shown.Items = nil
 	t.mu.Unlock()
-	t.onAgents()
+	t.noteAgents()
 	return snapshot
 }
 
@@ -188,7 +188,7 @@ func (t *Team) SetSeveral(isSeveral bool) {
 	}
 	t.inFront().chats.restartBeforeNext()
 	t.dismiss(others)
-	t.onAgents()
+	t.noteAgents()
 }
 
 // reseat leaves the agent in front alone and returns the others.
@@ -240,7 +240,7 @@ func (t *Team) bringToFront(s *seat) Snapshot {
 	t.mu.Lock()
 	t.front = s
 	t.mu.Unlock()
-	t.onAgents()
+	t.noteAgents()
 	return s.chats.Current()
 }
 
@@ -256,7 +256,7 @@ func (t *Team) CloseAgent(number AgentNumber) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	t.dismiss([]*seat{s})
-	t.onAgents()
+	t.noteAgents()
 	return t.Current(), nil
 }
 
@@ -293,18 +293,22 @@ func (s *seat) end() {
 }
 
 // Close ends the processes of all agents and waits for them. Nothing can be sent after
-// it.
+// it. What they did until now is kept for the next start.
 //
 //	defer team.Close()
 func (t *Team) Close() {
 	t.serial.Lock()
 	defer t.serial.Unlock()
+	open := t.saved()
 	t.StopAll()
 	t.quit()
 	t.carrier.Wait()
 	t.mu.Lock()
-	all := slices.Clone(t.seats)
+	all, keeper := slices.Clone(t.seats), t.keeper
 	t.mu.Unlock()
+	if keeper != nil {
+		keepNow(keeper, open)
+	}
 	for _, s := range all {
 		s.end()
 	}

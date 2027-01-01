@@ -1,5 +1,6 @@
 import { type ComputedRef, type Ref, ref, shallowRef } from 'vue'
 import type { ApprovalService } from '../../services/approval/approvalService'
+import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ChatAgentsService } from '../../services/chatagents/chatAgentsService'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import { useChatAgentsStore } from '../../stores/chatagents/useChatAgentsStore'
@@ -8,6 +9,7 @@ import { useWaitingApprovals } from '../approval/useWaitingApprovals'
 import type { Conversation } from '../chat/useConversation'
 import { type AgentTeam, type AgentView, useAgentViews } from './useAgentViews'
 import { type FrontEngine, useFrontEngine } from './useFrontEngine'
+import { type RestingAgents, useRestingAgents } from './useRestingAgents'
 
 /** The agents of the chat and what the user does with them. */
 export interface AgentTeamActions {
@@ -15,6 +17,10 @@ export interface AgentTeamActions {
   team: ComputedRef<AgentTeam | null>
   /** What the agent in front answers with. */
   engine: FrontEngine
+  /** What to say of agents that were cut off when Pegasus closed, or null. */
+  resting: ComputedRef<RestingAgents | null>
+  /** Why the agents could not go on, or null. */
+  goOnFailure: Readonly<Ref<CallFailure | null>>
   /** The agent the user is asked about before it is closed, or null. */
   closing: Readonly<Ref<AgentView | null>>
   open(): Promise<void>
@@ -26,6 +32,8 @@ export interface AgentTeamActions {
   confirmClose(): Promise<void>
   keep(): void
   letGoOn(): Promise<void>
+  /** Says no more of agents that were cut off. They wait on. */
+  dismissResting(): void
 }
 
 /** What an agent does that would be lost with it. */
@@ -47,6 +55,8 @@ export function useAgentTeam(
   const chats = useChatStore()
   const status = service ? useChatAgentsStore().statusOf(service) : shallowRef(null)
   const team = useAgentViews(status, useWaitingApprovals(approvals))
+  const agentsStore = useChatAgentsStore()
+  const goOnFailure = shallowRef<CallFailure | null>(null)
   const closing = shallowRef<AgentView | null>(null)
   const isChanging = ref(false)
 
@@ -67,6 +77,8 @@ export function useAgentTeam(
   return {
     team,
     engine: useFrontEngine(service, status),
+    resting: useRestingAgents(status),
+    goOnFailure,
     closing,
     open: () => once(async (agents) => void (await conversation.goTo(() => agents.open()))),
     reopen: (number) =>
@@ -87,9 +99,13 @@ export function useAgentTeam(
       closing.value = null
     },
     letGoOn: async () => {
+      goOnFailure.value = null
       await service?.letGoOn().catch((error: unknown) => {
-        console.info(JSON.stringify({ event: 'chat_agents_still_paused', reason: String(error) }))
+        goOnFailure.value = readCallFailure(error)
       })
+    },
+    dismissResting: () => {
+      agentsStore.isRestDismissed = true
     },
   }
 }

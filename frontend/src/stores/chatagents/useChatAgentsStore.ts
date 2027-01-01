@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { effectScope, type ShallowRef, shallowRef } from 'vue'
+import { effectScope, ref, type ShallowRef, shallowRef } from 'vue'
 import type { ChatAgentsService } from '../../services/chatagents/chatAgentsService'
 import type { ChatAgentsStatus } from '../../types/chatagents/chatAgent'
 
@@ -41,5 +41,7 @@ export const useChatAgentsStore = defineStore('chatAgents', () => {
     if (!shared) throw new Error('chat agents: stopped; expected a live window')
     return shared
   }
-  return { statusOf }
+  /** Whether the user does not want to hear now of agents that were cut off. */
+  const isRestDismissed = ref(false)
+  return { statusOf, isRestDismissed }
 })

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -49,6 +51,19 @@ func (f *FakeEmitter) emit(name string, data ...any) bool {
 	return false
 }
 
+// asksAbout is whether the question is about want, where no agent is an empty list.
+func asksAbout(asked any, want CloseRequested) bool {
+	if want.WorkingAgents == nil {
+		want.WorkingAgents = []chat.AgentNumber{}
+	}
+	return reflect.DeepEqual(asked, want)
+}
+
+// FakeChatAgentLister reports Agents as those of the chat.
+type FakeChatAgentLister struct{ Agents chat.Status }
+
+func (f *FakeChatAgentLister) Status() chat.Status { return f.Agents }
+
 func raiserOf(window raisableWindow) *mainWindowRaiser {
 	raiser := &mainWindowRaiser{}
 	raiser.watch(window)
@@ -73,7 +88,7 @@ func TestWindowWithoutSessionsClosesAtOnce(t *testing.T) {
 func TestWindowWithSessionsClosesOnlyOnceConfirmed(t *testing.T) {
 	guard, window, emitter := guardedWindow(session.Entry{SessionID: "a"}, session.Entry{SessionID: "b"})
 	window.close()
-	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != (CloseRequested{ActiveSessions: 2}) {
+	if window.Closed || len(emitter.Data) != 1 || !asksAbout(emitter.Data[0], CloseRequested{ActiveSessions: 2}) {
 		t.Fatalf("closed = %t, events = %v, want it open and asked once", window.Closed, emitter.Data)
 	}
 	guard.ConfirmClose()
@@ -90,7 +105,7 @@ func TestWindowWithUnappliedChangesAsksWithoutAnySession(t *testing.T) {
 	guard, window, emitter := guardedWindow()
 	guard.NoteUnappliedChanges(3)
 	window.close()
-	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != (CloseRequested{UnappliedChanges: 3}) {
+	if window.Closed || len(emitter.Data) != 1 || !asksAbout(emitter.Data[0], CloseRequested{UnappliedChanges: 3}) {
 		t.Fatalf("closed = %t, events = %v, want it open and asked once", window.Closed, emitter.Data)
 	}
 	guard.NoteUnappliedChanges(0)
@@ -103,7 +118,7 @@ func TestWindowWithUnsavedFilesAsksWithoutAnySession(t *testing.T) {
 	guard, window, emitter := guardedWindow()
 	guard.NoteUnsavedFiles(2)
 	window.close()
-	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != (CloseRequested{UnsavedFiles: 2}) {
+	if window.Closed || len(emitter.Data) != 1 || !asksAbout(emitter.Data[0], CloseRequested{UnsavedFiles: 2}) {
 		t.Fatalf("closed = %t, events = %v, want it open and asked once", window.Closed, emitter.Data)
 	}
 	guard.NoteUnsavedFiles(0)
@@ -151,7 +166,7 @@ func TestQuittingAsksInTheWindowWhenItWouldEndSomething(t *testing.T) {
 	if window.Closed || !slices.Contains(shown.Calls, "show") {
 		t.Fatalf("closed = %t, calls = %v; want it open and shown", window.Closed, shown.Calls)
 	}
-	if len(emitter.Data) != 1 || emitter.Data[0] != (CloseRequested{ActiveSessions: 1}) {
+	if len(emitter.Data) != 1 || !asksAbout(emitter.Data[0], CloseRequested{ActiveSessions: 1}) {
 		t.Errorf("events = %v, want the question", emitter.Data)
 	}
 	if guard.ConfirmClose(); !window.Closed {
@@ -164,7 +179,24 @@ func TestQuittingAsksWhileDatabaseChangesWait(t *testing.T) {
 	guard.NoteUnappliedChanges(2)
 	guard.requestQuit()
 	want := CloseRequested{UnappliedChanges: 2}
-	if window.Closed || len(emitter.Data) != 1 || emitter.Data[0] != want {
+	if window.Closed || len(emitter.Data) != 1 || !asksAbout(emitter.Data[0], want) {
 		t.Errorf("closed = %t, events = %v; want it open and %v", window.Closed, emitter.Data, want)
+	}
+}
+
+func TestWindowAsksWhileAnAgentOfTheChatWorks(t *testing.T) {
+	guard, window, emitter := guardedWindow()
+	lister := &FakeChatAgentLister{Agents: chat.Status{IsSeveral: true, Agents: []chat.Agent{
+		{Number: 1, State: chat.AgentDone}, {Number: 2, State: chat.AgentCutOff}, {Number: 3, State: chat.AgentWorking},
+	}}}
+	guard.followAgents(lister)
+	window.close()
+	want := CloseRequested{WorkingAgents: []chat.AgentNumber{3}, IsSeveral: true}
+	if window.Closed || len(emitter.Data) != 1 || !asksAbout(emitter.Data[0], want) {
+		t.Fatalf("closed = %t, events = %v; want it open and %v", window.Closed, emitter.Data, want)
+	}
+	lister.Agents.Agents[2].State = chat.AgentDone
+	if window.close(); !window.Closed {
+		t.Error("window stayed open with every agent done")
 	}
 }

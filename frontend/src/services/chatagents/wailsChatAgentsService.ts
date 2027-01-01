@@ -31,6 +31,8 @@ export interface ChatAgentsBindings {
   SelectChatAgent(number: ChatAgentNumber): PromiseLike<SentChatSnapshot>
   CloseChatAgent(number: ChatAgentNumber): PromiseLike<SentChatSnapshot>
   LetChatAgentsGoOn(): PromiseLike<void>
+  ReopensChat(): PromiseLike<boolean>
+  SetReopensChat(isOn: boolean): PromiseLike<void>
 }
 
 /** The events after which the agents can be other ones. */
@@ -81,5 +83,7 @@ export function createWailsChatAgentsService(
     select: async (number) => readChatSnapshot(await bindings.SelectChatAgent(number)),
     close: async (number) => readChatSnapshot(await bindings.CloseChatAgent(number)),
     letGoOn: async () => bindings.LetChatAgentsGoOn(),
+    reopensChat: async () => bindings.ReopensChat(),
+    setReopensChat: async (isOn) => bindings.SetReopensChat(isOn),
   }
 }

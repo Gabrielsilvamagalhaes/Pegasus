@@ -26,13 +26,21 @@ func (c *Conversations) Open(ctx context.Context, id ID) (Snapshot, error) {
 	if c.isOpen(id) {
 		return c.Current(), nil
 	}
-	summary, items, err := c.store.Load(ctx, id)
+	loaded, err := c.load(ctx, id)
 	if err != nil {
 		return Snapshot{}, err
 	}
+	return c.replace(loaded), nil
+}
+
+func (c *Conversations) load(ctx context.Context, id ID) (*talk, error) {
+	summary, items, err := c.store.Load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	loaded := &talk{summary: summary, transcript: newTranscript(items)}
 	loaded.isKnown = loaded.transcript.isAnswered()
-	return c.replace(loaded), nil
+	return loaded, nil
 }
 
 // Delete forgets a chat, and returns the open one: an empty chat when that was the

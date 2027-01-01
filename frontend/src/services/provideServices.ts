@@ -54,6 +54,10 @@ import { chatEngineStorageKey, createLocalChatEngineStorage } from './chat/chatE
 import { chatServiceKey } from './chat/chatService'
 import { createWailsAttachmentService } from './chat/wailsAttachmentService'
 import { createWailsChatService } from './chat/wailsChatService'
+import {
+  agentPlacesStorageKey,
+  createLocalAgentPlacesStorage,
+} from './chatagents/agentPlacesStorage'
 import { agentsBarStorageKey, createLocalAgentsBarStorage } from './chatagents/agentsBarStorage'
 import { chatAgentsServiceKey } from './chatagents/chatAgentsService'
 import { createWailsChatAgentsService } from './chatagents/wailsChatAgentsService'
@@ -202,6 +206,7 @@ export function provideServices(app: App): void {
     createWailsAttachmentService(attachmentBindings, Events, navigator.clipboard),
   )
   app.provide(chatAgentsServiceKey, createWailsChatAgentsService(chatAgentsBindings, Events))
+  app.provide(agentPlacesStorageKey, createLocalAgentPlacesStorage(window.localStorage))
   app.provide(agentsBarStorageKey, createLocalAgentsBarStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))

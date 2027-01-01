@@ -41,7 +41,9 @@ export function useLastTabs({ storage, terminal, credentials, hosts }: LastTabsS
   async function start(): Promise<void> {
     choice.load(storage)
     const last = storage.load()
-    if (choice.isOn && last.tabs.length > 0 && (await reopen(last)) > 0) choice.explainOnce(storage)
+    const names = choice.isOn && last.tabs.length > 0 ? await reopen(last) : new Map()
+    if (names.size > 0) choice.explainOnce(storage)
+    choice.names = names
     isReopened.value = true
     await afterLayout()
     isLaidOut.value = true

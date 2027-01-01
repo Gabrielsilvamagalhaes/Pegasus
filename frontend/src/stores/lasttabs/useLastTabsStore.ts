@@ -1,11 +1,14 @@
 import { defineStore } from 'pinia'
-import { type Ref, ref } from 'vue'
+import { type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import type { LastTabsStorage } from '../../services/lasttabs/lastTabsStorage'
+import type { TabId } from '../../types/tabs/tab'
 
 /** Whether the tabs come back, and whether to say that they did. */
 export interface LastTabsStore {
   isOn: Ref<boolean>
   isExplaining: Ref<boolean>
+  /** The tabs that came back: their names of before and of now. Null until they are. */
+  names: ShallowRef<ReadonlyMap<TabId, TabId> | null>
   load(storage: LastTabsStorage): void
   choose(storage: LastTabsStorage, isOn: boolean): void
   /** Tells the user what happened, the first time alone. */
@@ -20,9 +23,11 @@ export interface LastTabsStore {
 export const useLastTabsStore = defineStore('lastTabs', (): LastTabsStore => {
   const isOn = ref(true)
   const isExplaining = ref(false)
+  const names = shallowRef<ReadonlyMap<TabId, TabId> | null>(null)
   return {
     isOn,
     isExplaining,
+    names,
     load: (storage) => {
       isOn.value = storage.isOn()
     },

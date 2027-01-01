@@ -106,6 +106,11 @@ type Team struct {
 	// isHalted is set by StopAll, until the user writes again.
 	isHalted bool
 
+	// keeper is nil until the agents are kept for the next start.
+	keeper openAgentsKeeper
+	// unsaved wakes the goroutine that keeps them, which ends with ended.
+	unsaved chan struct{}
+	ended   <-chan struct{}
 	// news wakes the goroutine that carries the letters, which ends with quit.
 	news    chan struct{}
 	quit    context.CancelFunc
@@ -128,12 +133,15 @@ type seat struct {
 	shown Snapshot
 	// isStopped is set when the user stopped its answer. Only they can wake it then.
 	isStopped bool
+	// isResting is set for an agent that came back with something left to do, until the
+	// user lets it go on or its next turn begins.
+	isResting bool
 	// hasEnded is set from the end of a turn until its answers are sent.
 	hasEnded bool
 	inbox    []letter
-	// isReading is set while its letters are on their way to its process, which takes
-	// seconds to start.
-	isReading bool
+	// reading has the letters that are on their way to its process, which takes seconds to
+	// start.
+	reading []letter
 	// awaits has the agents it asked, and owes the ones that asked it.
 	awaits, owes map[AgentNumber]bool
 }
@@ -146,7 +154,8 @@ func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
 	ctx, quit := context.WithCancel(context.Background())
 	t := &Team{
 		newChats: newChats, doors: doors, onChange: func(Change) {}, onAgents: func() {},
-		news: make(chan struct{}, 1), quit: quit, canOpen: true, closed: map[AgentNumber]closedSeat{},
+		news: make(chan struct{}, 1), quit: quit, unsaved: make(chan struct{}, 1), ended: ctx.Done(),
+		canOpen: true, closed: map[AgentNumber]closedSeat{},
 	}
 	t.front = t.newSeat(1)
 	t.seats = []*seat{t.front}
@@ -210,12 +219,13 @@ func (t *Team) hear(s *seat, change Change) {
 	hasEnded := s.shown.Turn != TurnIdle && change.Turn == TurnIdle
 	isNews := s.shown.Turn != change.Turn || s.shown.Title != change.Title
 	s.hasEnded = s.hasEnded || hasEnded
+	s.isResting = s.isResting && change.Turn == TurnIdle
 	s.shown = change.Snapshot
 	s.shown.Items = nil
 	t.mu.Unlock()
 	t.onChange(change)
 	if isNews {
-		t.onAgents()
+		t.noteAgents()
 	}
 	if hasEnded {
 		t.wake()
@@ -237,6 +247,8 @@ const (
 	AgentDone    AgentState = "done"
 	// AgentStopped: the user stopped it.
 	AgentStopped AgentState = "stopped"
+	// AgentCutOff: Pegasus closed in the middle of its turn.
+	AgentCutOff AgentState = "cut_off"
 	// AgentFailed: its last answer ended early.
 	AgentFailed AgentState = "failed"
 	// AgentPaused: it has messages that wait for the user to let the agents go on.
@@ -267,6 +279,8 @@ type Status struct {
 	// IsSeveral is whether the user turned on several agents.
 	IsSeveral bool `json:"isSeveral"`
 	IsPaused  bool `json:"isPaused"`
+	// IsResting is whether agents that came back wait until the user lets them go on.
+	IsResting bool `json:"isResting"`
 	// CanOpen is whether an agent can open others.
 	CanOpen bool        `json:"canOpen"`
 	Front   AgentNumber `json:"front"`
@@ -288,6 +302,7 @@ func (t *Team) Status() Status {
 		Max: MaxAgents, Agents: []Agent{}, Closed: numbersIn(t.closed),
 	}
 	for _, s := range t.seats {
+		status.IsResting = status.IsResting || s.isResting
 		status.Agents = append(status.Agents, Agent{
 			Number: s.number, Title: s.shown.Title, State: t.stateOf(s), WaitsFor: numbersIn(s.awaits),
 			OpenedBy: s.openedBy, OwnEngine: s.own, Sessions: []session.ID{},
@@ -301,9 +316,11 @@ func (t *Team) stateOf(s *seat) AgentState {
 	switch failure := s.shown.Failure; {
 	case s.shown.Turn != TurnIdle:
 		return AgentWorking
-	case failure != nil && failure.Kind == FailureStopped:
+	case s.isStopped || failure != nil && failure.Kind == FailureStopped:
 		return AgentStopped
-	case t.isPaused && len(s.inbox) > 0:
+	case s.shown.IsCutOff:
+		return AgentCutOff
+	case (t.isPaused || s.isResting) && len(s.inbox) > 0:
 		return AgentPaused
 	case failure != nil:
 		return AgentFailed
@@ -316,7 +333,7 @@ func (t *Team) stateOf(s *seat) AgentState {
 // read letters works already.
 func (s *seat) restingState() AgentState {
 	switch {
-	case s.isReading || len(s.inbox) > 0 && !s.isStopped:
+	case len(s.reading) > 0 || len(s.inbox) > 0 && !s.isStopped:
 		return AgentWorking
 	case len(s.awaits) > 0:
 		return AgentWaiting

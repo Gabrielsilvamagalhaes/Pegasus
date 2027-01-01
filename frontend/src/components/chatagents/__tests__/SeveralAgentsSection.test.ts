@@ -65,6 +65,21 @@ test('stays as it was when the choice is not saved', async () => {
   expect(wrapper.get('[role=alert]').text()).toContain('disk full')
 })
 
+test('chooses whether the chat comes back, which it does at first', async () => {
+  const service = new FakeChatAgentsService(new FakeChatService())
+  const { wrapper } = await mountSetting(service)
+  const box = () => wrapper.get<HTMLInputElement>('[name=reopen-chat]')
+  expect(box().element.checked).toBe(true)
+  await box().setValue(false)
+  await flushPromises()
+  expect(box().element.checked).toBe(false)
+  service.error = new Error('no', { cause: { code: 'chat.storage', detail: 'disk full' } })
+  await box().setValue(true)
+  await flushPromises()
+  expect(box().element.checked).toBe(false)
+  expect(wrapper.get('[role=alert]').text()).toContain('disk full')
+})
+
 test('shows nothing in a window without the service', async () => {
   expect((await mountSetting()).wrapper.text()).toBe('')
 })

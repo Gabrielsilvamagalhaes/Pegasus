@@ -22,6 +22,7 @@ export function chatAgent(number: ChatAgentNumber, over: Partial<ChatAgent> = {}
 export class FakeChatAgentsService implements ChatAgentsService {
   error: Error | null = null
   readonly calls: string[] = []
+  reopens = true
   readonly listeners = new Set<() => void>()
   private readonly kept = new Map<ChatAgentNumber, ChatSnapshot>()
   private current: ChatAgentsStatus
@@ -31,7 +32,7 @@ export class FakeChatAgentsService implements ChatAgentsService {
     agents: ChatAgent[] = [chatAgent(1)],
     isSeveral = true,
   ) {
-    const rest = { isPaused: false, canOpen: true, front: 1, max: 4, closed: [] }
+    const rest = { isPaused: false, isResting: false, canOpen: true, front: 1, max: 4, closed: [] }
     this.current = { isSeveral, agents, ...rest }
   }
 
@@ -92,7 +93,16 @@ export class FakeChatAgentsService implements ChatAgentsService {
 
   async letGoOn(): Promise<void> {
     this.note('letGoOn')
-    this.change({ isPaused: false })
+    this.change({ isPaused: false, isResting: false })
+  }
+
+  async reopensChat(): Promise<boolean> {
+    return this.reopens
+  }
+
+  async setReopensChat(isOn: boolean): Promise<void> {
+    this.note(`setReopensChat ${isOn}`)
+    this.reopens = isOn
   }
 
   /** Changes the agents and tells the listeners. */

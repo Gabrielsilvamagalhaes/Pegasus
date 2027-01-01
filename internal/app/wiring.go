@@ -123,6 +123,7 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 func composeDesktopTellers(deps *dependencies, database *sqlitedb.Database, wails *application.App) {
 	focus := followWindowFocus(wails)
 	composeAgentBridge(deps, database, wails.Event.Emit, focus)
+	deps.closeGuard.followAgents(deps.chats)
 	deps.serverAlerts = composeServerAlerts(deps, database, wails.Event.Emit, focus)
 }
 

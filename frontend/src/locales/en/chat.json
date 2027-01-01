@@ -95,6 +95,7 @@
     "menu": "Tab the agent works in",
     "front": "The tab in front",
     "none": "No tab",
+    "gone": "Choose a tab",
     "obstacle": "The agent cannot work in this tab. {reason} Choose another one below.",
     "ended": "Its session has ended.",
     "waiting": "It is not connected yet.",

@@ -70,11 +70,28 @@ func (f *FakeSeveralSetting) SetOpening(_ context.Context, canOpen bool) error {
 	return f.Err
 }
 
+// FakeChatReopening keeps the choice in memory, or fails with Err.
+type FakeChatReopening struct {
+	Chosen bool
+	Err    error
+}
+
+func (f *FakeChatReopening) IsOn() bool { return f.Chosen }
+
+func (f *FakeChatReopening) Set(_ context.Context, isOn bool) error {
+	if f.Err == nil {
+		f.Chosen = isOn
+	}
+	return f.Err
+}
+
 type chatAgentsFixture struct {
 	*ChatAgentsService
 	server  *FakeChatAgentServer
 	tabs    *FakeChatAgentTabs
 	setting *FakeSeveralSetting
+	reopens *FakeChatReopening
+	block   *FakeAgentBlock
 	folder  string
 }
 
@@ -89,8 +106,9 @@ func newChatAgentsFixture(t *testing.T) *chatAgentsFixture {
 	team := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(programs, store, folder) }, doors)
 	team.OnChanged(func(change chat.Change) { doors.noteTab(change.Agent, change.SessionID) })
 	t.Cleanup(team.Close)
+	f.reopens, f.block = &FakeChatReopening{Chosen: true}, &FakeAgentBlock{}
 	f.setting = &FakeSeveralSetting{Team: team}
-	f.ChatAgentsService = NewChatAgentsService(team, f.setting, doors)
+	f.ChatAgentsService = NewChatAgentsService(team, f.setting, f.reopens, f.block, doors)
 	return f
 }
 
@@ -217,8 +235,35 @@ func TestChatAgentsServiceCodesEveryRefusal(t *testing.T) {
 	if _, err := f.OpenChatAgent(); codeOf(err) != codeChatTooManyAgents {
 		t.Errorf("OpenChatAgent() error = %v", err)
 	}
-	f.LetChatAgentsGoOn()
+	if err := f.LetChatAgentsGoOn(t.Context()); err != nil {
+		t.Errorf("LetChatAgentsGoOn() error = %v", err)
+	}
 	if f.ChatAgents().IsPaused {
 		t.Error("the agents are paused")
+	}
+}
+
+func TestAgentsCutOffGoOnOnlyWhileTheAgentIsNotBlocked(t *testing.T) {
+	f := newChatAgentsFixture(t)
+	f.send(t, "s1")
+	f.team.Restore(t.Context(), []chat.SavedAgent{{Number: 1, ChatID: f.team.Current().ID, IsFront: true, IsCutOff: true}})
+	f.block.Blocked = true
+	if err := f.LetChatAgentsGoOn(t.Context()); codeOf(err) != codeChatBlocked || !f.ChatAgents().IsResting {
+		t.Fatalf("LetChatAgentsGoOn() error = %v, status = %+v", err, f.ChatAgents())
+	}
+	f.block.Blocked = false
+	if err := f.LetChatAgentsGoOn(t.Context()); err != nil || f.ChatAgents().IsResting {
+		t.Errorf("LetChatAgentsGoOn() error = %v, status = %+v", err, f.ChatAgents())
+	}
+}
+
+func TestChoosingWhetherTheChatComesBack(t *testing.T) {
+	f := newChatAgentsFixture(t)
+	if err := f.SetReopensChat(t.Context(), false); err != nil || f.ReopensChat() {
+		t.Fatalf("SetReopensChat() error = %v, on = %t", err, f.ReopensChat())
+	}
+	f.reopens.Err = errors.New("disk full")
+	if err := f.SetReopensChat(t.Context(), true); codeOf(err) != codeChatStorage || f.ReopensChat() {
+		t.Errorf("SetReopensChat() error = %v, on = %t", err, f.ReopensChat())
 	}
 }
