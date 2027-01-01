@@ -1039,6 +1039,22 @@ Up to 4 tabs show at once. This is all in the frontend: the backend has one sess
 - One terminal shows at a time while an open file needs the height, while the user enlarged it and while the
   workspace is narrower than 520 pixels.
 
+### The tabs of the last time
+
+The tabs that were open come back when Pegasus starts. The frontend keeps them, at every change, so that
+they come back after a crash too: there is no moment of closing to rely on.
+
+- What is kept is where each tab connects, its folder, whether the user keeps it from the agent, the splits
+  and the tab in front (`services/lasttabs/lastTabsStorage.ts`). It has no secret and no text of a terminal.
+- A tab that came back is a `SessionTab` with `waiting`, without a session. It connects in its own place
+  through `useReconnect`, like a tab that lost its connection, so it keeps its place in a split.
+- Only what is on screen connects by itself, and only once. The agent never connects a waiting tab, and the
+  tabs it had opened do not come back.
+- `OpenLastTab` starts the shell in the folder and keeps the session private from its first moment: to set
+  it later would leave a time in which an agent could claim it.
+- A question for a password carries the tab it is for, and is asked inside that tab. It takes the keyboard
+  only when the user goes there, so the terminal beside it goes on.
+
 ### The files of a server
 
 The sidebar shows the files of the server of the tab in front, and an editor over the terminal opens

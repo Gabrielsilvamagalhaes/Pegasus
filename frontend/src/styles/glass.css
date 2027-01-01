@@ -168,6 +168,7 @@
   }
 
   & .terminal .pane,
+  & .terminal .waiting-pane,
   & .terminal-with-blocks,
   & .bar {
     border: 0;

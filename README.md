@@ -12,6 +12,9 @@ As an SSH client:
 - Shows up to 4 terminals side by side. The button in the bar of the session, or Ctrl+Shift+D, opens one
   at the right, and a tab dragged over a terminal goes to any side of it. Ctrl+Shift with the arrows goes
   from one to the other, and Ctrl+Shift+Enter enlarges the one you are in.
+- Reopens the tabs of the last time when it starts, with their order, splits and folders. Those on screen
+  connect at once, the others when you go to them. What was running is not started again, and the text of
+  the terminals is never written to disk. **Settings**, in **Preferences**, turns this off.
 - Keeps running in the system tray when you close the window, so sessions, forwarded ports and the agent
   go on. The menu of the icon opens Pegasus, shows what waits for your approval, stops the agent and quits.
   **Settings**, in **Preferences**, turns this off. GNOME shows such icons only with an extension, which
