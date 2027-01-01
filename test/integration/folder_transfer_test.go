@@ -94,6 +94,10 @@ func TestAFolderStopsWhenTheConnectionEnds(t *testing.T) {
 	}
 	var hasBegun sync.Once
 	desk.copies.OnChanged(func() {
+		// The first change is the start, when the server may not have been asked for anything.
+		if listed := desk.copies.List(); len(listed) != 1 || listed[0].DoneBytes == 0 {
+			return
+		}
 		hasBegun.Do(func() { go func() { _ = desk.registry.Sessions().Close(desk.id) }() })
 	})
 	_, result := desk.decide(t, mcp.UploadFileName, desk.upload(desk.site(t, files), "/tmp/public"), approval.Approved)
