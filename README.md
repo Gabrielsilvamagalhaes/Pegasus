@@ -262,8 +262,9 @@ Integration tests run the core against a real `sshd` in a Docker container. They
 on a random port of `127.0.0.1` and end it afterwards. Docker then removes the container, which can take
 a while longer on a busy machine. A container whose test process was killed ends ten minutes after it
 started and is removed the same way. `-count=1` stops Go from reusing a cached
-result, and `-timeout 30m` replaces its default limit of 10 minutes, which the suite can exceed. The
-container has these accounts, with secrets that are only valid inside it:
+result, and `-timeout 30m` replaces its default limit of 10 minutes, which the suite can exceed.
+`test/integration/run-parallel.sh` runs the same tests eight at a time in about a quarter of the time,
+and is what CI uses. The container has these accounts, with secrets that are only valid inside it:
 
 | User | Logs in with | Note |
 | --- | --- | --- |
@@ -281,7 +282,8 @@ The integration files have a build tag, so lint and vet only see them when asked
 `golangci-lint run --build-tags integration` and `go vet -tags=integration ./...`.
 
 CI (`.github/workflows/ci.yml`) runs the format checks, lint, vet, the generation of the Wails bindings,
-the frontend type check and all three layers on every pull request and on every push to `main`.
+the frontend type check and all three layers on every pull request and on every push to `main`, with
+the frontend tests and the integration tests in jobs of their own.
 
 ## Releasing
 

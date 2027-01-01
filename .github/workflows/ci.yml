@@ -76,13 +76,52 @@ jobs:
       - name: Generate Wails bindings
         run: wails3 task generate:bindings
 
-      - name: Frontend check, type check and unit tests
+      - name: Frontend type check
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bunx vue-tsc
+
+  # Needs neither Go nor the bindings. Vitest uses every core, so beside the Go tests,
+  # which have time limits, it would slow them down.
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.x'
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
+
+      - name: Frontend check and unit tests
         working-directory: frontend
         run: |
           bun install --frozen-lockfile
           bun run check
-          bunx vue-tsc
           bunx vitest run
 
+  # A job of its own, because these tests take as long as the checks above. They do
+  # not import internal/app, so they need no system packages.
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
+          # Another file than in the job above, for a cache of its own: with the same
+          # key the job that ends first would decide what both of them find.
+          cache-dependency-path: |
+            go.sum
+            test/integration/run-parallel.sh
+
       - name: Integration tests
-        run: go test -count=1 -timeout 30m -tags=integration ./test/integration/...
+        run: test/integration/run-parallel.sh
