@@ -44,7 +44,7 @@ test('no text can pass for another field', () => {
 test('gives up on what it does not know', () => {
   for (const wrong of [
     lines('later', 'y', 'enter', '1', 'a', '0', 'b'),
-    lines('first', 'y', 'f1', '1', 'a', '0', 'b'),
+    lines('first', 'y', 'f11', '1', 'a', '0', 'b'),
     lines('first', 'y', 'enter', 'x', 'a', '0', 'b'),
     lines('first', 'y', 'enter', '0', '0', 'b'),
     lines('first', 'y', 'enter', '2', 'a', 'b'),

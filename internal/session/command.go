@@ -15,6 +15,9 @@ const (
 	// is typed at it. It is only about looks.
 	promptSettle   = 30 * time.Millisecond
 	promptPatience = 300 * time.Millisecond
+	// firstDrawing is how long a full-screen program may take to draw its screen. One that is
+	// gone by then, as less is for a short text, is waited for as any other command.
+	firstDrawing = time.Second
 )
 
 // CheckCommand tells whether RunCommand would type the command right now, and
@@ -248,16 +251,35 @@ func (t *commandTerminal) runCommand(ctx context.Context, owner OwnerID, command
 func (t *commandTerminal) awaitResult(ctx context.Context, run *commandRun) error {
 	limit := time.NewTimer(t.limits.Run)
 	defer limit.Stop()
-	select {
-	case <-run.ended:
-	case <-run.seized:
-	case <-run.quieted:
-	case <-limit.C:
-	case <-t.closed:
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := t.awaitEndOrScreen(ctx, run, limit.C); err != nil {
+		return err
 	}
 	return t.awaitDelivery(ctx, run, limit.C)
+}
+
+// awaitEndOrScreen also returns for a full-screen program that drew its screen: there is
+// nothing to wait for then, as it goes on until somebody ends it.
+func (t *commandTerminal) awaitEndOrScreen(ctx context.Context, run *commandRun, limit <-chan time.Time) error {
+	filled, drawn := (<-chan struct{})(run.filled), (<-chan time.Time)(nil)
+	for {
+		select {
+		case <-filled:
+			filled, drawn = nil, t.watching.clock.After(firstDrawing)
+			continue
+		case <-drawn:
+			if drawn = nil; !t.isFullScreenNow(run) {
+				continue
+			}
+		case <-run.ended:
+		case <-run.seized:
+		case <-run.quieted:
+		case <-limit:
+		case <-t.closed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		return nil
+	}
 }
 
 // begin takes the terminal for one command. The shell gets it when it says that

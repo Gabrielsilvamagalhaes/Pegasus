@@ -17,8 +17,9 @@ const SendInputName ToolName = "send_input"
 
 const sendInputDescription = "Types text or keys into the command you started with run_command, while it runs and waits for " +
 	"input, such as the question of a package manager. It cannot start anything: at a prompt use run_command. Unless the host is " +
-	"in auto mode, the user approves every input, so the call can take minutes, and sees it beside the last lines of the screen. If the screen " +
-	"changes meanwhile, nothing is typed. Only ctrl+c alone needs no approval, to stop the command, but nothing is typed while " +
+	"in auto mode, the user approves every input, so the call can take minutes, and sees it beside the last lines of the screen, or " +
+	"the whole screen of a full-screen program such as vim. If the screen changes meanwhile, nothing is typed. A program that " +
+	"redraws itself, such as htop, only has to stay at the same marked line. Read the screen with read_screen before and after. Only ctrl+c alone needs no approval, to stop the command, but nothing is typed while " +
 	"sudo asks for its password. Text with sudo is refused: that is for run_command. Never send a password " +
 	"or another secret: only the user answers those. The result is that of run_command, for the same command."
 
@@ -38,7 +39,7 @@ type AgentInputTyper interface {
 type SendInputInput struct {
 	SessionID session.ID `json:"session_id" jsonschema:"the session whose command waits for input"`
 	Text      string     `json:"text,omitempty" jsonschema:"text to type, one line without control characters; it does not press Enter"`
-	Keys      string     `json:"keys,omitempty" jsonschema:"keys to press after the text, as names with spaces in between, such as \"enter\" or \"down down enter\": enter, tab, escape, backspace, up, down, left, right, ctrl+c, ctrl+d"`
+	Keys      string     `json:"keys,omitempty" jsonschema:"keys to press after the text, as names with spaces in between, such as \"enter\" or \"down down enter\": enter, tab, escape, backspace, delete, up, down, left, right, home, end, page_up, page_down, f1 to f10, ctrl+c, ctrl+d. For a letter that is a key, such as q in htop, send it alone as text"`
 }
 
 func (SendInputInput) toolInput() {}

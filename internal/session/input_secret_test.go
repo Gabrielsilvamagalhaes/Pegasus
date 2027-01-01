@@ -27,7 +27,7 @@ func TestALineThatAsksForASecret(t *testing.T) {
 		// Refused although they ask for none.
 		"Password changed.", "Delete the token? [y/N] ", "Overwrite passwords.txt? (yes/no)", "Pin the version [y]? ",
 	} {
-		if !(inputScreen{lines: line}).asksForSecret() {
+		if !(inputScreen{lines: line}).asksForSecret(AgentInput{}) {
 			t.Errorf("%q is not taken for a question for a secret", line)
 		}
 	}
@@ -35,7 +35,7 @@ func TestALineThatAsksForASecret(t *testing.T) {
 		"", "Do you want to continue? [Y/n] ", "Name: ", "Password: \nok", "Password: \nUser: ", "Shopping: ", "Decode the file? ", "Spinning up. Go on? ",
 		"Overwrite x.txt? (yes/no)", "Press ENTER to go on", "Encoding [utf-8]: ", "> ", "Compass or map? ", "Install the packages? [s/N] ",
 	} {
-		if (inputScreen{lines: line}).asksForSecret() {
+		if (inputScreen{lines: line}).asksForSecret(AgentInput{}) {
 			t.Errorf("%q is taken for a question for a secret", line)
 		}
 	}

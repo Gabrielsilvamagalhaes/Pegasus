@@ -137,6 +137,7 @@ func (s *Service) commandTerminalOf(opened *liveSession, request OpenRequest) *c
 	terminal := newCommandTerminal(opened.id, opened.shell, opened.connection, s.commands)
 	terminal.directory = request.Directory
 	terminal.watching = commandWatch{clock: s.commandClock}
+	terminal.resize(request.Size)
 	return terminal
 }
 
@@ -169,7 +170,13 @@ func (s *Service) Resize(id ID, size ssh.WindowSize) error {
 	if err != nil {
 		return err
 	}
-	return target.shell.Resize(size)
+	if err := target.shell.Resize(size); err != nil {
+		return err
+	}
+	if target.terminal != nil {
+		target.terminal.resize(size)
+	}
+	return nil
 }
 
 // Close ends the session and returns once its observer was told. An Observer

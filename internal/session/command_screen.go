@@ -1,6 +1,10 @@
 package session
 
-import "context"
+import (
+	"context"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/termscreen"
+)
 
 // ScreenReport is what a terminal showed, and how far the last command of the
 // client in it is.
@@ -12,10 +16,14 @@ type ScreenReport struct {
 	// ExitCode only means something for a completed command.
 	ExitCode int
 	Lines    OutputPage
+	// Picture is the whole screen in place of Lines, while a program of the client draws on
+	// it (issue #35), or nil.
+	Picture *termscreen.Picture
 }
 
 // ReadScreen returns the end of what the terminal of a session showed, or the
-// lines before the line before. It is all the user saw, prompts included, except
+// lines before the line before. While a program of the client draws on the whole screen, the
+// end is that screen, and the lines before a line still are those printed. It is all the user saw, prompts included, except
 // that nothing can be read while they control the terminal. Once they hand it back
 // that goes for the time they had it too, as for CommandReport.Screen, which this
 // does not replace: the next command still brings what the agent did not get there.
@@ -65,18 +73,35 @@ func (t *commandTerminal) recordReadable(readable []byte) {
 func (t *commandTerminal) readScreen(owner OwnerID, before int) ScreenReport {
 	t.shown.reading.Lock()
 	defer t.shown.reading.Unlock()
-	report, raw, commandID := t.takeShown(owner)
-	t.shown.output.write(raw)
-	if report.State != CommandTakenOver {
+	report, fresh, commandID := t.takeShown(owner)
+	t.shown.absorb(fresh)
+	if report.State == CommandTakenOver {
+		return report
+	}
+	if before == 0 && report.State.isRunning() {
+		report.Picture = t.pictureFor(commandID)
+	}
+	if report.Picture == nil {
 		report.Lines = t.masked(t.shown.output.page(before), commandID)
 	}
 	return report
 }
 
-func (t *commandTerminal) takeShown(owner OwnerID) (report ScreenReport, raw []byte, commandID string) {
+// pictureFor returns the whole screen as the agent may read it, or nil while no program draws
+// on it. It runs under reading.
+func (t *commandTerminal) pictureFor(commandID string) *termscreen.Picture {
+	picture := t.shown.drawn.picture()
+	if picture == nil {
+		return nil
+	}
+	masked := t.maskedPicture(*picture, commandID)
+	return &masked
+}
+
+func (t *commandTerminal) takeShown(owner OwnerID) (report ScreenReport, fresh freshOutput, commandID string) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
-	raw, t.shown.raw = t.shown.raw, nil
+	fresh = t.shown.take()
 	report.State = CommandNone
 	if t.run != nil {
 		commandID = t.run.id
@@ -87,7 +112,7 @@ func (t *commandTerminal) takeShown(owner OwnerID) (report ScreenReport, raw []b
 	case t.run != nil && t.run.owner == owner && t.run.hasStarted():
 		report.State, report.ExitCode = t.stateOf(t.run)
 	}
-	return report, raw, commandID
+	return report, fresh, commandID
 }
 
 // stateOf tells how far a command is that started. It runs under the mutex. How

@@ -9,7 +9,10 @@ import (
 // The keys that change a line that is being typed, or put another in its place, in ways
 // that its text does not tell. Ctrl+D is one of them: it hands over a line that is not
 // empty without ending it, and the program goes on with it (issue #21).
-var editingKeys = []string{"tab", "backspace", "up", "down", "left", "right", escapeName, "ctrl+d"}
+var editingKeys = []string{
+	"tab", "backspace", "delete", "up", "down", "left", "right", "home", "end", "page_up", "page_down",
+	"f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", escapeName, "ctrl+d",
+}
 
 // AgentLine is what an agent typed into a command and did not end yet, with Enter or
 // Ctrl+C. The next input goes on with it.

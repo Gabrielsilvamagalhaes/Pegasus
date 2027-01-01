@@ -59,30 +59,30 @@ func (t *commandTerminal) readTurn(ctx context.Context) OutputPage {
 	}
 	turn.reading.Lock()
 	defer turn.reading.Unlock()
-	raw, secret, isReadable := t.takeTurn(ctx, turn)
+	fresh, secret, isReadable := t.takeTurn(ctx, turn)
 	if !isReadable {
 		return OutputPage{}
 	}
-	turn.output.write(raw)
+	turn.absorb(fresh)
 	return t.masked(turn.output.page(0), secret)
 }
 
 // takeTurn looks at who is in control and takes what was recorded in one step.
 // What comes after it waits for reading, so the page has nothing of a later turn.
-func (t *commandTerminal) takeTurn(ctx context.Context, turn *userTurn) (raw []byte, secret string, isReadable bool) {
+func (t *commandTerminal) takeTurn(ctx context.Context, turn *userTurn) (fresh freshOutput, secret string, isReadable bool) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	if t.control.isUser() {
-		return nil, "", false
+		return freshOutput{}, "", false
 	}
-	raw, turn.raw = turn.raw, nil
+	fresh = turn.take()
 	if ctx.Err() == nil {
 		turn.read = turn.shown
 		if turn.isOver && t.turn == turn {
 			t.turn = nil
 		}
 	}
-	return raw, turn.commandID, true
+	return fresh, turn.commandID, true
 }
 
 type handBacksKey struct{}

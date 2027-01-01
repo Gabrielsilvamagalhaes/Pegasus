@@ -47,6 +47,8 @@ export interface ApprovalRequest {
   mayVary: boolean
   /** Whether `readChanges` tells what the request does to a file. */
   hasChanges: boolean
+  /** Whether `readScreen` has the whole screen of the program that an input is for. */
+  hasScreen: boolean
 }
 
 /** How many characters of a denial reach the agent: MaxDenialMessage in Go. */

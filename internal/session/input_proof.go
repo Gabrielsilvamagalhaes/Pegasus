@@ -91,6 +91,10 @@ func (t *commandTerminal) awaitEcho(
 }
 
 func (s inputScreen) isEchoOf(before inputScreen, letter string) bool {
+	if s.picture != nil {
+		// Such a program can show the letter at another place than where the cursor was.
+		return s.run == before.run && strings.HasSuffix(s.picture.BeforeCursor(), letter)
+	}
 	line := before.lastLine() + letter
 	if before.column == 0 {
 		line = letter
@@ -98,7 +102,13 @@ func (s inputScreen) isEchoOf(before inputScreen, letter string) bool {
 	return s.run == before.run && s.column == before.column+1 && s.lastLine() == line
 }
 
-func (s inputScreen) lastLine() string { return s.lines[strings.LastIndexByte(s.lines, '\n')+1:] }
+// lastLine ends at the cursor of a full-screen program.
+func (s inputScreen) lastLine() string {
+	if s.picture != nil {
+		return s.picture.BeforeCursor()
+	}
+	return s.lines[strings.LastIndexByte(s.lines, '\n')+1:]
+}
 
 // takeFirstBack returns whether it could try. The program may still be read by the user,
 // whose line must not start with a letter of the agent. The line counts as edited: nothing

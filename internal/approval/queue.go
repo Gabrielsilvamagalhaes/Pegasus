@@ -150,7 +150,8 @@ func discard(ctx context.Context, waiting waitingRequest) {
 // Answer decides a request, this once. Only Approved and Denied are answers, and
 // only the first one counts: the others fail with ErrNotPending. AnswerAlways
 // approves for good. An approval that needs a terminal which is not free counts as
-// soon as it is.
+// soon as it is. One for a full-screen program that is at another place by now fails with
+// session.ErrScreenChanged, and the request still waits.
 //
 //	err := queue.Answer(pending.ID, approval.Decision{Verdict: approval.Approved})
 func (q *Queue) Answer(id ID, decision Decision) error {
@@ -158,10 +159,21 @@ func (q *Queue) Answer(id ID, decision Decision) error {
 		return fmt.Errorf("invalid verdict %q: expected %q or %q", decision.Verdict, Approved, Denied)
 	}
 	decision.Message = cleanMessage(decision.Message)
-	if decision.Verdict == Approved {
-		return q.approve(id, decision)
+	if decision.Verdict != Approved {
+		return q.settle(id, decision)
 	}
-	return q.settle(id, decision)
+	if err := q.confirmScreen(id, decision.ScreenVersion); err != nil {
+		return err
+	}
+	return q.approve(id, decision)
+}
+
+func (q *Queue) confirmScreen(id ID, version int) error {
+	pending, err := q.find(id)
+	if err != nil || pending.Screen == nil {
+		return err
+	}
+	return pending.Screen.Approve(version)
 }
 
 // DenyAll denies every request that waits and returns how many. It does not

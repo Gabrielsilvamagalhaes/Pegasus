@@ -66,6 +66,8 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
 - Eleven MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
   `run_command_output`, `read_screen`, `send_input`, `upload_file`, `download_file` and `edit_file`.
   `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
+- The agent sees full-screen programs such as vim, htop and top as they are drawn, and presses their
+  keys. The request to type shows you the same screen, and goes on with it while the program redraws.
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a
   question (the default), or the host is in auto mode. Pegasus tells you the risks before you turn auto
   mode on, in the settings of the host or in the chat, where you can switch between it and approvals.

@@ -42,6 +42,6 @@ code {
 mark {
   border-radius: 3px;
   background: var(--danger);
-  color: var(--surface);
+  color: var(--solid-surface, var(--surface));
 }
 </style>

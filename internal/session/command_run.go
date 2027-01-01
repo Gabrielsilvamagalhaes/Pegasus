@@ -99,6 +99,8 @@ const (
 	CommandWithheld CommandState = "withheld"
 )
 
+func (s CommandState) isRunning() bool { return s == CommandStillRunning || s == CommandMaybeWaiting }
+
 // CommandReport is what is known about a command.
 //
 //	report, err := agentSessions.RunCommand(ctx, owner, id, "uptime")
@@ -107,6 +109,9 @@ type CommandReport struct {
 	// ExitCode only means something for a completed command.
 	ExitCode int
 	Output   OutputPage
+	// IsFullScreen is set while a program draws on the whole screen. Output then has what it
+	// printed, in the order it did, which reads as nothing: ReadScreen tells how it looks.
+	IsFullScreen bool
 	// Screen is the end of what the terminal showed since the user last took it.
 	// It is empty until they hand it back, and once the agent got it and another
 	// command ran.
@@ -149,6 +154,10 @@ type commandRun struct {
 	isQuiet    bool
 	isNoticed  bool
 	lastOutput time.Time
+	// filled is closed when a program of it draws on the whole screen for the first time, and
+	// redraws tells whether it goes on by itself.
+	filled  chan struct{}
+	redraws redrawWatch
 	// observer may be nil.
 	observer CommandObserver
 }
@@ -157,17 +166,46 @@ type commandRun struct {
 // guards raw, which is what is not in output yet.
 type recording struct {
 	raw []byte
+	// startsAt is the place in raw, counted from 1, where the last command started, or 0.
+	startsAt int
 	// reading guards output, which takes long to read compared to a key press.
 	// It is taken before the mutex of the terminal.
 	reading sync.Mutex
 	output  outputBuffer
+	// drawn is nil where only the lines count.
+	drawn *drawnScreen
+}
+
+// freshOutput is what was recorded since the last look.
+type freshOutput struct {
+	raw      []byte
+	startsAt int
+}
+
+// noteStart is for the start of a command: what was drawn before is not of it. It runs under
+// the mutex of the terminal, as take does.
+func (r *recording) noteStart() { r.startsAt = len(r.raw) + 1 }
+
+func (r *recording) take() freshOutput {
+	fresh := freshOutput{raw: r.raw, startsAt: r.startsAt}
+	r.raw, r.startsAt = nil, 0
+	return fresh
+}
+
+// absorb runs under reading.
+func (r *recording) absorb(fresh freshOutput) {
+	r.output.write(fresh.raw)
+	if fresh.startsAt > 0 {
+		r.drawn.drop()
+	}
+	r.drawn.write(fresh.raw[max(0, fresh.startsAt-1):])
 }
 
 func newCommandRun(id string, owner OwnerID, command string) *commandRun {
 	return &commandRun{
 		id: id, owner: owner, command: command, isCalledOff: func() bool { return false },
 		started: make(chan struct{}), ended: make(chan struct{}), seized: make(chan struct{}),
-		quieted: make(chan struct{}),
+		quieted: make(chan struct{}), filled: make(chan struct{}),
 	}
 }
 
@@ -220,7 +258,10 @@ func (t *commandTerminal) masked(page OutputPage, commandID string) OutputPage {
 // one that completed has all of it.
 func (t *commandTerminal) readOutput(run *commandRun) CommandReport {
 	report := CommandReport{}
-	t.digest(&run.recording, func() { report.State, report.ExitCode = t.stateOf(run) })
+	t.digest(&run.recording, func() {
+		report.State, report.ExitCode = t.stateOf(run)
+		report.IsFullScreen = t.isFullScreen(run)
+	})
 	return report
 }
 
@@ -230,11 +271,10 @@ func (t *commandTerminal) digest(recorded *recording, inspect func()) {
 	recorded.reading.Lock()
 	defer recorded.reading.Unlock()
 	t.mutex.Lock()
-	raw := recorded.raw
-	recorded.raw = nil
+	fresh := recorded.take()
 	inspect()
 	t.mutex.Unlock()
-	recorded.output.write(raw)
+	recorded.absorb(fresh)
 }
 
 func isClosed(channel <-chan struct{}) bool {

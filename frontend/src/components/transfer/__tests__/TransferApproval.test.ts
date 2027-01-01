@@ -18,6 +18,7 @@ function show(parts: ApprovalPart[]) {
     isApproved: false,
     mayVary: false,
     hasChanges: false,
+    hasScreen: false,
   }
   return mount(TransferApproval, {
     props: { request, shown: true },

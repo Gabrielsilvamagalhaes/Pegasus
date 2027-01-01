@@ -8,6 +8,7 @@ import {
   type ApprovalEventSource,
   type BackendApproval,
   createWailsApprovalService,
+  type SentScreen,
 } from '../wailsApprovalService'
 
 class FakeApprovalBindings implements ApprovalBindings {
@@ -33,6 +34,15 @@ class FakeApprovalBindings implements ApprovalBindings {
   async ApprovalFolderFile(id: string, place: number): Promise<SentComparison> {
     this.answers.push(['file', id, String(place)])
     return this.ApprovalChanges()
+  }
+
+  async ApprovalScreen(): Promise<SentScreen> {
+    const cursor = { cursorRow: 1, cursorColumn: 1, cursorText: '' }
+    return { columns: 80, rows: [null], marked: null, isLive: false, version: 1, ...cursor }
+  }
+
+  async ApproveScreen(id: string, version: number): Promise<void> {
+    this.answers.push(['screen', id, String(version)])
   }
 
   async ApproveOnce(id: string): Promise<void> {
@@ -80,13 +90,21 @@ class FakeApprovalEvents implements ApprovalEventSource {
 }
 
 const parts = [{ text: 'ls', escaped: false }]
-const flags = { returnsTerminal: true, isApproved: false, mayVary: false, hasChanges: true }
-const plain = { reason: '', noAlways: null, ...flags }
+const flags = { returnsTerminal: true, isApproved: false, mayVary: false }
+const plain = { reason: '', noAlways: null, hasChanges: true, hasScreen: false, ...flags }
 const sent = { id: 'r', kind: 'command', sessionId: 's', parts, ...plain }
 
 test('reads what a request does to a file', async () => {
   const service = createWailsApprovalService(new FakeApprovalBindings(), new FakeApprovalEvents())
   expect((await service.readChanges('r')).diff.hunks).toEqual([])
+})
+
+test('reads the screen beside a request, and approves that one', async () => {
+  const bindings = new FakeApprovalBindings()
+  const service = createWailsApprovalService(bindings, new FakeApprovalEvents())
+  expect(await service.readScreen('r')).toMatchObject({ rows: [[]], marked: [], version: 1 })
+  await service.approveScreen('r', 3)
+  expect(bindings.answers).toEqual([['screen', 'r', '3']])
 })
 
 test('lists and answers requests', async () => {

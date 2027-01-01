@@ -17,6 +17,10 @@ func TestWhatAnInputTypes(t *testing.T) {
 		"every arrow":            {AgentInput{Keys: "up down left right"}, false, "\x1b[A\x1b[B\x1b[D\x1b[C"},
 		"arrows of a program":    {AgentInput{Keys: "up down left right enter"}, true, "\x1bOA\x1bOB\x1bOD\x1bOC\r"},
 		"the others":             {AgentInput{Keys: "tab backspace ctrl+d ctrl+c escape"}, false, "\t\x7f\x04\x03\x1b"},
+		"Home and End":           {AgentInput{Keys: "home end"}, false, "\x1b[H\x1b[F"},
+		"those of a program":     {AgentInput{Keys: "home end"}, true, "\x1bOH\x1bOF"},
+		"pages and Delete":       {AgentInput{Keys: "page_up page_down delete"}, true, "\x1b[5~\x1b[6~\x1b[3~"},
+		"function keys":          {AgentInput{Keys: "f1 f4 f5 f6 f10"}, false, "\x1bOP\x1bOS\x1b[15~\x1b[17~\x1b[21~"},
 		"capitals and blanks":    {AgentInput{Keys: "  Down\tENTER "}, false, "\x1b[B\r"},
 		"text that hides":        {AgentInput{Text: "a\u202eb"}, false, "a\u202eb"},
 		"a text like a sequence": {AgentInput{Text: "[A"}, false, "[A"},
@@ -36,7 +40,7 @@ func TestAnInputThatCannotBeTyped(t *testing.T) {
 		"a tab": {Text: "\t"}, "Escape in the text": {Text: "\x1b[A"}, "Ctrl+C in the text": {Text: "\x03"},
 		"Delete": {Text: "\x7f"}, "a control of eight bits": {Text: "\u009b31m"}, "NUL": {Text: "a\x00"},
 		"no UTF-8": {Text: "\xff"}, "too long": {Text: strings.Repeat("x", MaxInputTextBytes+1)},
-		"an unknown key": {Keys: "f1"}, "Ctrl+Z": {Keys: "ctrl+z"}, `Ctrl+\`: {Keys: `ctrl+\`}, "a sequence for a key": {Keys: "\x1b[A"},
+		"an unknown key": {Keys: "f11"}, "Ctrl+Z": {Keys: "ctrl+z"}, `Ctrl+\`: {Keys: `ctrl+\`}, "a sequence for a key": {Keys: "\x1b[A"},
 		"keys in one word": {Keys: "downenter"}, "a key after Escape": {Keys: "escape enter"},
 		"too many": {Keys: strings.Repeat("up ", MaxInputKeys+1)}, "known and unknown": {Text: "y", Keys: "enter hunter2"},
 	} {
@@ -74,8 +78,8 @@ func TestKeysAreKnownOnlyWhenAllAre(t *testing.T) {
 // The names the agent reads are the ones that work.
 func TestEveryNameIsAKey(t *testing.T) {
 	names := strings.Split(InputKeyNames, ", ")
-	if len(names) != len(inputKeyBytes)+len(arrowLetters) {
-		t.Errorf("%d names for %d keys", len(names), len(inputKeyBytes)+len(arrowLetters))
+	if len(names) != len(inputKeyBytes)+len(cursorLetters) {
+		t.Errorf("%d names for %d keys", len(names), len(inputKeyBytes)+len(cursorLetters))
 	}
 	for _, name := range names {
 		if err := (AgentInput{Keys: name}).validate(); err != nil {
