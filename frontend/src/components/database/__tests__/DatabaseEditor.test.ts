@@ -43,6 +43,41 @@ describe('the form of a database connection', () => {
     expect(address()).toBe('127.0.0.1')
   })
 
+  it('lets agents read a connection through a server by the mode of that server', async () => {
+    useHostStore().hosts = savedHosts()
+    const through = connection({ reach: 'server', hostId: 'b', agentAllowed: true })
+    const { wrapper, service, click, has } = await mountDatabases([through])
+    expect(wrapper.find('[title="Agent allowed"]').exists()).toBe(true)
+    await click('edit-connection')
+
+    expect(has('agent-reads-freely')).toBe(false)
+    expect(wrapper.get('[data-field=agent-hint]').text()).toContain(
+      'It asks you before each query, unless web-1 is in auto mode.',
+    )
+    await wrapper.get('[name=allow-agent]').setValue(false)
+    await wrapper.get('.editor form').trigger('submit')
+    await flushPromises()
+    expect(service.given('save')[0]?.[1]).toMatchObject({ agentAllowed: false })
+    expect(wrapper.find('[title="Agent allowed"]').exists()).toBe(false)
+  })
+
+  it('has a switch of its own for a direct connection that agents read freely', async () => {
+    const { wrapper, service, click, has } = await mountDatabases([connection()])
+    await click('edit-connection')
+    const hint = () => wrapper.get('[data-field=agent-hint]').text()
+    expect(has('agent-reads-freely')).toBe(false)
+
+    await wrapper.get('[name=allow-agent]').setValue(true)
+    expect(hint()).toContain('It asks you before each query.')
+    await wrapper.get('[name=agent-reads-freely]').setValue(true)
+
+    expect(hint()).not.toContain('asks')
+    await wrapper.get('.editor form').trigger('submit')
+    await flushPromises()
+    const saved = { agentAllowed: true, agentReadsFreely: true }
+    expect(service.given('save')[0]?.[1]).toMatchObject(saved)
+  })
+
   it('takes the saved password when none is typed, and tells what answered', async () => {
     const { wrapper, service, click } = await mountDatabases([connection()])
     await click('edit-connection')

@@ -84,6 +84,23 @@ func TestReadsTellsWhatCannotChangeData(t *testing.T) {
 	}
 }
 
+func TestReadsServerFile(t *testing.T) {
+	cases := map[string]bool{
+		"SELECT LOAD_FILE('/etc/passwd')":                    true,
+		"select id, load_file (path) from t":                 true,
+		"SELECT `LOAD_FILE`('/etc/passwd')":                  true,
+		"SELECT /*!50000 LOAD_FILE('/etc/passwd') */":        true,
+		"WITH a AS (SELECT LOAD_FILE('/a')) SELECT * FROM a": true,
+		"SELECT 'LOAD_FILE'":                                 false,
+		"SELECT id /* LOAD_FILE */ FROM t":                   false,
+	}
+	for script, want := range cases {
+		if got := sqltext.Parse(script, sqltext.BackslashEscapes).ReadsServerFile(); got != want {
+			t.Errorf("ReadsServerFile(%q) = %t, want %t", script, got, want)
+		}
+	}
+}
+
 func TestReachesEveryRow(t *testing.T) {
 	cases := map[string]struct {
 		every bool

@@ -46,6 +46,8 @@ function fieldsOf(saved: DatabaseConnection | null): DatabaseFields {
     user: saved?.user ?? '',
     database: saved?.database ?? '',
     readOnly: saved?.readOnly ?? true,
+    agentAllowed: saved?.agentAllowed ?? false,
+    agentReadsFreely: saved?.agentReadsFreely ?? false,
     remembers: saved ? saved.hasPassword : true,
   }
 }

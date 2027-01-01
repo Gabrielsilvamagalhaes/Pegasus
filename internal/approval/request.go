@@ -63,6 +63,13 @@ type Request struct {
 	SessionID session.ID
 	HostID    host.ID
 	Text      string
+	// Client is who asks when there is no session, whose limits are then its own.
+	Client session.OwnerID
+	// Database is where a DatabaseKind runs, and empty for any other.
+	Database DatabaseTarget
+	// ShownIn is the terminal to show a request without a session in, or empty. The
+	// cooldowns do not look at it.
+	ShownIn session.ID
 	// Reason follows from the rest and from the policy of the host. It is empty as a
 	// rule.
 	Reason Reason
@@ -87,8 +94,21 @@ type Request struct {
 
 // identity is what two requests have in common that are the same one to the cooldowns.
 func (r Request) identity() Request {
-	r.Changes, r.Folder, r.Screen, r.IsApproved = nil, nil, nil, false
+	r.Changes, r.Folder, r.Screen, r.IsApproved, r.ShownIn = nil, nil, nil, false, ""
 	return r
+}
+
+// lane is what MaxPendingPerSession and the cooldowns of a whole session count by.
+type lane struct {
+	session session.ID
+	client  session.OwnerID
+}
+
+func (r Request) lane() lane {
+	if r.SessionID != "" {
+		return lane{session: r.SessionID}
+	}
+	return lane{client: r.Client}
 }
 
 // ID identifies one request. It is random.

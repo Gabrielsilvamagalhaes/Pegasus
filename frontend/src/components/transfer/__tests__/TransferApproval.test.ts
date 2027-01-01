@@ -11,6 +11,8 @@ function show(parts: ApprovalPart[]) {
     id: 'r',
     kind: 'transfer',
     sessionId: 's',
+    database: null,
+    client: '',
     parts,
     reason: '',
     noAlways: null,

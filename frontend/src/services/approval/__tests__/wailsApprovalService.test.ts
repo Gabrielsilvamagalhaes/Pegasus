@@ -91,7 +91,8 @@ class FakeApprovalEvents implements ApprovalEventSource {
 
 const parts = [{ text: 'ls', escaped: false }]
 const flags = { returnsTerminal: true, isApproved: false, mayVary: false }
-const plain = { reason: '', noAlways: null, hasChanges: true, hasScreen: false, ...flags }
+const shown = { hasChanges: true, hasScreen: false, database: null, client: '' }
+const plain = { reason: '', noAlways: null, ...flags, ...shown }
 const sent = { id: 'r', kind: 'command', sessionId: 's', parts, ...plain }
 
 test('reads what a request does to a file', async () => {

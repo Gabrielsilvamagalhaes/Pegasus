@@ -54,10 +54,10 @@ type dependencies struct {
 	prompts       *credentialPrompts
 	hostSessions  *session.HostSessions
 	// dialer also tells whether a server answers, and reconnections opens what was lost.
-	dialer        *ssh.Dialer
-	reconnections *session.HostReconnections
-	// databases is for the user alone.
+	dialer          *ssh.Dialer
+	reconnections   *session.HostReconnections
 	databases       *DatabaseService
+	agentDatabases  *agentDatabases
 	databaseDialogs databaseDialogs
 	queryBook       *QueryBookService
 	hostTrials      *session.HostTrials
@@ -205,13 +205,22 @@ func composeCredentials(
 	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, sources, deps.hostSecrets)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
 	deps.reconnections = session.NewHostReconnections(deps.hostSessions, sourcesWith, deps.dialer)
-	history := querybook.NewHistory(database, time.Now)
-	deps.queryBook = NewQueryBookService(querybook.NewSaved(database), history)
-	deps.databases = composeDatabases(database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, deps.databaseDialogs, history, emit)
+	composeDatabaseAccess(deps, database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, emit)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 	announceControl(deps.agentSessions, emit)
 	announceWaitingCommands(deps.agentSessions, deps.notifier, emit)
+}
+
+// composeDatabaseAccess builds what the user and the agents reach databases with.
+func composeDatabaseAccess(
+	deps *dependencies, database *sqlitedb.Database, tunnels *session.HostTunnels, keyring vault.SecretStore,
+	emit func(string, ...any) bool,
+) {
+	history := querybook.NewHistory(database, time.Now)
+	deps.queryBook = NewQueryBookService(querybook.NewSaved(database), history)
+	deps.databases = composeDatabases(database, tunnels, keyring, deps.databaseDialogs, history, emit)
+	deps.agentDatabases = newAgentDatabases(deps.databases, deps.hosts)
 }
 
 // hostSourcesOver builds the way a saved host authenticates, around whoever answers

@@ -2,7 +2,10 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { afterEach, expect, test } from 'vitest'
 import { mountActivity } from '../../../components/activity/__tests__/mountActivity'
 import { chooseOption, offeredTexts } from '../../../components/dropdown/__tests__/dropdownInTests'
-import { approvalRequest } from '../../../services/approval/__tests__/FakeApprovalService'
+import {
+  approvalRequest,
+  queryRequest,
+} from '../../../services/approval/__tests__/FakeApprovalService'
 
 enableAutoUnmount(afterEach)
 
@@ -17,6 +20,27 @@ test('the list leads to the tab and answers nothing', async () => {
   expect(tabs.activeTab?.label).toBe('db-1')
   expect(tabs.activeViewId).toBeNull()
   expect(approvals.answers).toEqual([])
+})
+
+test('a query that no tab shows is answered here, and one with a tab there', async () => {
+  const { wrapper, approvals, open } = await mountActivity()
+  approvals.ask(queryRequest('SELECT 1', { sessionId: 'closed' }))
+  approvals.ask(queryRequest('SELECT 2', { sessionId: 'b' }))
+  await open('open-approvals')
+  const requests = wrapper.findAll('[data-request]')
+  expect(requests.map((request) => request.get('pre').text())).toEqual([
+    'ls',
+    'SELECT 2',
+    'SELECT 1',
+  ])
+  expect(requests[1]?.find('[name=deny-request]').exists()).toBe(false)
+  await requests[2]?.get('[name=denial-message]').setValue('not now')
+  await requests[2]?.get('[name=deny-request]').trigger('click')
+  await flushPromises()
+  expect(approvals.answers).toEqual([
+    { id: 'request-SELECT 1', choice: 'deny', message: 'not now' },
+  ])
+  expect(wrapper.findAll('[data-request]')).toHaveLength(2)
 })
 
 test('a request that is settled leaves the list', async () => {

@@ -121,9 +121,9 @@ func TestAgentServerOffersTheRegisteredTools(t *testing.T) {
 // before the user is asked. The whole order is in docs/adr/0001.
 func TestAgentGatesStandInTheDocumentedOrder(t *testing.T) {
 	want := []mcp.Gate{
-		mcp.NewAuditGate(nil, nil, nil), (*mcp.PanicGate)(nil), (*mcp.RulesGate)(nil), mcp.NewFreeTabGate(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
+		mcp.NewAuditGate(nil, nil, nil), mcp.NewDatabaseAuditGate(nil, nil), (*mcp.PanicGate)(nil), (*mcp.RulesGate)(nil), mcp.NewFreeTabGate(nil), mcp.NewControlGate(nil), mcp.NewPolicyGate(nil, nil, nil),
 		mcp.NewSudoGate(nil, nil, nil), mcp.NewTransferGate(nil, nil, nil, nil, mcp.TransferHistory{}, nil), mcp.NewInputGate(nil, nil, nil),
-		mcp.NewApprovalGate(nil, nil),
+		mcp.NewDatabaseGate(nil, nil, nil), mcp.NewApprovalGate(nil, nil),
 	}
 	isSame := func(one, other mcp.Gate) bool { return reflect.TypeOf(one) == reflect.TypeOf(other) }
 	if gates := agentGates(dependencies{}); !slices.EqualFunc(gates, want, isSame) {

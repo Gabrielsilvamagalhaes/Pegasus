@@ -122,6 +122,13 @@ func (c *Client) within(
 	ctx context.Context, id TabID, query Query,
 	work func(ctx context.Context, tab *queryTab, statements []sqltext.Statement) error,
 ) error {
+	return c.withinMode(ctx, id, query, c.readOnly.Load(), work)
+}
+
+func (c *Client) withinMode(
+	ctx context.Context, id TabID, query Query, isReadOnly bool,
+	work func(ctx context.Context, tab *queryTab, statements []sqltext.Statement) error,
+) error {
 	tab := c.tab(id)
 	if !tab.running.TryLock() {
 		return &Failure{Kind: Busy}
@@ -129,7 +136,7 @@ func (c *Client) within(
 	defer tab.running.Unlock()
 	ctx, finish := tab.begin(ctx)
 	defer finish()
-	statements, err := tab.prepare(ctx, query, c.readOnly.Load())
+	statements, err := tab.prepare(ctx, query, isReadOnly)
 	if err == nil {
 		err = work(ctx, tab, statements)
 	}
@@ -190,6 +197,23 @@ func (t *queryTab) rowsOf(ctx context.Context, table string) string {
 
 // run runs one statement and reads up to limit of its rows.
 func (t *queryTab) run(ctx context.Context, statement sqltext.Statement, limit int) (Result, error) {
+	return t.runUntil(ctx, statement, rowCount(limit))
+}
+
+// enough tells whether a row that was just read is one too many.
+type enough interface {
+	isReachedBy(result *Result) bool
+	cell(raw sql.RawBytes, kind Kind) Cell
+}
+
+// rowCount is a number of rows with values that are cut for the screen.
+type rowCount int
+
+func (r rowCount) isReachedBy(result *Result) bool { return len(result.Rows) == int(r) }
+
+func (r rowCount) cell(raw sql.RawBytes, kind Kind) Cell { return shortened(raw, kind) }
+
+func (t *queryTab) runUntil(ctx context.Context, statement sqltext.Statement, limit enough) (Result, error) {
 	result := Result{Columns: []ResultColumn{}, Rows: [][]Cell{}, CanRepeat: statement.Reads()}
 	rows, err := t.connection.QueryContext(ctx, statement.Text)
 	if err != nil {
@@ -215,7 +239,7 @@ func resultColumns(rows *sql.Rows) ([]ResultColumn, error) {
 	return columns, err
 }
 
-func (t *queryTab) readResult(ctx context.Context, rows *sql.Rows, limit int, result *Result) error {
+func (t *queryTab) readResult(ctx context.Context, rows *sql.Rows, limit enough, result *Result) error {
 	columns, err := resultColumns(rows)
 	if err != nil {
 		return err
@@ -223,13 +247,13 @@ func (t *queryTab) readResult(ctx context.Context, rows *sql.Rows, limit int, re
 	result.Columns = columns
 	kinds := kindsOfResult(columns)
 	for rows.Next() {
-		if len(result.Rows) == limit {
+		if limit.isReachedBy(result) {
 			result.HasMore = true
 			// Closing reads the rest of the rows, which can be very many.
 			t.kill(ctx)
 			return nil
 		}
-		cells, err := readCells(rows, kinds, shortened)
+		cells, err := readCells(rows, kinds, limit.cell)
 		if err != nil {
 			return err
 		}

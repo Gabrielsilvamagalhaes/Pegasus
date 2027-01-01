@@ -301,6 +301,9 @@ type Agent struct {
 	OwnEngine *Engine `json:"ownEngine"`
 	// Sessions are the terminals it works in, which the Team does not know.
 	Sessions []session.ID `json:"sessions"`
+	// Client is how its requests name it, which the Team does not know either. Empty until
+	// it came.
+	Client session.OwnerID `json:"client"`
 }
 
 // Status is all agents of the chat.

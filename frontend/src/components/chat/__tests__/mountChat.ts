@@ -17,6 +17,8 @@ import type { FakeChatAgentsService } from '../../../services/chatagents/__tests
 import { chatAgentsServiceKey } from '../../../services/chatagents/chatAgentsService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
+import type { FakeDatabaseService } from '../../../services/database/__tests__/FakeDatabaseService'
+import { databaseServiceKey } from '../../../services/database/databaseService'
 import type { FakeDictationService } from '../../../services/dictation/__tests__/FakeDictationService'
 import { dictationServiceKey } from '../../../services/dictation/dictationService'
 import { isGlassShownKey } from '../../../services/glass/isGlassShown'
@@ -46,6 +48,8 @@ export function chatServices() {
     dictation: null as FakeDictationService | null,
     /** Null as in a window that attaches no files. */
     attachments: null as FakeAttachmentService | null,
+    /** Null as in a window without databases. */
+    databases: null as FakeDatabaseService | null,
     engines: new FakeChatEngineStorage(),
     claudeCode: new FakeClaudeCodeService({ state: 'registered' }),
     approvals: new FakeApprovalService(),
@@ -82,6 +86,7 @@ export async function mountChat(services = chatServices()) {
         [chatAgentsServiceKey as symbol]: services.agents,
         [dictationServiceKey as symbol]: services.dictation,
         [attachmentServiceKey as symbol]: services.attachments,
+        [databaseServiceKey as symbol]: services.databases,
         [chatEngineStorageKey as symbol]: services.engines,
         [claudeCodeServiceKey as symbol]: services.claudeCode,
         [approvalServiceKey as symbol]: services.approvals,

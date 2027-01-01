@@ -42,6 +42,10 @@ func agentTools(deps dependencies) []mcp.Tool {
 		mcp.NewUploadFileTool(),
 		mcp.NewDownloadFileTool(),
 		mcp.NewEditFileTool(),
+		mcp.NewListDatabasesTool(deps.agentDatabases),
+		mcp.NewListTablesTool(deps.agentDatabases),
+		mcp.NewDescribeTableTool(deps.agentDatabases),
+		mcp.NewQueryDatabaseTool(deps.agentDatabases),
 	}
 }
 
@@ -51,6 +55,7 @@ func agentGates(deps dependencies) []mcp.Gate {
 	approver := mcp.NewAutoModeApprover(deps.approvals, deps.registry, deps.hosts)
 	return []mcp.Gate{
 		mcp.NewAuditGate(deps.journal, deps.registry, deps.agentSessions),
+		mcp.NewDatabaseAuditGate(deps.journal, deps.agentDatabases),
 		deps.panicGate,
 		deps.agentRules,
 		mcp.NewFreeTabGate(deps.hosts),
@@ -59,6 +64,7 @@ func agentGates(deps dependencies) []mcp.Gate {
 		mcp.NewSudoGate(deps.agentSessions, deps.registry, approver),
 		newTransferGate(deps, approver),
 		mcp.NewInputGate(deps.agentSessions, deps.registry, approver),
+		mcp.NewDatabaseGate(deps.agentDatabases, deps.approvals, deps.agentSessions),
 		mcp.NewApprovalGate(deps.agentSessions, approver),
 	}
 }

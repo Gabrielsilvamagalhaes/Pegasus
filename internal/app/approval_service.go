@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/database"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/linediff"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/policy"
@@ -38,6 +39,11 @@ type ApprovalAsked struct {
 	Kind      approval.Kind         `json:"kind"`
 	SessionID session.ID            `json:"sessionId"`
 	Parts     []session.CommandPart `json:"parts"`
+	// Database is where a query runs, or nil for any other request. SessionID is then the
+	// terminal to show it in, which has nothing else to do with it, or empty.
+	Database *ApprovalDatabase `json:"database"`
+	// Client is the agent that asks for a query, or empty.
+	Client session.OwnerID `json:"client"`
 	// Reason is why the user is asked where they may not expect it, or empty.
 	Reason approval.Reason `json:"reason"`
 	// ReturnsTerminal is set when an approval also gives the terminal back to the agent.
@@ -54,6 +60,19 @@ type ApprovalAsked struct {
 	HasScreen bool `json:"hasScreen"`
 	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
 	NoAlways *CodedError `json:"noAlways"`
+}
+
+// ApprovalDatabase is the connection of a query as the user is shown it.
+//
+//	ApprovalDatabase{ConnectionID: saved.ID, Name: "storefront", Place: "db-primary", Database: "shop", User: "app"}
+type ApprovalDatabase struct {
+	ConnectionID database.ID `json:"connectionId"`
+	Name         string      `json:"name"`
+	// Place is the server it goes through, or its address.
+	Place string `json:"place"`
+	// Database is empty when the connection is for no single one.
+	Database string `json:"database"`
+	User     string `json:"user"`
 }
 
 // ApprovalSettled is the payload of "approval:settled": the request was
@@ -122,6 +141,13 @@ func askedEvent(pending approval.Pending) ApprovalAsked {
 		Parts: session.VisibleCommand(pending.Text), Reason: pending.Reason,
 		ReturnsTerminal: pending.ReturnsTerminal, HasChanges: pending.Changes != nil, HasScreen: pending.Screen != nil,
 		IsApproved: pending.IsApproved, MayVary: pending.Kind == approval.CommandKind && policy.MayVary(pending.Text),
+	}
+	if pending.Kind == approval.DatabaseKind {
+		asked.SessionID, asked.Client, asked.Parts = pending.ShownIn, pending.Client, session.VisibleQuery(pending.Text)
+		asked.Database = &ApprovalDatabase{
+			ConnectionID: pending.Database.ID, Name: pending.Database.Name, Place: pending.Database.Place,
+			Database: pending.Database.Database, User: pending.Database.User,
+		}
 	}
 	if pending.NoAlways != nil {
 		asked.NoAlways = codeError(pending.NoAlways, noAlwaysCode)

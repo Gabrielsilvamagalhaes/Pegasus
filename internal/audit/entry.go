@@ -100,6 +100,10 @@ type Attempt struct {
 	// IsInput means that Command describes what was to be typed into a command that
 	// ran. Then OutcomeCompleted means that it was typed (issue #21).
 	IsInput bool
+	// IsQuery means that Command is a query of a database, and DatabaseName the name of its
+	// connection. HostID and HostName are then the server it goes through, if any.
+	IsQuery      bool
+	DatabaseName string
 }
 
 // Result is how an attempt ended.

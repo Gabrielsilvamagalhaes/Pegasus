@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
@@ -94,6 +95,7 @@ type chatAgentsFixture struct {
 	reopens *FakeChatReopening
 	block   *FakeAgentBlock
 	folder  string
+	told    atomic.Int64
 }
 
 func newChatAgentsFixture(t *testing.T) *chatAgentsFixture {
@@ -102,7 +104,8 @@ func newChatAgentsFixture(t *testing.T) *chatAgentsFixture {
 		server: &FakeChatAgentServer{Doors: make(chan mcp.Door, chat.MaxAgents)},
 		tabs:   &FakeChatAgentTabs{Chosen: map[session.OwnerID]session.ID{}}, folder: filepath.Join(t.TempDir(), "p"),
 	}
-	doors := newChatAgentDoors(f.server, f.tabs, &FakeChatAccount{}, f.folder, skillfiles.NewLibrary(t.TempDir()))
+	library := skillfiles.NewLibrary(t.TempDir())
+	doors := newChatAgentDoors(f.server, f.tabs, &FakeChatAccount{}, f.folder, library, func() { f.told.Add(1) })
 	programs, store, folder := chattest.NewPrograms(t), &chattest.FakeStore{}, t.TempDir()
 	team := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(programs, store, folder) }, doors)
 	team.OnChanged(func(change chat.Change) { doors.noteTab(change.Agent, change.SessionID) })
@@ -144,8 +147,11 @@ func TestEachAgentOfTheChatHasADoorOfItsOwn(t *testing.T) {
 	if got := f.tabs.chosenFor("agent-1-A"); got != "s1" {
 		t.Errorf("chosen tab = %q, want the one of before it came", got)
 	}
-	if got := f.ChatAgents().Agents[0].Sessions; !slices.Equal(got, []session.ID{"tab of agent-1-A"}) {
-		t.Errorf("Sessions = %v", got)
+	if got := f.ChatAgents().Agents[0]; !slices.Equal(got.Sessions, []session.ID{"tab of agent-1-A"}) || got.Client != "agent-1-A" {
+		t.Errorf("agent = %+v, want the one that came", got)
+	}
+	if got := f.told.Load(); got != 1 {
+		t.Errorf("told %d times that an agent came", got)
 	}
 	if _, err := f.OpenChatAgent(); err != nil {
 		t.Fatal(err)

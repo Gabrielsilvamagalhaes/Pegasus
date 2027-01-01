@@ -74,5 +74,11 @@
     "invalid_timeout": "Invalid time of {value} minutes: expected {min} to {max}.",
     "timeout_storage": "The time could not be read or saved: {detail}",
     "notice_storage": "The choice was not saved: {detail}"
+  },
+  "database": {
+    "title": "{agent} wants to read from {name}",
+    "onServer": "MySQL on {place}, database {database}, as user {user}",
+    "onServerAll": "MySQL on {place}, as user {user}",
+    "effect": "It can only read. The rows it reads go to Claude with the rest of the chat."
   }
 }

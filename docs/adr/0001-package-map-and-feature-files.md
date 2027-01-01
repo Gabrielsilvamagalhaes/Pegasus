@@ -46,8 +46,8 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/skillfiles` | Finds the folder of a Claude Code skill and reads the files in it, writes nothing | |
 | `internal/commandhistory` | Commands the user ran on each host or added to it, for suggestions, without secrets | |
 | `internal/docker` | Reads and controls the Docker engine of a server, for the user | |
-| `internal/database` | Connections to databases that the user saved, and those in use, for the user | |
-| `internal/mysql` | Tables, rows, changes and queries of a MySQL server | `github.com/go-sql-driver/mysql` |
+| `internal/database` | Connections to databases that the user saved, and whether agents may read them | |
+| `internal/mysql` | Tables, rows, changes and queries of a MySQL server, and what an agent may read of it | `github.com/go-sql-driver/mysql` |
 | `internal/mysql/sqltext` | Splits and classifies SQL statements, pure logic | |
 | `internal/monitoring` | Reads what a Linux server has and uses, for the user | |
 | `internal/region` | Finds where a server is hosted, from its provider or its address | |
@@ -209,6 +209,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Gate | Issue | What it does |
 | --- | --- | --- |
 | Audit | #16 | Records `call.Input`, calls `next`, then records `call.Decision()` and the outcome. How a command ends it hears from the session, see `session.CommandObserver` |
+| Database audit | | The same for `query_database`, which has no session: records the query and the connection, and never the rows |
 | Panic | #17 | While the agent is blocked, answers with `ErrAgentBlocked` and does not call `next`. On the press: block, cancel the contexts it gave to `next`, `approvals.DenyAll()`, then save. A call in progress returns at once, and the audit reads `BlockedByUser` for one nothing had allowed |
 | Rules | | Gives the agent the user's `AGENTS.md` of the host before it works there, and again when it changed. See "The AGENTS.md of a host" |
 | Free tab | | On a host in auto mode, has `open_session` pass over a tab of the user that is busy, so the agent opens a session of its own |
@@ -217,6 +218,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
 | Transfer | #24, #36 | Opens both ends of `upload_file`, `download_file` and `edit_file`, shows the user what a change does to the file, asks every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
 | Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, or all of it for a full-screen program, and asks again when that changes. See "What an agent types into a running command" |
+| Database | | Refuses every `query_database` that does more than read, then asks the user about it, or not in auto mode. See "Databases and agents" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
 Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
@@ -883,6 +885,31 @@ What is left: the account is the boundary.
   `--pid=host`) and `ssh root@localhost` are not on the list.
 
 The host form says so where the password is saved.
+
+### Databases and agents
+
+An agent knows a connection to a database only while its `AgentAllowed` is set, which is off at first. One
+without it answers as if it were not there. `list_databases`, `list_tables` and `describe_table` read names
+and ask nobody. `query_database` runs one statement that reads, whatever the connection lets the user do:
+
+- `mysql.CheckReading` refuses everything else before the user is asked, in auto mode too. It also refuses
+  what reads or writes a file of the server. `mysql.ReadAll` checks again with the mode of the server, and
+  runs the statement in a read only session, which is what stops a function that writes.
+- Through a server, the question follows the policy of that host: at the level `automatic` there is none.
+  A direct connection has no host, and a switch of its own, `AgentReadsFreely`.
+- There is no limit of rows or of time. The result ends at `mysql.MaxReadBytes` (32 MB), to protect the
+  memory of this computer, and then says that it is incomplete.
+- Each query has a connection to MySQL of its own. A call that ends early also ends the query in MySQL.
+- Changing or deleting a connection in Databases ends every call and every request about it.
+
+Pegasus opens the connection with the password of the keyring if the user does not have it open, and closes
+it after five minutes without a call. The agent is never asked for the password, and is told to ask the
+user to connect when it is not saved.
+
+A query has no session, so its request has none either and a takeover does not withdraw it. It names the
+client, which is also what the limit of waiting requests counts by. `ShownIn` is the tab where the user
+talks to the agent, and only says where the request shows. Without such a tab it shows, and is answered,
+under Activity, Approvals.
 
 ### One session for the user and the agent
 

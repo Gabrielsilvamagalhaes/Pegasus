@@ -19,6 +19,7 @@ const (
 	openAgent = "open_agent"
 	// readSkillFile is the tool of internal/mcp that reads the files of a skill.
 	readSkillFile = "read_skill_file"
+	queryDatabase = "query_database"
 	connected     = "connected"
 )
 
@@ -247,11 +248,14 @@ func (t *transcript) call(call ToolCall) bool {
 func itemOf(call ToolCall) Item {
 	item := Item{
 		Kind: KindTool, State: StateRunning, Tool: strings.TrimPrefix(call.Tool, toolPrefix),
-		Text: visibleText(call.Input.RemotePath), SessionID: session.ID(call.Input.SessionID),
+		Text: visibleText(call.Input.RemotePath + call.Input.Table), SessionID: session.ID(call.Input.SessionID),
+		ConnectionID: call.Input.ConnectionID, Database: call.Input.Database,
 	}
 	switch item.Tool {
 	case runCommand:
 		item.Kind, item.Text = KindCommand, visibleText(call.Input.Command)
+	case queryDatabase:
+		item.Kind, item.Text = KindQuery, visibleQuery(call.Input.Query)
 	case readSkillFile:
 		item.Text = visibleText(skillFileName(call.Input.Skill, call.Input.Path))
 	case messageAgent:
@@ -271,22 +275,33 @@ func shortened(text string) string {
 }
 
 // visibleText writes out what would not be seen or would change how the rest looks.
-func visibleText(text string) string {
+func visibleText(text string) string { return joinedParts(session.VisibleCommand(cutText(text))) }
+
+// visibleQuery is the same text that the request about the query has, which is how the
+// window finds the one by the other.
+func visibleQuery(query string) string { return joinedParts(session.VisibleQuery(cutText(query))) }
+
+func cutText(text string) string {
 	if len(text) > session.MaxCommandBytes {
-		text = text[:session.MaxCommandBytes] + "…"
+		return text[:session.MaxCommandBytes] + "…"
 	}
-	var visible strings.Builder
-	for _, part := range session.VisibleCommand(text) {
-		visible.WriteString(part.Text)
+	return text
+}
+
+func joinedParts(parts []session.CommandPart) string {
+	var joined strings.Builder
+	for _, part := range parts {
+		joined.WriteString(part.Text)
 	}
-	return visible.String()
+	return joined.String()
 }
 
 // isRepeated keeps an agent that waits for a command from filling the chat with
 // "Read the terminal".
 func isRepeated(last, item Item) bool {
 	return item.Kind == KindTool && last.Kind == KindTool && last.Tool == item.Tool &&
-		last.Text == item.Text && last.SessionID == item.SessionID
+		last.Text == item.Text && last.SessionID == item.SessionID &&
+		last.ConnectionID == item.ConnectionID && last.Database == item.Database
 }
 
 func (t *transcript) answer(answer ToolAnswer) {
@@ -315,10 +330,17 @@ func (t *transcript) noteAnswer(item *Item, answer ToolAnswer) {
 	if item.State == StateFailed && t.wasCut() {
 		item.State = StateInterrupted
 	}
-	if item.Kind == KindCommand && item.State == StateDone {
+	noteResult(item, answer)
+}
+
+// noteResult keeps on the line what its kind shows of an answer.
+func noteResult(item *Item, answer ToolAnswer) {
+	switch {
+	case item.Kind == KindCommand && item.State == StateDone:
 		item.ExitCode = answer.ExitCode
-	}
-	if item.Kind == KindOpenedAgent && !answer.IsError {
+	case item.Kind == KindQuery && answer.Status == statusCompleted:
+		item.RowCount = answer.RowCount
+	case item.Kind == KindOpenedAgent && !answer.IsError:
 		item.Tool, item.Engine = answer.Agent.String(), Engine{Model: answer.Model, Effort: answer.Effort}
 	}
 }

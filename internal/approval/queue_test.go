@@ -334,3 +334,23 @@ func TestCloseReleasesWhoeverWaitsAndRefusesTheRest(t *testing.T) {
 	expect(t, receive(t, waiting), "", approval.ErrClosed)
 	expect(t, receive(t, d.ask(t.Context(), command("b", "ls"))), "", approval.ErrClosed)
 }
+
+func TestRequestsWithoutASessionCountByClient(t *testing.T) {
+	d := newDesk(t)
+	query := func(client session.OwnerID, text string, shownIn session.ID) approval.Request {
+		return approval.Request{Kind: approval.DatabaseKind, Client: client, Text: text, ShownIn: shownIn}
+	}
+	first := d.ask(t.Context(), query("a", "SELECT 1", "tab"))
+	asked := receive(t, d.asked)
+	expect(t, receive(t, d.ask(t.Context(), query("a", "SELECT 2", "tab"))), "", approval.ErrTooManyPending)
+	other := d.ask(t.Context(), query("b", "SELECT 1", "tab"))
+	if err := d.Answer(receive(t, d.asked).ID, approval.Decision{Verdict: approval.Approved}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, receive(t, other), approval.Approved, nil)
+	if err := d.Answer(asked.ID, approval.Decision{Verdict: approval.Denied}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, receive(t, first), approval.Denied, nil)
+	expect(t, receive(t, d.ask(t.Context(), query("a", "SELECT 3", "other"))), "", approval.ErrAskedAgain)
+}

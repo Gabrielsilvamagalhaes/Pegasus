@@ -166,3 +166,14 @@ func TestCommandsOfAnEarlierRunAreNotRunningForever(t *testing.T) {
 		t.Errorf("decisions = %q, want them kept: %q", decisions, want)
 	}
 }
+
+func TestAQueryIsRecordedWithItsConnection(t *testing.T) {
+	journal := newJournal(t)
+	attempt := Attempt{ClientID: "a", Command: "SELECT 1", IsQuery: true, DatabaseName: "storefront", HostID: "h", HostName: "db-primary"}
+	begin(t, journal, attempt)
+	begin(t, journal, Attempt{ClientID: "a", Command: "uptime"})
+	entries := listed(t, journal, Query{}).Entries
+	if len(entries) != 2 || entries[1].Attempt != attempt || entries[0].IsQuery || entries[0].DatabaseName != "" {
+		t.Errorf("List() = %+v, want the query with its connection", entries)
+	}
+}

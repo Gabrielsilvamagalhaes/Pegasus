@@ -13,13 +13,8 @@ export function approvalRequest(
   const parts = [{ text, escaped: false }]
   const id = `request-${text}`
   const flags = { returnsTerminal: false, isApproved: false, mayVary: false }
-  const plain = {
-    reason: '',
-    noAlways: null,
-    hasChanges: false,
-    hasScreen: false,
-    ...flags,
-  } as const
+  const shown = { hasChanges: false, hasScreen: false, database: null, client: '' }
+  const plain = { reason: '', noAlways: null, ...flags, ...shown } as const
   return { id, kind: 'command', sessionId: 'agents', parts, ...plain, ...over }
 }
 
@@ -151,4 +146,16 @@ export class FakeApprovalService implements ApprovalService {
     this.waiting = this.waiting.filter((request) => request.id !== id)
     for (const listener of [...this.settledListeners]) listener(id)
   }
+}
+
+/** A request for a query of `storefront`, overridable field by field. */
+export function queryRequest(text: string, over: Partial<ApprovalRequest> = {}): ApprovalRequest {
+  const database = { connectionId: 'd1', name: 'storefront', place: 'db-primary', user: 'app' }
+  return approvalRequest(text, {
+    kind: 'database',
+    database: { ...database, database: 'shop' },
+    client: 'agent-1-a',
+    noAlways: { code: 'approval.asked_every_time', detail: '', params: {} },
+    ...over,
+  })
 }

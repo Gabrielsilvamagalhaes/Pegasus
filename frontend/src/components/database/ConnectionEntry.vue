@@ -10,6 +10,7 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
 import { databaseViewId } from '../../stores/tabs/useViewTabStore'
 import type { DatabaseConnection } from '../../types/database/connection'
 import type { DatabaseLink } from '../../types/database/document'
+import AllowedHostMark from '../agentaccess/AllowedHostMark.vue'
 import MysqlLogo from '../icons/MysqlLogo.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import DatabaseTree from './DatabaseTree.vue'
@@ -63,6 +64,7 @@ function onConnectionClick(): void {
           <strong>{{ connection.name }}</strong>
           <span>{{ detailOf(connection) }}</span>
         </span>
+        <AllowedHostMark v-if="connection.agentAllowed" />
       </button>
       <div class="actions" :class="{ kept: link }">
         <button

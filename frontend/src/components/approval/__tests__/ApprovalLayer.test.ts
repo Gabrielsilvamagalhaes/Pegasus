@@ -7,6 +7,7 @@ import { createTranslations } from '../../../locales/createTranslations'
 import {
   approvalRequest,
   FakeApprovalService,
+  queryRequest,
 } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
 import { FakeChatService } from '../../../services/chat/__tests__/FakeChatService'
@@ -131,6 +132,24 @@ test('names the agent of the chat that asks, when there are several', async () =
   })
   expect(wrapper.get('.approval h2').text()).toBe('Agent 3 wants to run this command')
   expect(wrapper.text()).toContain('Agent 3 types here.')
+})
+
+test('shows a query where the user talks to the agent, and keeps no answer to it', async () => {
+  const request = queryRequest('SELECT *\nFROM orders', { sessionId: 'agents' })
+  const agents = [chatAgent(1), chatAgent(2, { client: 'agent-1-a' })]
+  const { wrapper, approvals, click } = await mountWindow([request], undefined, {
+    [chatAgentsServiceKey as symbol]: new FakeChatAgentsService(new FakeChatService(), agents),
+  })
+  expect(wrapper.get('.approval h2').text()).toBe('Agent 2 wants to read from storefront')
+  expect(wrapper.get('[data-field=place]').text()).toBe(
+    'MySQL on db-primary, database shop, as user app',
+  )
+  expect(wrapper.get('.approval pre').element.textContent).toBe('SELECT *\nFROM orders')
+  expect(wrapper.get('[data-field=effect]').text()).toContain('It can only read.')
+  expect(wrapper.find(always).exists()).toBe(false)
+  await wait(2000)
+  await click(approve)
+  expect(approvals.answers).toEqual([{ id: request.id, choice: 'once' }])
 })
 
 test('says why it asks on a host where it asks about nothing else', async () => {

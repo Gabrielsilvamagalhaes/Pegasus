@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useTerminalControl } from '../../composables/takeover/useTerminalControl'
+import { requestText } from '../../services/approval/requestText'
 import { injectRequired } from '../../services/injectRequired'
 import { takeoverServiceKey } from '../../services/takeover/takeoverService'
 import type { ApprovalRequest } from '../../types/approval/approval'
@@ -11,7 +12,7 @@ const props = defineProps<{ request: ApprovalRequest; canShow: boolean }>()
 const emit = defineEmits<{ show: [] }>()
 
 const { t } = useI18n()
-const text = computed(() => props.request.parts.map((part) => part.text).join(''))
+const text = computed(() => requestText(props.request))
 const control = useTerminalControl(injectRequired(takeoverServiceKey), props.request.sessionId)
 /** The same words as below the terminal, where the approval is. */
 const returnText = computed(() => {
@@ -24,6 +25,7 @@ const returnText = computed(() => {
 <template>
   <section>
     <h3>{{ t(request.isApproved ? 'approval.onceFree.title' : 'chat.approval.title') }}</h3>
+    <p v-if="request.database">{{ t('chat.approval.query', { name: request.database.name }) }}</p>
     <p class="command">{{ text }}</p>
     <p v-if="request.isApproved">{{ t('approval.onceFree.approved') }}</p>
     <p v-if="returnText">{{ returnText }}</p>

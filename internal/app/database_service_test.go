@@ -26,6 +26,9 @@ type FakeDatabaseClient struct {
 	Stopped    []mysql.TabID
 	ClosedTabs []mysql.TabID
 	Applied    []mysql.Change
+	// Read are the queries of agents. Reading makes them hang, and is closed by the first.
+	Read    []mysql.Query
+	Reading chan struct{}
 	// Result is what a query gives.
 	Result mysql.Result
 }

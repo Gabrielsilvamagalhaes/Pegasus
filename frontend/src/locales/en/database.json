@@ -274,5 +274,15 @@
     "no_key": "The table {table} has no primary key, so its rows cannot be changed here.",
     "no_table": "This table is not there any more.",
     "unknown_outcome": "The connection ended while MySQL was keeping them. Connect and load the rows again, and compare before you apply anything once more."
+  },
+  "agent": {
+    "reads": "It sees the names of the tables and can read rows, never change them.",
+    "asks": "It asks you before each query.",
+    "asksUnless": "It asks you before each query, unless {server} is in auto mode.",
+    "itsServer": "its server",
+    "noPassword": "It never sees the password.",
+    "freely": "Let it read without asking me",
+    "freelyHint": "Auto mode, for this connection alone.",
+    "someDatabase": "a database"
   }
 }

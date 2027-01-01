@@ -62,7 +62,7 @@ test('reads the lists Go leaves out and a state it does not know', async () => {
   const bindings = new FakeChatAgentsBindings()
   const { service } = serviceOver(bindings)
   expect(await service.status()).toMatchObject({ agents: [], closed: [], cameBack: [] })
-  const kept = { number: 1, title: '', openedBy: 0, ownEngine: null }
+  const kept = { number: 1, title: '', openedBy: 0, ownEngine: null, client: '' }
   bindings.sent.agents = [{ ...kept, state: 'new', waitsFor: null, sessions: null }]
   expect((await service.status()).agents).toEqual([
     { ...kept, state: 'ready', waitsFor: [], sessions: [] },

@@ -200,3 +200,32 @@ func ExampleDetails_Validate() {
 	fmt.Println(err)
 	// Output: invalid database connection: "oracle": expected mysql
 }
+
+func TestAgentsAreLetInForEachConnection(t *testing.T) {
+	saved := openStores(t)
+	created, err := saved.connections.Create(t.Context(), direct())
+	if err != nil || created.AgentAllowed || created.AgentReadsFreely {
+		t.Fatalf("Create() = %+v, %v; want no access for agents", created, err)
+	}
+	cases := map[string]struct {
+		details                 database.Details
+		isAllowed, readsFreely  bool
+		wantAllowed, wantFreely bool
+	}{
+		"a direct one can be read without a question": {direct(), true, true, true, true},
+		"a direct one asks":                           {direct(), true, false, true, false},
+		"nobody reads freely without access":          {direct(), false, true, false, false},
+		"a server has a policy of its own":            {saved.storefront(), true, true, true, false},
+	}
+	for name, test := range cases {
+		typed := test.details
+		typed.AgentAllowed, typed.AgentReadsFreely = test.isAllowed, test.readsFreely
+		changed, err := saved.connections.Update(t.Context(), created.ID, typed)
+		if err != nil || changed.AgentAllowed != test.wantAllowed || changed.AgentReadsFreely != test.wantFreely {
+			t.Errorf("%s: Update() = %+v, %v", name, changed, err)
+		}
+		if !changed.SameLogin(test.details) {
+			t.Errorf("%s: the access of agents changed the login", name)
+		}
+	}
+}

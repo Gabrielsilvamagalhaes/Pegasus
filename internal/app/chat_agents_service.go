@@ -29,6 +29,7 @@ type chatReopening interface {
 // chatAgentTerminals tells in which terminals an agent of the chat works.
 type chatAgentTerminals interface {
 	sessionsOf(number chat.AgentNumber) []session.ID
+	clientOf(number chat.AgentNumber) session.OwnerID
 }
 
 // ChatAgentsService is the agents of the chat: several when the user turned that on, which
@@ -62,12 +63,12 @@ type chatAgentTabs interface {
 // composeChats builds the chats. Their processes run in a folder beside the database.
 func composeChats(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
 	folder, chats := filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "chat"), chat.NewRepository(database)
+	tell := func() { emit(chatAgentsChanged) }
 	sockets := filepath.Dir(agentsocket.DefaultPath())
-	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, newClaudeCodeClient(), sockets, userSkills())
+	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, newClaudeCodeClient(), sockets, userSkills(), tell)
 	team := chat.NewTeam(func() *chat.Conversations {
 		return chat.NewConversations(newClaudeCodeClient(), chats, folder)
 	}, doors)
-	tell := func() { emit(chatAgentsChanged) }
 	team.OnChanged(func(change chat.Change) {
 		doors.noteTab(change.Agent, change.SessionID)
 		emit(chatChanged, change)
@@ -94,7 +95,8 @@ func followChatTerminals(tabs chatAgentTabs, tell func()) {
 func (c *ChatAgentsService) ChatAgents() chat.Status {
 	status := c.team.Status()
 	for index := range status.Agents {
-		status.Agents[index].Sessions = c.terminals.sessionsOf(status.Agents[index].Number)
+		number := status.Agents[index].Number
+		status.Agents[index].Sessions, status.Agents[index].Client = c.terminals.sessionsOf(number), c.terminals.clientOf(number)
 	}
 	return status
 }

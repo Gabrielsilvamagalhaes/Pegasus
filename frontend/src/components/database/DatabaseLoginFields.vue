@@ -3,6 +3,7 @@ import { useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { DatabaseFields } from '../../composables/database/useDatabaseForm'
 import { useFormSecret } from '../../composables/secretentry/useFormSecret'
+import DatabaseAgentFields from './DatabaseAgentFields.vue'
 
 /** Who logs in, and to what. `fields` is edited in place. */
 const props = defineProps<{ fields: DatabaseFields; hasPassword: boolean }>()
@@ -57,6 +58,7 @@ defineExpose({ password: () => passwordInput.value?.value ?? '' })
         <small>{{ t('database.form.readOnlyHint') }}</small>
       </span>
     </label>
+    <DatabaseAgentFields :fields="fields" />
   </div>
 </template>
 

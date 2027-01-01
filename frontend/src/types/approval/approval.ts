@@ -1,4 +1,5 @@
 import type { CallFailure } from '../../services/callFailure'
+import type { ConnectionId } from '../database/connection'
 import type { TerminalSessionId } from '../terminal/terminal'
 
 /** Identifies one request of the agent. The backend creates it. */
@@ -30,11 +31,27 @@ export type ApprovalReason =
   | 'input_line_edited'
   | 'input_hidden_command'
 
+/** The connection that a query is for. */
+export interface ApprovalDatabase {
+  connectionId: ConnectionId
+  name: string
+  /** The server it goes through, or its address. */
+  place: string
+  /** Empty when the connection is for no single one. */
+  database: string
+  user: string
+}
+
 /** Something the agent waits to do in a session until the user decides. */
 export interface ApprovalRequest {
   id: ApprovalId
   kind: ApprovalKind
+  /** For a query, the tab where the user talks to the agent, or empty. */
   sessionId: TerminalSessionId
+  /** Where a query runs, or null for any other request. */
+  database: ApprovalDatabase | null
+  /** The agent that waits for a query, and empty for any other request. */
+  client: string
   parts: ApprovalPart[]
   reason: ApprovalReason
   /** Why "always allow" is not offered, or null when it is. */

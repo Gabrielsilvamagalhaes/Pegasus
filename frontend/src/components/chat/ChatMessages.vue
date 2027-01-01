@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { computed, toRef, useTemplateRef } from 'vue'
+import { computed, inject, toRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { holdsUp } from '../../composables/chat/useChatApprovals'
+import { useChatDatabases } from '../../composables/chat/useChatDatabases'
+import { useRequestReveal } from '../../composables/chat/useRequestReveal'
 import { useSessionReveal } from '../../composables/chat/useSessionReveal'
 import { useSpokenAnswer } from '../../composables/chat/useSpokenAnswer'
 import { useStickToEnd } from '../../composables/chat/useStickToEnd'
 import type { AgentTeam } from '../../composables/chatagents/useAgentViews'
+import { databaseServiceKey } from '../../services/database/databaseService'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { ChatItem, ChatSnapshot } from '../../types/chat/chat'
@@ -36,6 +40,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { canReveal, reveal } = useSessionReveal()
+const requestReveal = useRequestReveal()
+const databases = useChatDatabases(inject(databaseServiceKey, null), () => props.chat.items)
 const spoken = useSpokenAnswer(toRef(props, 'chat'))
 const goToEnd = useStickToEnd(useTemplateRef<HTMLElement>('log'), () => [
   props.chat.revision,
@@ -44,11 +50,14 @@ const goToEnd = useStickToEnd(useTemplateRef<HTMLElement>('log'), () => [
   props.covered,
 ])
 
-/** A command that waits shows as its request, not twice. */
-const isAsked = ({ kind, state, sessionId }: ChatItem) =>
-  kind === 'command' &&
-  state === 'running' &&
-  props.requests.some((request) => request.sessionId === sessionId)
+const canShow = (item: ChatItem) =>
+  item.kind === 'query' ? databases.canOpen(item) : canReveal(item.sessionId)
+const show = (item: ChatItem) =>
+  item.kind === 'query' ? databases.open(item) : void reveal(item.sessionId)
+/** A command or query that waits shows as its request, not twice. */
+const isAsked = (item: ChatItem) =>
+  ['command', 'query'].includes(item.kind) &&
+  props.requests.some((request) => holdsUp(request, item))
 /** A text that was cut off and begun again is empty for a moment. */
 const isEmpty = ({ text, tool, attachments }: ChatItem) =>
   text === '' && tool === '' && !attachments.length
@@ -79,10 +88,11 @@ defineExpose({ goToEnd })
       :key="item.position"
       :class="item.kind"
       :item="item"
-      :can-show="canReveal(item.sessionId)"
+      :can-show="canShow(item)"
+      :database-name="databases.nameOf(item.connectionId)"
       :team="team"
       :clipboard="clipboard"
-      @show="reveal(item.sessionId)"
+      @show="show(item)"
       @select-agent="emit('selectAgent', $event)"
       @reopen-agent="emit('reopenAgent', $event)"
     />
@@ -90,8 +100,8 @@ defineExpose({ goToEnd })
       v-for="request in requests"
       :key="request.id"
       :request="request"
-      :can-show="canReveal(request.sessionId)"
-      @show="reveal(request.sessionId)"
+      :can-show="requestReveal.canReveal(request)"
+      @show="requestReveal.reveal(request)"
     />
     <p v-if="progress" class="progress">{{ progress }}</p>
     <ChatFailureNote
@@ -125,6 +135,7 @@ defineExpose({ goToEnd })
 
 /* One step after the other. */
 .command + .command,
+.query + .query,
 .tool + .tool {
   margin-top: -8px;
 }

@@ -147,6 +147,8 @@ test('reads the changes and what a later backend may add to them', () => {
     tool: '',
     engine: { model: '', effort: '' },
     sessionId: '',
+    connectionId: '',
+    database: '',
     attachments,
   }
   const failure = { kind: 'odd', detail: 'x' }
@@ -160,6 +162,7 @@ test('reads the changes and what a later backend may add to them', () => {
           kind: 'tool',
           state: 'unfinished',
           exitCode: null,
+          rowCount: null,
           attachments: [{ name: 'a.heic', kind: 'text' }],
         },
       ],

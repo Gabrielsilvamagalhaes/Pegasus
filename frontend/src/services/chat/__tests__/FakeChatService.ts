@@ -27,6 +27,9 @@ export function chatItem(over: Partial<ChatItem> = {}): ChatItem {
     engine: { model: '', effort: '' },
     sessionId: '',
     exitCode: null,
+    connectionId: '',
+    database: '',
+    rowCount: null,
     ...over,
   }
 }

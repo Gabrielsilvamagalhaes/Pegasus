@@ -222,3 +222,23 @@ func TestEachAgentOfTheChatGetsTheTabChosenForIt(t *testing.T) {
 		t.Errorf("OwnedIDs() = %v, want %q alone", owned, second)
 	}
 }
+
+func TestTheTabOfTheChatIsKnownWhileItIsOpen(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	first, second := desk.id, desk.openTab(t)
+	if got := desk.ChatTab(commandOwner); got != "" {
+		t.Errorf("ChatTab() = %q, want none", got)
+	}
+	desk.NoteChatTab("", first)
+	desk.NoteChatTab(otherOwner, second)
+	if got := desk.ChatTab(commandOwner); got != first {
+		t.Errorf("ChatTab() = %q, want that of the only agent, %q", got, first)
+	}
+	if got := desk.ChatTab(otherOwner); got != second {
+		t.Errorf("ChatTab() = %q, want the one chosen for this agent, %q", got, second)
+	}
+	desk.NoteChatTab("", "gone")
+	if got := desk.ChatTab(commandOwner); got != "" {
+		t.Errorf("ChatTab() = %q, want none for a session that ended", got)
+	}
+}
