@@ -1,6 +1,7 @@
 import type { CallFailure } from '../../services/callFailure'
 import type { ConnectionId, DatabaseServer } from './connection'
 import type { QueryResult, QueryTabId } from './query'
+import type { SavedQueryId } from './queryBook'
 import type {
   CellValue,
   ColumnValue,
@@ -72,6 +73,8 @@ export interface QueryDocument {
   id: QueryTabId
   /** In the title: Query 1. */
   number: number
+  /** The saved query it is of, or null. That one may be deleted while this is open. */
+  savedId: SavedQueryId | null
   /** Where its first query runs. */
   database: string
   text: string

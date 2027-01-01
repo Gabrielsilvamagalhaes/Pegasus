@@ -11,11 +11,16 @@ import type {
 import type { RowSelection, TableRef } from '../../types/database/table'
 import { everyRow, useTableRows } from './useTableRows'
 
+/** What a query tab starts with. */
+export type GivenQuery = Pick<QueryDocument, 'text' | 'database' | 'savedId'>
+
 /** What opens and closes tables and queries. */
 export interface DatabaseDocuments {
   /** Shows a table, and only some of its rows if `choice` says so. */
   showTable(link: DatabaseLink, ref: TableRef, choice?: Partial<RowSelection>): void
   addQuery(link: DatabaseLink): void
+  /** Opens a text in a tab of its own, in place of a blank one in front. Nothing runs. */
+  openQuery(link: DatabaseLink, given: GivenQuery): void
   /** Closes it with what waits to be applied. */
   close(link: DatabaseLink, document: DatabaseDocument): void
 }
@@ -49,14 +54,13 @@ function databaseInUse(link: DatabaseLink, chosen: string): string {
   return shown?.database || chosen || link.expanded.at(-1) || ''
 }
 
-function newQuery(link: DatabaseLink, database: string): QueryDocument {
+function newQuery(link: DatabaseLink, given: GivenQuery): QueryDocument {
   const numbers = link.documents.map((open) => (open.kind === 'query' ? open.number : 0))
   return shallowReactive<QueryDocument>({
     kind: 'query',
     id: `query-${++link.created}`,
     number: Math.max(0, ...numbers) + 1,
-    database,
-    text: '',
+    ...given,
     ran: '',
     result: null,
     failure: null,
@@ -81,6 +85,14 @@ function remove(link: DatabaseLink, { id }: DatabaseDocument): void {
 const isTable = (ref: TableRef) => (open: DatabaseDocument) =>
   open.kind === 'table' && open.ref.database === ref.database && open.ref.name === ref.name
 
+/** The query in front, while nothing is written in it. */
+function blankQuery({ documents, shownId }: DatabaseLink): QueryDocument | null {
+  const shown = documents.find(({ id }) => id === shownId)
+  // One that is saved had its text deleted, which is a change to it.
+  if (shown?.kind !== 'query' || shown.savedId || shown.isRunning) return null
+  return shown.text.trim() ? null : shown
+}
+
 /**
  * Opens and closes the tables and queries of a connection. A table is open once.
  *
@@ -89,6 +101,12 @@ const isTable = (ref: TableRef) => (open: DatabaseDocument) =>
 export function useDatabaseDocuments(service: DatabaseService): DatabaseDocuments {
   const store = useDatabaseStore()
   const rows = useTableRows(service)
+  const inUse = (link: DatabaseLink) => databaseInUse(link, store.find(link.id)?.database ?? '')
+  const close = (link: DatabaseLink, document: DatabaseDocument) => {
+    remove(link, document)
+    // It fails only when the connection is gone, and its tabs with it.
+    if (document.kind === 'query') service.closeTab(link.id, document.id).catch(() => {})
+  }
   return {
     showTable: (link, ref, choice) => {
       const known = link.documents.find(isTable(ref)) as TableDocument | undefined
@@ -100,11 +118,15 @@ export function useDatabaseDocuments(service: DatabaseService): DatabaseDocument
       else if (!known) void rows.read(link, table)
     },
     addQuery: (link) =>
-      add(link, newQuery(link, databaseInUse(link, store.find(link.id)?.database ?? ''))),
-    close: (link, document) => {
-      remove(link, document)
-      // It fails only when the connection is gone, and its tabs with it.
-      if (document.kind === 'query') service.closeTab(link.id, document.id).catch(() => {})
+      add(link, newQuery(link, { text: '', database: inUse(link), savedId: null })),
+    openQuery: (link, given) => {
+      // One that was dropped since then is no place to run anything.
+      const isThere = link.databases.includes(given.database)
+      const database = isThere ? given.database : inUse(link)
+      const blank = blankQuery(link)
+      if (blank) close(link, blank)
+      add(link, newQuery(link, { ...given, database }))
     },
+    close,
   }
 }

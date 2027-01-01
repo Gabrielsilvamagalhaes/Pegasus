@@ -52,7 +52,10 @@ As an SSH client:
   **Databases** view of the sidebar. There you browse, filter and sort tables, see their structure, run
   queries and save the rows as CSV or JSON. What you change in the grid waits until you have reviewed it as SQL,
   and then runs in one transaction. A new connection opens read only, and a query that would change or
-  delete every row asks first. An agent has no access to your databases through Pegasus tools.
+  delete every row asks first. You can save queries under a name, for one connection or for all, and
+  find what you ran before in the history of a connection. Both stay on this computer, and the
+  history leaves out statements that set a password. An agent has no access to your databases
+  through Pegasus tools.
 - Shows the CPU, memory and storage of a connected Linux server in a tab, updated every 5 seconds over
   the session you have. It also shows the region where the server is hosted, when its provider tells it,
   or the country estimated from its IP address. That comes from a table inside Pegasus, made of

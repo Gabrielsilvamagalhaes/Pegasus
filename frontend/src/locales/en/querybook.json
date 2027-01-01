@@ -1,0 +1,79 @@
+{
+  "title": "Saved queries",
+  "none": "None yet. Save one from a query tab.",
+  "inAll": "In all connections",
+  "edit": "Edit {name}",
+  "delete": "Delete {name}",
+  "saved": "Saved {name}.",
+  "deleted": "Deleted {name}.",
+  "bar": {
+    "save": "Save query",
+    "saveKeys": "Save query (Ctrl+S)",
+    "saved": "Saved",
+    "saveChanges": "Save changes",
+    "saveChangesKeys": "Save changes (Ctrl+S)",
+    "saveCopy": "Save a copy",
+    "hint": "{keys} runs it.",
+    "history": "History",
+    "edited": "Has changes that are not saved"
+  },
+  "form": {
+    "title": "Save query",
+    "editTitle": "Edit saved query",
+    "name": "Name",
+    "namePlaceholder": "For example, Best customers",
+    "text": "What it saves",
+    "where": "Where it shows",
+    "here": "Only in {connection}",
+    "all": "In all connections",
+    "allHint": "For one that fits every server, such as the size of each table.",
+    "cancel": "Cancel",
+    "save": "Save query",
+    "saveEdit": "Save"
+  },
+  "deleting": {
+    "title": "Delete {name}?",
+    "text": "It leaves the list of saved queries. If it is open in a tab, the text stays there.",
+    "keep": "Keep it",
+    "confirm": "Delete query"
+  },
+  "leaving": {
+    "title": "Save changes to {name}?",
+    "text": "You changed this saved query. Closing the tab without saving loses the change.",
+    "keep": "Keep open",
+    "discard": "Discard changes",
+    "save": "Save changes",
+    "connection": "{count} saved query has a change that is not saved. Closing loses it. | {count} saved queries have changes that are not saved. Closing loses them."
+  },
+  "history": {
+    "title": "History of {connection}",
+    "search": "Search the history",
+    "close": "Close the history",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "open": "Open in a tab",
+    "save": "Save this query",
+    "remove": "Remove from the history",
+    "rows": "{count} row in {time} ms | {count} rows in {time} ms",
+    "moreRows": "{count}+ rows in {time} ms",
+    "changed": "{count} row changed in {time} ms | {count} rows changed in {time} ms",
+    "failed": "It did not work",
+    "stopped": "You stopped it",
+    "times": "{count} times",
+    "more": "Show {count} more",
+    "empty": "The queries you run show here.",
+    "noMatch": "No query matches.",
+    "about": "Kept on this computer only. Statements that set a password are left out.",
+    "forget": "Forget the history",
+    "forgetTitle": "Forget the history of {connection}?",
+    "forgetText": "Pegasus forgets every query you ran in this connection. Saved queries stay.",
+    "keep": "Keep it"
+  },
+  "errors": {
+    "storage": "Pegasus could not read or write its own files: {detail}",
+    "name_taken": "There is already a saved query with this name.",
+    "not_found": "This query is not saved any more.",
+    "invalid_name": "The name \"{value}\" does not fit. Use 1 to 100 characters.",
+    "invalid_text": "This query is empty or longer than 100,000 characters, so it cannot be saved."
+  }
+}

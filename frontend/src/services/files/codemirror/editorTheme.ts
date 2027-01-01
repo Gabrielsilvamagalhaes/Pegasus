@@ -3,8 +3,12 @@ import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
-// Gold and red mean the agent and a failure, so no code has them.
-const colours = HighlightStyle.define([
+/**
+ * The colors of code. Gold and red mean the agent and a failure, so no code has them.
+ *
+ * @example highlightTree(tree, codeColours, (from, to, classes) => paint(from, to, classes))
+ */
+export const codeColours = HighlightStyle.define([
   {
     tag: [
       tags.keyword,
@@ -60,4 +64,4 @@ const look = EditorView.theme(
  *
  * @example EditorState.create({ doc, extensions: [editorTheme] })
  */
-export const editorTheme: Extension = [look, syntaxHighlighting(colours)]
+export const editorTheme: Extension = [look, syntaxHighlighting(codeColours)]

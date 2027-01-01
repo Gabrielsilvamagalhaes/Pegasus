@@ -26,6 +26,8 @@ type FakeDatabaseClient struct {
 	Stopped    []mysql.TabID
 	ClosedTabs []mysql.TabID
 	Applied    []mysql.Change
+	// Result is what a query gives.
+	Result mysql.Result
 }
 
 func (f *FakeDatabaseClient) Server() mysql.Server {
@@ -67,7 +69,9 @@ func (f *FakeDatabaseClient) Apply(_ context.Context, _ mysql.TableRef, changes 
 }
 
 func (f *FakeDatabaseClient) Run(_ context.Context, _ mysql.TabID, query mysql.Query) (mysql.Result, error) {
-	return mysql.Result{Statements: len(query.Text)}, f.Err
+	result := f.Result
+	result.Statements = len(query.Text)
+	return result, f.Err
 }
 
 func (f *FakeDatabaseClient) Stop(_ context.Context, tab mysql.TabID) {
@@ -121,6 +125,11 @@ func (f *FakeDatabaseDialogs) chooseTarget(name string) (string, error) {
 }
 
 func (f *FakeDatabaseDialogs) chooseCertificate() (string, error) { return f.Path, nil }
+
+func (d *databaseDesk) withHistory(history queryHistory) *databaseDesk {
+	d.DatabaseService.withHistory(history)
+	return d
+}
 
 type databaseDesk struct {
 	*DatabaseService

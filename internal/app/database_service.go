@@ -58,6 +58,8 @@ type DatabaseService struct {
 	opener      databaseOpener
 	dialogs     databaseDialogs
 	open        *openDatabases
+	// history is nil where what runs is not remembered.
+	history queryHistory
 }
 
 // NewDatabaseService returns the service over the saved connections.
