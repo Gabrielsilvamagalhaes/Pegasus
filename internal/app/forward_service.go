@@ -28,6 +28,7 @@ type forwardRepository interface {
 type forwardRunner interface {
 	Start(ctx context.Context, saved forward.Forward) error
 	Stop(id forward.ID)
+	Resume(ctx context.Context, ended session.ID)
 	Statuses() []forward.Status
 	Close()
 }
@@ -138,6 +139,14 @@ func (f *ForwardService) StartForward(ctx context.Context, id forward.ID) error 
 //
 //	service.StopForward(id)
 func (f *ForwardService) StopForward(id forward.ID) { f.runner.Stop(id) }
+
+// resumeForwards starts the forwards that the end of a session interrupted, once
+// another session took its place.
+func (f *ForwardService) resumeForwards(ctx context.Context, ended session.ID) {
+	f.changing.Lock()
+	defer f.changing.Unlock()
+	f.runner.Resume(ctx, ended)
+}
 
 // ForwardStatuses returns every forward that is not stopped.
 //

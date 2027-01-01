@@ -124,3 +124,32 @@ test('stops drawing after detach', () => {
   expect(screen.drawn).toBe('')
   expect(screen.disposed).toBe(true)
 })
+
+test('goes on with another session, which gets nothing that was meant for the lost one', async () => {
+  const { service, screen, attached } = attachFixture()
+  await flushPromises()
+  service.print('before')
+  screen.resizeTo({ columns: 100, rows: 30 })
+  await flushPromises()
+  const resuming = attached.resume('next', () => ['back'])
+  screen.type('lost')
+  service.print('late')
+  await resuming
+  service.print('after', 'next')
+  screen.type('ls')
+  await flushPromises()
+  expect(screen.drawn).toBe('before\n[back]\nafter')
+  expect(service.typed).toEqual(['ls'])
+  // The new session may have opened with the size of another moment.
+  expect(service.sizes.at(-1)).toEqual({ columns: 100, rows: 30 })
+  expect(service.credits.filter((bytes) => bytes === outputWindowBytes)).toHaveLength(2)
+})
+
+test('takes up no session when the terminal went away meanwhile', async () => {
+  const { service, screen, attached } = attachFixture()
+  const resuming = attached.resume('next', () => [])
+  attached.detach()
+  await resuming
+  service.print('after', 'next')
+  expect(screen.drawn).not.toContain('after')
+})

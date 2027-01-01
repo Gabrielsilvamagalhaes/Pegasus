@@ -75,6 +75,9 @@ func (w *way) DialTCP(ctx context.Context, remote ssh.Endpoint) (net.Conn, error
 	return tunnel.DialTCP(ctx, remote)
 }
 
+// SessionID implements forward.Tunnel. It is empty: no session in particular carries the port.
+func (w *way) SessionID() session.ID { return "" }
+
 // Ended implements forward.Tunnel. It is closed when the last session ended.
 func (w *way) Ended() <-chan struct{} { return w.ended }
 

@@ -17,5 +17,72 @@
     "submit": "Reconnect",
     "cancel": "Cancel",
     "connecting": "Connecting…"
+  },
+  "strip": {
+    "name": "Connection to {host}",
+    "stop": "Stop trying",
+    "tryNow": "Try now",
+    "reconnect": "Reconnect",
+    "offline": {
+      "title": "Your computer is offline",
+      "text": "This terminal connects again when the network is back."
+    },
+    "waiting": {
+      "title": "Connection to {host} lost",
+      "text": "It did not answer. Next try in {seconds} s."
+    },
+    "connecting": {
+      "title": "Connecting to {host}…"
+    },
+    "refused": {
+      "title": "Could not log in to {host}",
+      "text": "The server refused the saved password. Pegasus does not try it again by itself.",
+      "because": "{reason} Pegasus does not try again by itself."
+    },
+    "silent": {
+      "title": "Connection to {host} lost",
+      "text": "It did not answer for 30 minutes, and Pegasus stopped trying."
+    },
+    "stopped": {
+      "title": "Connection to {host} lost",
+      "text": "You stopped the tries."
+    }
+  },
+  "password": {
+    "name": "Log in to {host} again",
+    "title": "{host} is answering again",
+    "notNow": "Not now",
+    "submit": "Connect",
+    "sending": "Connecting…",
+    "password": {
+      "text": "Its password is not saved, so Pegasus needs it to log in.",
+      "label": "Password of {user}"
+    },
+    "passphrase": {
+      "text": "The passphrase of its private key is not saved, so Pegasus needs it to log in.",
+      "label": "Passphrase of the private key"
+    }
+  },
+  "detail": {
+    "offline": "Offline",
+    "waiting": "Next try in {seconds} s",
+    "connecting": "Connecting…",
+    "password": "Needs the password",
+    "refused": "Could not log in",
+    "silent": "Connection lost",
+    "stopped": "Connection lost"
+  },
+  "note": {
+    "back": "Connection lost at {lost}, back at {back}. This is a new session.",
+    "cut": "{command} was running and may not have finished. It was not started again.",
+    "cutUnknown": "A command was running and may not have finished. It was not started again."
+  },
+  "setting": {
+    "title": "Connection",
+    "label": "Reconnect by itself when the connection drops",
+    "note": "Your tabs connect again when the network or the server is back. What was running is not started again."
+  },
+  "errors": {
+    "credential_needed": "The server needs a password or a passphrase that is not saved."
   }
 }

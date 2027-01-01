@@ -10,6 +10,7 @@ import { type DrawnCommandBlocks, drawCommandBlocks } from './blocks/drawCommand
 import { writeMarked } from './blocks/writeMarked'
 import { drawTypedAhead } from './echo/drawTypedAhead'
 import { defaultFontSize } from './fontSizeStorage'
+import { resumeTerminal } from './resume/resumeTerminal'
 import { type DrawnSuggestion, drawSuggestion } from './suggestions/drawSuggestion'
 import { usesSuggestionKey } from './suggestions/suggestionKeys'
 import type { TerminalScreen, TerminalSurroundings } from './terminalScreen'
@@ -25,6 +26,8 @@ const terminalOptions: ITerminalOptions = {
   cursorBlink: true,
   // What is drawn behind the text shows through: see blocks/commandBlocks.css.
   allowTransparency: true,
+  // For the decorations between two sessions: see resume/resumeTerminal.ts.
+  allowProposedApi: true,
 }
 
 /** Falls back to the DOM renderer when WebGL is missing or its context is lost. */
@@ -127,7 +130,14 @@ const cursorStyles = {
 
 type Appearance = Pick<
   TerminalScreen,
-  'setFontSize' | 'setFontFamily' | 'setCursor' | 'setTheme' | 'focus' | 'dispose'
+  | 'setFontSize'
+  | 'setFontFamily'
+  | 'setCursor'
+  | 'setTheme'
+  | 'size'
+  | 'setInputOn'
+  | 'focus'
+  | 'dispose'
 >
 
 function controlsOf(
@@ -154,6 +164,10 @@ function controlsOf(
     },
     setTheme: (theme) => {
       terminal.options.theme = xtermColorsOf(theme)
+    },
+    size: () => ({ columns: terminal.cols, rows: terminal.rows }),
+    setInputOn: (isOn) => {
+      terminal.options.disableStdin = !isOn
     },
     focus: () => terminal.focus(),
     dispose: () => {
@@ -190,7 +204,14 @@ export function openXtermScreen(
     typedAhead.note(mark)
     suggestion?.note(mark)
   }
+  const startOver: TerminalScreen['startOver'] = (describe) => {
+    const running = blocks.isRunning() ? { command: suggestion?.running() ?? '' } : null
+    return resumeTerminal(terminal, describe(running), () => {
+      for (const layer of [blocks, typedAhead, suggestion]) layer?.noteLoss()
+    })
+  }
   return {
+    startOver,
     ...listenToTerminal(terminal),
     ...controlsOf(terminal, container, fitting, layers),
     write: (chunk, onParsed, marks = []) =>

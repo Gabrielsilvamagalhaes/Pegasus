@@ -177,8 +177,9 @@ func (t *TerminalService) ReopenSavedHost(
 	return opened, nil
 }
 
-func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (session.ID, error) {
-	request := session.OpenRequest{
+// typedRequest is the session that the user asked for with a password.
+func typedRequest(login PasswordLogin) session.OpenRequest {
+	return session.OpenRequest{
 		Target: ssh.Target{
 			Endpoint: ssh.Endpoint{Address: login.Address, Port: login.Port},
 			User:     login.User,
@@ -190,6 +191,10 @@ func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (sessio
 		ShellIntegration: login.HostID == "",
 		Directory:        login.Directory,
 	}
+}
+
+func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (session.ID, error) {
+	request := typedRequest(login)
 	if t.registry == nil {
 		return t.sessions.Open(ctx, request)
 	}

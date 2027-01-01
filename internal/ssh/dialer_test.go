@@ -107,3 +107,23 @@ func TestDialStopsWhenCancelled(t *testing.T) {
 		t.Errorf("Dial() error = %v, want context.DeadlineExceeded", err)
 	}
 }
+
+func TestReachTellsAServerThatAnswersFromOneThatDoesNot(t *testing.T) {
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address, ok := listener.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("address %v is not TCP", listener.Addr())
+	}
+	dialer := ssh.NewDialer(&net.Dialer{}, ssh.AcceptAnyHostKey{})
+	server := ssh.Endpoint{Address: "127.0.0.1", Port: address.Port}
+	if err := dialer.Reach(t.Context(), server); err != nil {
+		t.Errorf("Reach() error = %v, want nil for a listening server", err)
+	}
+	_ = listener.Close()
+	if err := dialer.Reach(t.Context(), server); !errors.Is(err, ssh.ErrUnreachable) {
+		t.Errorf("Reach() error = %v, want ErrUnreachable", err)
+	}
+}

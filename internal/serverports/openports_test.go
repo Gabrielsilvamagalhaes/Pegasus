@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/serverports"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
@@ -32,6 +33,8 @@ func (f *FakeTunnel) DialTCP(ctx context.Context, _ ssh.Endpoint) (net.Conn, err
 	}
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.Target)
 }
+
+func (f *FakeTunnel) SessionID() session.ID { return "one" }
 
 func (f *FakeTunnel) Ended() <-chan struct{} { return f.ended }
 

@@ -98,6 +98,18 @@ test('showing the connection form leaves every tab open', () => {
   expect(tabs.tabs).toHaveLength(2)
 })
 
+test('a tab that came back by itself keeps its terminal and its place', () => {
+  const { service, tabs, first, second } = twoTabs()
+  tabs.activate(second)
+  tabs.replaceSession(service, first, liveSession('c'), { lostAt: 1, backAt: 2 })
+  tabs.replaceSession(service, first, liveSession('d'), { lostAt: 3, backAt: 4 })
+  expect(tabs.activeTabId).toBe(second)
+  const resumed = { drawnFor: 'a', lostAt: 3, backAt: 4 }
+  expect(tabs.tabs.find((tab) => tab.tabId === first)).toMatchObject({ sessionId: 'd', resumed })
+  tabs.replaceSession(service, first, liveSession('e'))
+  expect(tabs.tabs.find((tab) => tab.tabId === first)?.resumed).toBeUndefined()
+})
+
 test('closing a tab of a split shows the one that takes its room', async () => {
   const { service, tabs, first, second } = twoTabs()
   const third = tabs.adopt(service, liveSession('c'))

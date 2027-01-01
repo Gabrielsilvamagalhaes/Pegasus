@@ -85,6 +85,19 @@ func (d *Dialer) Dial(ctx context.Context, target Target, credential Credential)
 	return &clientConnection{client: client, shellTimeout: d.shellTimeout, inbound: inbound}, nil
 }
 
+// Reach fails with ErrUnreachable when nothing accepts a connection at server. It
+// sends nothing and logs in to nothing.
+//
+//	if err := dialer.Reach(ctx, target.Endpoint); errors.Is(err, ssh.ErrUnreachable) { retryLater() }
+func (d *Dialer) Reach(ctx context.Context, server Endpoint) error {
+	conn, err := d.network.DialContext(ctx, "tcp", server.String())
+	if err != nil {
+		return fmt.Errorf("connect to %s: %w: %w", server, ErrUnreachable, err)
+	}
+	_ = conn.Close()
+	return nil
+}
+
 func (d *Dialer) handshake(
 	ctx context.Context, conn net.Conn, target Target, credential Credential,
 ) (*gossh.Client, error) {

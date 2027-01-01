@@ -30,6 +30,8 @@ type Origin struct {
 	Opener Opener
 	// Private keeps a session of the user from every agent from its first moment.
 	Private bool
+	// Replaces is the lost session whose tab this one goes to, or empty.
+	Replaces ID
 }
 
 // Entry is one registered session. It holds no secret, so it can cross to the
@@ -46,6 +48,8 @@ type Entry struct {
 	Opener    Opener  `json:"opener"`
 	// Program is what runs in place of the login shell, empty for that shell.
 	Program Program `json:"program"`
+	// Replaces is Origin.Replaces. That tab is waiting, so no other is to be made.
+	Replaces ID `json:"replaces,omitempty"`
 	// Shared is set by List for a session of the user that an agent has. The
 	// interface hears of it as a ControlState.
 	Shared bool `json:"-"`
@@ -121,6 +125,7 @@ func (r *Registry) Open(ctx context.Context, origin Origin, request OpenRequest)
 		SessionID: id, HostID: origin.HostID, Label: origin.Label, Opener: origin.Opener,
 		Address: request.Target.Endpoint.Address, Port: request.Target.Endpoint.Port,
 		User: request.Target.User, startsPrivate: origin.Private,
+		Replaces: origin.Replaces,
 	}
 	for _, listener := range r.register(entry) {
 		listener(entry)

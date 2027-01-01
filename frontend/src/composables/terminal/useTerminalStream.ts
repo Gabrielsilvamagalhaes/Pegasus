@@ -1,5 +1,6 @@
 import type { BlockTexts } from '../../services/terminal/blocks/blockLayers'
 import { createCoalescedSender } from '../../services/terminal/coalescedSender'
+import type { DescribeLoss } from '../../services/terminal/resume/resumeTerminal'
 import type { UsedCommands } from '../../services/terminal/suggestions/drawSuggestion'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { OpenTerminalScreen, TerminalScreen } from '../../services/terminal/terminalScreen'
@@ -26,6 +27,10 @@ export interface AttachedTerminal {
   setFontFamily(family: FontFamily): void
   setCursor(preferences: TerminalPreferences): void
   setTheme(theme: Theme): void
+  /** While the input is off, what the user types goes nowhere. */
+  setInputOn(isOn: boolean): void
+  /** Goes on with another session under the output of the lost one. */
+  resume(id: TerminalSessionId, describe: DescribeLoss): Promise<void>
   detach(): void
 }
 
@@ -64,28 +69,30 @@ function logCallFailure(error: unknown): void {
   console.info(JSON.stringify({ event: 'terminal_call_failed', reason: String(error) }))
 }
 
-function sendUserActions(
-  screen: TerminalScreen,
+/** What goes from a terminal to its session, and the way to stop what comes back. */
+interface SessionLink {
+  type(typed: Uint8Array): void
+  resize(size: TerminalSize): void
+  stop(): void
+}
+
+/** Each session has senders of its own, so that nothing typed for one gets to the next. */
+function sendersOf(
   service: TerminalService,
   id: TerminalSessionId,
-  onSize: TerminalComforts['onSize'],
-): void {
-  screen.onInput(
-    createCoalescedSender<Uint8Array>({
+): Pick<SessionLink, 'type' | 'resize'> {
+  return {
+    type: createCoalescedSender<Uint8Array>({
       merge: concatBytes,
       send: (typed) => service.write(id, typed),
       onFailure: logCallFailure,
     }),
-  )
-  const sendSize = createCoalescedSender<TerminalSize>({
-    merge: (_, latest) => latest,
-    send: (size) => service.resize(id, size),
-    onFailure: logCallFailure,
-  })
-  screen.onResize((size) => {
-    onSize(size)
-    sendSize(size)
-  })
+    resize: createCoalescedSender<TerminalSize>({
+      merge: (_, latest) => latest,
+      send: (size) => service.resize(id, size),
+      onFailure: logCallFailure,
+    }),
+  }
 }
 
 /** Tells whether the text got to the clipboard. An empty one leaves it as it is. */
@@ -137,15 +144,47 @@ function receiveOutput(
   return stopOutput
 }
 
-function attachedTerminal(screen: TerminalScreen, stopOutput: () => void): AttachedTerminal {
+type Appearance = Omit<AttachedTerminal, 'resume' | 'detach'>
+
+function appearanceOf(screen: TerminalScreen): Appearance {
   return {
     focus: () => screen.focus(),
     setFontSize: (pixels) => screen.setFontSize(pixels),
     setFontFamily: (family) => screen.setFontFamily(family),
     setCursor: (chosen) => screen.setCursor(chosen.cursorShape, chosen.isCursorBlinking),
     setTheme: (theme) => screen.setTheme(theme),
+    setInputOn: (isOn) => screen.setInputOn(isOn),
+  }
+}
+
+/** Joins a screen to one session at a time, which starts with `id`. */
+function linkSessions(
+  screen: TerminalScreen,
+  id: TerminalSessionId,
+  connect: (id: TerminalSessionId) => SessionLink,
+  onSize: TerminalComforts['onSize'],
+): Pick<AttachedTerminal, 'resume' | 'detach'> {
+  let link: SessionLink | null = null
+  let isDetached = false
+  screen.onInput((typed) => link?.type(typed))
+  screen.onResize((size) => {
+    onSize(size)
+    link?.resize(size)
+  })
+  link = connect(id)
+  return {
+    resume: async (next, describe) => {
+      link?.stop()
+      link = null
+      // The backend holds the output of the session back until it is granted credit.
+      await screen.startOver(describe)
+      if (isDetached) return
+      link = connect(next)
+      link.resize(screen.size())
+    },
     detach: () => {
-      stopOutput()
+      isDetached = true
+      link?.stop()
       screen.dispose()
     },
   }
@@ -168,9 +207,12 @@ export function useTerminalStream(
       onCopyOutput: (output) => copyText(output, clipboard),
       commands,
     })
-    sendUserActions(screen, service, id, comforts.onSize)
+    const connect = (session: TerminalSessionId) => ({
+      ...sendersOf(service, session),
+      stop: receiveOutput(screen, service, session, comforts),
+    })
     handleShortcuts(screen, comforts)
-    return attachedTerminal(screen, receiveOutput(screen, service, id, comforts))
+    return { ...appearanceOf(screen), ...linkSessions(screen, id, connect, comforts.onSize) }
   }
 
   return { attach }

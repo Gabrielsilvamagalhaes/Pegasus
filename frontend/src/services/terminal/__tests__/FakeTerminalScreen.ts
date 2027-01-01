@@ -2,6 +2,7 @@ import type { FontFamily } from '../../../types/fonts/font'
 import type { CommandMark } from '../../../types/terminal/commandMark'
 import type { TerminalSize } from '../../../types/terminal/terminal'
 import type { Theme } from '../../../types/themes/theme'
+import type { DescribeLoss, RunningCommand } from '../resume/resumeTerminal'
 import type { TerminalScreen } from '../terminalScreen'
 import type { ReadShortcut, TerminalShortcut } from '../terminalShortcuts'
 
@@ -19,6 +20,10 @@ export class FakeTerminalScreen implements TerminalScreen {
   theme = ''
   focused = false
   disposed = false
+  isInputOn = true
+  /** What runs when the session is lost. */
+  running: RunningCommand | null = null
+  private fitted: TerminalSize = { columns: 80, rows: 24 }
   private inputListener: (typed: Uint8Array) => void = () => {}
   private resizeListener: (size: TerminalSize) => void = () => {}
   private selectedListener: (text: string) => void = () => {}
@@ -70,6 +75,18 @@ export class FakeTerminalScreen implements TerminalScreen {
     this.theme = id
   }
 
+  size(): TerminalSize {
+    return this.fitted
+  }
+
+  setInputOn(isOn: boolean): void {
+    this.isInputOn = isOn
+  }
+
+  async startOver(describe: DescribeLoss): Promise<void> {
+    this.drawn += `\n[${describe(this.running).join(' ')}]\n`
+  }
+
   focus(): void {
     this.focused = true
   }
@@ -79,10 +96,11 @@ export class FakeTerminalScreen implements TerminalScreen {
   }
 
   type(text: string): void {
-    this.inputListener(new TextEncoder().encode(text))
+    if (this.isInputOn) this.inputListener(new TextEncoder().encode(text))
   }
 
   resizeTo(size: TerminalSize): void {
+    this.fitted = size
     this.resizeListener(size)
   }
 

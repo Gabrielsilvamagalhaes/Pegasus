@@ -5,6 +5,7 @@ import { useReconnectStore } from '../../stores/reconnect/useReconnectStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
+import { useUnwantedSession } from './useUnwantedSession'
 
 /** The reconnection of one tab. */
 export interface Reconnect {
@@ -22,8 +23,12 @@ export interface Reconnect {
   ): Promise<boolean>
 }
 
-/** A new session on the target of the tab, opened by the user. */
-function sessionFor(tab: SessionTab, sessionId: TerminalSessionId): LiveSession {
+/**
+ * A new session on the target of the tab, opened by the user.
+ *
+ * @example const session = sessionFor(tab, await open())
+ */
+export function sessionFor(tab: SessionTab, sessionId: TerminalSessionId): LiveSession {
   const { hostId, label, address, port, user } = tab
   return { sessionId, hostId, label, address, port, user, opener: 'user' }
 }
@@ -31,15 +36,11 @@ function sessionFor(tab: SessionTab, sessionId: TerminalSessionId): LiveSession 
 /** The user may have closed the tab while it connected: nothing is left open. */
 function useArrivedSession(service: TerminalService) {
   const tabs = useTabStore()
+  const closeUnwanted = useUnwantedSession(service)
   return async (tabId: string, session: LiveSession): Promise<void> => {
     if (tabs.tabs.some((tab) => tab.tabId === tabId)) {
       tabs.replaceSession(service, tabId, session)
-      return
-    }
-    // The backend announces every session, so it may have a tab of its own.
-    const announced = tabs.tabs.find((tab) => tab.sessionId === session.sessionId)
-    if (announced) await tabs.close(service, announced.tabId)
-    else await service.close(session.sessionId)
+    } else await closeUnwanted(session.sessionId)
   }
 }
 

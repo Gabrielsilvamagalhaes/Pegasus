@@ -12,6 +12,8 @@ export interface DrawnTypedAhead {
   receive(): void
   /** What was typed and not echoed, however fast the echo is, or null when nobody knows. */
   pending(): string | null
+  /** The session was lost: what had no echo never will. */
+  noteLoss(): void
   dispose(): void
 }
 
@@ -73,6 +75,10 @@ export function drawTypedAhead(terminal: Terminal, container: HTMLElement): Draw
     },
     receive: () => {
       typing.receive(performance.now())
+      redraw()
+    },
+    noteLoss: () => {
+      typing.noteLoss()
       redraw()
     },
     pending: () => typing.pendingAt(performance.now()),

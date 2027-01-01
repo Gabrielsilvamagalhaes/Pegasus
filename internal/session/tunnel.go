@@ -13,9 +13,15 @@ import (
 //
 //	tunnel, err := registry.Tunnel(entry.SessionID)
 type Tunnel struct {
+	id         ID
 	connection ssh.Connection
 	ended      <-chan struct{}
 }
+
+// SessionID is the session the tunnel goes through.
+//
+//	carrier := tunnel.SessionID()
+func (t Tunnel) SessionID() ID { return t.id }
 
 // DialTCP opens a connection to remote, as seen from the server.
 //
@@ -49,7 +55,7 @@ func (r *Registry) Tunnel(id ID) (Tunnel, error) {
 	if !running {
 		return Tunnel{}, fmt.Errorf("%w: %q: expected the ID of an open session", ErrUnknownSession, id)
 	}
-	return Tunnel{connection: live.connection, ended: ended}, nil
+	return Tunnel{id: id, connection: live.connection, ended: ended}, nil
 }
 
 // announceEnd closes the channel every Tunnel of the session watches.

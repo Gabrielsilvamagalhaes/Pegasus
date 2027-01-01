@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { inject, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 import { useUsedCommands } from '../../composables/commandhistory/useUsedCommands'
+import { useLossNote } from '../../composables/reconnect/useLossNote'
 import { useBlockTexts } from '../../composables/terminal/useBlockTexts'
 import { useKeyboardArrival } from '../../composables/terminal/useKeyboardArrival'
 import { useTerminalFontSize } from '../../composables/terminal/useTerminalFontSize'
@@ -20,10 +21,20 @@ import { useTerminalPreferencesStore } from '../../stores/terminal/useTerminalPr
 import { useTerminalSizeStore } from '../../stores/terminal/useTerminalSizeStore'
 import { useThemeStore } from '../../stores/themes/useThemeStore'
 import type { HostId } from '../../types/hosts/host'
+import type { ResumedTerminal } from '../../types/tabs/tab'
 import type { TerminalSessionId } from '../../types/terminal/terminal'
 
-/** `focused` says the keyboard belongs to this terminal. `hostId` may be empty. */
-const props = defineProps<{ sessionId: TerminalSessionId; hostId: HostId; focused: boolean }>()
+/**
+ * `focused` says the keyboard belongs to this terminal. `hostId` may be empty. When the
+ * session changes, `resumed` tells when the one before was lost.
+ */
+const props = defineProps<{
+  sessionId: TerminalSessionId
+  hostId: HostId
+  focused: boolean
+  ended?: boolean
+  resumed?: ResumedTerminal
+}>()
 
 const container = useTemplateRef<HTMLElement>('container')
 const fontSize = useTerminalFontSize(injectRequired(fontSizeStorageKey))
@@ -47,6 +58,7 @@ const stream = useTerminalStream(
     onSize: useTerminalSizeStore().note,
   },
 )
+const noteOf = useLossNote(() => props.resumed)
 let attached: AttachedTerminal | null = null
 
 // The user can also go to this terminal from one beside it, which stays on screen.
@@ -68,6 +80,7 @@ onMounted(() => {
   attached.setFontSize(fontSize.size())
   attached.setCursor(preferences.chosen)
   attached.setTheme(themes.shown)
+  attached.setInputOn(!props.ended)
   arrive()
 })
 watch(fontSize.size, (pixels) => attached?.setFontSize(pixels))
@@ -82,6 +95,20 @@ watch(
 watch(
   () => themes.shown,
   (theme) => attached?.setTheme(theme),
+)
+// A dead session takes no keys, and none of them may wait for the next one.
+watch(
+  () => props.ended,
+  (isEnded) => attached?.setInputOn(!isEnded),
+)
+watch(
+  () => props.sessionId,
+  (id, lost) => {
+    directories.forget(lost)
+    void attached?.resume(id, noteOf)
+    arrive()
+  },
+  { flush: 'post' },
 )
 // After the DOM update: a hidden or inert terminal cannot take the focus.
 watch(() => props.focused, focusIfMine, { flush: 'post' })
@@ -100,7 +127,8 @@ onBeforeUnmount(() => {
 <style scoped>
 /* The padding sits outside the element the terminal measures itself against. */
 .pane {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   padding: 6px 0;
   background: var(--surface);
 }

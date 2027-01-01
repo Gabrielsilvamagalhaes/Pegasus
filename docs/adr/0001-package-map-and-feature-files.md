@@ -1135,6 +1135,31 @@ Also in the frontend alone. The agent neither moves nor renames a tab.
 - One terminal shows at a time while an open file needs the height, while the user enlarged it and while the
   workspace is narrower than 520 pixels.
 
+### Reconnecting by itself
+
+The frontend decides when to connect again, and the backend how: `ReconnectService` opens a session in
+place of a lost one.
+
+- `useAutoReconnect` looks after every tab of the user whose session ended with `connection_lost`. An
+  exit, a Disconnect, the tabs of agents and the programs of a container are left alone.
+- It tries at once, after 2, 5, 10 and 20 seconds and then every 30, for 30 minutes. It starts over when
+  the network comes back or the computer wakes up. Without a network it still looks every 30 seconds,
+  because the system can be wrong about that, and the 30 minutes do not count.
+- The tabs of a server wait together and log in one after the other. A refused login, a changed host key
+  or a missing password ends the tries for every tab with that login, so that a server never gets the same
+  wrong password twice.
+- `ReconnectHost` bothers nobody: a credential that only the user has fails with `reconnect.credential_needed`.
+  The strip under the terminal then asks for it. What is typed there goes to the service, for the tabs with
+  that login, and is never state. `AskAndReconnectHost` may ask, because the user pressed a button.
+- The new session is registered with `Origin.Replaces`, so the window makes no tab of its own for it. It
+  starts in the directory that the last prompt told, and is private when the lost one was.
+- The tab keeps its identifier and its xterm.js terminal: `SessionPanel` stays keyed by the session that the
+  terminal was first drawn for, and the rest of the panel starts again. `resumeTerminal` takes back what a
+  program had switched on and writes the note between the two sessions.
+- Keys typed while there is no session go nowhere.
+- `forward.Runner` remembers the forwards that the end of a session interrupted, and starts them again with
+  the one that replaces it.
+
 ### The tabs of the last time
 
 The tabs that were open come back when Pegasus starts. The frontend keeps them, at every change, so that

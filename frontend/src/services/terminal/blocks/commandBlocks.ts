@@ -107,6 +107,33 @@ export function blocksAfterMark(
 }
 
 /**
+ * Returns the blocks after the session was lost with the cursor on the free line below its
+ * output. What ran has no exit code, and the next prompt starts a block of its own.
+ *
+ * @example blocks = blocksAfterLoss(blocks, cursor)
+ */
+export function blocksAfterLoss(
+  blocks: readonly CommandBlock[],
+  cursor: CursorPlace,
+): readonly CommandBlock[] {
+  const open = openBlockOf(blocks)
+  if (!open) return blocks
+  const before = blocks.slice(0, -1)
+  return [...before, ...closeBlock(open, before.at(-1), null, cursor)]
+}
+
+/**
+ * Tells whether a command still runs: of the user, of the agent, or one that started a
+ * shell of its own.
+ *
+ * @example if (isCommandRunning(blocks)) warn()
+ */
+export function isCommandRunning(blocks: readonly CommandBlock[]): boolean {
+  const open = openBlockOf(blocks)
+  return !!open && (open.starter !== null || open.isNested)
+}
+
+/**
  * Returns the blocks after a shell that a command started drew a prompt at `cursor`. It
  * ends the block of that command, or the one before it in the same shell.
  *

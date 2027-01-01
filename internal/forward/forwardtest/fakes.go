@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/forward"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
@@ -20,6 +21,8 @@ import (
 //	tunnel := forwardtest.NewFakeTunnel()
 type FakeTunnel struct {
 	Err error
+	// ID is the session the tunnel belongs to.
+	ID session.ID
 	// Mute makes the server stop answering: reading, writing and closing a
 	// connection block until End, as on a silent SSH channel.
 	Mute     bool
@@ -58,6 +61,11 @@ func (f *FakeTunnel) DialTCP(context.Context, ssh.Endpoint) (net.Conn, error) {
 	}()
 	return near, nil
 }
+
+// SessionID implements forward.Tunnel.
+//
+//	carrier := tunnel.SessionID()
+func (f *FakeTunnel) SessionID() session.ID { return f.ID }
 
 // Ended is closed by End.
 //

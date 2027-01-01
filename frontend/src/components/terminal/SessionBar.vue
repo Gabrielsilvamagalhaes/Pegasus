@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useLostTabStore } from '../../stores/reconnect/useLostTabStore'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
@@ -22,6 +23,7 @@ const target = computed(() => t('terminal.session.target', { ...props.tab }))
 const address = computed(() =>
   props.tab.port === 22 ? t('terminal.session.address', { ...props.tab }) : target.value,
 )
+const losses = useLostTabStore()
 const directories = useSessionDirectoryStore()
 const directory = computed(() =>
   props.tab.endReason
@@ -38,7 +40,10 @@ const targetTitle = computed(() => {
     .filter(Boolean)
     .join(' ')
 })
+/** The strip above the bar says why there is nothing to switch here. */
+const isCaredFor = computed(() => losses.shownOf(props.tab.tabId) !== null)
 const endedText = computed(() => {
+  if (isCaredFor.value) return ''
   const { program, endReason } = props.tab
   if (program && endReason === 'exited') return t(`docker.tab.ended.${program.kind}`)
   return endReason && endReason !== 'not_opened' ? t(`terminal.ended.${endReason}`) : ''
@@ -62,30 +67,30 @@ const endedText = computed(() => {
     <span v-if="endedText" class="ended" role="status">{{ endedText }}</span>
     <span class="space" />
     <!-- There is nothing to act on until it is connected. -->
-    <template v-if="!tab.waiting">
-    <component :is="action" v-for="(action, index) in actions" :key="index" :tab="tab" />
-    <SplitButton />
-    <FontSizeButtons />
-    <button
-      v-if="tab.endReason"
-      type="button"
-      class="quiet small"
-      name="close-session-tab"
-      @click="emit('closeTab')"
-    >
-      {{ t('terminal.session.closeTab') }}
-    </button>
-    <button
-      v-else
-      type="button"
-      class="icon leave"
-      name="disconnect"
-      :aria-label="t('terminal.session.disconnect')"
-      :title="t('terminal.session.disconnect')"
-      @click="emit('disconnect')"
-    >
-      <WindowIcon name="leave" :size="17" />
-    </button>
+    <template v-if="!isCaredFor && !tab.waiting">
+      <component :is="action" v-for="(action, index) in actions" :key="index" :tab="tab" />
+      <SplitButton />
+      <FontSizeButtons />
+      <button
+        v-if="tab.endReason"
+        type="button"
+        class="quiet small"
+        name="close-session-tab"
+        @click="emit('closeTab')"
+      >
+        {{ t('terminal.session.closeTab') }}
+      </button>
+      <button
+        v-else
+        type="button"
+        class="icon leave"
+        name="disconnect"
+        :aria-label="t('terminal.session.disconnect')"
+        :title="t('terminal.session.disconnect')"
+        @click="emit('disconnect')"
+      >
+        <WindowIcon name="leave" :size="17" />
+      </button>
     </template>
   </div>
 </template>

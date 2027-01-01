@@ -10,10 +10,11 @@ import { decodeBase64, encodeBase64 } from './base64'
 import type { TerminalService } from './terminalService'
 
 /** A registered session as the backend sends it: session.Entry in Go. */
-export type BackendSession = Omit<LiveSession, 'opener' | 'program'> & {
+export type BackendSession = Omit<LiveSession, 'opener' | 'program' | 'replaces'> & {
   opener: string
   /** With an empty kind for a login shell. */
   program: { kind: string; name: string }
+  replaces?: string
 }
 
 /** A mark as the backend sends it: session.Mark in Go. */

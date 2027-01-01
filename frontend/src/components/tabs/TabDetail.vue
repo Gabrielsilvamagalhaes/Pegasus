@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useWaitingState } from '../../composables/lasttabs/useWaitingState'
 import { shortDirectory } from '../../composables/tabs/shortDirectory'
 import { useOwnTabName } from '../../composables/tabs/useTabName'
+import { useLostTabStore } from '../../stores/reconnect/useLostTabStore'
 import { useSessionDirectoryStore } from '../../stores/terminal/useSessionDirectoryStore'
 import type { SessionTab } from '../../types/tabs/tab'
 
@@ -11,10 +12,15 @@ const props = defineProps<{ tab: SessionTab }>()
 
 const { t } = useI18n()
 const directories = useSessionDirectoryStore()
+const losses = useLostTabStore()
 const waitingStateOf = useWaitingState()
 const ownNameOf = useOwnTabName()
 const state = computed(() => {
   if (props.tab.waiting) return t(`lasttabs.state.${waitingStateOf(props.tab.tabId)}`)
+  const shown = losses.shownOf(props.tab.tabId)
+  if (shown) {
+    return t(`reconnect.detail.${shown}`, { seconds: losses.secondsLeft(props.tab.tabId) })
+  }
   if (props.tab.endReason) return t(`tabs.ended.${props.tab.endReason}`)
   const { program, label, address } = props.tab
   if (program) return t(`docker.tab.${program.kind}`, { host: label || address })
