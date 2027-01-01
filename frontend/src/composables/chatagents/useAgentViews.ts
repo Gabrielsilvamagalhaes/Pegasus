@@ -4,6 +4,7 @@ import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { ChatAgent, ChatAgentNumber, ChatAgentsStatus } from '../../types/chatagents/chatAgent'
 import { useEngineText } from '../chat/useEngineText'
+import { useAgentNames } from './useAgentNames'
 
 /** What the agents bar tells apart: what the agent does, or that it waits for the user. */
 export type AgentViewState = ChatAgent['state'] | 'asking'
@@ -42,10 +43,10 @@ export function useAgentViews(
   status: Readonly<Ref<ChatAgentsStatus | null>>,
   waiting: Readonly<Ref<readonly ApprovalRequest[]>>,
 ): ComputedRef<AgentTeam | null> {
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const engines = useChatEngineStore()
   const engineText = useEngineText()
-  const nameOf = (number: ChatAgentNumber) => t('chatagents.name', { number })
+  const namesOf = useAgentNames()
 
   function stateOf({ state, sessions }: ChatAgent): AgentViewState {
     const isAsking = waiting.value.some(({ sessionId }) => sessions.includes(sessionId))
@@ -53,10 +54,10 @@ export function useAgentViews(
   }
   function toView(agent: ChatAgent): AgentView {
     const state = stateOf(agent)
-    const names = new Intl.ListFormat(locale.value).format(agent.waitsFor.map(nameOf))
+    const names = namesOf(agent.waitsFor)
     return {
       number: agent.number,
-      name: nameOf(agent.number),
+      name: namesOf([agent.number]),
       job: agent.title || t('chatagents.nothingAsked'),
       state,
       stateText: t(`chatagents.states.${state}`, { names }),

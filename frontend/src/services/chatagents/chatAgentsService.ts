@@ -24,8 +24,14 @@ export interface ChatAgentsService {
   select(number: ChatAgentNumber): Promise<ChatSnapshot>
   /** Ends an agent, also in the middle of its work. */
   close(number: ChatAgentNumber): Promise<ChatSnapshot>
-  /** Delivers what the agents wrote to each other after they were paused. */
+  /**
+   * Delivers what the agents wrote to each other after they were paused, and lets those go
+   * on that were cut off when Pegasus closed.
+   */
   letGoOn(): Promise<void>
+  /** Whether the chat and its agents come back when Pegasus starts. */
+  reopensChat(): Promise<boolean>
+  setReopensChat(isOn: boolean): Promise<void>
 }
 
 /**

@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/chat"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
@@ -19,11 +20,25 @@ type CloseRequested struct {
 	UnsavedFiles int `json:"unsavedFiles"`
 	// UnappliedChanges counts the changes of database rows that would be lost.
 	UnappliedChanges int `json:"unappliedChanges"`
+	// WorkingAgents are the agents of the chat that would be cut off.
+	WorkingAgents []chat.AgentNumber `json:"workingAgents"`
+	// IsSeveral is whether the chat has several agents, which the user tells apart by
+	// their numbers.
+	IsSeveral bool `json:"isSeveral"`
+}
+
+func (c CloseRequested) losesNothing() bool {
+	return c.ActiveSessions+c.UnsavedFiles+c.UnappliedChanges+len(c.WorkingAgents) == 0
 }
 
 // sessionLister says which sessions are live. *session.Registry implements it.
 type sessionLister interface {
 	List() []session.Entry
+}
+
+// chatAgentLister says what the agents of the chat do. *chat.Team implements it.
+type chatAgentLister interface {
+	Status() chat.Status
 }
 
 // closingWindow is the part of the Wails window the guard drives.
@@ -47,8 +62,8 @@ type windowTray interface {
 
 // WindowCloseGuard decides what closing the window does. It goes to the system tray
 // (issue #41), or, where it cannot, stays open while sessions are live, files are not
-// saved or changes of a database are not applied, until the user confirms. It is bound
-// to the frontend.
+// saved, changes of a database are not applied or an agent of the chat works, until the
+// user confirms. It is bound to the frontend.
 //
 //	guard := newWindowCloseGuard(registry, tray, raiser, wails.Event.Emit)
 type WindowCloseGuard struct {
@@ -59,6 +74,7 @@ type WindowCloseGuard struct {
 	emit func(name string, data ...any) bool
 
 	mutex     sync.Mutex
+	agents    chatAgentLister
 	window    closingWindow
 	confirmed bool
 	unsaved   int
@@ -82,6 +98,14 @@ func guardWindowClose(
 	return guard
 }
 
+// followAgents makes the guard ask while an agent of the chat works. The chat is built
+// after the window is guarded.
+func (g *WindowCloseGuard) followAgents(agents chatAgentLister) {
+	g.mutex.Lock()
+	defer g.mutex.Unlock()
+	g.agents = agents
+}
+
 func (g *WindowCloseGuard) watch(window closingWindow) {
 	g.mutex.Lock()
 	g.window = window
@@ -99,7 +123,7 @@ func (g *WindowCloseGuard) onWindowClosing(keep func()) {
 		g.tray.noteWindowHidden()
 		return
 	}
-	if losses := g.losses(); losses != (CloseRequested{}) {
+	if losses := g.losses(); !losses.losesNothing() {
 		keep()
 		g.emit("window:close-requested", losses)
 	}
@@ -107,11 +131,31 @@ func (g *WindowCloseGuard) onWindowClosing(keep func()) {
 
 // losses is what quitting now would end.
 func (g *WindowCloseGuard) losses() CloseRequested {
+	working, isSeveral := g.workingAgents()
 	return CloseRequested{
 		ActiveSessions:   len(g.sessions.List()),
 		UnsavedFiles:     g.UnsavedFiles(),
 		UnappliedChanges: g.UnappliedChanges(),
+		WorkingAgents:    working,
+		IsSeveral:        isSeveral,
 	}
+}
+
+func (g *WindowCloseGuard) workingAgents() (working []chat.AgentNumber, isSeveral bool) {
+	g.mutex.Lock()
+	agents := g.agents
+	g.mutex.Unlock()
+	working = []chat.AgentNumber{}
+	if agents == nil {
+		return working, false
+	}
+	status := agents.Status()
+	for _, agent := range status.Agents {
+		if agent.State == chat.AgentWorking {
+			working = append(working, agent.Number)
+		}
+	}
+	return working, status.IsSeveral
 }
 
 func (g *WindowCloseGuard) showWindow() { g.shown.raise() }
@@ -119,7 +163,7 @@ func (g *WindowCloseGuard) showWindow() { g.shown.raise() }
 // requestQuit quits, or asks in the window first when that would end something.
 func (g *WindowCloseGuard) requestQuit() {
 	losses := g.losses()
-	if losses == (CloseRequested{}) {
+	if losses.losesNothing() {
 		g.ConfirmClose()
 		return
 	}

@@ -30,6 +30,7 @@ import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import AgentsBar from '../chatagents/AgentsBar.vue'
 import AgentsBarButtons from '../chatagents/AgentsBarButtons.vue'
 import CloseAgentDialog from '../chatagents/CloseAgentDialog.vue'
+import RestingAgentsStrip from '../chatagents/RestingAgentsStrip.vue'
 import AttachButton from './AttachButton.vue'
 import AttachmentPreview from './AttachmentPreview.vue'
 import ChatAttachments from './ChatAttachments.vue'
@@ -78,7 +79,7 @@ const agentTeam = useAgentTeam(
   props.approvals,
   attachments.forgetAgent,
 )
-const { team, closing, engine: frontEngine } = agentTeam
+const { team, resting, goOnFailure, closing, engine: frontEngine } = agentTeam
 const { engine } = frontEngine
 const { bar, toggle: toggleBar, chooseLook } = useAgentsBar(props.agentsBar)
 const { sendDraft, retry } = useChatSending({ chat, send: conversation.send }, place, engine, () =>
@@ -95,7 +96,10 @@ const openStep = computed(() =>
 const workingHostId = computed(() =>
   current.value && !current.value.obstacle ? place.address().hostId : null,
 )
-const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
+const failureText = computed(() => {
+  const last = failure.value ?? goOnFailure.value
+  return last ? textOf(last) : ''
+})
 const setupFailure = computed(() =>
   claudeCode.failure.value ? textOf(claudeCode.failure.value) : '',
 )
@@ -202,6 +206,12 @@ async function onOpen(id: ChatId): Promise<void> {
       @select-agent="onSelectAgent"
       @reopen-agent="onReopenAgent"
       @go-on="agentTeam.letGoOn"
+    />
+    <RestingAgentsStrip
+      v-if="resting"
+      :resting="resting"
+      @go-on="agentTeam.letGoOn"
+      @dismiss="agentTeam.dismissResting"
     />
     <ChatComposer
       v-model:draft="store.draft"

@@ -5,14 +5,20 @@ import type { ChatService } from '../../services/chat/chatService'
 import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import type { TabId } from '../../types/tabs/tab'
 
-/** Where the agent works: the tab in front, whichever it is, one tab, or nowhere yet. */
-export type ChatPlaceChoice = 'front' | 'none' | { tabId: TabId }
+/**
+ * Where the agent works: the tab in front, whichever it is, one tab, or nowhere yet. `gone`
+ * is nowhere too, as its tab did not come back when Pegasus started.
+ */
+export type ChatPlaceChoice = 'front' | 'none' | 'gone' | { tabId: TabId }
 
 /** What of the chat outlives its panel. `draft` and `choice` are of the agent in front. */
 export interface ChatStore {
   /** What the user typed and did not send. */
   draft: Ref<string>
   choice: Ref<ChatPlaceChoice>
+  /** What was chosen for each agent. Without an entry it is the tab in front. */
+  choices: ReadonlyMap<ChatAgentNumber, ChatPlaceChoice>
+  choose(agent: ChatAgentNumber, choice: ChatPlaceChoice): void
   /** Empties the draft of an agent, which may no longer be in front, once it was sent. */
   clearDraft(agent: ChatAgentNumber, sent: string): void
   /** Forgets what was typed and chosen for an agent that is closed. */
@@ -52,6 +58,8 @@ export const useChatStore = defineStore('chat', (): ChatStore => {
       get: () => choices.get(front.value) ?? 'front',
       set: (choice) => void choices.set(front.value, choice),
     }),
+    choices,
+    choose: (agent, choice) => void choices.set(agent, choice),
     clearDraft: (agent, sent) => {
       // What was typed since then stays.
       if (drafts.get(agent) === sent) drafts.delete(agent)

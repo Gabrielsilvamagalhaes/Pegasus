@@ -13,6 +13,7 @@ export const chatAgentStates = [
   'stopped',
   'failed',
   'paused',
+  'cut_off',
 ] as const
 export type ChatAgentState = (typeof chatAgentStates)[number]
 
@@ -37,6 +38,8 @@ export interface ChatAgentsStatus {
   isSeveral: boolean
   /** Whether they wrote to each other so often that they wait for the user. */
   isPaused: boolean
+  /** Whether agents that came back with work left wait until the user lets them go on. */
+  isResting: boolean
   /** Whether an agent can open others. */
   canOpen: boolean
   /** The one whose chat is open. */

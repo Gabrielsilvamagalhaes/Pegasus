@@ -27,7 +27,7 @@ func (c chatTeam) Others() []mcp.ListedAgent {
 // What an agent reads after it wrote to another one.
 const (
 	messageSentText = "The answer begins a later turn of yours. Go on with your own part, or end your turn now."
-	messageHeldText = "The agents wrote to each other for long, so this waits until the user lets them go on. " +
+	messageHeldText = "This waits until the user lets the agents go on, as they wrote to each other for long or Pegasus was opened again. " +
 		"Tell the user in short how far you are and end your turn."
 	agentUnknownText = "No agent %d is open. Call list_agents to see who is"
 	agentClosedText  = "The user closed agent %d, and only they can bring it back. This message reached nobody"

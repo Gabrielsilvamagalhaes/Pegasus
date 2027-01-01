@@ -97,6 +97,6 @@ func (t *Team) ChooseEngine(number AgentNumber, engine Engine) error {
 		return fmt.Errorf("agent %d: %w", number, ErrUnknownAgent)
 	}
 	s.chats.choose(engine)
-	t.onAgents()
+	t.noteAgents()
 	return nil
 }

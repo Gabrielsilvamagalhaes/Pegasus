@@ -1,4 +1,5 @@
 import type { InjectionKey } from 'vue'
+import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import type { Unsubscribe } from '../terminal/terminalService'
 
 /** What closing the window ends and loses. */
@@ -7,6 +8,10 @@ export interface WindowLosses {
   unsavedFiles: number
   /** Changes of database rows that were not applied. */
   unappliedChanges: number
+  /** The agents of the chat that are cut off. */
+  workingAgents: readonly ChatAgentNumber[]
+  /** Whether the chat has several agents, which have numbers for the user then. */
+  isSeveral: boolean
 }
 
 /** Told what closing the window ends and loses. */
@@ -24,6 +29,11 @@ export interface WindowCloseService {
   noteUnappliedChanges(count: number): Promise<void>
 }
 
+/** As the backend sends them: an empty list of Go is null. */
+export type SentWindowLosses = Omit<WindowLosses, 'workingAgents'> & {
+  workingAgents: ChatAgentNumber[] | null
+}
+
 /** The function Wails generates for WindowCloseGuard in internal/app. */
 export interface WindowCloseBindings {
   ConfirmClose(): PromiseLike<void>
@@ -33,7 +43,10 @@ export interface WindowCloseBindings {
 
 /** The part of the Wails event API this service uses. */
 export interface WindowCloseEventSource {
-  On(name: 'window:close-requested', listener: (event: { data: WindowLosses }) => void): () => void
+  On(
+    name: 'window:close-requested',
+    listener: (event: { data: SentWindowLosses }) => void,
+  ): () => void
 }
 
 /**
@@ -47,7 +60,9 @@ export function createWailsWindowCloseService(
 ): WindowCloseService {
   return {
     onCloseRequested: (listener) =>
-      events.On('window:close-requested', ({ data }) => listener(data)),
+      events.On('window:close-requested', ({ data }) =>
+        listener({ ...data, workingAgents: data.workingAgents ?? [] }),
+      ),
     confirmClose: async () => bindings.ConfirmClose(),
     noteUnsavedFiles: async (count) => bindings.NoteUnsavedFiles(count),
     noteUnappliedChanges: async (count) => bindings.NoteUnappliedChanges(count),

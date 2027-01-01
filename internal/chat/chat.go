@@ -165,7 +165,10 @@ type Snapshot struct {
 	Title   string      `json:"title"`
 	Turn    Turn        `json:"turn"`
 	Failure *Failure    `json:"failure"`
-	Items   []Item      `json:"items"`
+	// IsCutOff is whether Pegasus closed in the middle of the last turn. The next one ends
+	// that.
+	IsCutOff bool   `json:"isCutOff"`
+	Items    []Item `json:"items"`
 	// Context is nil until the first answer since the chat was opened.
 	Context *ContextUse `json:"context"`
 	// SessionID is the terminal the user chose for the answer that is given now, and

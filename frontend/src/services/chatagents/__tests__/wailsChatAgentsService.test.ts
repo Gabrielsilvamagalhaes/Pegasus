@@ -24,6 +24,7 @@ class FakeChatAgentsBindings implements ChatAgentsBindings {
   sent: SentChatAgentsStatus = {
     isSeveral: true,
     isPaused: false,
+    isResting: false,
     canOpen: true,
     front: 1,
     max: 4,
@@ -32,6 +33,8 @@ class FakeChatAgentsBindings implements ChatAgentsBindings {
   }
   ChatAgents = async () => this.sent
   LetChatAgentsGoOn = async () => void this.asked.push('goOn')
+  ReopensChat = async () => true
+  SetReopensChat = async (isOn: boolean) => void this.asked.push(['reopens', isOn])
   SetSeveralChatAgents = async (isSeveral: boolean) => void this.asked.push(isSeveral)
   SetChatAgentsOpening = async (canOpen: boolean) => void this.asked.push(['opening', canOpen])
   ChooseChatAgentEngine = async (number: number, engine: ChatEngine) =>
@@ -80,7 +83,15 @@ test('passes on the settings, an engine and the end of a pause', async () => {
   const engine = { model: 'haiku', effort: '' }
   await service.chooseEngine(2, engine)
   await service.letGoOn()
-  expect(bindings.asked).toEqual([true, ['opening', false], [2, engine], 'goOn'])
+  await service.setReopensChat(false)
+  expect(await service.reopensChat()).toBe(true)
+  expect(bindings.asked).toEqual([
+    true,
+    ['opening', false],
+    [2, engine],
+    'goOn',
+    ['reopens', false],
+  ])
 })
 
 test('also tells when a terminal ends by itself, until nobody listens', () => {

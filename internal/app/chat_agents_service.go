@@ -20,26 +20,36 @@ type chatAgentSetting interface {
 	SetOpening(ctx context.Context, canOpen bool) error
 }
 
+// chatReopening is the part of chat.Reopening this service uses.
+type chatReopening interface {
+	IsOn() bool
+	Set(ctx context.Context, isOn bool) error
+}
+
 // chatAgentTerminals tells in which terminals an agent of the chat works.
 type chatAgentTerminals interface {
 	sessionsOf(number chat.AgentNumber) []session.ID
 }
 
-// ChatAgentsService is the agents of the chat when the user has several, which is an
-// experiment and off by default.
+// ChatAgentsService is the agents of the chat: several when the user turned that on, which
+// is an experiment and off by default, and back as they were when Pegasus starts.
 //
-//	service := NewChatAgentsService(team, setting, doors)
+//	service := NewChatAgentsService(team, setting, reopening, deps.panicGate, doors)
 type ChatAgentsService struct {
 	team      *chat.Team
 	setting   chatAgentSetting
+	reopening chatReopening
+	block     chatBlock
 	terminals chatAgentTerminals
 }
 
 // NewChatAgentsService returns the service.
 //
-//	application.NewService(NewChatAgentsService(team, setting, doors))
-func NewChatAgentsService(team *chat.Team, setting chatAgentSetting, terminals chatAgentTerminals) *ChatAgentsService {
-	return &ChatAgentsService{team: team, setting: setting, terminals: terminals}
+//	application.NewService(NewChatAgentsService(team, setting, reopening, deps.panicGate, doors))
+func NewChatAgentsService(
+	team *chat.Team, setting chatAgentSetting, reopening chatReopening, block chatBlock, terminals chatAgentTerminals,
+) *ChatAgentsService {
+	return &ChatAgentsService{team: team, setting: setting, reopening: reopening, block: block, terminals: terminals}
 }
 
 // chatAgentTabs is the part of session.AgentSessions that the agents of the chat need.
@@ -64,7 +74,9 @@ func composeChats(deps *dependencies, database *sqlitedb.Database, emit func(str
 	team.OnAgentsChanged(tell)
 	followChatTerminals(deps.agentSessions, tell)
 	setting := chat.NewSeveralSetting(context.Background(), database, team)
-	deps.chats, deps.chatAgents = team, NewChatAgentsService(team, setting, doors)
+	// After the setting, which says how many agents can come back.
+	reopening := chat.NewReopening(context.Background(), database, team)
+	deps.chats, deps.chatAgents = team, NewChatAgentsService(team, setting, reopening, deps.panicGate, doors)
 }
 
 // followChatTerminals tells when an agent may have got or lost a terminal.
@@ -140,10 +152,34 @@ func (c *ChatAgentsService) CloseChatAgent(number chat.AgentNumber) (chat.Snapsh
 	return snapshot, codeChatAgents(err)
 }
 
-// LetChatAgentsGoOn delivers what agents that were paused wrote to each other.
+// LetChatAgentsGoOn delivers what agents that were paused wrote to each other, and lets
+// those that were cut off when Pegasus closed take up their work. Nothing goes on while
+// the agent is blocked.
 //
-//	service.LetChatAgentsGoOn()
-func (c *ChatAgentsService) LetChatAgentsGoOn() { c.team.GoOn() }
+//	err := service.LetChatAgentsGoOn(ctx)
+func (c *ChatAgentsService) LetChatAgentsGoOn(ctx context.Context) error {
+	if c.block.Status().Blocked {
+		return &CodedError{Code: codeChatBlocked, Detail: "the user stopped the agent"}
+	}
+	err := c.team.LetGoOn(ctx)
+	// As in SendChatMessage: who stopped the agent meanwhile meant this too.
+	if c.block.Status().Blocked {
+		c.team.StopAll()
+	}
+	return codeChatAgents(err)
+}
+
+// ReopensChat returns whether the chat and its agents come back when Pegasus starts.
+//
+//	isOn := service.ReopensChat()
+func (c *ChatAgentsService) ReopensChat() bool { return c.reopening.IsOn() }
+
+// SetReopensChat saves that choice, which counts from the next start.
+//
+//	err := service.SetReopensChat(ctx, false)
+func (c *ChatAgentsService) SetReopensChat(ctx context.Context, isOn bool) error {
+	return codeChatAgents(c.reopening.Set(ctx, isOn))
+}
 
 func codeChatAgents(err error) error {
 	if err == nil {

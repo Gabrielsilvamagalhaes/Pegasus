@@ -52,14 +52,15 @@ function useTabsInPlace(terminal: TerminalService) {
 
 /**
  * Brings the tabs of the last time back, without connecting any. The one that was on screen
- * is there again, unless the user already went somewhere. Resolves to how many came back.
+ * is there again, unless the user already went somewhere. Resolves to
+ * the names they had and have now.
  *
- * @example const count = await useLastTabsReopening(terminal, hosts)(storage.load())
+ * @example const names = await useLastTabsReopening(terminal, hosts)(storage.load())
  */
 export function useLastTabsReopening(
   terminal: TerminalService,
   hostService: HostService,
-): (last: LastTabs) => Promise<number> {
+): (last: LastTabs) => Promise<ReadonlyMap<TabId, TabId>> {
   const store = useTabStore()
   const putInPlace = useTabsInPlace(terminal)
   return async (last) => {
@@ -71,6 +72,6 @@ export function useLastTabsReopening(
     store.splits = splitsRenamed(splits, names)
     const shown = last.activeTabId && (names.get(last.activeTabId) ?? [...names.values()].at(-1))
     if (shown && store.selections === selections) store.activate(shown)
-    return names.size
+    return names
   }
 }

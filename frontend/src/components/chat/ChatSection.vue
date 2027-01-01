@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { inject } from 'vue'
+import { useAgentPlaces } from '../../composables/chatagents/useAgentPlaces'
 import { agentAccessServiceKey } from '../../services/agentaccess/agentAccessService'
 import { approvalServiceKey } from '../../services/approval/approvalService'
 import { attachmentServiceKey } from '../../services/chat/attachmentService'
 import { chatEngineStorageKey } from '../../services/chat/chatEngineStorage'
 import { chatServiceKey } from '../../services/chat/chatService'
+import { agentPlacesStorageKey } from '../../services/chatagents/agentPlacesStorage'
 import { agentsBarStorageKey } from '../../services/chatagents/agentsBarStorage'
 import { chatAgentsServiceKey } from '../../services/chatagents/chatAgentsService'
 import { claudeCodeServiceKey } from '../../services/claudecode/claudeCodeService'
@@ -25,7 +27,10 @@ const engineStorage = inject(chatEngineStorageKey, null)
 const policies = inject(policyServiceKey, null)
 const agents = inject(chatAgentsServiceKey, null)
 const agentsBar = inject(agentsBarStorageKey, null)
+const agentPlaces = inject(agentPlacesStorageKey, null)
 const panel = useChatPanelStore()
+// Here and not in the panel, which the user can close.
+if (agentPlaces && agents) useAgentPlaces(agentPlaces, agents)
 </script>
 
 <template>

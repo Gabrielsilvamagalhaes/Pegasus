@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/claudecode"
@@ -131,7 +132,8 @@ const maxDirectory = 4096
 // messageLine puts what Pegasus knows before what the user wrote, in a block of its
 // own, and then what they attached. The text is the last block, where Claude Code looks
 // for a skill (seen in 2.1.358). A skill is empty, or the one the message begins with.
-func messageLine(message Message, skill string) ([]byte, error) {
+// notice comes first, and is nil when there is none.
+func messageLine(message Message, skill string, notice []contentBlock) ([]byte, error) {
 	context, err := placeText(message.Place)
 	if err != nil {
 		return nil, err
@@ -140,7 +142,7 @@ func messageLine(message Message, skill string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	content := append([]contentBlock{{Type: textType, Text: context}}, attached...)
+	content := slices.Concat(notice, []contentBlock{{Type: textType, Text: context}}, attached)
 	if text := writtenText(message.Text, skill); text != "" {
 		content = append(content, contentBlock{Type: textType, Text: text})
 	}

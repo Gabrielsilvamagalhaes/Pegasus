@@ -6,12 +6,16 @@ import WindowIcon from '../icons/WindowIcon.vue'
 /** What an agent does, as a symbol. The words stand beside it or in the label. */
 const props = defineProps<{ state: AgentViewState }>()
 
-const isCalm = computed(() => !['working', 'asking', 'done'].includes(props.state))
+const isCalm = computed(() => !['working', 'asking', 'done', 'cut_off'].includes(props.state))
 </script>
 
 <template>
   <span class="mark" :class="[state, { calm: isCalm }]" aria-hidden="true">
     <WindowIcon v-if="state === 'done'" name="done" :size="15" />
+    <!-- Drawn here: WebKitGTK leaves two dashes of a border this small. -->
+    <svg v-else-if="state === 'cut_off'" aria-hidden="true" viewBox="0 0 12 12" width="12" height="12">
+      <circle cx="6" cy="6" r="4.8" pathLength="12" />
+    </svg>
   </span>
 </template>
 
@@ -40,6 +44,13 @@ const isCalm = computed(() => !['working', 'asking', 'done'].includes(props.stat
 
 .asking::before {
   background: var(--agent);
+}
+
+circle {
+  fill: none;
+  stroke: var(--agent);
+  stroke-dasharray: 1.2 0.8;
+  stroke-width: 2;
 }
 
 .calm::before {

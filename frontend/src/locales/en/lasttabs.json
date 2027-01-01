@@ -33,5 +33,6 @@
     "label": "Reopen the tabs from last time",
     "note": "The tabs on screen connect as Pegasus opens, and the others when you go to them. What you had running is not started again."
   },
-  "comeBack": "Your tabs come back the next time you open Pegasus."
+  "comeBack": "Your tabs come back the next time you open Pegasus.",
+  "comeBackWithChat": "Your tabs and the chat come back the next time you open Pegasus."
 }
