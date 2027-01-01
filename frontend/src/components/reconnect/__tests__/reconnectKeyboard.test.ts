@@ -127,6 +127,16 @@ describe('the keyboard while a quick connection reconnects', () => {
     expect(dropped.terminal.typed.join('')).toBe('ls')
   })
 
+  it('gives the new shell the keys once the password was accepted', async () => {
+    const dropped = await mountDroppedTab()
+    await pointAtPassword(dropped)
+    await typeKeys('s3cret\n')
+    dropped.terminal.arrive()
+    await wait()
+    await typeKeys('ls')
+    expect(dropped.terminal.typed.join('')).toBe('ls')
+  })
+
   it('asks for no password until the user asks to reconnect', async () => {
     const { wrapper } = await mountDroppedTab()
     expect(wrapper.find('input[type=password]').exists()).toBe(false)
