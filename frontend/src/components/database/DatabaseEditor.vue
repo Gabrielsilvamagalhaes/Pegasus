@@ -106,7 +106,8 @@ function onFormInput(): void {
         </button>
         <DatabaseRemoval
           v-if="connection"
-          :name="connection.name"
+          :connection="connection"
+          :service="service"
           :disabled="!!isBusy"
           @confirm="form.remove()"
         />

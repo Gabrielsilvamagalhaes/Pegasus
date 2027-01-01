@@ -206,7 +206,7 @@
     "testedDirect": "Connected. {product} {version}, user {user}.",
     "delete": "Delete connection",
     "deleteTitle": "Delete {name}?",
-    "deleteText": "Pegasus forgets this connection and its saved password. The database stays as it is.",
+    "deleteText": "Pegasus forgets this connection, its saved password and its history. Saved queries in all connections stay. The database stays as it is. | Pegasus forgets this connection, its saved password, its history and its saved query. Those in all connections stay. The database stays as it is. | Pegasus forgets this connection, its saved password, its history and its {count} saved queries. Those in all connections stay. The database stays as it is.",
     "keep": "Keep it"
   },
   "state": {

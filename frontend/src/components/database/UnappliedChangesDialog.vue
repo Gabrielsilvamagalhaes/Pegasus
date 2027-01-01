@@ -5,12 +5,14 @@ import { useDatabaseLeaving } from '../../composables/database/useDatabaseLeavin
 import { databaseServiceKey } from '../../services/database/databaseService'
 import { changeCount } from '../../services/database/tableEdits'
 import { useDatabaseStore, waitingChanges } from '../../stores/database/useDatabaseStore'
+import { useQueryBookStore } from '../../stores/database/useQueryBookStore'
 import WindowDialog from '../window/WindowDialog.vue'
 
 /** Asks before changes that were not applied are lost with their table or connection. */
 const service = inject(databaseServiceKey, null)
 const { t } = useI18n()
 const store = useDatabaseStore()
+const book = useQueryBookStore()
 const leaving = service && useDatabaseLeaving(service)
 
 const isOpen = computed({
@@ -30,11 +32,16 @@ const count = computed(() => {
   const { link, document } = store.leaving
   return document ? changeCount(document.edits) : waitingChanges(link)
 })
+/** Saved queries with changes, which only the connection takes with it. */
+const edited = computed(() =>
+  store.leaving && !store.leaving.document ? book.editedCount(store.leaving.link) : 0,
+)
 </script>
 
 <template>
   <WindowDialog v-model:open="isOpen" :title="title">
-    <p>{{ t('database.leaving.text', count) }}</p>
+    <p v-if="count">{{ t('database.leaving.text', count) }}</p>
+    <p v-if="edited">{{ t('querybook.leaving.connection', edited) }}</p>
     <div class="actions">
       <button type="button" name="keep-changes" @click="isOpen = false">
         {{ t('database.leaving.keep') }}

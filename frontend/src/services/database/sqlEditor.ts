@@ -21,6 +21,8 @@ export interface SqlEditorOptions {
   onChanged(text: string): void
   /** The user pressed Ctrl+Enter. */
   onRun(): void
+  /** The user pressed Ctrl+S. */
+  onSave(): void
 }
 
 /** Draws an editor in an element. */

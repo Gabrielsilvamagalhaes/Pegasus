@@ -114,6 +114,13 @@
     backdrop-filter: blur(12px);
   }
 
+  /* A pane in the pane of a query, as round as its place lets it be. */
+  & .query-history {
+    margin: 8px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+  }
+
   /* The rows of a table scroll under it. */
   & .grid-heading {
     background: color-mix(in srgb, var(--solid-raised) 82%, transparent);

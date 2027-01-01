@@ -1,7 +1,9 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { connection } from '../../../services/database/__tests__/databaseFixtures'
+import { savedQuery } from '../../../services/database/__tests__/FakeQueryBookService'
 import { withAddedRow } from '../../../services/database/tableEdits'
+import { useQueryBookStore } from '../../../stores/database/useQueryBookStore'
 import { useDatabaseLeaving } from '../useDatabaseLeaving'
 import { inDatabases, openedDatabase } from './openedDatabase'
 
@@ -40,6 +42,25 @@ describe('useDatabaseLeaving', () => {
 
     expect(link.documents).toHaveLength(0)
     expect(store.leaving).toBeNull()
+  })
+
+  it('asks before a saved query loses its changes, and the connection too', async () => {
+    const { documents, leaving, link, service, store } = await openedLeaving()
+    const book = useQueryBookStore()
+    book.saved = { 'c-1': { items: [savedQuery()], failure: null } }
+    documents.openQuery(link, { text: 'SELECT 2', database: 'shop', savedId: 's-1' })
+    const query = link.documents.at(-1)
+    if (query?.kind !== 'query') throw new Error('no query was opened')
+
+    leaving.closeDocument(link, query)
+    expect(book.question).toMatchObject({ kind: 'leave' })
+    leaving.disconnect('c-1')
+    expect(store.leaving).toEqual({ link, document: null })
+    expect(service.given('disconnect')).toHaveLength(0)
+
+    query.text = 'SELECT 1'
+    leaving.closeDocument(link, query)
+    expect(link.documents).not.toContain(query)
   })
 
   it('asks before a connection takes changes with it', async () => {

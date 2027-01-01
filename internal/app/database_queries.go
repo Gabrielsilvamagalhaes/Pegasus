@@ -36,11 +36,12 @@ func (w wailsDatabaseDialogs) chooseCertificate() (string, error) {
 // composeDatabases builds the service over the tunnels to saved hosts.
 func composeDatabases(
 	storage database.Storage, tunnels *session.HostTunnels, keyring vault.SecretStore,
-	dialogs databaseDialogs, emit func(string, ...any) bool,
+	dialogs databaseDialogs, history queryHistory, emit func(string, ...any) bool,
 ) *DatabaseService {
 	connections := database.NewRepository(storage)
 	routes := databaseRoutes{tunnels: tunnels, network: &net.Dialer{Timeout: ssh.ConnectTimeout}}
-	return NewDatabaseService(connections, database.NewPasswords(connections, keyring), routes, dialogs, emit)
+	passwords := database.NewPasswords(connections, keyring)
+	return NewDatabaseService(connections, passwords, routes, dialogs, emit).withHistory(history)
 }
 
 // withDatabase calls work with the client of an open connection, for at most limit. A limit of
@@ -151,16 +152,18 @@ func (d *DatabaseService) ApplyTableChanges(
 	return err
 }
 
-// RunDatabaseQuery runs what the user wrote in a tab. It takes as long as it takes, until
+// RunDatabaseQuery runs what the user wrote in a tab, and keeps it in the history. It takes as long as it takes, until
 // StopDatabaseQuery.
 //
 //	result, err := service.RunDatabaseQuery(ctx, id, "query-1", query)
 func (d *DatabaseService) RunDatabaseQuery(
 	ctx context.Context, id database.ID, tab mysql.TabID, query mysql.Query,
 ) (mysql.Result, error) {
-	return withDatabase(ctx, d, id, 0, func(ctx context.Context, client databaseClient) (mysql.Result, error) {
+	result, err := withDatabase(ctx, d, id, 0, func(ctx context.Context, client databaseClient) (mysql.Result, error) {
 		return client.Run(ctx, tab, query)
 	})
+	d.rememberQuery(ctx, id, query, result, err)
+	return result, err
 }
 
 // StopDatabaseQuery ends what a tab runs.

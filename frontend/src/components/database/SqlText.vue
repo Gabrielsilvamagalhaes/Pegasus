@@ -9,7 +9,7 @@ const props = withDefaults(defineProps<{ label: string; readOnly?: boolean }>(),
   readOnly: false,
 })
 const text = defineModel<string>({ required: true })
-const emit = defineEmits<{ run: [text: string] }>()
+const emit = defineEmits<{ run: [text: string]; save: [] }>()
 
 const load = injectRequired(sqlEditorKey)
 const fonts = useFontStore()
@@ -31,6 +31,7 @@ onMounted(async () => {
       text.value = typed
     },
     onRun: run,
+    onSave: () => emit('save'),
   })
   if (!props.readOnly) editor.focus()
 })

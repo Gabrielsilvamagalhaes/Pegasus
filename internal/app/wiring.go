@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -21,6 +22,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/querybook"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/serveralert"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/speechmodel"
@@ -53,6 +55,7 @@ type dependencies struct {
 	// databases is for the user alone.
 	databases       *DatabaseService
 	databaseDialogs databaseDialogs
+	queryBook       *QueryBookService
 	hostTrials      *session.HostTrials
 	keyMaker        *session.KeyMaker
 	// userAgent is the ssh-agent of the user, and signing what it still has to sign.
@@ -159,7 +162,7 @@ func composeTrayPanel(deps *dependencies, emit func(string, ...any) bool) {
 func newDatabase() *sqlitedb.Database {
 	return sqlitedb.New(sqlitedb.DefaultPath(),
 		host.Migrations(), commandhistory.Migrations(),
-		forward.Migrations(), chat.Migrations(), database.Migrations(),
+		forward.Migrations(), chat.Migrations(), database.Migrations(), querybook.Migrations(),
 		agentchange.Migrations(), ssh.Migrations(), audit.Migrations(), mcp.Migrations(), approval.Migrations(), update.Migrations(), systemtray.Migrations(), speechmodel.Migrations(), serveralert.Migrations(),
 	)
 }
@@ -180,7 +183,9 @@ func composeCredentials(
 	keys := session.NewHostKeys(deps.hosts, sources.Files, sources.Held, deps.hostSecrets, deps.prompts, passwords)
 	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, sources, deps.hostSecrets)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
-	deps.databases = composeDatabases(database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, deps.databaseDialogs, emit)
+	history := querybook.NewHistory(database, time.Now)
+	deps.queryBook = NewQueryBookService(querybook.NewSaved(database), history)
+	deps.databases = composeDatabases(database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, deps.databaseDialogs, history, emit)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 	announceControl(deps.agentSessions, emit)
@@ -230,7 +235,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewControlService(deps.agentSessions)), application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases), application.NewService(deps.queryBook),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),

@@ -6,6 +6,7 @@ import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
 import DatabaseEditorLayer from '../components/database/DatabaseEditorLayer.vue'
 import DatabaseSection from '../components/database/DatabaseSection.vue'
+import QueryBookDialogs from '../components/database/QueryBookDialogs.vue'
 import UnappliedChangesDialog from '../components/database/UnappliedChangesDialog.vue'
 import DockerSection from '../components/docker/DockerSection.vue'
 import DockerToggle from '../components/docker/DockerToggle.vue'
@@ -81,4 +82,5 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'notices', content: ServerAlertSection },
   { region: 'notices', content: UnsavedTabDialog },
   { region: 'notices', content: UnappliedChangesDialog },
+  { region: 'notices', content: QueryBookDialogs },
 ]

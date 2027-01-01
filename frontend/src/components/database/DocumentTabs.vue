@@ -1,18 +1,26 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import { changeCount } from '../../services/database/tableEdits'
+import { useQueryBookStore } from '../../stores/database/useQueryBookStore'
 import type { DatabaseDocument, DatabaseLink } from '../../types/database/document'
 import WindowIcon from '../icons/WindowIcon.vue'
 
 /** A tab for each open table and query. */
-defineProps<{ link: DatabaseLink; canAdd: boolean }>()
+const props = defineProps<{ link: DatabaseLink; canAdd: boolean }>()
 const emit = defineEmits<{ show: [id: string]; close: [document: DatabaseDocument]; add: [] }>()
 
 const { t } = useI18n()
-const nameOf = (open: DatabaseDocument) =>
-  open.kind === 'table' ? open.ref.name : t('database.documents.query', { number: open.number })
-const hasChanges = (open: DatabaseDocument) =>
-  open.kind === 'table' && changeCount(open.edits) > 0
+const book = useQueryBookStore()
+const nameOf = (open: DatabaseDocument) => {
+  if (open.kind === 'table') return open.ref.name
+  const saved = book.savedOf(props.link.id, open)
+  return saved?.name ?? t('database.documents.query', { number: open.number })
+}
+/** What the dot says: nothing without changes. */
+const changesOf = (open: DatabaseDocument) => {
+  if (open.kind === 'table') return changeCount(open.edits) ? t('database.documents.changed') : ''
+  return book.isEdited(props.link.id, open) ? t('querybook.bar.edited') : ''
+}
 </script>
 
 <template>
@@ -38,11 +46,11 @@ const hasChanges = (open: DatabaseDocument) =>
           <WindowIcon :name="open.kind === 'table' ? 'table' : 'promptLine'" :size="15" />
           <span class="title">{{ nameOf(open) }}</span>
           <span
-            v-if="hasChanges(open)"
+            v-if="changesOf(open)"
             class="dot"
             role="img"
-            :aria-label="t('database.documents.changed')"
-            :title="t('database.documents.changed')"
+            :aria-label="changesOf(open)"
+            :title="changesOf(open)"
           />
         </button>
         <button

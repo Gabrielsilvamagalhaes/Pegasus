@@ -22,18 +22,21 @@ const shown: Extension = [
   editorTheme,
 ]
 
-function typed({ onChanged, onRun }: SqlEditorOptions): Extension {
-  const run = () => {
-    onRun()
-    return true
-  }
+function typed({ onChanged, onRun, onSave }: SqlEditorOptions): Extension {
+  const key = (name: string, act: () => void) => ({
+    key: name,
+    run: () => {
+      act()
+      return true
+    },
+  })
   return [
     drawSelection(),
     history(),
     indentOnInput(),
     bracketMatching(),
     // Before the keys of the editor, where the same ones add a line.
-    Prec.highest(keymap.of([{ key: 'Mod-Enter', run }])),
+    Prec.highest(keymap.of([key('Mod-Enter', onRun), key('Mod-s', onSave)])),
     keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
     EditorView.updateListener.of((update) => {
       if (update.docChanged) onChanged(update.state.doc.toString())

@@ -28,6 +28,7 @@ import * as lastConnectionBindings from '../../bindings/github.com/Gabrielsilvam
 import * as monitoringBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/monitoringservice'
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
+import * as queryBookBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/querybookservice'
 import * as serverAlertBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/serveralertservice'
 import * as serverPortsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/serverportsservice'
 import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shareservice'
@@ -67,10 +68,13 @@ import { commandStatusServiceKey } from './commandstatus/commandStatusService'
 import { createWailsCommandStatusService } from './commandstatus/wailsCommandStatusService'
 import { credentialServiceKey } from './credentials/credentialService'
 import { createWailsCredentialService } from './credentials/wailsCredentialService'
-import { loadCodeMirrorSql } from './database/codemirror/loadCodeMirrorSql'
+import { loadCodeMirrorSql, loadMysqlPainter } from './database/codemirror/loadCodeMirrorSql'
 import { databaseServiceKey } from './database/databaseService'
+import { queryBookServiceKey } from './database/queryBookService'
 import { sqlEditorKey } from './database/sqlEditor'
+import { sqlPainterKey } from './database/sqlPainter'
 import { createWailsDatabaseService } from './database/wailsDatabaseService'
+import { createWailsQueryBookService } from './database/wailsQueryBookService'
 import {
   createLocalDictationPreferencesStorage,
   dictationPreferencesStorageKey,
@@ -175,6 +179,8 @@ export function provideServices(app: App): void {
   )
   app.provide(databaseServiceKey, createWailsDatabaseService(databaseBindings, Events))
   app.provide(sqlEditorKey, loadCodeMirrorSql)
+  app.provide(sqlPainterKey, loadMysqlPainter)
+  app.provide(queryBookServiceKey, createWailsQueryBookService(queryBookBindings))
   app.provide(dictationServiceKey, createWailsDictationService(dictationBindings, Events))
   app.provide(
     dictationPreferencesStorageKey,

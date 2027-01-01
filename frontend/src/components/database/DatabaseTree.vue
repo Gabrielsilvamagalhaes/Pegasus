@@ -1,22 +1,26 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useDatabaseDocuments } from '../../composables/database/useDatabaseDocuments'
 import { useDatabaseLinks } from '../../composables/database/useDatabaseLinks'
 import type { DatabaseService } from '../../services/database/databaseService'
+import { queryBookServiceKey } from '../../services/database/queryBookService'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { databaseViewId } from '../../stores/tabs/useViewTabStore'
 import type { DatabaseLink } from '../../types/database/document'
 import WindowIcon from '../icons/WindowIcon.vue'
+import SavedQueryList from './SavedQueryList.vue'
 import TableNames from './TableNames.vue'
 
-/** The databases of a connection and their tables. */
+/** The saved queries of a connection, and its databases with their tables. */
 const props = defineProps<{ link: DatabaseLink; service: DatabaseService }>()
 
 const { t } = useI18n()
 const tabs = useTabStore()
 const links = useDatabaseLinks(props.service)
 const documents = useDatabaseDocuments(props.service)
+// Optional, as the databases are in DatabaseSection.vue.
+const book = inject(queryBookServiceKey, null)
 const filter = ref('')
 
 const isAlone = computed(() => props.link.databases.length === 1)
@@ -30,6 +34,7 @@ function onTablePick(database: string, name: string): void {
 
 <template>
   <div class="tree">
+    <SavedQueryList v-if="book" :link="link" :service="service" :book="book" />
     <input
       v-if="link.databases.length && !isAlone && link.expanded.length"
       v-model="filter"
