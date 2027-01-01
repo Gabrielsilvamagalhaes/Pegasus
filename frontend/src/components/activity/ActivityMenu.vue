@@ -164,7 +164,7 @@ function onActivityClick({ currentTarget }: MouseEvent): void {
   font-size: 12px;
 }
 
-/* As in DockerToggle.vue. */
+/* Under this width the header has no room for the word beside the search. */
 @media (max-width: 1000px) {
   .toggle {
     width: 32px;

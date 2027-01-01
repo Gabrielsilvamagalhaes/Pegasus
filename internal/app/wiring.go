@@ -78,6 +78,7 @@ type dependencies struct {
 	agentsMD        *agentsmd.Store
 	agentsMDService *AgentsMDService
 	agentRules      *mcp.RulesGate
+	systemd         *SystemdService
 	clientNews      mcp.ClientObserver
 	updates         *UpdateService
 	dictation       *DictationService
@@ -245,6 +246,7 @@ func composeAgentBridge(
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
 	deps.agentRules = mcp.NewRulesGate(deps.agentSessions, deps.agentsMD)
 	deps.sudo = newSudoService(*deps, emit)
+	deps.systemd = NewSystemdService(sessionServers{deps.registry, deps.hosts}, deps.sudo.passwords, deps.registry, deps.agentSessions)
 	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
 	deps.agentServer = newAgentServer(*deps)
 	composeChats(deps, database, emit)
@@ -270,7 +272,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
 		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.serverAlerts), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})),
-		application.NewService(composeSSHKeyService(deps)), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.serverPorts), application.NewService(deps.notifier),
+		application.NewService(composeSSHKeyService(deps)), application.NewService(deps.systemd), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.serverPorts), application.NewService(deps.notifier),
 	}
 }
 

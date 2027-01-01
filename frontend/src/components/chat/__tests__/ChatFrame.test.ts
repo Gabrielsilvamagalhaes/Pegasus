@@ -1,12 +1,11 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeChatWidthStorage } from '../../../services/window/__tests__/FakeChatWidthStorage'
 import { chatWidthStorageKey } from '../../../services/window/chatWidthStorage'
-import { chatWidths, useChatPanelStore } from '../../../stores/window/useChatPanelStore'
+import { chatWidths } from '../../../stores/window/useChatPanelStore'
 import ChatFrame from '../ChatFrame.vue'
-import ChatToggle from '../ChatToggle.vue'
 
 beforeEach(() => setActivePinia(createPinia()))
 
@@ -62,27 +61,4 @@ test('starts as wide as it was left', () => {
   const storage = new FakeChatWidthStorage()
   storage.saved = 500
   expect(mountFrame(storage).width()).toBe('500')
-})
-
-test('the button of the header opens the chat and closes it', async () => {
-  const button = mount(ChatToggle, { global: { plugins: [createTranslations()] } }).get('button')
-  await button.trigger('click')
-  expect([useChatPanelStore().isOpen, button.attributes('aria-expanded')]).toEqual([true, 'true'])
-  await button.trigger('click')
-  expect(useChatPanelStore().isOpen).toBe(false)
-})
-
-test('the button of the header takes the focus when the chat closes', async () => {
-  const wrapper = mount(ChatToggle, {
-    attachTo: document.body,
-    global: { plugins: [createTranslations()] },
-  })
-  const chat = useChatPanelStore()
-  chat.show()
-  await flushPromises()
-  expect(document.activeElement).toBe(document.body)
-  chat.isOpen = false
-  await flushPromises()
-  expect(document.activeElement).toBe(wrapper.get('button').element)
-  wrapper.unmount()
 })

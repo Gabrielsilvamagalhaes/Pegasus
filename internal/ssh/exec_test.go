@@ -40,6 +40,16 @@ func TestACommandThatIsTalkedToStreamsItsOutput(t *testing.T) {
 	}
 }
 
+func TestExecInputGivesTheCommandItsInputAndTheEndOfIt(t *testing.T) {
+	connection := connect(t, newServer(t))
+	if output, err := connection.ExecInput(t.Context(), "repeat", "typed\n"); err != nil || output != "ran repeattyped\n" {
+		t.Errorf("ExecInput() = %q, %v, want the input back", output, err)
+	}
+	if output, err := connection.ExecInput(t.Context(), "ignore", "typed\n"); err != nil || output != "ran ignore" {
+		t.Errorf("ExecInput() of a command that reads nothing = %q, %v, want its output", output, err)
+	}
+}
+
 // A server that closes the channel under a command, or a connection that drops, also
 // ends the output. That must not pass for a command that printed nothing: it
 // would decide the login shell (issue #22, f82).

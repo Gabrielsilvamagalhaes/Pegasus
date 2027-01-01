@@ -1,0 +1,188 @@
+{
+  "title": "Services",
+  "on": "Services on {host}",
+  "reading": "Reading…",
+  "version": "systemd {version}",
+  "refresh": "Refresh",
+  "close": "Close the services panel",
+  "width": "Width of the services panel",
+  "dismiss": "Dismiss",
+  "denied": "{user} may not use sudo on this server.",
+  "filter": "Filter services",
+  "byState": "Show services by state",
+  "noMatch": "No service matches the filter.",
+  "empty": "systemd has no services on this server.",
+  "filters": {
+    "all": "All",
+    "failed": "Failed",
+    "running": "Running",
+    "stopped": "Stopped"
+  },
+  "groups": {
+    "failed": "Failed",
+    "created": "Created on this server",
+    "package": "From packages",
+    "system": "System",
+    "running": "{running} of {all} running"
+  },
+  "state": {
+    "running": "Running",
+    "done": "Done",
+    "stopped": "Stopped",
+    "failed": "Failed",
+    "retrying": "Failing",
+    "working": "Working"
+  },
+  "line": {
+    "running": "Running",
+    "done": "Done",
+    "stopped": "Stopped",
+    "failed": "Failed",
+    "retrying": "Keeps failing, systemd tries it again",
+    "working": "On its way to another state"
+  },
+  "lineSince": {
+    "running": "Running for {time}",
+    "done": "Done, ran {time} ago",
+    "stopped": "Stopped {time} ago",
+    "failed": "Failed {time} ago",
+    "retrying": "Keeps failing, systemd tries it again",
+    "working": "On its way to another state for {time}"
+  },
+  "time": {
+    "seconds": "{count} second | {count} seconds",
+    "minutes": "{count} minute | {count} minutes",
+    "hours": "{count} hour | {count} hours",
+    "days": "{count} day | {count} days"
+  },
+  "withMemory": "{line}, {memory}",
+  "withTries": "{line}, after {tries} tries",
+  "crash": {
+    "start": "Failed {count} second after the start | Failed {count} seconds after the start",
+    "restart": "Failed {count} second after the restart | Failed {count} seconds after the restart"
+  },
+  "working": {
+    "start": "Starting…",
+    "stop": "Stopping…",
+    "restart": "Restarting…",
+    "reload": "Reloading its settings…"
+  },
+  "lastLines": "Last lines of the log of {name}",
+  "actions": {
+    "logs": "Follow the logs of {name}",
+    "restart": "Restart {name}",
+    "stop": "Stop {name}",
+    "start": "Start {name}",
+    "startAgain": "Start {name} again"
+  },
+  "menu": {
+    "open": "More for {name}",
+    "title": "Actions for {name}",
+    "close": "Close the menu",
+    "reload": "Reload its settings",
+    "copyName": "Copy the name",
+    "copyFile": "Copy the path of its file"
+  },
+  "ask": {
+    "stop": "Stop {name}?",
+    "restart": "Restart {name}? The server itself needs it.",
+    "stopSystem": "Stop {name}? The server itself needs it.",
+    "stopSsh": "Stop {name}? Nobody can log in through SSH again, Pegasus included, until someone starts it from the console of the server.",
+    "restartSsh": "Restart {name}? If its settings have a mistake, nobody can log in again.",
+    "stopNetwork": "Stop {name}? You may lose the connection with this server.",
+    "restartNetwork": "Restart {name}? You may lose the connection with this server."
+  },
+  "askRoot": {
+    "start": "Start {name}? This needs root.",
+    "stop": "Stop {name}? This needs root.",
+    "restart": "Restart {name}? This needs root.",
+    "reload": "Reload the settings of {name}? This needs root."
+  },
+  "wrongPassword": {
+    "title": "sudo refused this password.",
+    "start": "{name} was not started.",
+    "stop": "{name} was not stopped.",
+    "restart": "{name} was not restarted.",
+    "reload": "{name} did not read its settings again."
+  },
+  "confirm": {
+    "start": "Start",
+    "stop": "Stop service",
+    "restart": "Restart",
+    "reload": "Reload"
+  },
+  "cancel": "Cancel",
+  "keepRunning": "Keep running",
+  "password": "sudo password of {user}",
+  "keepPassword": "Save it in the keyring of this computer",
+  "facts": {
+    "description": "What it is",
+    "state": "State",
+    "startup": "At startup",
+    "process": "Process",
+    "result": "Last run",
+    "file": "File"
+  },
+  "results": {
+    "exitStatus": "{result}, status {status}"
+  },
+  "startup": {
+    "yes": "Starts with the server",
+    "no": "Does not start with the server",
+    "needed": "Starts only when something needs it"
+  },
+  "failed": {
+    "start": "{name} did not start.",
+    "stop": "{name} did not stop.",
+    "restart": "{name} did not restart.",
+    "reload": "{name} did not reload its settings.",
+    "logs": "The logs of {name} did not open.",
+    "keep": "The sudo password was not saved."
+  },
+  "place": {
+    "none": {
+      "title": "No session in front",
+      "text": "Open a session, and the services of its server show here."
+    },
+    "waiting": {
+      "title": "{host} is not connected",
+      "text": "Connect it in its tab, and its services show here."
+    },
+    "connecting": {
+      "title": "Connecting to {host}",
+      "text": "The services show here once the session is open."
+    },
+    "ended": {
+      "title": "The session with {host} ended",
+      "text": "Reconnect in its tab, and the services show here again."
+    }
+  },
+  "trouble": {
+    "retry": "Check again",
+    "not_systemd": {
+      "title": "This server does not use systemd",
+      "text": "Its services are started in another way, which this panel cannot read."
+    },
+    "other": {
+      "title": "The services could not be read"
+    }
+  },
+  "tab": {
+    "service-logs": "Logs on {host}",
+    "program": "The service in this tab",
+    "ended": {
+      "service-logs": "The logs ended."
+    }
+  },
+  "errors": {
+    "not_systemd": "This server does not use systemd.",
+    "needs_password": "sudo wants a password.",
+    "wrong_password": "sudo refused this password.",
+    "no_sudo": "sudo does not let this user change services.",
+    "refused": "systemd says: {message}",
+    "unreadable": "The server answered with something Pegasus cannot read.",
+    "invalid_unit": "Pegasus cannot name this service to systemd. Refresh the panel.",
+    "session_ended": "The session with the server ended.",
+    "unknown": "The server did not run the command: {detail}"
+  }
+}

@@ -21,6 +21,7 @@ beforeEach(() => {
       sidebar: note('sidebar'),
       chat: note('chat'),
       docker: note('docker'),
+      services: note('services'),
       dictate: note('dictate'),
       newConnection: note('newConnection'),
       closeTab: note('closeTab'),

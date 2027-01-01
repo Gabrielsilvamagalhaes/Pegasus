@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
-import { type Ref, ref, watch } from 'vue'
+import type { Ref } from 'vue'
 import { createPanelWidth, type PanelWidth } from '../window/panelWidth'
-import { useChatPanelStore } from '../window/useChatPanelStore'
+import { sidePanelOpen } from '../window/useSidePanelStore'
 
 /**
  * How wide the Docker panel is at first, and how narrow and wide it can get, in pixels. Any
@@ -23,21 +23,12 @@ export interface DockerPanelStore extends PanelWidth {
  * @example useDockerPanelStore().toggle()
  */
 export const useDockerPanelStore = defineStore('dockerPanel', (): DockerPanelStore => {
-  const isOpen = ref(false)
-  const chat = useChatPanelStore()
-  watch(
-    () => chat.isOpen,
-    (isChatOpen) => {
-      if (isChatOpen) isOpen.value = false
-    },
-    { flush: 'sync' },
-  )
+  const isOpen = sidePanelOpen('docker')
   return {
     ...createPanelWidth(dockerWidths),
     isOpen,
     toggle: () => {
       isOpen.value = !isOpen.value
-      if (isOpen.value && chat.isOpen) chat.toggle()
     },
     close: () => {
       isOpen.value = false

@@ -1,0 +1,16 @@
+{
+  "title": "Panels",
+  "closeMenu": "Close the list of panels",
+  "chat": {
+    "title": "Chat",
+    "detail": "Ask the agent about this server"
+  },
+  "docker": {
+    "title": "Docker",
+    "detail": "Containers, images and volumes"
+  },
+  "services": {
+    "title": "Services",
+    "detail": "Status, logs and restart"
+  }
+}

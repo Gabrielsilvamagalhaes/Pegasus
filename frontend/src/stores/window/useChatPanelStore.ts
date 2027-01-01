@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { type Ref, ref } from 'vue'
 import { createPanelWidth, type PanelWidth } from './panelWidth'
+import { sidePanelOpen } from './useSidePanelStore'
 
 /** How wide the chat is at first, and how narrow and wide it can get, in pixels. */
 export const chatWidths = { usual: 332, narrowest: 280, widest: 760 } as const
@@ -28,7 +29,7 @@ const patience = 3000
  * @example const chat = useChatPanelStore(); chat.toggle()
  */
 export const useChatPanelStore = defineStore('chatPanel', (): ChatPanelStore => {
-  const isOpen = ref(false)
+  const isOpen = sidePanelOpen('chat')
   const isFieldWanted = ref(false)
   const isDictationWanted = ref(false)
   let forgetting: ReturnType<typeof setTimeout> | undefined

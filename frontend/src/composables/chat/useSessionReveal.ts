@@ -32,7 +32,7 @@ export function useSessionReveal(target: Window = window): SessionReveal {
       if (!tab) return
       const pressed = target.document.activeElement
       tabs.activate(tab.tabId)
-      // The button in the header takes the focus when the chat closes: see ChatToggle.vue.
+      // The button in the header takes the focus when the chat closes: see PanelsMenu.vue.
       if (target.matchMedia(coveringChat).matches) panel.isOpen = false
       await nextTick()
       if (panel.isOpen && pressed instanceof HTMLElement) pressed.focus()

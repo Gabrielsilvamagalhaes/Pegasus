@@ -33,22 +33,4 @@ const facts = computed(() => {
   </dl>
 </template>
 
-<style scoped>
-dl {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
-  gap: 5px 10px;
-  padding: 2px 12px 12px 29px;
-  font-size: 12px;
-}
-
-dt {
-  color: var(--text-muted);
-}
-
-dd {
-  font-family: var(--font-terminal);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-</style>
+<style scoped src="./containerFacts.css"></style>

@@ -6,6 +6,7 @@ import { useWindowShortcuts } from '../../composables/shortcuts/useWindowShortcu
 import { dockerServiceKey } from '../../services/docker/dockerService'
 import { injectRequired } from '../../services/injectRequired'
 import { shortcutStorageKey } from '../../services/shortcuts/shortcutStorage'
+import { systemdServiceKey } from '../../services/systemd/systemdService'
 import { terminalServiceKey } from '../../services/terminal/terminalService'
 import { useShortcutStore } from '../../stores/shortcuts/useShortcutStore'
 
@@ -15,6 +16,7 @@ useWindowShortcuts(
   useWindowActions({
     closeTab: useTabClosing(injectRequired(terminalServiceKey)),
     hasDocker: inject(dockerServiceKey, null) !== null,
+    hasServices: inject(systemdServiceKey, null) !== null,
   }),
 )
 </script>

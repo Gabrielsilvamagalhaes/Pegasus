@@ -56,6 +56,10 @@ As an SSH client:
   restart and remove containers, remove images and volumes that no container uses, and open a shell or
   the logs of a container in a tab. Deleting a volume deletes its files, so Pegasus always asks first. An agent cannot use such a tab until you share it. It uses `sudo`
   only where your login may not use Docker and you choose to run it as another user of the server.
+- Shows the services that systemd runs on the server in a panel beside the terminal, over the same
+  session, with the failed ones first. There you start, stop, restart and reload them, and follow the
+  log of one in a tab, which an agent cannot use until you share it. Changing a service uses `sudo`,
+  with the password you type or the one saved for the host.
 - Connects to MySQL, through the SSH connection of a saved host or directly with TLS, from the
   **Databases** view of the sidebar. There you browse, filter and sort tables, see their structure, run
   queries and save the rows as CSV or JSON. What you change in the grid waits until you have reviewed it as SQL,

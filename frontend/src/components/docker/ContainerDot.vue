@@ -13,28 +13,4 @@ const state = computed(() => (props.working ? 'working' : props.condition))
   <span class="dot" :class="state" role="img" :aria-label="t(`docker.state.${state}`)" />
 </template>
 
-<style scoped>
-.dot {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid transparent;
-  border-radius: 50%;
-}
-
-.running {
-  background: var(--success);
-}
-
-.stopped {
-  border-color: var(--text-muted);
-}
-
-.failing {
-  background: var(--danger);
-}
-
-.working {
-  border: 1.5px dashed var(--you);
-}
-</style>
+<style scoped src="./containerDot.css"></style>

@@ -274,9 +274,12 @@ func (s *LoopbackServer) start(channel gossh.Channel, conn net.Conn, request *go
 }
 
 // answerExec prints the command back and ends, for "cut off" as when the server
-// kills it: without an exit code.
+// kills it: without an exit code. "repeat" also prints its input back.
 func answerExec(channel gossh.Channel, command string) {
 	_, _ = io.WriteString(channel, "ran "+command)
+	if command == "repeat" {
+		_, _ = io.Copy(channel, channel)
+	}
 	if command != "cut off" {
 		_, _ = channel.SendRequest("exit-status", false, []byte{0, 0, 0, 1})
 	}
