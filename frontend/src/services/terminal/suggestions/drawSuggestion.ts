@@ -24,6 +24,10 @@ export interface DrawnSuggestion {
   accept(): boolean
   /** Sends a Tab to the shell for it to complete the line. False when none is shown. */
   completeInShell(): boolean
+  /** The command that runs now, or an empty text. */
+  running(): string
+  /** The session was lost. */
+  noteLoss(): void
   dispose(): void
 }
 
@@ -73,6 +77,11 @@ export function drawSuggestion(
       redraw()
     },
     receive: redraw,
+    running: () => line.running,
+    noteLoss: () => {
+      line.noteLoss()
+      redraw()
+    },
     accept: () => {
       const { rest } = current()
       if (rest) terminal.input(rest)

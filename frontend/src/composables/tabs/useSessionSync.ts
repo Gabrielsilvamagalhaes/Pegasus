@@ -10,7 +10,13 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
  */
 export function useSessionSync(service: TerminalService): void {
   const tabs = useTabStore()
-  onScopeDispose(service.onOpened((session) => tabs.adopt(service, session)))
+  onScopeDispose(
+    service.onOpened((session) => {
+      // Whoever reconnects puts it there: a tab of its own would take its first output.
+      const isAwaited = tabs.tabs.some(({ sessionId }) => sessionId === session.replaces)
+      if (!isAwaited) tabs.adopt(service, session)
+    }),
+  )
   service
     .listSessions()
     .then((sessions) => {

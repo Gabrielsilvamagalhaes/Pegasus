@@ -3,6 +3,7 @@ import type { CommandMark } from '../../../types/terminal/commandMark'
 import { BufferPlace, cursorNow, PlaceBelow, placeOfCursor, watchErasures } from './bufferPlaces'
 import {
   blocksAfterErasure,
+  blocksAfterLoss,
   blocksAfterMark,
   blocksAfterNestedLine,
   blocksAtNestedPrompt,
@@ -43,6 +44,15 @@ export class TrackedBlocks {
     const cursor = placeOfCursor(this.terminal)
     if (cursor) this.places.add(cursor.place)
     this.change(blocksInScrollback(blocksAfterMark(this.blocks, mark, cursor)))
+  }
+
+  /** Takes in that the session was lost, with the cursor on the free line below it. */
+  noteLoss(): void {
+    this.settle()
+    const cursor = placeOfCursor(this.terminal)
+    if (!cursor) return
+    this.places.add(cursor.place)
+    this.change(blocksAfterLoss(this.blocks, cursor))
   }
 
   /** Tells whether a prompt where the cursor is can be one of a nested shell. */

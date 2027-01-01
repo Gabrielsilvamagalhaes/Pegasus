@@ -3,7 +3,7 @@ import type { CommandMark } from '../../../types/terminal/commandMark'
 import { type BlockTexts, createBlockLayers, type DrawnBlock } from './blockLayers'
 import { outputText } from './blockOutput'
 import { cursorLine, cursorNow } from './bufferPlaces'
-import { type CommandBlock, hasOutput } from './commandBlocks'
+import { type CommandBlock, hasOutput, isCommandRunning } from './commandBlocks'
 import { followPointer } from './followPointer'
 import { NestedPrompts } from './nestedPrompts'
 import { type ShownBlock, shownBlocks } from './shownBlocks'
@@ -20,6 +20,9 @@ export interface BlockSurroundings {
 export interface DrawnCommandBlocks {
   /** Takes in a mark, when the terminal got exactly to it. */
   note(mark: CommandMark): void
+  isRunning(): boolean
+  /** Ends the blocks of a lost session, with the cursor on the free line below it. */
+  noteLoss(): void
   dispose(): void
 }
 
@@ -143,6 +146,8 @@ export function drawCommandBlocks(
   const parts = [{ dispose: stopListening }, { dispose: pointer.stop }, { dispose: frame.cancel }]
   return {
     note: (mark) => blocks.note(mark),
+    isRunning: () => isCommandRunning(blocks.current),
+    noteLoss: () => blocks.noteLoss(),
     dispose: () => {
       for (const part of [...parts, nestedPrompts, blocks, layers]) part.dispose()
     },

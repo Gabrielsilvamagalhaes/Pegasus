@@ -184,3 +184,35 @@ test('measures the labels of a block once, however often it moves', async () => 
   expect(measured.mock.contexts.filter(isLabels).length).toBe(first)
   measured.mockRestore()
 })
+
+test('tells that a command ran when the session was lost, and takes the next one', async () => {
+  const { play, screen, grounds } = openFixture()
+  const heard: unknown[] = []
+  const describe = (running: unknown) => {
+    heard.push(running)
+    return ['Lost.']
+  }
+  await play(['prompt', 0], '$ make\r\n', ['line_started'], 'building')
+  await screen.startOver(describe)
+  await play(['prompt', 0], '$ ')
+  await screen.startOver(describe)
+  // Without a history of commands nobody knows the name of it.
+  expect(heard).toEqual([{ command: '' }, null])
+  expect(grounds()[0]).toBe('block-ground')
+})
+
+test('takes no keys while its session is gone', () => {
+  const { container, screen } = openFixture()
+  const typed: string[] = []
+  screen.onInput((bytes) => typed.push(new TextDecoder().decode(bytes)))
+  const press = () =>
+    container
+      .querySelector('textarea')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13 }))
+  screen.setInputOn(false)
+  press()
+  screen.setInputOn(true)
+  press()
+  expect(typed).toEqual(['\r'])
+  expect(screen.size()).toEqual({ columns: 80, rows: 24 })
+})

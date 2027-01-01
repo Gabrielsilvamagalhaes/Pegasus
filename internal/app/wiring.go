@@ -53,6 +53,9 @@ type dependencies struct {
 	hostSecrets   *vault.HostSecrets
 	prompts       *credentialPrompts
 	hostSessions  *session.HostSessions
+	// dialer also tells whether a server answers, and reconnections opens what was lost.
+	dialer        *ssh.Dialer
+	reconnections *session.HostReconnections
 	// databases is for the user alone.
 	databases       *DatabaseService
 	databaseDialogs databaseDialogs
@@ -113,14 +116,14 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	database := newDatabase()
 	deps.hosts, deps.journal = host.NewRepository(database), audit.NewRepository(database)
 	deps.knownHosts, deps.hostKeyPrompt = ssh.NewKnownHostStore(database), newHostKeyPrompt(wailsHostKeyEvents{emit: wails.Event.Emit})
-	dialer := newSSHDialer(ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt).AlsoTrusting(userKnownHosts()))
-	deps.registry = session.NewRegistry(dialer, deps.terminalRelay)
+	deps.dialer = newSSHDialer(ssh.NewTrustOnFirstUse(deps.knownHosts, deps.hostKeyPrompt).AlsoTrusting(userKnownHosts()))
+	deps.registry = session.NewRegistry(deps.dialer, deps.terminalRelay)
 	deps.sessions = deps.registry.Sessions()
 	announceSessions(deps.registry, wails.Event.Emit)
 	deps.hostIcons, deps.lastConnections = composeHostIcons(wails, deps.registry, deps.hosts), composeLastConnections(deps.registry, deps.hosts, wails.Event.Emit)
 	deps.tray, deps.files = composeTray(&deps, database), composeWailsFiles(wails, deps.registry)
 	deps.closeGuard = guardWindowClose(wails, deps.registry, deps.tray, raiser)
-	composeCredentials(&deps, dialer, database, wails.Event.Emit)
+	composeCredentials(&deps, deps.dialer, database, wails.Event.Emit)
 	composeAgentsMD(&deps, wailsFileManager{wails})
 	composeDesktopTellers(&deps, database, wails)
 	deps.forwards, deps.dictation = composeForwards(database, deps.registry, wails.Event.Emit), composeDictation(deps.hosts, database, executablePath(), wails.Event.Emit)
@@ -190,11 +193,12 @@ func composeCredentials(
 	deps.hostSecrets = vault.NewHostSecrets(host.NewSecretRefs(database), keyring)
 	composeAgentChanges(deps, database, keyring, emit)
 	deps.prompts = newCredentialPrompts(emit)
-	passwords := session.NewHostPasswords(deps.hostSecrets, deps.prompts)
 	sources := composeKeySources(deps, emit)
-	keys := session.NewHostKeys(deps.hosts, sources.Files, sources.Held, deps.hostSecrets, deps.prompts, passwords)
+	sourcesWith := hostSourcesOver(deps, sources)
+	keys := sourcesWith(deps.prompts)
 	deps.hostTrials = session.NewHostTrials(dialer, deps.hosts, sources, deps.hostSecrets)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, keys).WithShellIntegration(deps.hosts)
+	deps.reconnections = session.NewHostReconnections(deps.hostSessions, sourcesWith, deps.dialer)
 	history := querybook.NewHistory(database, time.Now)
 	deps.queryBook = NewQueryBookService(querybook.NewSaved(database), history)
 	deps.databases = composeDatabases(database, session.NewHostTunnels(deps.hosts, dialer, keys), keyring, deps.databaseDialogs, history, emit)
@@ -202,6 +206,17 @@ func composeCredentials(
 	deps.agentSessions.OnClosed(func(closed session.ClosedByAgent) { emit("session:closed-by-agent", closed) })
 	announceControl(deps.agentSessions, emit)
 	announceWaitingCommands(deps.agentSessions, deps.notifier, emit)
+}
+
+// hostSourcesOver builds the way a saved host authenticates, around whoever answers
+// for what is not saved.
+func hostSourcesOver(
+	deps *dependencies, sources session.KeySources,
+) func(session.CredentialPrompter) session.HostSources {
+	return func(prompter session.CredentialPrompter) session.HostSources {
+		passwords := session.NewHostPasswords(deps.hostSecrets, prompter)
+		return session.NewHostKeys(deps.hosts, sources.Files, sources.Held, deps.hostSecrets, prompter, passwords)
+	}
 }
 
 // composeKeySources builds where the keys of hosts come from (issue #34).
@@ -236,7 +251,7 @@ func composeAgentBridge(
 // boundServices lists every service the frontend can call.
 func boundServices(deps dependencies) []application.Service {
 	return []application.Service{
-		application.NewService(composeTerminalService(deps)), application.NewService(deps.closeGuard),
+		application.NewService(composeTerminalService(deps)), application.NewService(composeReconnectService(deps)), application.NewService(deps.closeGuard),
 		application.NewService(NewHostService(hostsWithSecrets{deps.hosts, deps.hostSecrets}).withDeletionHooks(hostDeletionHooks(deps))),
 		application.NewService(NewHostImportService(userSSHConfig(), deps.hosts)),
 		application.NewService(composeBridgeService(deps)), application.NewService(deps.forwards), application.NewService(deps.files), application.NewService(deps.hostIcons), application.NewService(deps.lastConnections),
@@ -260,6 +275,10 @@ func boundServices(deps dependencies) []application.Service {
 func composeTerminalService(deps dependencies) *TerminalService {
 	return NewTerminalService(deps.sessions, deps.terminalRelay).withRegistry(deps.registry).
 		withSavedHosts(deps.hostSessions).withPrivacy(deps.agentSessions)
+}
+
+func composeReconnectService(deps dependencies) *ReconnectService {
+	return NewReconnectService(deps.reconnections, deps.registry, deps.agentSessions, deps.dialer, deps.forwards, deps.prompts)
 }
 
 func composeSSHKeyService(deps dependencies) *SSHKeyService {

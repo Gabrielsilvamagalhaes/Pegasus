@@ -78,6 +78,17 @@ export class EnteredLine {
     return above === null || !active.getLine(this.cursorRow)?.isWrapped ? null : above + last
   }
 
+  /** The command that runs now, or an empty text. */
+  get running(): string {
+    return this.ran
+  }
+
+  /** The session was lost: nobody will tell how the line ended. */
+  noteLoss(): void {
+    this.ran = ''
+    this.forget()
+  }
+
   dispose(): void {
     this.forget()
   }

@@ -9,6 +9,7 @@ import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import EditorSection from '../files/EditorSection.vue'
 import WaitingPane from '../lasttabs/WaitingPane.vue'
+import LostConnectionStrip from '../reconnect/LostConnectionStrip.vue'
 import SessionBar from '../terminal/SessionBar.vue'
 import TerminalPane from '../terminal/TerminalPane.vue'
 import TerminalHeading from './TerminalHeading.vue'
@@ -41,7 +42,8 @@ function onTerminalUse(): void {
     :inert="!isVisible"
     :data-panel="tab.tabId"
   >
-    <EditorSection :tab="tab" :active="active" />
+    <!-- All but the terminal starts again with each session. -->
+    <EditorSection :key="`editor ${tab.sessionId}`" :tab="tab" :active="active" />
     <!-- Its glass goes on under the bar. Those of a split are all on that of the workspace. -->
     <div
       class="terminal"
@@ -62,15 +64,19 @@ function onTerminalUse(): void {
         :session-id="tab.sessionId"
         :host-id="tab.hostId"
         :focused="hasKeyboard && !store.covered"
+        :ended="tab.endReason !== null"
+        :resumed="tab.resumed"
         @pointerdown="onTerminalUse"
         @focusin="onTerminalUse"
       />
-      <div v-if="!tab.waiting" class="overlays">
+      <LostConnectionStrip :tab="tab" @pointerdown="onTerminalUse" @focusin="onTerminalUse" />
+      <div v-if="!tab.waiting" :key="tab.sessionId" class="overlays">
         <component :is="layer" v-for="(layer, index) in overlays" :key="index" :tab="tab" />
       </div>
     </div>
     <!-- One bar for all that is on screen, about the terminal in front. -->
     <SessionBar
+      :key="`bar ${tab.sessionId}`"
       :class="{ hidden: !active }"
       :tab="tab"
       @disconnect="service.close(tab.sessionId)"
@@ -93,6 +99,8 @@ function onTerminalUse(): void {
 
 .terminal {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
 }

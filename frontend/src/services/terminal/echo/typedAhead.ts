@@ -68,6 +68,11 @@ export class TypedAhead {
     this.isAtPrompt = mark.kind === 'prompt'
   }
 
+  /** The session is gone, and with it whatever had no echo. */
+  noteLoss(): void {
+    this.leavePrompt()
+  }
+
   type(text: string, now: number): void {
     if (!this.isAtPrompt || isTerminalReply(text)) return
     if (lineChange.test(text)) this.pause(now)

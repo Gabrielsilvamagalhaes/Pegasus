@@ -1,6 +1,7 @@
 import { Terminal } from '@xterm/xterm'
 import { expect, test } from 'vitest'
 import type { CommandMark } from '../../../../types/terminal/commandMark'
+import { isCommandRunning } from '../commandBlocks'
 import { TrackedBlocks } from '../trackedBlocks'
 import { writeText } from './writeText'
 
@@ -47,4 +48,17 @@ test('starts again from the first line after an erasure, until it is disposed', 
   blocks.dispose()
   await writeText(terminal, '\x1b[H\x1b[2J')
   expect(blocks.current).toBe(before)
+})
+
+test('ends what ran when the session was lost, above the prompt of the next one', async () => {
+  const { terminal, blocks } = await trackOneCommand()
+  await writeText(terminal, '$ x\r\n')
+  blocks.note(lineStarted)
+  expect(isCommandRunning(blocks.current)).toBe(true)
+  blocks.noteLoss()
+  expect(isCommandRunning(blocks.current)).toBe(false)
+  const lost = blocks.current.at(-1)
+  expect([lost?.top.line, lost?.end?.place.line, lost?.exitCode]).toEqual([3, 4, null])
+  blocks.note(prompt)
+  expect(linesOf(blocks).at(-1)).toEqual([4, undefined, undefined])
 })

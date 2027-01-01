@@ -4,7 +4,7 @@ import { companionOf, splitsWithout, tabsIn } from '../../services/tabs/splitLay
 import type { TerminalService, Unsubscribe } from '../../services/terminal/terminalService'
 import type { LastTab } from '../../types/lasttabs/lastTab'
 import type { SplitNode } from '../../types/tabs/split'
-import type { SessionTab, TabId } from '../../types/tabs/tab'
+import type { ResumedTerminal, SessionTab, TabId } from '../../types/tabs/tab'
 import type { ListKey } from '../../types/tabs/tabList'
 import type { ViewId } from '../../types/tabs/viewTab'
 import type { LiveSession, TerminalSessionId } from '../../types/terminal/terminal'
@@ -39,8 +39,16 @@ export interface TabStore extends TabSelectionState {
   adopt(service: TerminalService, session: LiveSession): TabId
   /** Adds a tab of the last time, which waits to be connected. Shows nothing new. */
   addWaiting(last: LastTab): TabId
-  /** Puts another session in a tab, as a reconnection does. */
-  replaceSession(service: TerminalService, tabId: TabId, session: LiveSession): void
+  /**
+   * Puts another session in a tab, as a reconnection does. With `moments` the terminal
+   * goes on and keeps what it shows. Otherwise another one is drawn.
+   */
+  replaceSession(
+    service: TerminalService,
+    tabId: TabId,
+    session: LiveSession,
+    moments?: LostMoments,
+  ): void
   /** Gives the tab a name of the user. An empty one gives it back the one it came with. */
   rename(tabId: TabId, name: string): void
   /** Removes the tab and ends its session. */
@@ -53,6 +61,9 @@ export interface TabStore extends TabSelectionState {
 }
 
 type Tabs = ShallowRef<SessionTab[]>
+
+/** When a connection was lost and when it came back. */
+export type LostMoments = Omit<ResumedTerminal, 'drawnFor'>
 
 /** The tabs and how they stand on screen. */
 interface TabPlaces extends TabSelectionState {
@@ -212,13 +223,15 @@ function mergeDuplicate(places: TabPlaces, tabId: TabId, id: TerminalSessionId):
 
 function tabReplacer(places: TabPlaces, watchers: EndWatchers): TabStore['replaceSession'] {
   const { tabs } = places
-  return (service, tabId, session) => {
+  return (service, tabId, session, moments) => {
     const old = tabs.value.find((tab) => tab.tabId === tabId)
     if (!old || old.sessionId === session.sessionId) return
     const known = tabs.value.find((tab) => tab.sessionId === session.sessionId)
     mergeDuplicate(places, tabId, session.sessionId)
     const { customName } = old
-    const next = { ...session, tabId, customName, endReason: known?.endReason ?? null }
+    const resumed = moments && { ...moments, drawnFor: old.resumed?.drawnFor ?? old.sessionId }
+    const endReason = known?.endReason ?? null
+    const next = { ...session, tabId, customName, endReason, resumed }
     tabs.value = tabs.value.map((tab) => (tab.tabId === tabId ? next : tab))
     watchers.stop(old.sessionId)
     if (!known) watchers.start(service, session.sessionId)

@@ -22,6 +22,10 @@
       "title": "{host} is not connected",
       "text": "Connect it in its tab, and its containers show here."
     },
+    "connecting": {
+      "title": "Connecting to {host}",
+      "text": "The containers show here once the session is open."
+    },
     "ended": {
       "title": "The session with {host} ended",
       "text": "Reconnect in its tab, and the containers show here again."

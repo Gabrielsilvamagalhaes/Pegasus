@@ -51,6 +51,7 @@ type FakeForwardRunner struct {
 	Err     error
 	Started []forward.ID
 	Stopped []forward.ID
+	Resumed []session.ID
 	Closed  bool
 	// Calls lists starts and stops in the order they arrived.
 	Calls []string
@@ -67,11 +68,23 @@ func (f *FakeForwardRunner) Stop(id forward.ID) {
 	f.Calls = append(f.Calls, "stop "+string(id))
 }
 
+func (f *FakeForwardRunner) Resume(_ context.Context, ended session.ID) {
+	f.Resumed = append(f.Resumed, ended)
+}
+
 func (f *FakeForwardRunner) Statuses() []forward.Status {
 	return []forward.Status{{ForwardID: "f1", State: forward.StateActive}}
 }
 
 func (f *FakeForwardRunner) Close() { f.Closed = true }
+
+func TestForwardServiceResumesWhatASessionInterrupted(t *testing.T) {
+	runner := &FakeForwardRunner{}
+	NewForwardService(&FakeForwardRepository{}, runner).resumeForwards(t.Context(), "old")
+	if !slices.Equal(runner.Resumed, []session.ID{"old"}) {
+		t.Errorf("resumed %v, want the forwards of old", runner.Resumed)
+	}
+}
 
 func TestForwardServiceStopsWhatItChangesOrDeletes(t *testing.T) {
 	repository, runner := &FakeForwardRepository{}, &FakeForwardRunner{}

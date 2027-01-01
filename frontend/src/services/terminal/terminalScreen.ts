@@ -5,6 +5,7 @@ import type { TerminalSize } from '../../types/terminal/terminal'
 import type { CursorShape } from '../../types/terminal/terminalPreferences'
 import type { Theme } from '../../types/themes/theme'
 import type { BlockSurroundings } from './blocks/drawCommandBlocks'
+import type { DescribeLoss } from './resume/resumeTerminal'
 import type { UsedCommands } from './suggestions/drawSuggestion'
 import type { ReadShortcut, TerminalShortcut } from './terminalShortcuts'
 
@@ -33,6 +34,14 @@ export interface TerminalScreen {
   setFontFamily(family: FontFamily): void
   setCursor(shape: CursorShape, isBlinking: boolean): void
   setTheme(theme: Theme): void
+  size(): TerminalSize
+  /** While the input is off, keys and pasted text go nowhere. */
+  setInputOn(isOn: boolean): void
+  /**
+   * Gets ready for another session under what the lost one drew, and says what happened in
+   * between. Resolves once the screen can take the output of that session.
+   */
+  startOver(describe: DescribeLoss): Promise<void>
   focus(): void
   dispose(): void
 }

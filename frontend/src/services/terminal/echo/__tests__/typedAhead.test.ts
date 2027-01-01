@@ -126,3 +126,13 @@ test('does not type into the middle of a line', () => {
   type('s')
   expect(typing.unechoed).toBe('')
 })
+
+test('forgets what had no echo when the session is lost', () => {
+  const { typing, type } = typingFixture()
+  type('s')
+  expect(typing.unechoed).toBe('s')
+  typing.noteLoss()
+  expect(typing.unechoed).toBe('')
+  type('x')
+  expect(typing.unechoed).toBe('')
+})

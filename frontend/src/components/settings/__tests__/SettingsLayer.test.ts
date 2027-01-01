@@ -14,6 +14,8 @@ import { FakeLastTabsStorage } from '../../../services/lasttabs/__tests__/FakeLa
 import { lastTabsStorageKey } from '../../../services/lasttabs/lastTabsStorage'
 import { FakeOpeningStorage } from '../../../services/opening/__tests__/FakeOpening'
 import { openingStorageKey } from '../../../services/opening/openingStorage'
+import { FakeAutoReconnectStorage } from '../../../services/reconnect/__tests__/FakeAutoReconnectStorage'
+import { autoReconnectStorageKey } from '../../../services/reconnect/autoReconnectStorage'
 import { FakeServerAlertService } from '../../../services/serveralert/__tests__/FakeServerAlertService'
 import { serverAlertServiceKey } from '../../../services/serveralert/serverAlertService'
 import { FakeShortcutStorage } from '../../../services/shortcuts/__tests__/FakeShortcutStorage'
@@ -46,6 +48,7 @@ function mountSettings() {
   const claudeCode = new FakeClaudeCodeService()
   const lastTabs = new FakeLastTabsStorage()
   const preferences = new FakeTerminalPreferencesStorage()
+  const reconnecting = new FakeAutoReconnectStorage()
   const wrapper = mount(
     { components: { SettingsRow, SettingsLayer }, template: '<SettingsRow /><SettingsLayer />' },
     {
@@ -59,6 +62,7 @@ function mountSettings() {
           [claudeCodeServiceKey as symbol]: claudeCode,
           [terminalClipboardKey as symbol]: new FakeTerminalClipboard(),
           [terminalPreferencesStorageKey as symbol]: preferences,
+          [autoReconnectStorageKey as symbol]: reconnecting,
           [fontSizeStorageKey as symbol]: new FakeFontSizeStorage(),
           [lastTabsStorageKey as symbol]: lastTabs,
           [openingStorageKey as symbol]: new FakeOpeningStorage(),
@@ -85,6 +89,7 @@ function mountSettings() {
     updates,
     claudeCode,
     preferences,
+    reconnecting,
     wrapper,
     click,
     open,
@@ -193,6 +198,15 @@ test('the switch for updates shows what is saved', async () => {
   await box.setValue(false)
   await flushPromises()
   expect(box.element.checked).toBe(false)
+})
+
+test('turns reconnecting by itself off', async () => {
+  const { wrapper, reconnecting, open } = mountSettings()
+  await open('preferences')
+  const choice = wrapper.get<HTMLInputElement>('[name=auto-reconnect]')
+  expect(choice.element.checked).toBe(true)
+  await choice.setValue(false)
+  expect(reconnecting.load()).toBe(false)
 })
 
 test('the tabs of the last time come back until the user turns it off', async () => {

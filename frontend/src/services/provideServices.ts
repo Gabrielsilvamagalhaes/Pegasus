@@ -30,6 +30,7 @@ import * as monitoringBindings from '../../bindings/github.com/Gabrielsilvamagal
 import * as panicBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/panicservice'
 import * as policyBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/policyservice'
 import * as queryBookBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/querybookservice'
+import * as reconnectBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/reconnectservice'
 import * as serverAlertBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/serveralertservice'
 import * as serverPortsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/serverportsservice'
 import * as shareBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/shareservice'
@@ -132,6 +133,11 @@ import { panicServiceKey } from './panic/panicService'
 import { createWailsPanicService } from './panic/wailsPanicService'
 import { policyServiceKey } from './policy/policyService'
 import { createWailsPolicyService } from './policy/wailsPolicyService'
+import {
+  autoReconnectStorageKey,
+  createLocalAutoReconnectStorage,
+} from './reconnect/autoReconnectStorage'
+import { createBrowserNetworkStatus, networkStatusKey } from './reconnect/networkStatus'
 import { reconnectServiceKey } from './reconnect/reconnectService'
 import { createWailsReconnectService } from './reconnect/wailsReconnectService'
 import { serverAlertServiceKey } from './serveralert/serverAlertService'
@@ -253,7 +259,9 @@ export function provideServices(app: App): void {
   app.provide(agentsMdServiceKey, createWailsAgentsMdService(agentsMdBindings))
   app.provide(policyServiceKey, createWailsPolicyService(policyBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
-  app.provide(reconnectServiceKey, createWailsReconnectService(Events))
+  app.provide(reconnectServiceKey, createWailsReconnectService(reconnectBindings, Events))
+  app.provide(networkStatusKey, createBrowserNetworkStatus(window))
+  app.provide(autoReconnectStorageKey, createLocalAutoReconnectStorage(window.localStorage))
   app.provide(
     hostIconServiceKey,
     createWailsHostIconService(hostIconBindings, Events, drawIconImage),

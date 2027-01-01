@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { useOpenFilesUpkeep } from '../../composables/files/useOpenFilesUpkeep'
+import { useComingBack } from '../../composables/reconnect/useComingBack'
 import { editorKitKey } from '../../services/files/editorKit'
 import { filesServiceKey } from '../../services/files/filesService'
 import { windowCloseServiceKey } from '../../services/tabs/windowCloseService'
-import { useReconnectStore } from '../../stores/reconnect/useReconnectStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import { useSidebarStore } from '../../stores/window/useSidebarStore'
 import FilesPanel from './FilesPanel.vue'
@@ -20,13 +20,13 @@ if (service && closing) useOpenFilesUpkeep(service, closing)
 
 const tabs = useTabStore()
 const sidebar = useSidebarStore()
-const reconnects = useReconnectStore()
 const tab = computed(() => tabs.activeTab)
+const comesBack = useComingBack(() => tabs.activeTab)
 const place = computed(() => {
   if (!tab.value) return 'none'
   if (!tab.value.endReason) return null
   if (tab.value.waiting) return 'waiting'
-  return reconnects.attempts.get(tab.value.tabId)?.connecting ? 'connecting' : 'ended'
+  return comesBack.value ? 'connecting' : 'ended'
 })
 </script>
 

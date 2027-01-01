@@ -46,6 +46,8 @@ export interface LiveSession extends TerminalTarget {
   opener: SessionOpener
   /** Left out for a login shell. */
   program?: TabProgram
+  /** The lost session whose tab waits for this one. */
+  replaces?: TerminalSessionId
 }
 
 /** Why a session ended. Each value has a message under `terminal.ended`. */

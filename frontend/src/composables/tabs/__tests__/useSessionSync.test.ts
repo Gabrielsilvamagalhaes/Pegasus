@@ -23,3 +23,15 @@ test('shows the sessions already open and those opened later, until disposed', a
   service.announce(liveSession('c'))
   expect(tabs.tabs).toHaveLength(2)
 })
+
+test('makes no tab of a session that takes the place of one', async () => {
+  const service = new FakeTerminalService()
+  service.live = [liveSession('a')]
+  const scope = effectScope()
+  scope.run(() => useSessionSync(service))
+  await flushPromises()
+  service.announce(liveSession('b', { replaces: 'a' }))
+  service.announce(liveSession('c', { replaces: 'closed' }))
+  expect(useTabStore().tabs.map(({ sessionId }) => sessionId)).toEqual(['a', 'c'])
+  scope.stop()
+})

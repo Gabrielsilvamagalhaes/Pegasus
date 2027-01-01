@@ -8,7 +8,11 @@ given its credentials. Linux only.
 As an SSH client:
 
 - Connects to a saved host or to an address you type, each session in a tab of its own. Saved hosts
-  have tags to filter by, and Ctrl+Shift+P finds hosts, tabs and actions. A lost connection can be opened again in its tab, as a new session.
+  have tags to filter by, and Ctrl+Shift+P finds hosts, tabs and actions.
+- Connects a tab again by itself when its connection drops, as soon as the network and the server are
+  back. It is a new session in the same folder, below the earlier output: what was running is not started
+  again. Port forwards come back with it. It never repeats a login that the server refused, and a password
+  that is not saved is asked for. **Settings**, in **Preferences**, turns this off.
 - Shows up to 4 terminals side by side. The button in the bar of the session, or Ctrl+Shift+D, opens one
   at the right, and a tab dragged over a terminal goes to any side of it. Ctrl+Shift with the arrows goes
   from one to the other, and Ctrl+Shift+Enter enlarges the one you are in.

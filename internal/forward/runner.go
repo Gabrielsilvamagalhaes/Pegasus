@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/ssh"
 )
 
@@ -30,6 +31,8 @@ type Network interface {
 //	conn, err := tunnel.DialTCP(ctx, ssh.Endpoint{Address: "127.0.0.1", Port: 5432})
 type Tunnel interface {
 	DialTCP(ctx context.Context, remote ssh.Endpoint) (net.Conn, error)
+	// SessionID is that session, empty for a way through any of several.
+	SessionID() session.ID
 	// Ended is closed when the session ends.
 	Ended() <-chan struct{}
 }
@@ -56,7 +59,9 @@ type Runner struct {
 	mutex    sync.Mutex
 	active   map[ID]*activeForward
 	statuses map[ID]Status
-	closed   bool
+	// interrupted are the forwards whose session ended under them, see Resume.
+	interrupted map[ID]interruptedForward
+	closed      bool
 }
 
 // NewRunner returns a Runner that reports every change of state to notify.
@@ -65,7 +70,7 @@ type Runner struct {
 func NewRunner(network Network, sessions Sessions, notify func(Status)) *Runner {
 	return &Runner{
 		network: network, sessions: sessions, notify: notify,
-		active: map[ID]*activeForward{}, statuses: map[ID]Status{},
+		active: map[ID]*activeForward{}, statuses: map[ID]Status{}, interrupted: map[ID]interruptedForward{},
 	}
 }
 
@@ -95,6 +100,7 @@ func (r *Runner) start(ctx context.Context, saved Forward, find func() (Tunnel, 
 	if r.listening(saved.ID) {
 		return nil
 	}
+	delete(r.interrupted, saved.ID)
 	started, failure := r.listen(ctx, saved, find)
 	if failure != nil {
 		r.publish(statusOf(saved, StateFailed, failure))
@@ -158,6 +164,8 @@ func (r *Runner) Stop(id ID) {
 	if running != nil {
 		running.stop()
 	}
+	// Last: the session may have ended while the forward was stopping.
+	r.forgetInterrupted(id)
 }
 
 // Statuses returns every forward that is not stopped, in no particular order.
@@ -235,6 +243,7 @@ func (r *Runner) ended(running *activeForward, failure *Failure) {
 		return
 	}
 	delete(r.active, running.saved.ID)
+	r.noteInterrupted(running, failure)
 	state := StateStopped
 	if failure != nil {
 		state = StateFailed

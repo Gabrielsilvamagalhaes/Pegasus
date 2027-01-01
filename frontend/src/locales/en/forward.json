@@ -1,7 +1,7 @@
 {
   "list": {
     "title": "Local port forwards",
-    "hint": "A forward runs while a session to this host is connected, and ends with it.",
+    "hint": "A forward runs while a session to this host is connected, and ends with it. It starts again when Pegasus reconnects by itself.",
     "route": "127.0.0.1:{localPort} to {remoteHost}:{remotePort}",
     "start": "Start",
     "stop": "Stop",

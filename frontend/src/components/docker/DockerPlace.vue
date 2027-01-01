@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useComingBack } from '../../composables/reconnect/useComingBack'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import DockerHeading from './DockerHeading.vue'
 import DockerNote from './DockerNote.vue'
@@ -10,9 +11,11 @@ const emit = defineEmits<{ close: [] }>()
 
 const { t } = useI18n()
 const tabs = useTabStore()
+const comesBack = useComingBack(() => tabs.activeTab)
 const place = computed(() => {
   if (!tabs.activeTab) return 'none'
-  return tabs.activeTab.waiting ? 'waiting' : 'ended'
+  if (tabs.activeTab.waiting) return 'waiting'
+  return comesBack.value ? 'connecting' : 'ended'
 })
 const host = computed(() => tabs.activeTab?.label || tabs.activeTab?.address || '')
 </script>

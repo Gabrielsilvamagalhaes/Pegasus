@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef, watch } from 'vue'
+import { useWindowReconnect } from '../../composables/reconnect/useWindowReconnect'
 import { useShownTab } from '../../composables/share/useShownTab'
 import { useNarrowArea } from '../../composables/tabs/useNarrowArea'
 import { useNewPaneLayer } from '../../composables/tabs/useNewPaneLayer'
@@ -27,6 +28,7 @@ const store = useTabStore()
 const split = useSplitStore()
 const { connecting, failure, connect } = useTerminalConnection(useOpenSessionTab(service))
 useSessionSync(service)
+useWindowReconnect(service)
 useShownTab(injectRequired(shareServiceKey))
 
 const isPaneCovered = useNewPaneLayer()
@@ -52,10 +54,11 @@ watch(
     :inert="store.covered"
   >
     <SplitStrip v-if="split.isAlone" />
-    <!-- Keyed by session: a tab that takes a new session draws a new terminal. -->
+    <!-- Keyed by session: a tab that takes a new session draws a new terminal, unless the
+         connection came back by itself. -->
     <SessionPanel
       v-for="tab in store.tabs"
-      :key="tab.sessionId"
+      :key="tab.resumed?.drawnFor ?? tab.sessionId"
       :tab="tab"
       :active="tab.tabId === store.activeTabId"
       :overlays="overlays"

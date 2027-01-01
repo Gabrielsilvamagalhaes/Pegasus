@@ -1,0 +1,8 @@
+/* The line above and below what Pegasus says between two sessions. xterm.js sets the
+   width when it makes the element, and the terminal can change its own later. */
+.xterm .session-rule {
+  min-width: 100%;
+  max-width: 100%;
+  border-top: 1px solid var(--border);
+  pointer-events: none;
+}

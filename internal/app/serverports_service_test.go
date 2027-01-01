@@ -49,6 +49,8 @@ func (f *FakePortServer) DialTCP(ctx context.Context, _ ssh.Endpoint) (net.Conn,
 	return (&net.Dialer{}).DialContext(ctx, "tcp", f.Target)
 }
 
+func (f *FakePortServer) SessionID() session.ID { return "s" }
+
 func (f *FakePortServer) Ended() <-chan struct{} { return nil }
 
 func portsServiceOf(t *testing.T, server *FakePortServer) *ServerPortsService {

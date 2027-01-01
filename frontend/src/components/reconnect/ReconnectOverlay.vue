@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useLostTabStore } from '../../stores/reconnect/useLostTabStore'
 import type { SessionTab } from '../../types/tabs/tab'
 import DisconnectedPlug from './DisconnectedPlug.vue'
 import LostConnectionReason from './LostConnectionReason.vue'
@@ -10,6 +11,9 @@ import ReconnectTyped from './ReconnectTyped.vue'
 const props = defineProps<{ tab: SessionTab }>()
 
 const { t } = useI18n()
+const losses = useLostTabStore()
+/** The strip under the terminal tells what goes on, and leaves the output in sight. */
+const isCaredFor = computed(() => losses.shownOf(props.tab.tabId) !== null)
 /** The user reads the output: the card waits in a corner, with nothing over the rest. */
 const isAside = ref(false)
 watch(
@@ -22,7 +26,7 @@ watch(
 
 <template>
   <!-- A new connection would open the login shell, which is not what this tab had. -->
-  <div v-if="tab.endReason && !tab.program" class="disconnected" :class="{ aside: isAside }">
+  <div v-if="tab.endReason && !tab.program && !isCaredFor" class="disconnected" :class="{ aside: isAside }">
     <div class="reconnect">
       <DisconnectedPlug v-if="!isAside" />
       <h2>{{ t('reconnect.overlay.title') }}</h2>
