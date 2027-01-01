@@ -5,11 +5,12 @@ import { readInputQuestion, typedParts } from '../../composables/inputapproval/i
 import type { ApprovalRequest } from '../../types/approval/approval'
 import ApprovalText from '../approval/ApprovalText.vue'
 import AuditCommand from '../audit/AuditCommand.vue'
+import FullScreenInput from './FullScreenInput.vue'
 import InputSubmits from './InputSubmits.vue'
 
 const props = defineProps<{ request: ApprovalRequest; shown: boolean }>()
 /** Whether the input and the screen were in view, or all of what cannot be read. */
-const emit = defineEmits<{ read: [isRead: boolean] }>()
+const emit = defineEmits<{ read: [isRead: boolean]; version: [version: number] }>()
 
 const { t } = useI18n()
 const question = computed(() => readInputQuestion(props.request.parts))
@@ -37,6 +38,16 @@ watch([isTypedRead, isScreenRead], ([typedRead, screenRead]) =>
     <p v-if="question.isRepeated" class="warning" data-field="repeated" role="alert">
       {{ t('inputapproval.repeated') }}
     </p>
+    <FullScreenInput
+      v-if="request.hasScreen"
+      :typed="typed"
+      :question="question"
+      :shown="shown"
+      @read="emit('read', $event)"
+      @version="emit('version', $event)"
+    />
+  </template>
+  <template v-if="question && !request.hasScreen">
     <p>{{ t('inputapproval.typed') }}</p>
     <div data-input="typed">
       <ApprovalText :request="typed" :shown="shown" @read="isTypedRead = $event" />

@@ -10,7 +10,8 @@ export interface ApprovalAnswer {
   failure: ComputedRef<CallFailure | null>
   /** The same for a request that has left the screen, until it is dismissed. */
   lateFailure: ComputedRef<CallFailure | null>
-  approveOnce(): Promise<void>
+  /** Takes which screen the user read, for a request that `hasScreen`. */
+  approveOnce(screenVersion?: number | null): Promise<void>
   alwaysAllow(): Promise<void>
   deny(message: string): Promise<void>
   dismissLateFailure(): void
@@ -54,7 +55,10 @@ export function useApprovalAnswer(
     answering: computed(() => answered.value !== null && answered.value === current()),
     failure: reasonFor(true),
     lateFailure: reasonFor(false),
-    approveOnce: () => send((id) => service.approveOnce(id)),
+    approveOnce: (screenVersion = null) =>
+      send((id) =>
+        screenVersion === null ? service.approveOnce(id) : service.approveScreen(id, screenVersion),
+      ),
     alwaysAllow: () => send((id) => service.alwaysAllow(id)),
     // Also after an approval, while the request still waits for its terminal.
     deny: (message) => send((id) => service.deny(id, message), true),

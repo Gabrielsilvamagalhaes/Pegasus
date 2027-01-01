@@ -24,6 +24,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/ssh` | Connections, shells, host key check | `golang.org/x/crypto/ssh` |
 | `internal/session` | Live sessions, where credentials come from | |
 | `internal/session/osc133` | Shell marker parser, pure logic | |
+| `internal/termscreen` | What a program draws on a terminal, as a grid with its colors, its cursor and what it marks | charm.land/cvt |
 | `internal/host` | Saved hosts, tags, agent access switch | |
 | `internal/vault` | Secrets in the OS keyring | go-keyring |
 | `internal/sqlitedb` | Opens the database and applies migrations | SQLite driver |
@@ -210,7 +211,7 @@ missing gate therefore means that nothing runs. The order, outermost first:
 | Policy | #14 | `call.Decide(mcp.AllowedByPolicy)` for a command that needs nobody, and always calls `next`. On an automatic host it leaves a line that can hide a command to the user, with the reason |
 | Sudo | #18 | Takes the decision of the policy back for a command that can run as another user, and asks about it with a kind of its own: see "The sudo password" |
 | Transfer | #24, #36 | Opens both ends of `upload_file`, `download_file` and `edit_file`, shows the user what a change does to the file, asks every time, and stops the copy when the session is taken away. See "What a file transfer guarantees" |
-| Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, and asks again when that changes. See "What an agent types into a running command" |
+| Input | #21 | Asks the user about every `send_input` but Ctrl+C alone, with the end of the screen, or all of it for a full-screen program, and asks again when that changes. See "What an agent types into a running command" |
 | Approval | #13 | Asks the user about a command that is not allowed yet. Always last |
 
 Audit is outermost so that it also records the calls the block refuses. Panic comes right after it
@@ -387,6 +388,7 @@ of another command.
 
 `read_screen` returns what the terminal showed, across commands, in pages of the same size as the
 output of a command, and as much of it is kept. It gives nothing out while the user has the terminal.
+For a full-screen program it returns the drawn screen: see "Full-screen programs".
 All that an agent reads is masked in one place, `commandTerminal.masked`, which hides the secrets of
 the markers. What comes after the prompt of sudo, up to where the terminal leaves the line, is not even
 recorded (`command_sudo.go`): sudo can show a sign for each letter of a password and wipe them with
@@ -630,7 +632,8 @@ of the policy, with `approval.InputKind`. No answer is kept.
   panic button and the end of the session all come before the keys or after them. The switch of the host
   is read right before that, as for a command.
 - Text is one line of at most 1000 bytes without control characters. Keys come by name, out of a closed
-  list: `enter`, `tab`, `escape`, `backspace`, the arrows, `ctrl+c` and `ctrl+d`. Escape has to be the last
+  list: `enter`, `tab`, `escape`, `backspace`, `delete`, the arrows, `home`, `end`, `page_up`, `page_down`,
+  `f1` to `f10`, `ctrl+c` and `ctrl+d`. Escape has to be the last
   one, so that no text or key makes a sequence with it. The arrows have the form that the program chose.
 - The request shows the input, the running command and the last 12 lines as `read_screen` would give
   them, with what is in reverse video named apart. The approval is for that screen. `AwaitOutdated` takes the
@@ -692,8 +695,34 @@ of the policy, with `approval.InputKind`. No answer is kept.
   and for arguments that do not fit the tool, the entry says that it was not recorded. If the shell takes the
   input after the end of the command, the entry says that too (`session.InputObserver`).
 
+#### Full-screen programs
+
+vim, htop, top and less draw all over the screen, so their output line by line means nothing (issue #35).
+
+- `drawn_screen.go` gives the output of a command to an emulator (`internal/termscreen`) from the moment that
+  the program switches to the alternate screen or clears the whole one, as top does. It ends with the
+  command. What the emulator would answer to the program is thrown away: the terminal of the user answers.
+  An emulator that breaks on some output is turned off for that command, which then reads as before.
+- `read_screen` returns the whole drawn screen with `full_screen`, its size, the cursor unless it is hidden,
+  and in `marked` what stands out by reverse video or a background of its own. `run_command` returns
+  `running` as soon as the screen is filled, and no output. Nothing of the screen is given out while the user
+  has the terminal, and the secrets of the markers are hidden in it as anywhere.
+- The request to type shows that screen in place of the last lines. The interface asks for it again while the
+  request is in front of the user (`ApprovalScreen`), and gives back its version with the answer
+  (`ApproveScreen`). Any other change than the one below takes the request back.
+- htop and top draw new figures all the time, and would outdate every request. A program that drew twice by
+  itself within 30 seconds is live (`drawn_redraw.go`): its request stays, and the approval holds for its
+  place, which is the cursor and, of each marked line, the first column and the words
+  (`termscreen.Picture.Focus`). When the place changes the version does too, "Approve" is off for 700 ms, and
+  an answer for the last version is refused. Right before the keys the place is compared once more.
+- A prompt for a password is looked for in the row of the cursor, left of it. One character alone counts as a
+  key there, as `q` does in htop, so it is typed with the echo off as well.
+
 What is left:
 
+- The first time that a live program draws by itself nothing tells yet that it goes on, so a request that
+  waits at that moment is asked once more.
+- What a program marks also has headings, such as the one of the columns in htop and top.
 - A program that asks for a secret with the echo on and none of the words is not recognized. The request
   tells the user to look for that. So is one that hides the answer under sudo and takes every key by itself:
   it gets the first letter and Ctrl+U, and the audit keeps that letter. So is one that turns the echo off without printing anything, in the

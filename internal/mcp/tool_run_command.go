@@ -43,6 +43,9 @@ const (
 		"which gives them control of the terminal. If it only takes long, use " +
 		"run_command_output to follow it and to learn its exit code. This session takes no other command until it ends. " +
 		"close_session stops it."
+	fullScreenNotice = "A program draws on the whole screen of the terminal, so what it printed is left out here. Use read_screen " +
+		"to see the screen, and send_input to press its keys, such as q in htop. This session takes no other command until the " +
+		"program ends."
 	deniedNotice = "The user denied this command and it did not run. Do not try it again or work around it. " +
 		"Ask the user how to go on."
 	approvalTimedOutNotice = "The user did not answer in time and the command did not run. Ask the user before trying again."
@@ -117,7 +120,8 @@ func NewRunCommandTool(sessions AgentCommandRunner) Tool {
 			"approve the command first, so the call can take minutes. Output is limited to the last lines. A command that " +
 			"takes longer than a minute returns the status running, and one that falls silent before it ends returns " +
 			"running_or_waiting_for_input. Both keep running in the terminal: follow them with run_command_output, which tells " +
-			"the exit code. Avoid commands that wait for input, such as editors: every answer through send_input needs the user. " +
+			"the exit code. So does a program that draws on the whole screen, such as htop or vim: see it with read_screen. " +
+			"Avoid commands that wait for input, such as editors: every answer through send_input needs the user. " +
 			"The user can take control of the terminal at any time. While they have it, every command needs their approval, which lets you back in.",
 		needsDecision: true,
 	}
@@ -144,6 +148,16 @@ func commandOutput(report session.CommandReport) RunCommandOutput {
 	default:
 		output.Notice = joinNotices(runningNotice, output.Notice)
 	}
+	if report.IsFullScreen {
+		return withoutDrawing(output)
+	}
+	return output
+}
+
+// withoutDrawing leaves out what a full-screen program printed: without the places it moved the
+// cursor to, that reads as nothing.
+func withoutDrawing(output RunCommandOutput) RunCommandOutput {
+	output.Output, output.Truncated, output.FirstLine, output.Notice = "", false, 0, fullScreenNotice
 	return output
 }
 

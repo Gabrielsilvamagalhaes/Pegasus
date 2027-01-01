@@ -1,0 +1,30 @@
+
+    0[|                                     0.7%] Tasks: 6, 0 thr, 0 kthr; 1 running
+    1[|                                     0.7%] Load average: 0.01 0.16 0.10
+    2[                                      0.0%] Uptime: 00:09:24
+    3[|                                     0.7%]
+  Mem[||||                            175M/15.7G]
+  Swp[                                     0K/0K]
+
+  [Main] [I/O]
+    PID USER       PRI  NI  VIRT   RES   SHR S  CPU%▽MEM%   TIME+  Command
+      1 root        20   1 35812 11480  8092 S   0.0  0.1  0:00.01 python3 cap.py fx/htop.raw cd /tm
+      2 root        20   0  4912  3564  3164 S   0.0  0.0  0:00.00 bash -c cd /tmp/vtspike/fx/app; (
+      3 root        20   0  4912  1960  1560 S   0.0  0.0  0:00.00 bash -c cd /tmp/vtspike/fx/app; (
+      4 root        20   0  3152  2100  1940 S   0.0  0.0  0:00.00 sleep 40
+      5 root        20   0  3152  2080  1940 S   0.0  0.0  0:00.00 sleep 41
+      6 root        20   0  5548  4372  3552 R   0.0  0.0  0:00.00 htop -d 15
+
+
+
+
+
+
+
+
+
+
+
+
+
+F1Help  F2Setup F3SearchF4FilterF5Tree  F6SortByF7Nice -F8Nice +F9Kill  F10Quit

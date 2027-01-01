@@ -1,4 +1,5 @@
 import type { ApprovalId, ApprovalRequest, ApprovalTimeout } from '../../../types/approval/approval'
+import type { ScreenToApprove } from '../../../types/inputapproval/screenToApprove'
 import type { FileComparison } from '../../../types/linediff/lineDiff'
 import type { FolderToCopy } from '../../../types/transfer/folder'
 import type { Unsubscribe } from '../../terminal/terminalService'
@@ -11,8 +12,14 @@ export function approvalRequest(
 ): ApprovalRequest {
   const parts = [{ text, escaped: false }]
   const id = `request-${text}`
-  const flags = { returnsTerminal: false, isApproved: false, mayVary: false, hasChanges: false }
-  const plain = { reason: '', noAlways: null, ...flags } as const
+  const flags = { returnsTerminal: false, isApproved: false, mayVary: false }
+  const plain = {
+    reason: '',
+    noAlways: null,
+    hasChanges: false,
+    hasScreen: false,
+    ...flags,
+  } as const
   return { id, kind: 'command', sessionId: 'agents', parts, ...plain, ...over }
 }
 
@@ -21,6 +28,8 @@ export interface FakeAnswer {
   id: ApprovalId
   choice: 'once' | 'always' | 'deny'
   message?: string
+  /** Of the screen that was approved. */
+  version?: number
 }
 
 /**
@@ -37,6 +46,8 @@ export class FakeApprovalService implements ApprovalService {
   changes: FileComparison | null = null
   /** What every request does to a folder, or null to fail with `error`. */
   folder: FolderToCopy | null = null
+  /** The screen beside every request, or null to fail with `error`. */
+  screen: ScreenToApprove | null = null
   readonly answers: FakeAnswer[] = []
   private readonly askedListeners = new Set<(request: ApprovalRequest) => void>()
   private readonly settledListeners = new Set<(id: ApprovalId) => void>()
@@ -66,6 +77,11 @@ export class FakeApprovalService implements ApprovalService {
     return this.readChanges()
   }
 
+  async readScreen(): Promise<ScreenToApprove> {
+    if (!this.screen) throw this.error ?? new Error('no screen')
+    return this.screen
+  }
+
   onAsked(listener: (request: ApprovalRequest) => void): Unsubscribe {
     this.askedListeners.add(listener)
     return () => this.askedListeners.delete(listener)
@@ -78,6 +94,10 @@ export class FakeApprovalService implements ApprovalService {
 
   approveOnce(id: ApprovalId): Promise<void> {
     return this.take({ id, choice: 'once' })
+  }
+
+  approveScreen(id: ApprovalId, version: number): Promise<void> {
+    return this.take({ id, choice: 'once', version })
   }
 
   alwaysAllow(id: ApprovalId): Promise<void> {

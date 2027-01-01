@@ -26,6 +26,7 @@ const (
 	codeApprovalAlwaysUnknown  ErrorCode = "approval.always_unknown"
 	codeApprovalTimeoutStorage ErrorCode = "approval.timeout_storage"
 	codeApprovalNoticeStorage  ErrorCode = "approval.notice_storage"
+	codeApprovalScreenMoved    ErrorCode = "approval.screen_moved"
 )
 
 // ApprovalAsked is the payload of "approval:asked": the agent waits for an
@@ -48,6 +49,9 @@ type ApprovalAsked struct {
 	MayVary bool `json:"mayVary"`
 	// HasChanges is set when ApprovalChanges tells what the request does to a file.
 	HasChanges bool `json:"hasChanges"`
+	// HasScreen is set when ApprovalScreen has the whole screen that the input is for. Such a
+	// request is approved with ApproveScreen.
+	HasScreen bool `json:"hasScreen"`
 	// NoAlways is why AlwaysAllow is not offered, or nil when it is.
 	NoAlways *CodedError `json:"noAlways"`
 }
@@ -116,7 +120,7 @@ func askedEvent(pending approval.Pending) ApprovalAsked {
 	asked := ApprovalAsked{
 		ID: pending.ID, Kind: pending.Kind, SessionID: pending.SessionID,
 		Parts: session.VisibleCommand(pending.Text), Reason: pending.Reason,
-		ReturnsTerminal: pending.ReturnsTerminal, HasChanges: pending.Changes != nil,
+		ReturnsTerminal: pending.ReturnsTerminal, HasChanges: pending.Changes != nil, HasScreen: pending.Screen != nil,
 		IsApproved: pending.IsApproved, MayVary: pending.Kind == approval.CommandKind && policy.MayVary(pending.Text),
 	}
 	if pending.NoAlways != nil {
@@ -237,6 +241,9 @@ func (a *ApprovalService) ServiceShutdown() error {
 func answerFailureCode(err error) ErrorCode {
 	if errors.Is(err, approval.ErrNotPending) {
 		return codeApprovalNotPending
+	}
+	if errors.Is(err, session.ErrScreenChanged) {
+		return codeApprovalScreenMoved
 	}
 	return codeApprovalFailure
 }

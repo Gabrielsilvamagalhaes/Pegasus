@@ -43,7 +43,10 @@ var hasLetter = regexp.MustCompile(`\pL`)
 
 // asksForSecret judges the last line that says something, and what is below it. The
 // cursor can be below it.
-func (s inputScreen) asksForSecret() bool {
+func (s inputScreen) asksForSecret(input AgentInput) bool {
+	if s.picture != nil {
+		return s.asksForSecretAtCursor(input)
+	}
 	lines := strings.Split(s.lines, "\n")
 	for _, line := range slices.Backward(lines) {
 		if hasLetter.MatchString(line) {
@@ -98,12 +101,15 @@ func (e terminalEcho) judge(input AgentInput, isEditing bool) (echoVerdict, erro
 
 // judgeSecret returns why the input is for the user to type, if it is.
 func (t *commandTerminal) judgeSecret(ctx context.Context, seen inputScreen, input AgentInput) (echoVerdict, error) {
-	if seen.asksForSecret() {
+	if seen.asksForSecret(input) {
 		return echoRefused, ErrSecretAsked
 	}
 	echo := t.askEcho(ctx)
 	if ctx.Err() != nil {
 		return echoRefused, ctx.Err()
+	}
+	if seen.picture != nil && input.isOneCharacter() {
+		input.Text = "" // it is a key to such a program, and spells no secret
 	}
 	return echo.judge(input, seen.isEditing)
 }

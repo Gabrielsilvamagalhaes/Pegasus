@@ -39,7 +39,8 @@ type InputSummary struct {
 	Command string
 	// Marked are the parts of Screen in reverse video, one line each.
 	Marked []string
-	// Screen is the end of what the terminal shows, as the agent reads it.
+	// Screen is the end of what the terminal shows, as the agent reads it. It and Marked are
+	// empty beside Request.Screen, which goes on while the request waits.
 	Screen string
 }
 

@@ -22,7 +22,7 @@ watch(seen, (isRead) => emit('read', isRead))
   <pre ref="box"><template v-for="(part, index) in request.parts" :key="index"><mark v-if="part.escaped">{{ part.text }}</mark><span v-else>{{ part.text }}</span></template></pre>
   <p class="size">{{ t('approval.size', { characters, lines }, lines) }}</p>
   <p v-if="!seen" class="unread">{{ t('approval.unread') }}</p>
-  <p v-if="isEscaped">{{ t('approval.escaped') }}</p>
+  <p v-if="isEscaped" class="hidden-characters">{{ t('approval.escaped') }}</p>
 </template>
 
 <style scoped>
@@ -51,7 +51,7 @@ pre {
 mark {
   border-radius: 3px;
   background: var(--danger);
-  color: var(--surface);
+  color: var(--solid-surface, var(--surface));
 }
 
 p {

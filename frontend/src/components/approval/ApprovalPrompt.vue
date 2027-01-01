@@ -24,7 +24,8 @@ const props = defineProps<{
   blocked: HandBackBlock
 }>()
 const emit = defineEmits<{
-  approve: []
+  /** With which screen was shown, for a request that `hasScreen`. */
+  approve: [screenVersion: number | null]
   always: []
   deny: [message: string]
 }>()
@@ -36,6 +37,7 @@ const settled = useSettledOnScreen(
   () => props.place ?? '',
 )
 const isRead = ref(false)
+const screenVersion = ref<number | null>(null)
 
 // A kind this window does not know can be denied only.
 const view = computed(() => viewOfKind(props.request.kind))
@@ -72,7 +74,7 @@ const laterText = computed(() => {
     The agent chooses when this appears, so it never takes the focus, has no
     form that Enter could submit and no shortcut: the user goes to a button.
   -->
-  <section class="approval" :aria-labelledby="titleId">
+  <section class="approval" :class="{ whole: request.hasScreen }" :aria-labelledby="titleId">
     <h2 :id="titleId" role="alert">{{ title }}</h2>
     <p v-if="request.reason">{{ t(`approval.reasons.${request.reason}`) }}</p>
     <component
@@ -80,6 +82,7 @@ const laterText = computed(() => {
       :request="request"
       :shown="shown"
       @read="isRead = $event"
+      @version="screenVersion = $event"
     />
     <p v-if="laterText" class="later" role="status">{{ laterText }}</p>
     <p v-if="returnText" class="return" role="status">{{ returnText }}</p>
@@ -91,8 +94,8 @@ const laterText = computed(() => {
       :can-deny="!answering || request.isApproved"
       :approved="request.isApproved"
       :may-vary="request.mayVary"
-      :compact="request.hasChanges || !!view?.isLong"
-      @approve="emit('approve')"
+      :compact="request.hasChanges || request.hasScreen || !!view?.isLong"
+      @approve="emit('approve', screenVersion)"
       @always="emit('always')"
       @deny="emit('deny', $event)"
     />
@@ -117,6 +120,12 @@ const laterText = computed(() => {
   overflow-y: auto;
   border-top: 3px solid var(--agent);
   background: var(--surface-approval);
+}
+
+/* A whole screen needs the room more than what stands around it. */
+.whole {
+  gap: 9px;
+  padding-block: 12px;
 }
 
 /* An open file gives way: the command and the buttons stand in view without scrolling.

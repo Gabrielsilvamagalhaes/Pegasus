@@ -79,11 +79,15 @@ type Request struct {
 	// Folder is what the request does to the files of a folder, or nil. What holds for
 	// Changes holds for it.
 	Folder *FolderContents
+	// Screen is the whole screen of a full-screen program that the request types into, or nil.
+	// It goes on while the request waits, and an approval has to name the version of it that
+	// the user read. What holds for Changes holds for it (issue #35).
+	Screen *session.AskedScreen
 }
 
 // identity is what two requests have in common that are the same one to the cooldowns.
 func (r Request) identity() Request {
-	r.Changes, r.Folder, r.IsApproved = nil, nil, false
+	r.Changes, r.Folder, r.Screen, r.IsApproved = nil, nil, nil, false
 	return r
 }
 
@@ -125,6 +129,9 @@ type Decision struct {
 	// Message is what the user tells the agent with a denial, in at most
 	// MaxDenialMessage characters without controls. It belongs in no log.
 	Message string
+	// ScreenVersion is the one of session.ScreenLook that the user approved, for a request with
+	// a Screen.
+	ScreenVersion int
 	// IsByPolicy is set when nobody was asked, because the user chose auto mode for the host.
 	IsByPolicy bool
 	// standing is set by AnswerAlways, see Conclude.

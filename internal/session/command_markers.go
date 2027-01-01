@@ -26,6 +26,7 @@ func (t *commandTerminal) receiveMarked(chunk []byte) markedOutput {
 		t.digest(&turn.recording, func() {})
 	}
 	t.digest(&t.shown, func() {})
+	t.noteFullScreen()
 	return output
 }
 
@@ -80,6 +81,7 @@ func (t *commandTerminal) show(raw []byte) []byte {
 	if t.phase == phaseRunning && !t.control.isUser() {
 		t.recordOfRun(t.run.passwordLine.readable(raw))
 		t.noteCommandOutput()
+		t.run.redraws.noteOutput(t.run.lastOutput, t.shown.drawn.isDrawing.Load())
 	}
 	t.noteOtherPrompt(raw)
 	if !t.hiding {
@@ -176,6 +178,7 @@ func (t *commandTerminal) startOutput() []byte {
 	t.enter(phaseRunning)
 	t.noted = &Mark{Kind: MarkCommandStarted}
 	close(t.run.started)
+	t.shown.noteStart()
 	t.run.lastOutput = t.watching.clock.Now()
 	t.wake()
 	t.releaseHeld()

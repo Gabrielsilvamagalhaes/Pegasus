@@ -55,7 +55,10 @@ type InputView struct {
 	// IsSudoUnlocked is set while sudo may run something without asking for the password: the
 	// user approved the command as one with sudo, or KeepsSudoTicket holds.
 	IsSudoUnlocked bool
-	seen           inputScreen
+	// Asked is the whole screen while a program draws on it, or nil. It says more than Screen
+	// and Marked then, and goes on while the question waits.
+	Asked *AskedScreen
+	seen  inputScreen
 }
 
 // LastLine returns the last line of the screen, where the cursor is as a rule.
@@ -87,7 +90,8 @@ func (a *AgentSessions) LookAtInput(ctx context.Context, owner OwnerID, id ID, i
 	return InputView{
 		AgentSession: found, Command: seen.run.command, Screen: seen.readable(), Marked: seen.marked,
 		IsUnproven: verdict == echoToProve,
-		Line:       seen.line, IsEditing: seen.isEditing, IsSudoUnlocked: seen.isSudoUnlocked, seen: seen,
+		Line:       seen.line, IsEditing: seen.isEditing, IsSudoUnlocked: seen.isSudoUnlocked,
+		Asked: newAskedScreen(seen), seen: seen,
 	}, nil
 }
 
@@ -101,7 +105,7 @@ func (a *AgentSessions) AwaitOutdated(ctx context.Context, owner OwnerID, view I
 	if err != nil || live.terminal == nil {
 		return true
 	}
-	return live.terminal.awaitOtherScreen(ctx, owner, view.seen)
+	return live.terminal.awaitOtherScreen(ctx, owner, view.seen, view.Asked)
 }
 
 // TypeInput types an input into the running command of owner, if everything still is
@@ -121,7 +125,8 @@ func (a *AgentSessions) TypeInput(
 	if err != nil {
 		return TypedInput{}, err
 	}
-	verdict, err := terminal.confirmInput(ctx, owner, input, approved.seen)
+	screen := approved.approvedScreen()
+	verdict, err := terminal.confirmInput(ctx, owner, input, screen)
 	if err := cmp.Or(input.validate(), err); err != nil {
 		return TypedInput{}, err
 	}
@@ -129,7 +134,7 @@ func (a *AgentSessions) TypeInput(
 	if _, err := a.Find(ctx, owner, id); err != nil {
 		return TypedInput{}, err
 	}
-	run, err := terminal.typerFor(verdict)(ctx, owner, input, approved.seen)
+	run, err := terminal.typerFor(verdict)(ctx, owner, input, screen)
 	if err != nil {
 		return TypedInput{}, err
 	}
@@ -212,6 +217,7 @@ func (t *commandTerminal) takeInput(
 	}
 	t.sudo.isApproved = false
 	t.restartSilence()
+	t.run.redraws.noteKeys(t.run.lastOutput)
 	t.noteAgentInput(ctx, input)
 	return t.run, input.typed(t.input.hasCursorKeys), nil
 }
@@ -260,8 +266,8 @@ type TypedInput struct {
 }
 
 // Await returns the state of the command once it ended, fell silent, was taken over
-// by the user, or after CommandLimits.Run. It fails as RunCommand does for a command
-// that started.
+// by the user, or after CommandLimits.Run. A full-screen program answers by what it draws, and
+// Await returns once that is over. It fails as RunCommand does for a command that started.
 //
 //	report, err := typed.Await(ctx)
 func (i TypedInput) Await(ctx context.Context) (CommandReport, error) {
@@ -296,6 +302,10 @@ func (t *commandTerminal) awaitReaction(ctx context.Context, run *commandRun) er
 	}
 }
 
+// lookSpacing is for an input that starts a full-screen program, as one to a shell can. No
+// channel tells of that.
+const lookSpacing = time.Second
+
 // untilSilence returns when to look again. The first silence of a command closes a
 // channel, and this one may not be the first.
 func (t *commandTerminal) untilSilence(run *commandRun) (silence <-chan time.Time, isOver bool) {
@@ -304,10 +314,17 @@ func (t *commandTerminal) untilSilence(run *commandRun) (silence <-chan time.Tim
 	if isClosed(run.ended) || isClosed(run.seized) {
 		return nil, true
 	}
-	wait := run.lastOutput.Add(t.limits.Quiet).Sub(t.watching.clock.Now())
+	now := t.watching.clock.Now()
+	wait := run.lastOutput.Add(t.limits.Quiet).Sub(now)
 	if wait <= 0 {
 		run.fallQuiet()
 		return nil, true
 	}
-	return t.watching.clock.After(wait), false
+	if t.isFullScreen(run) {
+		wait = min(wait, run.redraws.untilAnswered(now))
+	}
+	if wait <= 0 {
+		return nil, true
+	}
+	return t.watching.clock.After(min(wait, lookSpacing)), false
 }

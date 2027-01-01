@@ -452,7 +452,7 @@ func TestAnOutdatedScreenIsNoticed(t *testing.T) {
 			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 			defer stop()
 			seen, outdated := asking.look(t), make(chan bool, 1)
-			go func() { outdated <- asking.awaitOtherScreen(ctx, "one", seen) }()
+			go func() { outdated <- asking.awaitOtherScreen(ctx, "one", seen, nil) }()
 			time.Sleep(5 * time.Millisecond)
 			tc.change(t, asking)
 			if !tc.want {

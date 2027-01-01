@@ -4,6 +4,7 @@ import type {
   ApprovalRequest,
   ApprovalTimeout,
 } from '../../types/approval/approval'
+import type { ScreenSpan, ScreenToApprove } from '../../types/inputapproval/screenToApprove'
 import type { CallFailure } from '../callFailure'
 import { readComparison, type SentComparison } from '../linediff/readComparison'
 import type { ApprovalService } from './approvalService'
@@ -21,13 +22,21 @@ type BackendRefusal = Pick<CallFailure, 'code' | 'detail'> & {
   params?: Record<string, string | undefined> | null
 }
 
+/** ScreenToApprove in Go, where an empty list is null. */
+export type SentScreen = Omit<ScreenToApprove, 'rows' | 'marked'> & {
+  rows: (ScreenSpan[] | null)[] | null
+  marked: string[] | null
+}
+
 /** The functions Wails generates for ApprovalService in internal/app. */
 export interface ApprovalBindings {
   ListApprovals(): PromiseLike<BackendApproval[] | null>
   ApprovalChanges(id: string): PromiseLike<SentComparison>
   ApprovalFolder(id: string): PromiseLike<SentFolder>
   ApprovalFolderFile(id: string, place: number): PromiseLike<SentComparison>
+  ApprovalScreen(id: string): PromiseLike<SentScreen>
   ApproveOnce(id: string): PromiseLike<void>
+  ApproveScreen(id: string, version: number): PromiseLike<void>
   AlwaysAllow(id: string): PromiseLike<void>
   DenyRequest(id: string, message: string): PromiseLike<void>
   ApprovalTimeout(): PromiseLike<ApprovalTimeout>
@@ -71,6 +80,10 @@ function toRequest(sent: BackendApproval): ApprovalRequest {
   return { ...sent, parts: sent.parts ?? [], reason, noAlways }
 }
 
+function toScreen(sent: SentScreen): ScreenToApprove {
+  return { ...sent, rows: (sent.rows ?? []).map((row) => row ?? []), marked: sent.marked ?? [] }
+}
+
 /**
  * Creates the ApprovalService that talks to the Go backend.
  *
@@ -86,9 +99,11 @@ export function createWailsApprovalService(
     readFolder: async (id) => readFolderToCopy(await bindings.ApprovalFolder(id)),
     readFolderFile: async (id, place) =>
       readComparison(await bindings.ApprovalFolderFile(id, place)),
+    readScreen: async (id) => toScreen(await bindings.ApprovalScreen(id)),
     onAsked: (listener) => events.On('approval:asked', ({ data }) => listener(toRequest(data))),
     onSettled: (listener) => events.On('approval:settled', ({ data }) => listener(data.id)),
     approveOnce: async (id) => bindings.ApproveOnce(id),
+    approveScreen: async (id, version) => bindings.ApproveScreen(id, version),
     alwaysAllow: async (id) => bindings.AlwaysAllow(id),
     deny: async (id, message) => bindings.DenyRequest(id, message),
     readTimeout: async () => bindings.ApprovalTimeout(),

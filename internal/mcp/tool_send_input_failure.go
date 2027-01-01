@@ -30,7 +30,7 @@ const (
 		"text. escape has to be the last key."
 	secretAskedText = notTyped + ": the program asks for a password or another secret, or hides " +
 		"what is typed. Only the user can answer that, in the tab. Never send a secret. Tell the user what it asks and wait. " +
-		"In a full-screen menu you can still send keys without text."
+		"In a full-screen program you can still send keys without text, or one letter or digit alone, unless it asks for a secret."
 	firstKeyNotice = "The rest of the input was not typed. Under sudo Pegasus types the first key alone, to see whether the " +
 		"program shows it. It did not, as at a question for a password, or something came in between. A program that takes " +
 		"single keys may have acted on what it got, so see what happened with read_screen before you send anything. If it asks " +

@@ -133,13 +133,16 @@ func newCommandTerminal(session ID, shell ssh.Shell, server shellAsker, limits C
 		watching:     commandWatch{clock: systemCommandClock{}},
 		work:         make(chan struct{}, 1), closed: make(chan struct{}), changed: make(chan struct{}),
 	}
-	terminal.shown.output = newShownOutput()
+	terminal.shown.output, terminal.shown.drawn = newShownOutput(), newDrawnScreen()
 	return terminal
 }
 
 // close tells whoever waits that the session ended, and forgets the passwords that
 // were typed in it. Call it once.
 func (t *commandTerminal) close() {
+	t.shown.reading.Lock()
+	t.shown.drawn.turnOff()
+	t.shown.reading.Unlock()
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
 	t.typed.wipe()

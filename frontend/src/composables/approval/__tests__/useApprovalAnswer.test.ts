@@ -85,3 +85,9 @@ test('without a request there is nothing to answer', async () => {
   expect(service.answers).toEqual([])
   expect(answering.value).toBe(false)
 })
+
+test('a screen is approved as the one that the user read', async () => {
+  const service = new FakeApprovalService([approvalRequest('vim', { hasScreen: true })])
+  await useApprovalAnswer(service, () => 'request-vim').approveOnce(4)
+  expect(service.answers).toEqual([{ id: 'request-vim', choice: 'once', version: 4 }])
+})

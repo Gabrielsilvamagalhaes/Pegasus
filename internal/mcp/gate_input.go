@@ -51,7 +51,8 @@ type inputGate struct {
 // NewInputGate returns the gate that asks the user about every send_input, whatever
 // the policy of the host, except for Ctrl+C alone. The question shows the end of the
 // screen, and an answer holds for that screen only: when it changes, the question is
-// taken back and asked again with the new one, which says so. It belongs after the
+// taken back and asked again with the new one, which says so. Only the screen of a program
+// that draws by itself, such as htop, goes on beside the question (issue #35). It belongs after the
 // panic gate and before the approval gate. Unless the session is logged in as root, it
 // refuses a text that would run as another user if a shell read it: the sudo gate asks
 // about those, and only about commands. The question says when the input can run as root
@@ -164,7 +165,13 @@ func (a inputAttempt) requestFor(view session.InputView, isRepeated bool) approv
 		IsRepeated: isRepeated, Text: a.input.Text, Keys: strings.Join(a.input.typed().KeyNames(), " "),
 		Command: boundedField(view.Command), Marked: view.Marked, Screen: view.Screen,
 	}
-	return approval.Request{Kind: approval.InputKind, SessionID: view.ID, HostID: view.HostID, Text: summary.RequestText()}
+	if view.Asked != nil {
+		// The same request a moment later has other figures on the screen.
+		summary.Marked, summary.Screen = nil, ""
+	}
+	return approval.Request{
+		Kind: approval.InputKind, SessionID: view.ID, HostID: view.HostID, Text: summary.RequestText(), Screen: view.Asked,
+	}
 }
 
 // askWhileSame takes the question back as soon as view is outdated. A request that is

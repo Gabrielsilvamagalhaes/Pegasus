@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -20,7 +21,8 @@ const (
 // command stopped behind the prompt, and nothing would follow it anymore.
 //
 //	text := fmt.Sprintf("expected names out of: %s", session.InputKeyNames)
-const InputKeyNames = "enter, tab, escape, backspace, up, down, left, right, ctrl+c, ctrl+d"
+const InputKeyNames = "enter, tab, escape, backspace, delete, up, down, left, right, home, end, page_up, page_down, " +
+	"f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, ctrl+c, ctrl+d"
 
 const (
 	enterName     = "enter"
@@ -36,10 +38,14 @@ var ErrInvalidInput = errors.New("invalid input")
 // inputKeyBytes are what a terminal sends for the keys that are always the same.
 var inputKeyBytes = map[string]string{
 	enterName: "\r", "tab": "\t", escapeName: "\x1b", "backspace": "\x7f", interruptName: interruptKey, "ctrl+d": "\x04",
+	"delete": "\x1b[3~", "page_up": "\x1b[5~", "page_down": "\x1b[6~",
+	"f1": "\x1bOP", "f2": "\x1bOQ", "f3": "\x1bOR", "f4": "\x1bOS", "f5": "\x1b[15~",
+	"f6": "\x1b[17~", "f7": "\x1b[18~", "f8": "\x1b[19~", "f9": "\x1b[20~", "f10": "\x1b[21~",
 }
 
-// arrowLetters end the sequence of an arrow, whose start the program chooses.
-var arrowLetters = map[string]string{"up": "A", "down": "B", "right": "C", "left": "D"}
+// cursorLetters end the sequence of an arrow, of Home and of End, whose start the program
+// chooses.
+var cursorLetters = map[string]string{"up": "A", "down": "B", "right": "C", "left": "D", "home": "H", "end": "F"}
 
 // AgentInput is what an agent wants typed into its running command: Text, and then
 // Keys, which are names out of InputKeyNames with spaces in between.
@@ -68,6 +74,12 @@ func (i AgentInput) KeyNames() []string { return strings.Fields(strings.ToLower(
 //	session.AgentInput{Keys: "hunter2"}.HasKnownKeys() // false
 func (i AgentInput) HasKnownKeys() bool { return validateKeys(i.KeyNames()) == nil }
 
+// isOneCharacter holds for a letter or a digit alone, which is a key to a full-screen program,
+// such as the q that ends htop.
+func (i AgentInput) isOneCharacter() bool { return i.Keys == "" && oneCharacter.MatchString(i.Text) }
+
+var oneCharacter = regexp.MustCompile(`^[a-zA-Z0-9]$`)
+
 // validate does not quote the text, which belongs in no log. Control characters
 // have to come as keys: the user reads their names, and no text can spell an escape
 // sequence.
@@ -92,7 +104,7 @@ func validateKeys(names []string) error {
 		return fmt.Errorf("%w: %d keys: expected at most %d", ErrInvalidInput, len(names), MaxInputKeys)
 	}
 	for index, name := range names {
-		if inputKeyBytes[name] == "" && arrowLetters[name] == "" {
+		if inputKeyBytes[name] == "" && cursorLetters[name] == "" {
 			return fmt.Errorf("%w: unknown name of key %d: expected one of %s", ErrInvalidInput, index+1, InputKeyNames)
 		}
 		if name == escapeName && index < len(names)-1 {
@@ -103,17 +115,17 @@ func validateKeys(names []string) error {
 }
 
 // typed returns the bytes a terminal sends for a valid input. hasCursorKeys is
-// whether the program switched the arrows to their other form.
+// whether the program switched the arrows, Home and End to their other form.
 func (i AgentInput) typed(hasCursorKeys bool) string {
-	arrowStart := "\x1b["
+	cursorStart := "\x1b["
 	if hasCursorKeys {
-		arrowStart = "\x1bO"
+		cursorStart = "\x1bO"
 	}
 	keys := strings.Builder{}
 	keys.WriteString(i.Text)
 	for _, name := range i.KeyNames() {
-		if letter, isArrow := arrowLetters[name]; isArrow {
-			keys.WriteString(arrowStart + letter)
+		if letter, isCursorKey := cursorLetters[name]; isCursorKey {
+			keys.WriteString(cursorStart + letter)
 			continue
 		}
 		keys.WriteString(inputKeyBytes[name])

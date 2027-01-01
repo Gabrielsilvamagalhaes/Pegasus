@@ -10,7 +10,8 @@ import { transferApproval } from './kinds/transferApproval'
 /**
  * Shows what is asked. It gets the `request` and whether it is `shown`, and emits
  * `read` with whether the user had all of it in view: until then nothing can be
- * approved.
+ * approved. For a request that `hasScreen` it also emits `version`, which tells of which
+ * screen that was.
  */
 export type ApprovalBody = Component<{ request: ApprovalRequest; shown: boolean }>
 

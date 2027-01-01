@@ -11,6 +11,24 @@
   "command": "Into this running command:",
   "screen": "The last lines of the terminal, as the agent reads them:",
   "marked": "Marked there, in reverse video, as a menu shows the entry it is at:",
+  "whole": {
+    "title": "The whole screen, as the agent reads it:",
+    "label": "Screen of the program",
+    "live": "Live: this program redraws itself",
+    "cursor": "Cursor at row {row}, column {column}:",
+    "marked": "Marked line: | Marked lines:",
+    "counts": {
+      "marked": "Your approval counts for this marked line. If it changes first, nothing is typed. | Your approval counts for these marked lines. If one changes first, nothing is typed.",
+      "cursor": "Your approval counts for this place of the cursor. If it moves first, nothing is typed.",
+      "nowhere": "The program marks no line and shows no cursor, so your approval counts for whatever it draws next."
+    },
+    "moved": {
+      "marked": "The marked line changed just now. Read it again. | The marked lines changed just now. Read them again.",
+      "cursor": "The cursor moved just now. Read it again.",
+      "nowhere": "The screen changed just now. Read it again."
+    },
+    "secret": "Does it ask for a password or another secret? Then deny it, and answer in the terminal yourself."
+  },
   "secret": "Do they ask for a password or another secret? Then deny it, and answer in the terminal yourself. Pegasus refuses the questions it recognizes, but cannot recognize every one.",
   "unread": {
     "title": "If the command ends before it reads this, the shell runs the text as a command.",
@@ -21,10 +39,25 @@
     "tab": "[Tab]",
     "escape": "[Esc]",
     "backspace": "[Backspace]",
+    "delete": "[Delete]",
     "up": "[Up]",
     "down": "[Down]",
     "left": "[Left]",
     "right": "[Right]",
+    "home": "[Home]",
+    "end": "[End]",
+    "page_up": "[Page Up]",
+    "page_down": "[Page Down]",
+    "f1": "[F1]",
+    "f2": "[F2]",
+    "f3": "[F3]",
+    "f4": "[F4]",
+    "f5": "[F5]",
+    "f6": "[F6]",
+    "f7": "[F7]",
+    "f8": "[F8]",
+    "f9": "[F9]",
+    "f10": "[F10]",
     "ctrl+c": "[Ctrl+C]",
     "ctrl+d": "[Ctrl+D]"
   },
