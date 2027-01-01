@@ -28,6 +28,21 @@ test('the thumb goes under what is chosen, and knows where to', () => {
   expect(group.style.getPropertyValue('--thumb-left')).toBe('120px')
 })
 
+// The settings grow from 97% as they open, and the line reached under the next tab.
+test('the thumb fits what is chosen in a window that still grows', () => {
+  const group = placedElement(
+    '<div data-glass-thumb="line"><button aria-selected="true"></button></div>',
+    box,
+  )
+  const chosen = group.querySelector('button')
+  if (!chosen) throw new Error('no button; expected one')
+  placeElement(group, { x: 20, y: 60, width: 485, height: 32 }, 0.97)
+  placeElement(chosen, { x: 117, y: 60, width: 97, height: 32 }, 0.97)
+  placeThumbs(document)
+  expect(group.style.getPropertyValue('--thumb-left')).toBe('100px')
+  expect(group.style.getPropertyValue('--thumb-right')).toBe('300px')
+})
+
 test('nothing chosen shows no thumb', () => {
   const group = placedElement(
     '<div data-glass-thumb><button aria-selected="false"></button></div>',

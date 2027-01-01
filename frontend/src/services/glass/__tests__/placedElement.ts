@@ -14,7 +14,12 @@ export function placedElement(
   return element
 }
 
-/** Moves it. */
-export function placeElement(element: Element, { x, y, width, height }: GlassRect): void {
+/** Moves it. `scale` is how large an animation shows it, and `rect` is what it shows. */
+export function placeElement(
+  element: HTMLElement,
+  { x, y, width, height }: GlassRect,
+  scale = 1,
+): void {
   element.getBoundingClientRect = () => new DOMRect(x, y, width, height)
+  Object.defineProperty(element, 'offsetWidth', { configurable: true, value: width / scale })
 }
