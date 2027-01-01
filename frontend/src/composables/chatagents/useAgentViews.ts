@@ -1,7 +1,9 @@
 import { type ComputedRef, computed, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { ChatAgent, ChatAgentNumber, ChatAgentsStatus } from '../../types/chatagents/chatAgent'
+import { useEngineText } from '../chat/useEngineText'
 
 /** What the agents bar tells apart: what the agent does, or that it waits for the user. */
 export type AgentViewState = ChatAgent['state'] | 'asking'
@@ -14,6 +16,8 @@ export interface AgentView {
   job: string
   state: AgentViewState
   stateText: string
+  /** The model and the effort it answers with, or empty while the model is not known. */
+  engineText: string
   isFront: boolean
 }
 
@@ -22,6 +26,8 @@ export interface AgentTeam {
   views: readonly AgentView[]
   front: AgentView | null
   isPaused: boolean
+  /** The agents the user closed and can bring back. */
+  closed: readonly ChatAgentNumber[]
   /** Null while there is room for one more. */
   limit: number | null
 }
@@ -37,6 +43,8 @@ export function useAgentViews(
   waiting: Readonly<Ref<readonly ApprovalRequest[]>>,
 ): ComputedRef<AgentTeam | null> {
   const { t, locale } = useI18n()
+  const engines = useChatEngineStore()
+  const engineText = useEngineText()
   const nameOf = (number: ChatAgentNumber) => t('chatagents.name', { number })
 
   function stateOf({ state, sessions }: ChatAgent): AgentViewState {
@@ -52,14 +60,15 @@ export function useAgentViews(
       job: agent.title || t('chatagents.nothingAsked'),
       state,
       stateText: t(`chatagents.states.${state}`, { names }),
+      engineText: engineText(engines.offered(agent.ownEngine ?? engines.engine)),
       isFront: agent.number === status.value?.front,
     }
   }
   return computed(() => {
     if (!status.value?.isSeveral) return null
-    const { agents, isPaused, max } = status.value
+    const { agents, isPaused, max, closed } = status.value
     const views = agents.map(toView)
     const front = views.find(({ isFront }) => isFront) ?? null
-    return { views, front, isPaused, limit: views.length < max ? null : max }
+    return { views, front, isPaused, closed, limit: views.length < max ? null : max }
   })
 }

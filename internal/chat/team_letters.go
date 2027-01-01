@@ -64,11 +64,8 @@ const (
 //
 //	delivery, err := colleague.Write(2, "Which release has web-prod-2?")
 func (c *Colleague) Write(to AgentNumber, text string) (Delivery, error) {
-	if strings.TrimSpace(text) == "" {
-		return "", ErrEmptyMessage
-	}
-	if len(text) > MaxAgentMessageBytes {
-		return "", fmt.Errorf("%w: %d bytes: expected at most %d", ErrMessageTooLong, len(text), MaxAgentMessageBytes)
+	if err := checkLetter(text); err != nil {
+		return "", err
 	}
 	delivery, err := c.team.post(c.seat, to, text)
 	if err == nil {
@@ -76,6 +73,16 @@ func (c *Colleague) Write(to AgentNumber, text string) (Delivery, error) {
 		c.team.wake()
 	}
 	return delivery, err
+}
+
+func checkLetter(text string) error {
+	if strings.TrimSpace(text) == "" {
+		return ErrEmptyMessage
+	}
+	if len(text) > MaxAgentMessageBytes {
+		return fmt.Errorf("%w: %d bytes: expected at most %d", ErrMessageTooLong, len(text), MaxAgentMessageBytes)
+	}
+	return nil
 }
 
 func (t *Team) post(from *seat, to AgentNumber, text string) (Delivery, error) {
@@ -86,16 +93,21 @@ func (t *Team) post(from *seat, to AgentNumber, text string) (Delivery, error) {
 	case target == from:
 		return "", ErrOwnMessage
 	case target == nil || t.seatOf(from.number) != from:
-		return "", fmt.Errorf("agent %d: %w", to, ErrUnknownAgent)
+		return "", fmt.Errorf("agent %d: %w", to, t.whyMissing(to))
 	case t.isHalted || target.isStopped && !isAnswer:
 		return "", fmt.Errorf("agent %d: %w", to, ErrAgentStopped)
 	}
 	noteWritten(from, target, isAnswer)
 	t.put(target, letter{from: from.number, text: text, wantsAnswer: !isAnswer})
+	return t.delivery(), nil
+}
+
+// delivery runs under mu and tells what becomes of a letter that was just put.
+func (t *Team) delivery() Delivery {
 	if t.isPaused {
-		return DeliveryHeld, nil
+		return DeliveryHeld
 	}
-	return DeliverySent, nil
+	return DeliverySent
 }
 
 // noteWritten settles who waits for whom once from wrote to target.
@@ -242,7 +254,7 @@ func (t *Team) nextLetters() (*seat, []letter) {
 	for _, s := range t.seats {
 		if len(s.inbox) > 0 && s.shown.Turn == TurnIdle && !s.isStopped {
 			letters := s.inbox
-			s.inbox = nil
+			s.inbox, s.isReading = nil, true
 			return s, letters
 		}
 	}
@@ -255,6 +267,7 @@ func (t *Team) handOver(ctx context.Context, s *seat, letters []letter) {
 	err := s.chats.receive(ctx, letters)
 	t.mu.Lock()
 	isTooLate := t.isHalted
+	s.isReading = false
 	switch {
 	case err == nil:
 		t.noteAsked(s, letters)

@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { AgentView } from '../../composables/chatagents/useAgentViews'
 import WindowIcon from '../icons/WindowIcon.vue'
 import AgentStateMark from './AgentStateMark.vue'
 
 /** One agent in the bar: a row with its work, or in short only its state and name. */
-defineProps<{ view: AgentView; isShort: boolean; canClose: boolean }>()
+const props = defineProps<{ view: AgentView; isShort: boolean; canClose: boolean }>()
 const emit = defineEmits<{ select: []; close: [] }>()
 
 const { t } = useI18n()
+const whole = computed(() => {
+  const { name, job, stateText: state, engineText: engine } = props.view
+  return [t('chatagents.whole', { name, job, state }), engine].filter(Boolean).join('. ')
+})
 </script>
 
 <template>
@@ -18,8 +23,8 @@ const { t } = useI18n()
       class="quiet agent"
       name="select-agent"
       :aria-current="view.isFront"
-      :aria-label="isShort ? t('chatagents.whole', { ...view, state: view.stateText }) : undefined"
-      :title="isShort ? t('chatagents.whole', { ...view, state: view.stateText }) : undefined"
+      :aria-label="isShort ? whole : undefined"
+      :title="whole"
       @click="emit('select')"
     >
       <AgentStateMark :state="view.state" />
@@ -29,7 +34,10 @@ const { t } = useI18n()
           <strong>{{ view.name }}</strong>
           <span class="note" :class="{ asking: view.state === 'asking' }">{{ view.stateText }}</span>
         </span>
-        <span class="note job">{{ view.job }}</span>
+        <span class="second">
+          <span class="note">{{ view.job }}</span>
+          <span class="note engine">{{ view.engineText }}</span>
+        </span>
       </span>
     </button>
     <button
@@ -79,7 +87,8 @@ li button:focus-visible {
   min-width: 0;
 }
 
-.first {
+.first,
+.second {
   display: flex;
   gap: 8px;
   align-items: baseline;
@@ -97,6 +106,11 @@ strong {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.engine {
+  flex: none;
+  max-width: 60%;
 }
 
 .note.asking {

@@ -121,6 +121,7 @@ test('reads the changes and what a later backend may add to them', () => {
     state: 'odd',
     text: '',
     tool: '',
+    engine: { model: '', effort: '' },
     sessionId: '',
     attachments,
   }

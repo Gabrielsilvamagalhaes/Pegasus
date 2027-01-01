@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { AgentTeam } from '../../composables/chatagents/useAgentViews'
 import type { TerminalClipboard } from '../../services/terminal/terminalClipboard'
 import type { ChatItem } from '../../types/chat/chat'
 import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import AgentLetter from '../chatagents/AgentLetter.vue'
+import AgentOpenedCard from '../chatagents/AgentOpenedCard.vue'
 import ChatCommandRow from './ChatCommandRow.vue'
 import ChatToolLine from './ChatToolLine.vue'
 import MarkdownText from './MarkdownText.vue'
@@ -13,11 +15,15 @@ import SentAttachments from './SentAttachments.vue'
 const props = defineProps<{
   item: ChatItem
   canShow: boolean
-  /** The agents whose chat a message between agents can open. */
-  openAgents: readonly ChatAgentNumber[]
+  /** The agents, when the chat has several. */
+  team: AgentTeam | null
   clipboard: TerminalClipboard
 }>()
-const emit = defineEmits<{ show: []; selectAgent: [number: ChatAgentNumber] }>()
+const emit = defineEmits<{
+  show: []
+  selectAgent: [number: ChatAgentNumber]
+  reopenAgent: [number: ChatAgentNumber]
+}>()
 
 /** What the user said, with the skill it begins with apart. */
 const said = computed(() => {
@@ -44,7 +50,14 @@ const said = computed(() => {
   <AgentLetter
     v-else-if="item.kind === 'to_agent' || item.kind === 'from_agent'"
     :item="item"
-    :open-agents="openAgents"
+    :team="team"
+    @select="emit('selectAgent', $event)"
+    @reopen="emit('reopenAgent', $event)"
+  />
+  <AgentOpenedCard
+    v-else-if="item.kind === 'opened_agent'"
+    :item="item"
+    :team="team"
     @select="emit('selectAgent', $event)"
   />
   <ChatToolLine v-else :item="item" />

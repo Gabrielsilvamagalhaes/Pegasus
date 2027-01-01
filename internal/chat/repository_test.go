@@ -30,11 +30,15 @@ func TestSaveAddsAndReplacesItems(t *testing.T) {
 	summary := chat.Summary{ID: "c1", Title: "The disk", UpdatedAt: 1}
 	question := chat.Item{Kind: chat.KindUser, State: chat.StateDone, Text: "Is it full?"}
 	command := chat.Item{Position: 1, Kind: chat.KindCommand, State: chat.StateRunning, Text: "df", Tool: "run_command", SessionID: "s1"}
-	save(t, chats, summary, question, command)
+	opened := chat.Item{
+		Position: 2, Kind: chat.KindOpenedAgent, State: chat.StateDone, Text: "Compare", Tool: "2",
+		Engine: chat.Engine{Model: "haiku", Effort: "low"},
+	}
+	save(t, chats, summary, question, command, opened)
 	command.State, command.ExitCode, summary.UpdatedAt = chat.StateDone, &code, 2
 	save(t, chats, summary, command)
 	got, items, err := chats.Load(context.Background(), "c1")
-	if err != nil || got != summary || !reflect.DeepEqual(items, []chat.Item{question, command}) {
+	if err != nil || got != summary || !reflect.DeepEqual(items, []chat.Item{question, command, opened}) {
 		t.Errorf("Load() = %+v, %+v, %v", got, items, err)
 	}
 }

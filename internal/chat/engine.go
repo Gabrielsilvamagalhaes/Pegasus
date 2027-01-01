@@ -12,9 +12,9 @@ import (
 //
 //	chat.Engine{Model: "sonnet", Effort: "high"}
 type Engine struct {
-	Model string
+	Model string `json:"model"`
 	// Effort is one of the levels Claude Code lists for the model.
-	Effort string
+	Effort string `json:"effort"`
 }
 
 // ErrInvalidEngine means a model or an effort that Claude Code cannot have listed.
@@ -62,14 +62,41 @@ func (c *Conversations) choose(engine Engine) {
 	c.engine = engine
 }
 
-// choose takes the engine of the last message of the user for every agent: one can be
-// woken by another before the user writes to it.
+// choose takes the engine of the last message of the user for every agent without one of
+// its own: one can be woken by another before the user writes to it. To an agent that has
+// its own it counts for that one alone.
 func (t *Team) choose(engine Engine) {
 	t.mu.Lock()
-	t.engine = engine
-	all := slices.Clone(t.seats)
+	chosen := []*seat{t.front}
+	if t.front.own != nil {
+		t.front.own = &engine
+	} else {
+		t.engine = engine
+		chosen = slices.DeleteFunc(slices.Clone(t.seats), func(s *seat) bool { return s.own != nil })
+	}
 	t.mu.Unlock()
-	for _, s := range all {
+	for _, s := range chosen {
 		s.chats.choose(engine)
 	}
+}
+
+// ChooseEngine gives an agent an engine of its own, from its next turn on.
+//
+//	err := team.ChooseEngine(2, chat.Engine{Model: "haiku", Effort: "low"})
+func (t *Team) ChooseEngine(number AgentNumber, engine Engine) error {
+	if err := engine.check(); err != nil {
+		return err
+	}
+	t.mu.Lock()
+	s := t.seatOf(number)
+	if s != nil {
+		s.own = &engine
+	}
+	t.mu.Unlock()
+	if s == nil {
+		return fmt.Errorf("agent %d: %w", number, ErrUnknownAgent)
+	}
+	s.chats.choose(engine)
+	t.onAgents()
+	return nil
 }

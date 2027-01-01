@@ -229,3 +229,23 @@ func TestTranscriptKnowsTheContextOnceItsWindowIsKnown(t *testing.T) {
 		t.Errorf("context = %+v, want the new size in the same window", got)
 	}
 }
+
+func TestTranscriptNotesTheAgentThatWasOpenedAndALetterThatReachedNobody(t *testing.T) {
+	talk := asked(
+		t,
+		called("1", openAgent, ToolInput{Message: "Which release?"}),
+		Event{Kind: EventAnswered, Answer: ToolAnswer{ID: "1", Status: "sent", Agent: 2, Model: "haiku", Effort: "low"}},
+		called("2", openAgent, ToolInput{Message: "And there?"}),
+		Event{Kind: EventAnswered, Answer: ToolAnswer{ID: "2", IsError: true}},
+		called("3", messageAgent, ToolInput{Agent: 4, Message: "Are you there?"}),
+		Event{Kind: EventAnswered, Answer: ToolAnswer{ID: "3", IsError: true}},
+	)
+	want := []Item{
+		{Position: 1, Kind: KindOpenedAgent, State: StateDone, Text: "Which release?", Tool: "2", Engine: Engine{Model: "haiku", Effort: "low"}},
+		{Position: 2, Kind: KindOpenedAgent, State: StateFailed, Text: "And there?"},
+		{Position: 3, Kind: KindToAgent, State: StateFailed, Text: "Are you there?", Tool: "4"},
+	}
+	if !reflect.DeepEqual(talk.items[1:], want) {
+		t.Errorf("items = %+v", talk.items[1:])
+	}
+}

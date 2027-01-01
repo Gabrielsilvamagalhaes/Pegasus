@@ -49,7 +49,7 @@ type ToolInput struct {
 	SessionID  string `json:"session_id"`
 	Command    string `json:"command"`
 	RemotePath string `json:"remote_path"`
-	// Agent and Message are of message_agent.
+	// Agent and Message are of message_agent, and Message of open_agent too.
 	Agent   AgentNumber `json:"agent"`
 	Message string      `json:"message"`
 }
@@ -63,6 +63,10 @@ type ToolAnswer struct {
 	Status    string `json:"status"`
 	ExitCode  *int   `json:"exit_code"`
 	SessionID string `json:"session_id"`
+	// Agent, Model and Effort are of open_agent.
+	Agent  AgentNumber `json:"agent"`
+	Model  string      `json:"model"`
+	Effort string      `json:"effort"`
 }
 
 // Event is one thing the stream says. Which fields it has depends on Kind.

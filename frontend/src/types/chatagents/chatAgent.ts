@@ -1,3 +1,4 @@
+import type { ChatEngine } from '../chat/chatEngine'
 import type { TerminalSessionId } from '../terminal/terminal'
 
 /** Tells the agents of the chat apart, from 1. 0 is nobody. AgentNumber in internal/chat. */
@@ -23,6 +24,10 @@ export interface ChatAgent {
   state: ChatAgentState
   /** The agents it waits for. */
   waitsFor: readonly ChatAgentNumber[]
+  /** The agent that opened it, or 0 when the user did. */
+  openedBy: ChatAgentNumber
+  /** Null while it answers with what the user chose for all. */
+  ownEngine: ChatEngine | null
   /** The terminals it works in. */
   sessions: readonly TerminalSessionId[]
 }
@@ -32,11 +37,15 @@ export interface ChatAgentsStatus {
   isSeveral: boolean
   /** Whether they wrote to each other so often that they wait for the user. */
   isPaused: boolean
+  /** Whether an agent can open others. */
+  canOpen: boolean
   /** The one whose chat is open. */
   front: ChatAgentNumber
   /** How many there can be. */
   max: number
   agents: readonly ChatAgent[]
+  /** The ones the user closed and can bring back. */
+  closed: readonly ChatAgentNumber[]
 }
 
 /** How the bar of the agents looks. */

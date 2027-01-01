@@ -63,6 +63,13 @@ func (f *FakeSeveralSetting) Set(_ context.Context, isSeveral bool) error {
 	return f.Err
 }
 
+func (f *FakeSeveralSetting) SetOpening(_ context.Context, canOpen bool) error {
+	if f.Err == nil {
+		f.Team.SetOpening(canOpen)
+	}
+	return f.Err
+}
+
 type chatAgentsFixture struct {
 	*ChatAgentsService
 	server  *FakeChatAgentServer
@@ -77,7 +84,7 @@ func newChatAgentsFixture(t *testing.T) *chatAgentsFixture {
 		server: &FakeChatAgentServer{Doors: make(chan mcp.Door, chat.MaxAgents)},
 		tabs:   &FakeChatAgentTabs{Chosen: map[session.OwnerID]session.ID{}}, folder: filepath.Join(t.TempDir(), "p"),
 	}
-	doors := newChatAgentDoors(f.server, f.tabs, f.folder)
+	doors := newChatAgentDoors(f.server, f.tabs, &FakeChatAccount{}, f.folder)
 	programs, store, folder := chattest.NewPrograms(t), &chattest.FakeStore{}, t.TempDir()
 	team := chat.NewTeam(func() *chat.Conversations { return chat.NewConversations(programs, store, folder) }, doors)
 	team.OnChanged(func(change chat.Change) { doors.noteTab(change.Agent, change.SessionID) })
@@ -102,7 +109,7 @@ func TestEachAgentOfTheChatHasADoorOfItsOwn(t *testing.T) {
 	}
 	f.send(t, "s1")
 	door := <-f.server.Doors
-	if door.Name != "agent-1" || len(door.Tools) != 2 {
+	if door.Name != "agent-1" || len(door.Tools) != 3 {
 		t.Errorf("door = %q with %d tools", door.Name, len(door.Tools))
 	}
 	socket := filepath.Join(f.folder, "agent-1.sock")
@@ -157,7 +164,7 @@ func TestAgentsOfTheChatReadWhatBecomesOfAMessage(t *testing.T) {
 	if _, err := team.OpenAgent(); err != nil {
 		t.Fatal(err)
 	}
-	first := chatTeam{doors.Of(1)}
+	first := chatTeam{colleague: doors.Of(1)}
 	if got := first.Others(); len(got) != 1 || got[0] != (mcp.ListedAgent{Agent: 2, State: "ready"}) {
 		t.Errorf("Others() = %+v", got)
 	}

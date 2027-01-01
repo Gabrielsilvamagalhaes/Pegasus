@@ -1,5 +1,6 @@
 import type { InjectionKey } from 'vue'
 import type { ChatSnapshot } from '../../types/chat/chat'
+import type { ChatEngine } from '../../types/chat/chatEngine'
 import type { ChatAgentNumber, ChatAgentsStatus } from '../../types/chatagents/chatAgent'
 import type { Unsubscribe } from '../terminal/terminalService'
 
@@ -13,7 +14,13 @@ export interface ChatAgentsService {
   onChanged(listener: () => void): Unsubscribe
   /** Turns the experiment on or off. Off closes every agent but the one in front. */
   setSeveral(isSeveral: boolean): Promise<void>
+  /** Lets agents open others, or keeps that to the user. */
+  setOpening(canOpen: boolean): Promise<void>
+  /** Gives one agent a model and an effort of its own. */
+  chooseEngine(number: ChatAgentNumber, engine: ChatEngine): Promise<void>
   open(): Promise<ChatSnapshot>
+  /** Brings back an agent the user closed, with its chat. */
+  reopen(number: ChatAgentNumber): Promise<ChatSnapshot>
   select(number: ChatAgentNumber): Promise<ChatSnapshot>
   /** Ends an agent, also in the middle of its work. */
   close(number: ChatAgentNumber): Promise<ChatSnapshot>

@@ -17,6 +17,7 @@ const chatAgentsChanged = "chat:agents-changed"
 // chatAgentSetting is the part of chat.SeveralSetting this service uses.
 type chatAgentSetting interface {
 	Set(ctx context.Context, isSeveral bool) error
+	SetOpening(ctx context.Context, canOpen bool) error
 }
 
 // chatAgentTerminals tells in which terminals an agent of the chat works.
@@ -51,7 +52,7 @@ type chatAgentTabs interface {
 // composeChats builds the chats. Their processes run in a folder beside the database.
 func composeChats(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
 	folder, chats := filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "chat"), chat.NewRepository(database)
-	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, filepath.Dir(agentsocket.DefaultPath()))
+	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, newClaudeCodeClient(), filepath.Dir(agentsocket.DefaultPath()))
 	team := chat.NewTeam(func() *chat.Conversations {
 		return chat.NewConversations(newClaudeCodeClient(), chats, folder)
 	}, doors)
@@ -90,6 +91,28 @@ func (c *ChatAgentsService) ChatAgents() chat.Status {
 //	err := service.SetSeveralChatAgents(ctx, true)
 func (c *ChatAgentsService) SetSeveralChatAgents(ctx context.Context, isSeveral bool) error {
 	return codeChatAgents(c.setting.Set(ctx, isSeveral))
+}
+
+// SetChatAgentsOpening lets agents open others, or keeps that to the user.
+//
+//	err := service.SetChatAgentsOpening(ctx, false)
+func (c *ChatAgentsService) SetChatAgentsOpening(ctx context.Context, canOpen bool) error {
+	return codeChatAgents(c.setting.SetOpening(ctx, canOpen))
+}
+
+// ChooseChatAgentEngine gives one agent a model and an effort of its own.
+//
+//	err := service.ChooseChatAgentEngine(2, chat.Engine{Model: "haiku"})
+func (c *ChatAgentsService) ChooseChatAgentEngine(number chat.AgentNumber, engine chat.Engine) error {
+	return codeChatAgents(c.team.ChooseEngine(number, engine))
+}
+
+// ReopenChatAgent brings back an agent that the user closed, in front, and returns its chat.
+//
+//	snapshot, err := service.ReopenChatAgent(ctx, 2)
+func (c *ChatAgentsService) ReopenChatAgent(ctx context.Context, number chat.AgentNumber) (chat.Snapshot, error) {
+	snapshot, err := c.team.ReopenAgent(ctx, number)
+	return snapshot, codeChatAgents(err)
 }
 
 // OpenChatAgent adds an agent, brings it to the front and returns its empty chat.

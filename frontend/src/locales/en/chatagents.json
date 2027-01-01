@@ -36,7 +36,16 @@
   "letter": {
     "to": "To {name}",
     "from": "From {name}",
-    "open": "Open the chat of {name}"
+    "open": "Open the chat of {name}",
+    "refused": "Not delivered.",
+    "refusedClosed": "Not delivered: you closed {name}.",
+    "refusedNotOpen": "Not delivered: {name} is not open.",
+    "reopen": "Open {name} again"
+  },
+  "opened": {
+    "title": "Opened {name}",
+    "now": "Opening an agent",
+    "failed": "No agent was opened"
   },
   "empty": {
     "ask": "Ask {name} about the server in the tab below.",
@@ -60,6 +69,10 @@
     "title": "Chat",
     "label": "Several agents in the chat",
     "note": "Open up to four agents that share work and write to each other. Each one uses your Claude plan.",
-    "off": "Turning this off closes every agent but the one in front. Their chats stay in Earlier chats."
+    "off": "Turning this off closes every agent but the one in front. Their chats stay in Earlier chats.",
+    "opening": {
+      "label": "Agents can open other agents",
+      "note": "An agent opens the ones it needs, and chooses their model and effort. Turn it off to open them all yourself."
+    }
   }
 }

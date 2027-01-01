@@ -1,29 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useEngineText } from '../../composables/chat/useEngineText'
 import { useFailureText } from '../../composables/useFailureText'
 import type { ChatService } from '../../services/chat/chatService'
 import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
+import type { ChatEngine } from '../../types/chat/chatEngine'
 import ChatChipMenu from './ChatChipMenu.vue'
 import ChatEffortChoice from './ChatEffortChoice.vue'
 import ChatModeOption from './ChatModeOption.vue'
 
 /** The model that answers and its effort, and a menu to change both. */
-const props = defineProps<{ service: ChatService }>()
+const props = defineProps<{ service: ChatService; engine: ChatEngine }>()
+const emit = defineEmits<{ choose: [change: Partial<ChatEngine>] }>()
 
-const { t, te } = useI18n()
+const { t } = useI18n()
 const textOf = useFailureText()
+const engineText = useEngineText()
 const engines = useChatEngineStore()
 
-const modelName = computed(
-  () => engines.model?.name || engines.engine.model || t('chat.engine.unknown'),
-)
-const effortName = computed(() => {
-  const { effort } = engines.engine
-  const key = `chat.engine.efforts.${effort}.name`
-  return effort && te(key) ? t(key) : effort
-})
-const text = computed(() => [modelName.value, effortName.value].filter(Boolean).join(' · '))
+const efforts = computed(() => engines.modelOf(props.engine)?.efforts ?? [])
+const text = computed(() => engineText(props.engine) || t('chat.engine.unknown'))
 const options = computed(() =>
   engines.models.map(({ value, name, note }) => ({
     value,
@@ -49,15 +46,15 @@ onMounted(load)
       name="chat-model-option"
       :title="option.title"
       :note="option.note"
-      :checked="option.value === engines.engine.model"
-      @pick="engines.choose({ model: option.value })"
+      :checked="option.value === engine.model"
+      @pick="emit('choose', { model: option.value })"
     />
     <template #below>
       <ChatEffortChoice
-        v-if="engines.model?.efforts.length"
-        :efforts="engines.model.efforts"
-        :chosen="engines.engine.effort"
-        @choose="engines.choose({ effort: $event })"
+        v-if="efforts.length"
+        :efforts="efforts"
+        :chosen="engine.effort"
+        @choose="emit('choose', { effort: $event })"
       />
       <div v-else-if="!options.length" class="unread">
         <p role="status">{{ failureText || t('chat.engine.loading') }}</p>

@@ -128,6 +128,7 @@ func (t *Team) Open(ctx context.Context, id ID) (Snapshot, error) {
 func (t *Team) Delete(ctx context.Context, id ID) (Snapshot, error) {
 	t.serial.Lock()
 	defer t.serial.Unlock()
+	t.forgetClosed(id)
 	s := t.holderOf(id)
 	if s == nil {
 		return t.inFront().chats.Delete(ctx, id)
@@ -200,6 +201,7 @@ func (t *Team) reseat(isSeveral bool) (others []*seat, isNews bool) {
 	others = slices.DeleteFunc(slices.Clone(t.seats), func(s *seat) bool { return s == t.front })
 	t.seats, t.isSeveral = []*seat{t.front}, isSeveral
 	t.unattended, t.isPaused = 0, false
+	clear(t.closed)
 	return others, true
 }
 
@@ -211,30 +213,12 @@ func (t *Team) OpenAgent() (Snapshot, error) {
 	t.serial.Lock()
 	defer t.serial.Unlock()
 	t.mu.Lock()
-	number, isSeveral := t.freeNumber(), t.isSeveral
+	s, err := t.addSeat()
 	t.mu.Unlock()
-	if !isSeveral {
-		return Snapshot{}, ErrOneAgentOnly
+	if err != nil {
+		return Snapshot{}, err
 	}
-	if number == 0 {
-		return Snapshot{}, fmt.Errorf("%w: expected at most %d", ErrTooManyAgents, MaxAgents)
-	}
-	s := t.newSeat(number)
-	t.mu.Lock()
-	t.seats = append(t.seats, s)
-	slices.SortFunc(t.seats, func(a, b *seat) int { return int(a.number - b.number) })
-	t.mu.Unlock()
 	return t.bringToFront(s), nil
-}
-
-// freeNumber runs under mu and returns 0 when there is none.
-func (t *Team) freeNumber() AgentNumber {
-	for number := AgentNumber(1); number <= MaxAgents; number++ {
-		if t.seatOf(number) == nil {
-			return number
-		}
-	}
-	return 0
 }
 
 // SelectAgent brings an agent to the front and returns its chat.
@@ -288,6 +272,7 @@ func (t *Team) unseat(number AgentNumber) (*seat, error) {
 	}
 	at := slices.Index(t.seats, s)
 	t.seats = slices.Delete(t.seats, at, at+1)
+	t.noteClosed(s)
 	if t.front == s {
 		t.front = t.seats[max(at-1, 0)]
 	}

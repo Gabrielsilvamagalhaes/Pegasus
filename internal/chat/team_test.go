@@ -396,7 +396,7 @@ func TestSeveralAgentsAreOffUntilTurnedOn(t *testing.T) {
 		t.Errorf("Set() = %v, several %t", err, f.Status().IsSeveral)
 	}
 	next := newTeam(t)
-	if chat.NewSeveralSetting(t.Context(), database, next.Team); !next.Status().IsSeveral {
+	if chat.NewSeveralSetting(t.Context(), database, next.Team); !next.Status().IsSeveral || !next.Status().CanOpen {
 		t.Error("the choice was not kept")
 	}
 }

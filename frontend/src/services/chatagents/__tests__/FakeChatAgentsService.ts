@@ -1,4 +1,5 @@
 import type { ChatSnapshot } from '../../../types/chat/chat'
+import type { ChatEngine } from '../../../types/chat/chatEngine'
 import type {
   ChatAgent,
   ChatAgentNumber,
@@ -10,7 +11,8 @@ import type { ChatAgentsService } from '../chatAgentsService'
 
 /** An agent with nothing to do, overridable field by field. */
 export function chatAgent(number: ChatAgentNumber, over: Partial<ChatAgent> = {}): ChatAgent {
-  return { number, title: '', state: 'ready', waitsFor: [], sessions: [], ...over }
+  const nothing = { title: '', state: 'ready', waitsFor: [], sessions: [] } as const
+  return { number, ...nothing, openedBy: 0, ownEngine: null, ...over }
 }
 
 /**
@@ -29,7 +31,8 @@ export class FakeChatAgentsService implements ChatAgentsService {
     agents: ChatAgent[] = [chatAgent(1)],
     isSeveral = true,
   ) {
-    this.current = { isSeveral, isPaused: false, front: 1, max: 4, agents }
+    const rest = { isPaused: false, canOpen: true, front: 1, max: 4, closed: [] }
+    this.current = { isSeveral, agents, ...rest }
   }
 
   async status(): Promise<ChatAgentsStatus> {
@@ -47,6 +50,27 @@ export class FakeChatAgentsService implements ChatAgentsService {
     this.change({ isSeveral, agents: front })
   }
 
+  async setOpening(canOpen: boolean): Promise<void> {
+    this.note(`setOpening ${canOpen}`)
+    this.change({ canOpen })
+  }
+
+  async chooseEngine(number: ChatAgentNumber, ownEngine: ChatEngine): Promise<void> {
+    this.note(`chooseEngine ${number} ${ownEngine.model} ${ownEngine.effort}`)
+    const { agents } = this.current
+    this.change({ agents: agents.map((a) => (a.number === number ? { ...a, ownEngine } : a)) })
+  }
+
+  async reopen(number: ChatAgentNumber): Promise<ChatSnapshot> {
+    this.note(`reopen ${number}`)
+    const { agents, closed } = this.current
+    this.change({
+      agents: [...agents, chatAgent(number)],
+      closed: closed.filter((each) => each !== number),
+    })
+    return this.bringToFront(number)
+  }
+
   async open(): Promise<ChatSnapshot> {
     this.note('open')
     const number = this.current.agents.length + 1
@@ -62,7 +86,7 @@ export class FakeChatAgentsService implements ChatAgentsService {
   async close(number: ChatAgentNumber): Promise<ChatSnapshot> {
     this.note(`close ${number}`)
     const agents = this.current.agents.filter((agent) => agent.number !== number)
-    this.change({ agents })
+    this.change({ agents, closed: [...this.current.closed, number] })
     return this.bringToFront(agents[0]?.number ?? 1)
   }
 

@@ -49,9 +49,9 @@ test('one agent looks as if there were no others to have', async () => {
 test('lists the agents with their work and state', async () => {
   const { rows } = await mountTeam()
   expect(rows().map((row) => row.text())).toEqual([
-    'Agent 1Waits for Agent 2 and Agent 3Checkout is slow',
-    'Agent 2DoneCompare the servers',
-    'Agent 3WorkingTry the fix',
+    'Agent 1Waits for Agent 2 and Agent 3Checkout is slowOpus 5.6',
+    'Agent 2DoneCompare the serversOpus 5.6',
+    'Agent 3WorkingTry the fixOpus 5.6',
   ])
   expect(rows()[0]?.get('[name=select-agent]').attributes('aria-current')).toBe('true')
 })
@@ -139,7 +139,7 @@ describe('the bar', () => {
     expect(wrapper.find('[role=menu]').exists()).toBe(false)
     expect(rows().map((row) => row.text())).toEqual(['Agent 1', 'Agent 2', 'Agent 3'])
     expect(rows()[1]?.get('button').attributes('aria-label')).toBe(
-      'Agent 2: Compare the servers. Done',
+      'Agent 2: Compare the servers. Done. Opus 5.6',
     )
   })
 

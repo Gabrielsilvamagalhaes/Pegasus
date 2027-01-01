@@ -1,3 +1,4 @@
+import type { ChatEngine } from '../../types/chat/chatEngine'
 import {
   type ChatAgent,
   type ChatAgentNumber,
@@ -14,15 +15,19 @@ export type SentChatAgent = Omit<ChatAgent, 'state' | 'waitsFor' | 'sessions'> &
   waitsFor: ChatAgentNumber[] | null
   sessions: TerminalSessionId[] | null
 }
-export type SentChatAgentsStatus = Omit<ChatAgentsStatus, 'agents'> & {
+export type SentChatAgentsStatus = Omit<ChatAgentsStatus, 'agents' | 'closed'> & {
   agents: SentChatAgent[] | null
+  closed: ChatAgentNumber[] | null
 }
 
 /** The functions Wails generates for ChatAgentsService in internal/app. */
 export interface ChatAgentsBindings {
   ChatAgents(): PromiseLike<SentChatAgentsStatus>
   SetSeveralChatAgents(isSeveral: boolean): PromiseLike<void>
+  SetChatAgentsOpening(canOpen: boolean): PromiseLike<void>
+  ChooseChatAgentEngine(number: ChatAgentNumber, engine: ChatEngine): PromiseLike<void>
   OpenChatAgent(): PromiseLike<SentChatSnapshot>
+  ReopenChatAgent(number: ChatAgentNumber): PromiseLike<SentChatSnapshot>
   SelectChatAgent(number: ChatAgentNumber): PromiseLike<SentChatSnapshot>
   CloseChatAgent(number: ChatAgentNumber): PromiseLike<SentChatSnapshot>
   LetChatAgentsGoOn(): PromiseLike<void>
@@ -59,7 +64,7 @@ export function createWailsChatAgentsService(
   return {
     status: async () => {
       const sent = await bindings.ChatAgents()
-      return { ...sent, agents: (sent.agents ?? []).map(readAgent) }
+      return { ...sent, agents: (sent.agents ?? []).map(readAgent), closed: sent.closed ?? [] }
     },
     onChanged: (listener) => {
       const names: ChatAgentsEvent[] = ['chat:agents-changed', 'terminal:ended']
@@ -69,7 +74,10 @@ export function createWailsChatAgentsService(
       }
     },
     setSeveral: async (isSeveral) => bindings.SetSeveralChatAgents(isSeveral),
+    setOpening: async (canOpen) => bindings.SetChatAgentsOpening(canOpen),
+    chooseEngine: async (number, engine) => bindings.ChooseChatAgentEngine(number, engine),
     open: async () => readChatSnapshot(await bindings.OpenChatAgent()),
+    reopen: async (number) => readChatSnapshot(await bindings.ReopenChatAgent(number)),
     select: async (number) => readChatSnapshot(await bindings.SelectChatAgent(number)),
     close: async (number) => readChatSnapshot(await bindings.CloseChatAgent(number)),
     letGoOn: async () => bindings.LetChatAgentsGoOn(),

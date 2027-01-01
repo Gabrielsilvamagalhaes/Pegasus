@@ -7,14 +7,19 @@ import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
 import { useWaitingApprovals } from '../approval/useWaitingApprovals'
 import type { Conversation } from '../chat/useConversation'
 import { type AgentTeam, type AgentView, useAgentViews } from './useAgentViews'
+import { type FrontEngine, useFrontEngine } from './useFrontEngine'
 
 /** The agents of the chat and what the user does with them. */
 export interface AgentTeamActions {
   /** Null when the user did not turn on several agents. */
   team: ComputedRef<AgentTeam | null>
+  /** What the agent in front answers with. */
+  engine: FrontEngine
   /** The agent the user is asked about before it is closed, or null. */
   closing: Readonly<Ref<AgentView | null>>
   open(): Promise<void>
+  /** Brings back an agent the user closed. */
+  reopen(number: ChatAgentNumber): Promise<void>
   select(number: ChatAgentNumber): Promise<void>
   /** Closes an agent, after a question when it still works. */
   close(view: AgentView): Promise<void>
@@ -61,8 +66,11 @@ export function useAgentTeam(
 
   return {
     team,
+    engine: useFrontEngine(service, status),
     closing,
     open: () => once(async (agents) => void (await conversation.goTo(() => agents.open()))),
+    reopen: (number) =>
+      once(async (agents) => void (await conversation.goTo(() => agents.reopen(number)))),
     select: async (number) => {
       if (service) await conversation.goTo(() => service.select(number))
     },

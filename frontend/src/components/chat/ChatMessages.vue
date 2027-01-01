@@ -28,6 +28,7 @@ const emit = defineEmits<{
   retry: []
   startNew: []
   selectAgent: [number: ChatAgentNumber]
+  reopenAgent: [number: ChatAgentNumber]
   goOn: []
 }>()
 
@@ -39,7 +40,6 @@ const goToEnd = useStickToEnd(useTemplateRef<HTMLElement>('log'), () => [
   props.requests.length,
   props.team?.isPaused,
 ])
-const openAgents = computed(() => props.team?.views.map(({ number }) => number) ?? [])
 
 /** A command that waits shows as its request, not twice. */
 const isAsked = ({ kind, state, sessionId }: ChatItem) =>
@@ -77,10 +77,11 @@ defineExpose({ goToEnd })
       :class="item.kind"
       :item="item"
       :can-show="canReveal(item.sessionId)"
-      :open-agents="openAgents"
+      :team="team"
       :clipboard="clipboard"
       @show="reveal(item.sessionId)"
       @select-agent="emit('selectAgent', $event)"
+      @reopen-agent="emit('reopenAgent', $event)"
     />
     <ChatApproval
       v-for="request in requests"
