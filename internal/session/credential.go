@@ -206,27 +206,46 @@ func NewHostSessions(hosts SavedHosts, registry *Registry, sources HostSources) 
 //
 //	id, err := hostSessions.Open(ctx, hostID, session.OpenerUser, size)
 func (h *HostSessions) Open(ctx context.Context, id host.ID, opener Opener, size ssh.WindowSize) (ID, error) {
-	return h.open(ctx, id, Origin{Opener: opener}, size)
+	return h.open(ctx, id, Origin{Opener: opener}, OpenRequest{Size: size})
 }
 
 // OpenPrivate is Open for the user, with a session that no agent can get at any moment.
 //
 //	id, err := hostSessions.OpenPrivate(ctx, hostID, size)
 func (h *HostSessions) OpenPrivate(ctx context.Context, id host.ID, size ssh.WindowSize) (ID, error) {
-	return h.open(ctx, id, Origin{Opener: OpenerUser, Private: true}, size)
+	return h.open(ctx, id, Origin{Opener: OpenerUser, Private: true}, OpenRequest{Size: size})
 }
 
-// open fills in what the saved host says about the origin.
-func (h *HostSessions) open(ctx context.Context, id host.ID, origin Origin, size ssh.WindowSize) (ID, error) {
+// LastTab is what a tab of the last time had, for the session that takes its place.
+//
+//	last := session.LastTab{Directory: "/srv/storefront", Private: true}
+type LastTab struct {
+	// Directory is empty when it was not known.
+	Directory string `json:"directory"`
+	// Private keeps the session from every agent, as the user chose for the tab.
+	Private bool `json:"private"`
+}
+
+// OpenAgain is Open for the user, in a tab that was there when Pegasus last ran.
+// Nothing that ran in it starts again.
+//
+//	id, err := hostSessions.OpenAgain(ctx, hostID, size, session.LastTab{Directory: "/srv"})
+func (h *HostSessions) OpenAgain(ctx context.Context, id host.ID, size ssh.WindowSize, last LastTab) (ID, error) {
+	origin := Origin{Opener: OpenerUser, Private: last.Private}
+	return h.open(ctx, id, origin, OpenRequest{Size: size, Directory: last.Directory})
+}
+
+// open fills in what the saved host says about the origin and the request.
+func (h *HostSessions) open(ctx context.Context, id host.ID, origin Origin, request OpenRequest) (ID, error) {
 	saved, err := findHost(ctx, h.hosts, id)
 	if err != nil {
 		return "", err
 	}
 	source := h.sources.SourceOf(saved, origin.Opener)
 	origin.HostID, origin.Label = saved.ID, saved.Name
-	opened, err := h.registry.Open(ctx, origin, OpenRequest{
-		Target: targetOf(saved), Credentials: source, Size: size, ShellIntegration: h.wantsIntegration(ctx, id),
-	})
+	request.Target, request.Credentials = targetOf(saved), source
+	request.ShellIntegration = h.wantsIntegration(ctx, id)
+	opened, err := h.registry.Open(ctx, origin, request)
 	if err != nil {
 		return "", err
 	}

@@ -17,7 +17,7 @@
 #
 # Every expansion is quoted, because the user or a command may set IFS to
 # anything. A word of one letter is quoted too: it may be a global alias of zsh.
-# Pegasus replaces @KEY@ and @SUDO@.
+# Pegasus replaces @KEY@, @SUDO@ and @DIRECTORY@.
 __pegasus_key=@KEY@; __pegasus_command=; __pegasus_id=
 # The markers go to the terminal itself: the user may have sent the output of the
 # shell, or of a line, to a file.
@@ -246,6 +246,11 @@ __pegasus_part=${__pegasus_part//\\n/$'\n'}
 fi
 __pegasus_part=${__pegasus_part//[!$'\n']/}
 __pegasus_mark "L;${#__pegasus_part}" "$__pegasus_key"
+# A tab of the last time goes back to where it was, before the first prompt that the
+# user sees. It comes encoded as a command does. One that is gone changes nothing.
+__pegasus_part=$(builtin printf '%b.' '@DIRECTORY@')
+__pegasus_part=${__pegasus_part%.}
+if [ -n "$__pegasus_part" ]; then builtin cd -- "$__pegasus_part" >/dev/null 2>&1; fi
 __pegasus_hook
 __pegasus_private
 fi

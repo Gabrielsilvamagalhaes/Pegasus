@@ -38,6 +38,7 @@ type commandDesk struct {
 	hosts    *host.Repository
 	agent    *mcpsdk.ClientSession
 	agents   *session.AgentSessions
+	tabs     *session.HostSessions
 	verdict  approval.Verdict
 	approved []string
 }
@@ -68,7 +69,7 @@ func newCommandDesk(t *testing.T, server *Server) *commandDesk {
 	hostSessions := session.NewHostSessions(desk.hosts, registry, session.NewHostPasswords(secrets, typist)).
 		WithShellIntegration(desk.hosts)
 	sessions := session.NewAgentSessions(desk.hosts, hostSessions, registry)
-	desk.agents = sessions
+	desk.agents, desk.tabs = sessions, hostSessions
 	approvals := approval.NewQueue()
 	approvals.OnAsked(func(pending approval.Pending) {
 		desk.approved = append(desk.approved, pending.Text)

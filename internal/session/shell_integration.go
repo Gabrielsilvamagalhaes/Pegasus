@@ -72,6 +72,9 @@ const (
 	abortPayload = "\n0\n.\n"
 	// maxPayloadLine stays well under what a terminal line can hold.
 	maxPayloadLine = 1000
+	// maxDirectoryLine leaves room for the rest of its line in the 4095 bytes that a
+	// terminal line holds.
+	maxDirectoryLine = 3500
 )
 
 // loader returns the keys that make a shell wait for the integration script,
@@ -84,10 +87,34 @@ func loader(shell loginShell, id string) string {
 	return line
 }
 
-// integrationScript returns the script for one session, with its end mark.
-func integrationScript(key, sudoPrompt string) string {
+// integrationScript returns the script for one session, with its end mark. The shell
+// goes to directory, which may be empty.
+func integrationScript(key, sudoPrompt, directory string) string {
 	script := typedScript(integrationSource + undoSource)
-	return strings.NewReplacer("@KEY@", key, "@SUDO@", sudoPrompt).Replace(script)
+	return strings.NewReplacer(
+		"@KEY@", key, "@SUDO@", sudoPrompt, "@DIRECTORY@", encodedDirectory(directory),
+	).Replace(script)
+}
+
+// encodedDirectory returns a directory for printf %b, without the comma that would end
+// the script. It is empty for one that is not absolute, which the variables of the user
+// could turn into another, and for one too long for a line of the terminal.
+func encodedDirectory(directory string) string {
+	if !strings.HasPrefix(directory, "/") {
+		return ""
+	}
+	encoded := strings.Builder{}
+	for index := range len(directory) {
+		if char := directory[index]; char == ',' {
+			encoded.WriteString(`\0054`)
+		} else {
+			encoded.WriteString(encodedByte(char))
+		}
+	}
+	if encoded.Len() > maxDirectoryLine {
+		return ""
+	}
+	return encoded.String()
 }
 
 // undoScript answers a loader that is not wanted anymore: it loads nothing, and
