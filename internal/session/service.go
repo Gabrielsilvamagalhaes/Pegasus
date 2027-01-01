@@ -49,6 +49,9 @@ type OpenRequest struct {
 	// AgentSessions.RunCommand. It needs bash or zsh as login shell, and
 	// changes nothing for the user with any other.
 	ShellIntegration bool
+	// Directory is where the shell goes before its first prompt, for a tab that comes
+	// back. It needs ShellIntegration. Empty, or gone, leaves the shell where it starts.
+	Directory string
 	// control says who controls the terminal, for a session of an agent.
 	control *terminalControl
 }
@@ -120,8 +123,7 @@ func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 	}
 	opened := newLiveSession(ID(rand.Text()), connection, shell)
 	if request.ShellIntegration {
-		opened.terminal = newCommandTerminal(opened.id, shell, connection, s.commands)
-		opened.terminal.watching = commandWatch{clock: s.commandClock}
+		opened.terminal = s.commandTerminalOf(opened, request)
 	}
 	opened.useControl(s.controlFor(request))
 	if err := s.start(opened); err != nil {
@@ -129,6 +131,13 @@ func (s *Service) open(ctx context.Context, request OpenRequest) (ID, error) {
 		return "", err
 	}
 	return opened.id, nil
+}
+
+func (s *Service) commandTerminalOf(opened *liveSession, request OpenRequest) *commandTerminal {
+	terminal := newCommandTerminal(opened.id, opened.shell, opened.connection, s.commands)
+	terminal.directory = request.Directory
+	terminal.watching = commandWatch{clock: s.commandClock}
+	return terminal
 }
 
 func (s *Service) controlFor(request OpenRequest) *terminalControl {

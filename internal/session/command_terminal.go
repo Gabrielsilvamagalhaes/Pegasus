@@ -61,6 +61,8 @@ type commandTerminal struct {
 	// sudoPrompt is what sudo asks for a password with, for issue #18. Programs
 	// can read it from their environment, so it proves nothing by itself.
 	sudoPrompt string
+	// directory is where the shell starts, empty for where the server puts it.
+	directory string
 	// sudo follows that prompt, to answer it.
 	sudo sudoWatch
 	// ticket is what sudo may still allow without a password, and typed holds the

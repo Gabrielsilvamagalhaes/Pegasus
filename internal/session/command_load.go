@@ -117,7 +117,7 @@ func (t *commandTerminal) giveScript() {
 		t.typeSoon(undoScript())
 		t.giveUp("the user took control while it was loading")
 	default:
-		t.typeForAgent(integrationScript(t.key, t.sudoPrompt))
+		t.typeForAgent(integrationScript(t.key, t.sudoPrompt, t.directory))
 	}
 }
 

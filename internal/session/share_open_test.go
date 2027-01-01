@@ -165,6 +165,21 @@ func TestAPrivateTabStaysPrivateWhenItConnectsAgain(t *testing.T) {
 	}
 }
 
+// A tab of the last time has no session that ended to take its privacy from.
+func TestATabOfTheLastTimeKeepsItsPrivacy(t *testing.T) {
+	desk := tabDesk(t, echoing)
+	for isPrivate, want := range map[bool]session.TabAccess{true: session.TabPrivate, false: session.TabOpen} {
+		last := session.LastTab{Directory: "/srv", Private: isPrivate}
+		opened, err := desk.hosts.OpenAgain(t.Context(), savedHostID, ssh.WindowSize{Columns: 80, Rows: 24}, last)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := desk.TabAccess(t.Context(), opened); got != want {
+			t.Errorf("TabAccess() = %q from the first moment, want %q", got, want)
+		}
+	}
+}
+
 func TestTwoCallsAtOnceGiveOneTab(t *testing.T) {
 	desk := tabDesk(t, echoing)
 	other := desk.openTab(t)

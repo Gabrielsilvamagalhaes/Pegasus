@@ -55,6 +55,7 @@ type sessionRegistry interface {
 type savedHostOpener interface {
 	Open(ctx context.Context, id host.ID, opener session.Opener, size ssh.WindowSize) (session.ID, error)
 	OpenPrivate(ctx context.Context, id host.ID, size ssh.WindowSize) (session.ID, error)
+	OpenAgain(ctx context.Context, id host.ID, size ssh.WindowSize, last session.LastTab) (session.ID, error)
 }
 
 // tabPrivacy knows which tabs the user keeps from every agent. *session.AgentSessions
@@ -77,6 +78,8 @@ type PasswordLogin struct {
 	// HostID and Label say which saved host this is, and are empty for none.
 	HostID host.ID `json:"hostId,omitempty"`
 	Label  string  `json:"label,omitempty"`
+	// Directory is where the shell starts, for a tab of the last time.
+	Directory string `json:"directory,omitempty"`
 }
 
 // TerminalService is the frontend's access to interactive sessions.
@@ -174,6 +177,23 @@ func (t *TerminalService) ReopenSavedHost(
 	return opened, nil
 }
 
+// OpenLastTab is OpenSavedHost for a tab that was there when Pegasus last ran. One that
+// the user kept from the agent stays so from the first moment of the session.
+//
+//	id, err := service.OpenLastTab(ctx, saved.ID, size, session.LastTab{Directory: "/srv"})
+func (t *TerminalService) OpenLastTab(
+	ctx context.Context, id host.ID, size TerminalSize, last session.LastTab,
+) (session.ID, error) {
+	opened, err := t.savedHosts.OpenAgain(ctx, id, ssh.WindowSize(size), last)
+	if err != nil {
+		return "", codeError(err, terminalFailureCode)
+	}
+	if last.Private {
+		t.privacy.KeepPrivacy(opened)
+	}
+	return opened, nil
+}
+
 func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (session.ID, error) {
 	request := session.OpenRequest{
 		Target: ssh.Target{
@@ -185,6 +205,7 @@ func (t *TerminalService) open(ctx context.Context, login PasswordLogin) (sessio
 		// It draws the blocks. A saved host has a switch for it, which only
 		// OpenSavedHost reads.
 		ShellIntegration: login.HostID == "",
+		Directory:        login.Directory,
 	}
 	if t.registry == nil {
 		return t.sessions.Open(ctx, request)
