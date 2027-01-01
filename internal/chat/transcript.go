@@ -17,7 +17,9 @@ const (
 	messageAgent = "message_agent"
 	// openAgent is the one by which an agent opens another.
 	openAgent = "open_agent"
-	connected = "connected"
+	// readSkillFile is the tool of internal/mcp that reads the files of a skill.
+	readSkillFile = "read_skill_file"
+	connected     = "connected"
 )
 
 // transcript is what was said and done in a chat, and whose turn it is. It is pure:
@@ -234,6 +236,8 @@ func itemOf(call ToolCall) Item {
 	switch item.Tool {
 	case runCommand:
 		item.Kind, item.Text = KindCommand, visibleText(call.Input.Command)
+	case readSkillFile:
+		item.Text = visibleText(skillFileName(call.Input.Skill, call.Input.Path))
 	case messageAgent:
 		item.Kind, item.Text, item.Tool = KindToAgent, shortened(call.Input.Message), call.Input.Agent.String()
 	case openAgent:

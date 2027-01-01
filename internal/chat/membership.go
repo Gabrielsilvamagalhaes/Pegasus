@@ -24,10 +24,12 @@ const (
 - Choose the model and the effort of an agent you open by its part: a small and fast model with a low effort to look something up, a strong one to find a cause. Take those the user names. Leave both out for the ones the user has.`
 )
 
-// membership is how a process is one agent of several. It is empty for a chat with one
-// agent, which is started as if there were no teams.
+// membership is how a process is an agent of the chat. It is empty for a chat without a
+// Team.
 type membership struct {
 	number AgentNumber
+	// isOneOfSeveral is unset for the only agent, which hears nothing of others.
+	isOneOfSeveral bool
 	// socket is where the relay reaches Pegasus as this agent and no other.
 	socket string
 	// canOpen is whether it can open other agents.
@@ -35,7 +37,7 @@ type membership struct {
 }
 
 func (m membership) prompt() string {
-	if m.socket == "" {
+	if !m.isOneOfSeveral {
 		return ""
 	}
 	others := givenAgents

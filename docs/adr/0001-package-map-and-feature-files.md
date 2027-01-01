@@ -43,6 +43,7 @@ Core packages import the standard library, other core packages and the one libra
 | `internal/claudecode` | Runs `claude mcp add`, `claude mcp remove` and `claude auth status` | |
 | `internal/chat` | The chat: runs `claude`, reads its stream, keeps earlier chats | |
 | `internal/attachment` | Reads the files the user attaches in the chat, refuses keys, and holds them until they are sent | |
+| `internal/skillfiles` | Finds the folder of a Claude Code skill and reads the files in it, writes nothing | |
 | `internal/commandhistory` | Commands the user ran on each host or added to it, for suggestions, without secrets | |
 | `internal/docker` | Reads and controls the Docker engine of a server, for the user | |
 | `internal/database` | Connections to databases that the user saved, and those in use, for the user | |
@@ -947,8 +948,14 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   (`client_composed`), so `/var is full` and `/clear` are plain text. A skill is instructions and gives no
   tool: `disableSkillShellExecution` keeps its `!` lines from running on this computer, and
   `CLAUDE_CODE_DISABLE_ATTACHMENTS` keeps `@path`, in a skill or in the name of a directory on a server,
-  from sending a file of this computer to the model. The agent therefore reads the `SKILL.md` and none of
-  the files beside it. A skill with `context: fork` runs apart, and its calls show like any other.
+  from sending a file of this computer to the model. A skill with `context: fork` runs apart, and its calls show like any other.
+- `read_skill_file` reads the other files of a skill, as Claude Code sends the `SKILL.md` alone. It asks
+  for no approval and reads only skills that the user chose in this chat, so what a server prints cannot
+  talk the agent into reading others. A skill of the user gives its own folder, and one of a plugin that
+  whole plugin, whose skills share files. Links are followed before the path is compared. Keys, password
+  files and `.git` are refused as for attachments. Claude Code tells where the plugins are in the first
+  line of its stream. Nothing of a skill runs on this computer, and `upload_file` keeps `~/.claude` off
+  limits: the agent writes a script it read to the server with `edit_file`, under its usual approval.
 - A call can wait for an approval without a limit, so the environment raises the timeouts of Claude Code
   (`MCP_TOOL_TIMEOUT`, `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`, `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`).
 - Each message carries the host and the directory of the chosen tab, in a block before the text and as
@@ -1011,12 +1018,12 @@ it when another tab of that host is chosen later in the same chat. The tests use
 
 An experiment, off until the user turns it on in Settings > Agents. `chat.Team` holds up to four
 agents, each a `Conversations` of its own with its process, its chat and its terminals. With one agent
-the process is started exactly as before, without the tools and the prompt below.
+the process hears nothing of others: it gets neither the prompt nor the two tools below.
 
 - Each agent has a private socket (`agent-N.sock` beside the one of Pegasus), which the relay gets as its
   one argument. Whoever comes through that door is that agent: no tool takes a sender, so none can write
-  in the name of another. `mcp.Server.ServeDoor` adds the tools of the door, `list_agents`,
-  `message_agent` and `open_agent`, and begins the client ID with `agent-N`, so the audit log shows which
+  in the name of another. The only agent of a chat has one too, for `read_skill_file`.
+  `mcp.Server.ServeDoor` adds the tools of the door, such as `list_agents`, `message_agent` and `open_agent`, and begins the client ID with `agent-N`, so the audit log shows which
   one ran a command. `internal/mcp` knows doors and not what is behind them.
 - An agent opens others with `open_agent` and gives them work, without asking, as Orca's orchestration
   does. Four in all is the limit, an agent that was opened by another opens none (its door has no such

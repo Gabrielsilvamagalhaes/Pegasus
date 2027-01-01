@@ -10,6 +10,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp/agentsocket"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/skillfiles"
 )
 
 // chatAgentServer is the part of mcp.Server that lets an agent of the chat in.
@@ -25,6 +26,7 @@ type chatAgentDoors struct {
 	tabs   chatAgentTabs
 	models *chatModelList
 	folder string
+	skills skillfiles.Library
 
 	mutex sync.Mutex
 	// clients has who came last through each door that is open, and nobody before.
@@ -33,9 +35,11 @@ type chatAgentDoors struct {
 	chosen map[chat.AgentNumber]session.ID
 }
 
-func newChatAgentDoors(server chatAgentServer, tabs chatAgentTabs, models chatModelSource, folder string) *chatAgentDoors {
+func newChatAgentDoors(
+	server chatAgentServer, tabs chatAgentTabs, models chatModelSource, folder string, skills skillfiles.Library,
+) *chatAgentDoors {
 	return &chatAgentDoors{
-		server: server, tabs: tabs, folder: folder, models: &chatModelList{source: models},
+		server: server, tabs: tabs, folder: folder, models: &chatModelList{source: models}, skills: skills,
 		clients: map[chat.AgentNumber]session.OwnerID{}, chosen: map[chat.AgentNumber]session.ID{},
 	}
 }
@@ -79,15 +83,24 @@ func (c *chatAgentDoors) OpenDoor(colleague *chat.Colleague) (chat.Door, error) 
 }
 
 func (c *chatAgentDoors) serve(ctx context.Context, colleague *chat.Colleague, door mcp.Door) {
-	team := chatTeam{colleague: colleague, models: c.models}
-	door.Tools = []mcp.Tool{mcp.NewListAgentsTool(team), mcp.NewMessageAgentTool(team)}
-	if colleague.CanOpen() {
-		door.Tools = append(door.Tools, mcp.NewOpenAgentTool(team))
-	}
+	door.Tools = c.toolsOf(colleague)
 	door.Arrived = func(client mcp.ClientID) { c.arrived(colleague.Number(), session.OwnerID(client)) }
 	if err := c.server.ServeDoor(ctx, door); err != nil {
 		slog.Error("chat_agent_door_failed", "agent", door.Name, "error", err.Error())
 	}
+}
+
+func (c *chatAgentDoors) toolsOf(colleague *chat.Colleague) []mcp.Tool {
+	tools := []mcp.Tool{mcp.NewReadSkillFileTool(chatSkillFiles{chosen: colleague, library: c.skills})}
+	if !colleague.IsOneOfSeveral() {
+		return tools
+	}
+	team := chatTeam{colleague: colleague, models: c.models}
+	tools = append(tools, mcp.NewListAgentsTool(team), mcp.NewMessageAgentTool(team))
+	if colleague.CanOpen() {
+		tools = append(tools, mcp.NewOpenAgentTool(team))
+	}
+	return tools
 }
 
 func (c *chatAgentDoors) expect(number chat.AgentNumber) {
@@ -110,18 +123,12 @@ func (c *chatAgentDoors) forget(number chat.AgentNumber) {
 	delete(c.clients, number)
 }
 
-// noteTab tells the sessions where the user sent an agent. The only agent of the chat
-// comes in with all others, so nobody knows which client it is.
+// noteTab tells the sessions where the user sent an agent.
 func (c *chatAgentDoors) noteTab(number chat.AgentNumber, id session.ID) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	c.chosen[number] = id
-	client, isOpen := c.clients[number]
-	if !isOpen {
-		c.tabs.NoteChatTab("", id)
-		return
-	}
-	c.noteTabOf(client, id)
+	c.noteTabOf(c.clients[number], id)
 }
 
 // noteTabOf leaves out an agent that has not come in yet: arrived tells of its tab.

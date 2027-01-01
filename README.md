@@ -107,8 +107,8 @@ For Claude Code, on the hosts where you turn on **Allow agent** (off by default)
   tab. Press a key to take over, and let it continue when you are done. The switch under a tab keeps it
   to yourself.
 - A chat beside the terminal talks to the `claude` you installed, with the account you signed in to
-  there. Pegasus sees no login. The agent of the chat has the tools above and no others, and its
-  commands run in your terminal. You choose its model and effort below the message. Chats are kept in
+  there. Pegasus sees no login. The agent of the chat has the tools above, and one that reads the files
+  of a skill you chose with `/`. Its commands run in your terminal. You choose its model and effort below the message. Chats are kept in
   plain text on this computer.
 - Files in the chat: attach images, PDFs and text files with the paperclip, `Ctrl+V` or a drop, and the
   agent sees them. Keys and password files are refused, and Pegasus keeps only the names.

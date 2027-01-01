@@ -62,7 +62,8 @@ type chatAgentTabs interface {
 // composeChats builds the chats. Their processes run in a folder beside the database.
 func composeChats(deps *dependencies, database *sqlitedb.Database, emit func(string, ...any) bool) {
 	folder, chats := filepath.Join(filepath.Dir(sqlitedb.DefaultPath()), "chat"), chat.NewRepository(database)
-	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, newClaudeCodeClient(), filepath.Dir(agentsocket.DefaultPath()))
+	sockets := filepath.Dir(agentsocket.DefaultPath())
+	doors := newChatAgentDoors(deps.agentServer, deps.agentSessions, newClaudeCodeClient(), sockets, userSkills())
 	team := chat.NewTeam(func() *chat.Conversations {
 		return chat.NewConversations(newClaudeCodeClient(), chats, folder)
 	}, doors)

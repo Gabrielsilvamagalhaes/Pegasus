@@ -142,12 +142,15 @@ func (f *teamFixture) received(t *testing.T, number chat.AgentNumber) []string {
 	return letters
 }
 
-func TestOneAgentIsStartedAsIfThereWereNoTeam(t *testing.T) {
+func TestTheOnlyAgentHearsNothingOfOthers(t *testing.T) {
 	f := newTeam(t)
 	f.ask(t, 1, "hello")
 	f.waitState(t, 1, chat.AgentDone)
 	args := strings.Join(f.programs.Started(t)[0], " ")
-	if !strings.Contains(args, `"args":[]`) || strings.Contains(args, "message_agent") || f.doors.Of(1) != nil {
+	if !strings.Contains(args, `"args":["/run/pegasus/agent-1.sock"]`) || f.doors.Of(1) == nil {
+		t.Errorf("the only agent has no door of its own: %s", args)
+	}
+	if strings.Contains(args, "message_agent") || f.doors.Of(1).IsOneOfSeveral() {
 		t.Errorf("the only agent hears of others: %s", args)
 	}
 	if _, err := f.OpenAgent(); !errors.Is(err, chat.ErrOneAgentOnly) {
@@ -162,6 +165,9 @@ func TestAProcessIsStartedAnewOnceThereCanBeOthers(t *testing.T) {
 	f.SetSeveral(true)
 	f.ask(t, 1, "again")
 	f.waitState(t, 1, chat.AgentDone)
+	if !f.doors.Of(1).IsOneOfSeveral() {
+		t.Error("the door is still the one of the only agent")
+	}
 	f.SetSeveral(false)
 	f.ask(t, 1, "alone")
 	f.waitState(t, 1, chat.AgentDone)
@@ -173,8 +179,8 @@ func TestAProcessIsStartedAnewOnceThereCanBeOthers(t *testing.T) {
 	if !strings.Contains(several, `"args":["/run/pegasus/agent-1.sock"]`) || !strings.Contains(several, "You are Agent 1.") {
 		t.Errorf("arguments = %s, want the own socket and the number", several)
 	}
-	if !strings.Contains(alone, `"args":[]`) || f.doors.Of(1) != nil {
-		t.Error("the door is still open for the only agent")
+	if strings.Contains(alone, "You are Agent 1.") || f.doors.Of(1).IsOneOfSeveral() {
+		t.Error("the door is still the one of several agents")
 	}
 }
 

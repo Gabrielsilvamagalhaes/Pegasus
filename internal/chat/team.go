@@ -55,8 +55,7 @@ var (
 	ErrLastAgent = errors.New("the last agent of the chat stays open")
 )
 
-// DoorKeeper lets the process of an agent in as that agent and no other, when the user
-// has several.
+// DoorKeeper lets the process of an agent in as that agent and no other.
 //
 //	door, err := keeper.OpenDoor(colleague)
 type DoorKeeper interface {
@@ -74,8 +73,8 @@ type Door interface {
 }
 
 // Team is the agents of the chat, one of them in front of the user. Each has a chat and
-// a process of its own. There is one agent until SetSeveral, and then it is as if there
-// were no team: nothing reaches its process that did not before.
+// a process of its own. There is one agent until SetSeveral, and its process hears nothing
+// of a team.
 //
 //	team := chat.NewTeam(newChats, doors)
 //	defer team.Close()
@@ -128,9 +127,11 @@ type seat struct {
 	// own is the engine that was chosen for this agent alone, and nil while it has the
 	// one of the user.
 	own *Engine
-	// door is nil until the first process that is one of several. Only the start of a
-	// process and the end of the seat touch it, one after the other.
+	// door is nil until the first process. Only the start of a process and the end of the
+	// seat touch it, one after the other.
 	door Door
+	// isDoorOfSeveral is whether the door was opened for one of several agents.
+	isDoorOfSeveral bool
 	// shown is the last that was heard of its chat, without the items.
 	shown Snapshot
 	// isStopped is set when the user stopped its answer. Only they can wake it then.
@@ -197,24 +198,25 @@ func (t *Team) OnAgentsChanged(listener func()) { t.onAgents = listener }
 //	team.OnCompacted(rules.Repeat)
 func (t *Team) OnCompacted(listener func()) { t.onCompact = listener }
 
-// join opens the door of an agent before its first process that needs one, and closes it
-// before the first that does not.
+// join opens the door of an agent before its first process, and another one before the
+// first that has other agents beside it, or has none anymore.
 func (t *Team) join(s *seat) (membership, error) {
 	t.mu.Lock()
 	isSeveral, canOpen := t.isSeveral, t.canOpen && s.openedBy == 0
 	t.mu.Unlock()
-	if !isSeveral {
+	if s.isDoorOfSeveral != isSeveral {
 		s.closeDoor()
-		return membership{}, nil
 	}
 	if s.door == nil {
-		door, err := t.doors.OpenDoor(&Colleague{team: t, seat: s})
+		door, err := t.doors.OpenDoor(&Colleague{team: t, seat: s, isOneOfSeveral: isSeveral})
 		if err != nil {
 			return membership{}, err
 		}
-		s.door = door
+		s.door, s.isDoorOfSeveral = door, isSeveral
 	}
-	return membership{number: s.number, socket: s.door.Socket(), canOpen: canOpen}, nil
+	return membership{
+		number: s.number, isOneOfSeveral: isSeveral, socket: s.door.Socket(), canOpen: canOpen,
+	}, nil
 }
 
 func (s *seat) closeDoor() {

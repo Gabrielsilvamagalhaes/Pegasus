@@ -48,6 +48,8 @@ type talk struct {
 	isStale bool
 	// isCutOff is set when Pegasus closed in the middle of the last turn.
 	isCutOff bool
+	// plugins has the folder of each plugin by name, as the process told last.
+	plugins map[string]string
 	// place is where the last message sent the agent.
 	place Place
 	// engine is what the process was started with.
@@ -336,7 +338,9 @@ func (c *Conversations) hear(t *talk, line []byte) {
 }
 
 func (c *Conversations) follow(t *talk, event Event) {
-	t.isKnown = t.isKnown || event.Kind == EventReady
+	if event.Kind == EventReady {
+		t.isKnown, t.plugins = true, event.Plugins
+	}
 	switch {
 	case t.isRefused:
 	case !t.transcript.take(event):
