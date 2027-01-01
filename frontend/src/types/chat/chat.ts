@@ -8,7 +8,15 @@ import type { ChatEngine } from './chatEngine'
 export type ChatId = string
 
 /** What a line of a chat is. ItemKind in internal/chat. */
-export const chatItemKinds = ['user', 'agent', 'command', 'tool', 'to_agent', 'from_agent'] as const
+export const chatItemKinds = [
+  'user',
+  'agent',
+  'command',
+  'tool',
+  'to_agent',
+  'from_agent',
+  'opened_agent',
+] as const
 export type ChatItemKind = (typeof chatItemKinds)[number]
 
 /** How far a line is. ItemState in internal/chat, which explains each. */
@@ -56,9 +64,11 @@ export interface ChatItem {
   /**
    * The name of the tool, such as `run_command`, or the skill a message of the user begins
    * with. Of a message between agents, the number of the other one, or empty when Pegasus
-   * wrote it.
+   * wrote it. Of an agent that was opened, its number, or empty until it has one.
    */
   tool: string
+  /** What an agent that was opened answers with. Empty in any other line. */
+  engine: ChatEngine
   /** The terminal it is about, or empty. */
   sessionId: TerminalSessionId
   /** Null until the command completed. */

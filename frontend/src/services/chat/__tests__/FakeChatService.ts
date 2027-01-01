@@ -22,6 +22,7 @@ export function chatItem(over: Partial<ChatItem> = {}): ChatItem {
     text: '',
     attachments: [],
     tool: '',
+    engine: { model: '', effort: '' },
     sessionId: '',
     exitCode: null,
     ...over,

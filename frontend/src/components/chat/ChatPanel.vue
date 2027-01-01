@@ -78,9 +78,10 @@ const agentTeam = useAgentTeam(
   props.approvals,
   attachments.forgetAgent,
 )
-const { team, closing } = agentTeam
+const { team, closing, engine: frontEngine } = agentTeam
+const { engine } = frontEngine
 const { bar, toggle: toggleBar, chooseLook } = useAgentsBar(props.agentsBar)
-const { sendDraft, retry } = useChatSending({ chat, send: conversation.send }, place, () =>
+const { sendDraft, retry } = useChatSending({ chat, send: conversation.send }, place, engine, () =>
   messages.value?.goToEnd(),
 )
 const messages = useTemplateRef<InstanceType<typeof ChatMessages>>('messages')
@@ -120,6 +121,10 @@ function onOpenAgent(): void {
 function onSelectAgent(number: ChatAgentNumber): void {
   isListOpen.value = false
   void agentTeam.select(number)
+}
+function onReopenAgent(number: ChatAgentNumber): void {
+  panel.isFieldWanted = true
+  void agentTeam.reopen(number)
 }
 async function onOpen(id: ChatId): Promise<void> {
   if (!(await conversation.open(id))) return
@@ -195,6 +200,7 @@ async function onOpen(id: ChatId): Promise<void> {
       @retry="retry"
       @start-new="onStartNew"
       @select-agent="onSelectAgent"
+      @reopen-agent="onReopenAgent"
       @go-on="agentTeam.letGoOn"
     />
     <ChatComposer
@@ -220,7 +226,9 @@ async function onOpen(id: ChatId): Promise<void> {
         :host-id="workingHostId"
         :host-name="current.name"
       />
-      <template #engine><ChatEngineChoice :service="service" /></template>
+      <template #engine>
+        <ChatEngineChoice :service="service" :engine="engine" @choose="frontEngine.choose" />
+      </template>
       <template #files><ChatAttachments :attachments="attachments" /></template>
       <template #attach>
         <AttachButton v-if="attachments.isOffered" @click="onAttach" />

@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { AgentTeam } from '../../composables/chatagents/useAgentViews'
 import type { ChatItem } from '../../types/chat/chat'
 import type { ChatAgentNumber } from '../../types/chatagents/chatAgent'
-import WindowIcon from '../icons/WindowIcon.vue'
+import AgentCard from './AgentCard.vue'
 
-/** A message between two agents. While the other one is open it leads there. */
-const props = defineProps<{ item: ChatItem; openAgents: readonly ChatAgentNumber[] }>()
-const emit = defineEmits<{ select: [number: ChatAgentNumber] }>()
+/** A message between two agents, which says so when it reached nobody. */
+const props = defineProps<{ item: ChatItem; team: AgentTeam | null }>()
+const emit = defineEmits<{
+  select: [number: ChatAgentNumber]
+  reopen: [number: ChatAgentNumber]
+}>()
 
 const { t } = useI18n()
 const isSent = computed(() => props.item.kind === 'to_agent')
@@ -15,84 +19,49 @@ const number = computed<ChatAgentNumber>(() => Number(props.item.tool))
 const name = computed(() =>
   number.value ? t('chatagents.name', { number: number.value }) : t('chatagents.pegasus'),
 )
-const canOpen = computed(() => props.openAgents.includes(number.value))
+const isOpen = computed(() => props.team?.views.some((view) => view.number === number.value))
+const isClosed = computed(() => props.team?.closed.includes(number.value))
+const isRefused = computed(() => isSent.value && props.item.state === 'failed')
+const refusal = computed(() => {
+  if (isClosed.value) return t('chatagents.letter.refusedClosed', { name: name.value })
+  if (isOpen.value) return t('chatagents.letter.refused')
+  return t('chatagents.letter.refusedNotOpen', { name: name.value })
+})
 </script>
 
 <template>
-  <article>
-    <h3>
-      <WindowIcon :name="isSent ? 'letterOut' : 'letterIn'" :size="13" />
+  <AgentCard
+    :icon="isSent ? 'letterOut' : 'letterIn'"
+    :title="t(isSent ? 'chatagents.letter.to' : 'chatagents.letter.from', { name })"
+    :opens="isOpen ? t('chatagents.letter.open', { name }) : ''"
+    :text="item.text"
+    @select="emit('select', number)"
+  >
+    <div v-if="isRefused" class="refusal">
+      <strong>{{ refusal }}</strong>
       <button
-        v-if="canOpen"
+        v-if="isClosed"
         type="button"
-        name="open-letter-agent"
-        :title="t('chatagents.letter.open', { name })"
-        @click="emit('select', number)"
+        class="small"
+        name="reopen-agent"
+        @click="emit('reopen', number)"
       >
-        {{ t(isSent ? 'chatagents.letter.to' : 'chatagents.letter.from', { name }) }}
+        {{ t('chatagents.letter.reopen', { name }) }}
       </button>
-      <template v-else>
-        {{ t(isSent ? 'chatagents.letter.to' : 'chatagents.letter.from', { name }) }}
-      </template>
-    </h3>
-    <p>{{ item.text }}</p>
-  </article>
+    </div>
+  </AgentCard>
 </template>
 
 <style scoped>
-article {
-  position: relative;
-  display: grid;
-  gap: 3px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-}
-
-article:has(button:hover) {
-  border-color: var(--field-border);
-}
-
-h3 {
+.refusal {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   align-items: center;
-  margin: 0;
-  color: var(--agent);
-  font: 600 12px / 1.4 var(--font-ui);
+  margin-top: 3px;
 }
 
-button {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  font: inherit;
-}
-
-/* The whole card opens the agent. */
-button::after {
-  position: absolute;
-  border-radius: 9px;
-  content: "";
-  inset: 0;
-}
-
-button:focus-visible {
-  outline: none;
-}
-
-button:focus-visible::after {
-  outline: 2px solid var(--you);
-}
-
-button:hover:not(:disabled) {
-  background: transparent;
-}
-
-p {
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+strong {
+  font-weight: 600;
 }
 </style>

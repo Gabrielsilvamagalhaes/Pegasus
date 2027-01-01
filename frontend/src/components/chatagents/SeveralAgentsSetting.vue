@@ -17,10 +17,10 @@ const failure = shallowRef<CallFailure | null>(null)
 const failureText = computed(() => (failure.value ? textOf(failure.value) : ''))
 
 // The box follows once the backend tells of the change.
-async function choose(isSeveral: boolean): Promise<void> {
+async function save(change: () => Promise<void>): Promise<void> {
   failure.value = null
   try {
-    await props.service.setSeveral(isSeveral)
+    await change()
   } catch (error) {
     failure.value = readCallFailure(error)
   }
@@ -35,10 +35,19 @@ async function choose(isSeveral: boolean): Promise<void> {
       :label="t('chatagents.setting.label')"
       :note="t('chatagents.setting.note')"
       :checked="status.isSeveral"
-      @change="choose"
+      @change="(isOn) => save(() => service.setSeveral(isOn))"
     >
       <span class="badge">{{ t('chatagents.experimental') }}</span>
     </SettingSwitch>
+    <SettingSwitch
+      v-if="status.isSeveral"
+      name="agents-opening"
+      class="under"
+      :label="t('chatagents.setting.opening.label')"
+      :note="t('chatagents.setting.opening.note')"
+      :checked="status.canOpen"
+      @change="(isOn) => save(() => service.setOpening(isOn))"
+    />
     <p v-if="status.agents.length > 1" class="off">{{ t('chatagents.setting.off') }}</p>
     <p v-if="failureText" class="failure" role="alert">{{ failureText }}</p>
   </section>
@@ -55,7 +64,8 @@ section {
   color: var(--text-muted);
 }
 
-.off {
+.off,
+.under {
   padding-left: 26px;
 }
 </style>

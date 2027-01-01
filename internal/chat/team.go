@@ -92,8 +92,13 @@ type Team struct {
 	isSeveral bool
 	seats     []*seat
 	front     *seat
-	// engine is what the user chose with their last message, for agents opened later too.
+	// engine is what the user chose with their last message, for every agent without one
+	// of its own, and for those opened later too.
 	engine Engine
+	// canOpen is whether agents can open others, as the user chose.
+	canOpen bool
+	// closed has what the user closed, by its number, until another agent gets that.
+	closed map[AgentNumber]closedSeat
 	// unattended counts the messages between agents since the user last wrote.
 	unattended int
 	// isPaused is set when they reached MaxUnattendedMessages.
@@ -111,6 +116,11 @@ type Team struct {
 type seat struct {
 	number AgentNumber
 	chats  *Conversations
+	// openedBy is the agent that opened it, and nobody when the user did.
+	openedBy AgentNumber
+	// own is the engine that was chosen for this agent alone, and nil while it has the
+	// one of the user.
+	own *Engine
 	// door is nil until the first process that is one of several. Only the start of a
 	// process and the end of the seat touch it, one after the other.
 	door Door
@@ -121,6 +131,9 @@ type seat struct {
 	// hasEnded is set from the end of a turn until its answers are sent.
 	hasEnded bool
 	inbox    []letter
+	// isReading is set while its letters are on their way to its process, which takes
+	// seconds to start.
+	isReading bool
 	// awaits has the agents it asked, and owes the ones that asked it.
 	awaits, owes map[AgentNumber]bool
 }
@@ -133,7 +146,7 @@ func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
 	ctx, quit := context.WithCancel(context.Background())
 	t := &Team{
 		newChats: newChats, doors: doors, onChange: func(Change) {}, onAgents: func() {},
-		news: make(chan struct{}, 1), quit: quit,
+		news: make(chan struct{}, 1), quit: quit, canOpen: true, closed: map[AgentNumber]closedSeat{},
 	}
 	t.front = t.newSeat(1)
 	t.seats = []*seat{t.front}
@@ -141,11 +154,10 @@ func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
 	return t
 }
 
+// newSeat can run under mu: nobody else knows the chats it makes.
 func (t *Team) newSeat(number AgentNumber) *seat {
 	s := &seat{number: number, chats: t.newChats(), awaits: map[AgentNumber]bool{}, owes: map[AgentNumber]bool{}}
-	t.mu.Lock()
 	s.chats.engine = t.engine
-	t.mu.Unlock()
 	s.chats.agent = number
 	s.chats.join = func() (membership, error) { return t.join(s) }
 	s.chats.OnChanged(func(change Change) { t.hear(s, change) })
@@ -169,7 +181,7 @@ func (t *Team) OnAgentsChanged(listener func()) { t.onAgents = listener }
 // before the first that does not.
 func (t *Team) join(s *seat) (membership, error) {
 	t.mu.Lock()
-	isSeveral := t.isSeveral
+	isSeveral, canOpen := t.isSeveral, t.canOpen && s.openedBy == 0
 	t.mu.Unlock()
 	if !isSeveral {
 		s.closeDoor()
@@ -182,7 +194,7 @@ func (t *Team) join(s *seat) (membership, error) {
 		}
 		s.door = door
 	}
-	return membership{number: s.number, socket: s.door.Socket()}, nil
+	return membership{number: s.number, socket: s.door.Socket(), canOpen: canOpen}, nil
 }
 
 func (s *seat) closeDoor() {
@@ -240,6 +252,10 @@ type Agent struct {
 	Title    string        `json:"title"`
 	State    AgentState    `json:"state"`
 	WaitsFor []AgentNumber `json:"waitsFor"`
+	// OpenedBy is the agent that opened it, and 0 when the user did.
+	OpenedBy AgentNumber `json:"openedBy"`
+	// OwnEngine is nil while it has the engine that the user chose for all.
+	OwnEngine *Engine `json:"ownEngine"`
 	// Sessions are the terminals it works in, which the Team does not know.
 	Sessions []session.ID `json:"sessions"`
 }
@@ -249,12 +265,16 @@ type Agent struct {
 //	if team.Status().IsPaused { askTheUser() }
 type Status struct {
 	// IsSeveral is whether the user turned on several agents.
-	IsSeveral bool        `json:"isSeveral"`
-	IsPaused  bool        `json:"isPaused"`
-	Front     AgentNumber `json:"front"`
-	Max       int         `json:"max"`
+	IsSeveral bool `json:"isSeveral"`
+	IsPaused  bool `json:"isPaused"`
+	// CanOpen is whether an agent can open others.
+	CanOpen bool        `json:"canOpen"`
+	Front   AgentNumber `json:"front"`
+	Max     int         `json:"max"`
 	// Agents are in the order of their numbers.
 	Agents []Agent `json:"agents"`
+	// Closed are the agents that ReopenAgent can bring back.
+	Closed []AgentNumber `json:"closed"`
 }
 
 // Status returns the agents of the chat.
@@ -263,10 +283,14 @@ type Status struct {
 func (t *Team) Status() Status {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	status := Status{IsSeveral: t.isSeveral, IsPaused: t.isPaused, Front: t.front.number, Max: MaxAgents, Agents: []Agent{}}
+	status := Status{
+		IsSeveral: t.isSeveral, IsPaused: t.isPaused, CanOpen: t.canOpen, Front: t.front.number,
+		Max: MaxAgents, Agents: []Agent{}, Closed: numbersIn(t.closed),
+	}
 	for _, s := range t.seats {
 		status.Agents = append(status.Agents, Agent{
-			Number: s.number, Title: s.shown.Title, State: t.stateOf(s), WaitsFor: numbersIn(s.awaits), Sessions: []session.ID{},
+			Number: s.number, Title: s.shown.Title, State: t.stateOf(s), WaitsFor: numbersIn(s.awaits),
+			OpenedBy: s.openedBy, OwnEngine: s.own, Sessions: []session.ID{},
 		})
 	}
 	return status
@@ -288,9 +312,12 @@ func (t *Team) stateOf(s *seat) AgentState {
 	}
 }
 
-// restingState is the one of an agent whose last turn ended well.
+// restingState is the one of an agent whose last turn ended well. One that is about to
+// read letters works already.
 func (s *seat) restingState() AgentState {
 	switch {
+	case s.isReading || len(s.inbox) > 0 && !s.isStopped:
+		return AgentWorking
 	case len(s.awaits) > 0:
 		return AgentWaiting
 	case s.shown.Title == "":
@@ -300,7 +327,7 @@ func (s *seat) restingState() AgentState {
 	}
 }
 
-func numbersIn(set map[AgentNumber]bool) []AgentNumber {
+func numbersIn[V any](set map[AgentNumber]V) []AgentNumber {
 	numbers := make([]AgentNumber, 0, len(set))
 	for number := range set {
 		numbers = append(numbers, number)

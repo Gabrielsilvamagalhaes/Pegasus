@@ -15,7 +15,9 @@ const (
 	// messageAgent is the tool of internal/mcp by which agents of the chat write to each
 	// other.
 	messageAgent = "message_agent"
-	connected    = "connected"
+	// openAgent is the one by which an agent opens another.
+	openAgent = "open_agent"
+	connected = "connected"
 )
 
 // transcript is what was said and done in a chat, and whose turn it is. It is pure:
@@ -234,6 +236,8 @@ func itemOf(call ToolCall) Item {
 		item.Kind, item.Text = KindCommand, visibleText(call.Input.Command)
 	case messageAgent:
 		item.Kind, item.Text, item.Tool = KindToAgent, shortened(call.Input.Message), call.Input.Agent.String()
+	case openAgent:
+		item.Kind, item.Text, item.Tool = KindOpenedAgent, shortened(call.Input.Message), ""
 	}
 	return item
 }
@@ -278,6 +282,9 @@ func (t *transcript) answer(answer ToolAnswer) {
 	item.State = stateOf(answer, item.Kind)
 	if item.Kind == KindCommand && item.State == StateDone {
 		item.ExitCode = answer.ExitCode
+	}
+	if item.Kind == KindOpenedAgent && !answer.IsError {
+		item.Tool, item.Engine = answer.Agent.String(), Engine{Model: answer.Model, Effort: answer.Effort}
 	}
 	t.touch(position)
 	if item.Kind == KindTool {

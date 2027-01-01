@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import type { ChatEngine } from '../../../types/chat/chatEngine'
 import {
   type ChatAgentsBindings,
   type ChatAgentsEvent,
@@ -20,10 +21,22 @@ const empty = {
 /** Answers as the generated functions do, and notes what they were asked. */
 class FakeChatAgentsBindings implements ChatAgentsBindings {
   readonly asked: unknown[] = []
-  sent: SentChatAgentsStatus = { isSeveral: true, isPaused: false, front: 1, max: 4, agents: null }
+  sent: SentChatAgentsStatus = {
+    isSeveral: true,
+    isPaused: false,
+    canOpen: true,
+    front: 1,
+    max: 4,
+    agents: null,
+    closed: null,
+  }
   ChatAgents = async () => this.sent
   LetChatAgentsGoOn = async () => void this.asked.push('goOn')
   SetSeveralChatAgents = async (isSeveral: boolean) => void this.asked.push(isSeveral)
+  SetChatAgentsOpening = async (canOpen: boolean) => void this.asked.push(['opening', canOpen])
+  ChooseChatAgentEngine = async (number: number, engine: ChatEngine) =>
+    void this.asked.push([number, engine])
+  ReopenChatAgent = async (number: number) => ({ ...empty, agent: number })
   OpenChatAgent = async () => empty
   SelectChatAgent = async (number: number) => ({ ...empty, agent: number })
   CloseChatAgent = async (number: number) => ({ ...empty, agent: number - 1 })
@@ -43,10 +56,11 @@ function serviceOver(bindings: ChatAgentsBindings) {
 test('reads the lists Go leaves out and a state it does not know', async () => {
   const bindings = new FakeChatAgentsBindings()
   const { service } = serviceOver(bindings)
-  expect((await service.status()).agents).toEqual([])
-  bindings.sent.agents = [{ number: 1, title: '', state: 'new', waitsFor: null, sessions: null }]
+  expect(await service.status()).toMatchObject({ agents: [], closed: [] })
+  const kept = { number: 1, title: '', openedBy: 0, ownEngine: null }
+  bindings.sent.agents = [{ ...kept, state: 'new', waitsFor: null, sessions: null }]
   expect((await service.status()).agents).toEqual([
-    { number: 1, title: '', state: 'ready', waitsFor: [], sessions: [] },
+    { ...kept, state: 'ready', waitsFor: [], sessions: [] },
   ])
 })
 
@@ -54,15 +68,19 @@ test('returns the chat that comes to the front', async () => {
   const { service } = serviceOver(new FakeChatAgentsBindings())
   expect(await service.open()).toMatchObject({ agent: 2, items: [] })
   expect(await service.select(3)).toMatchObject({ agent: 3 })
+  expect(await service.reopen(4)).toMatchObject({ agent: 4 })
   expect(await service.close(3)).toMatchObject({ agent: 2 })
 })
 
-test('passes on the setting and the end of a pause', async () => {
+test('passes on the settings, an engine and the end of a pause', async () => {
   const bindings = new FakeChatAgentsBindings()
   const { service } = serviceOver(bindings)
   await service.setSeveral(true)
+  await service.setOpening(false)
+  const engine = { model: 'haiku', effort: '' }
+  await service.chooseEngine(2, engine)
   await service.letGoOn()
-  expect(bindings.asked).toEqual([true, 'goOn'])
+  expect(bindings.asked).toEqual([true, ['opening', false], [2, engine], 'goOn'])
 })
 
 test('also tells when a terminal ends by itself, until nobody listens', () => {

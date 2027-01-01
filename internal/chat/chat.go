@@ -37,6 +37,9 @@ const (
 	// KindFromAgent is a message of another agent, whose number is in Tool, or of
 	// Pegasus itself, with no number.
 	KindFromAgent ItemKind = "from_agent"
+	// KindOpenedAgent is an agent that this one opened, whose number is in Tool once it
+	// is known. Text is its first work.
+	KindOpenedAgent ItemKind = "opened_agent"
 )
 
 // ItemState is how far an item is.
@@ -84,6 +87,9 @@ type Item struct {
 	SessionID session.ID `json:"sessionId"`
 	// ExitCode is nil until the command completed.
 	ExitCode *int `json:"exitCode"`
+	// Engine is what an opened agent began with. It is empty for the one of the user, and
+	// for every other kind.
+	Engine Engine `json:"engine"`
 }
 
 // Turn is whose turn it is, and what the agent does with its own.

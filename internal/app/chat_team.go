@@ -10,7 +10,10 @@ import (
 
 // chatTeam is the mcp.AgentTeam of one agent of the chat. The two packages do not know
 // each other.
-type chatTeam struct{ colleague *chat.Colleague }
+type chatTeam struct {
+	colleague *chat.Colleague
+	models    *chatModelList
+}
 
 // Others implements mcp.AgentTeam.
 func (c chatTeam) Others() []mcp.ListedAgent {
@@ -26,7 +29,8 @@ const (
 	messageSentText = "The answer begins a later turn of yours. Go on with your own part, or end your turn now."
 	messageHeldText = "The agents wrote to each other for long, so this waits until the user lets them go on. " +
 		"Tell the user in short how far you are and end your turn."
-	agentUnknownText = "No agent %d is open. Call list_agents, or do the work yourself: only the user can open an agent"
+	agentUnknownText = "No agent %d is open. Call list_agents to see who is"
+	agentClosedText  = "The user closed agent %d, and only they can bring it back. This message reached nobody"
 	agentStoppedText = "The user stopped agent %d, which takes no work until they write to it. Do not work around that"
 	agentItselfText  = "That is your own number: write to another agent"
 	messageBlankText = "The message is empty: write what the agent has to do"
@@ -50,10 +54,20 @@ func refusedMessage(agent int, err error) error {
 	switch {
 	case errors.Is(err, chat.ErrUnknownAgent):
 		return &mcp.AgentError{Message: fmt.Sprintf(agentUnknownText, agent)}
+	case errors.Is(err, chat.ErrAgentClosed):
+		return &mcp.AgentError{Message: fmt.Sprintf(agentClosedText, agent)}
 	case errors.Is(err, chat.ErrAgentStopped):
 		return &mcp.AgentError{Message: fmt.Sprintf(agentStoppedText, agent)}
 	case errors.Is(err, chat.ErrOwnMessage):
 		return &mcp.AgentError{Message: agentItselfText}
+	default:
+		return refusedText(err)
+	}
+}
+
+// refusedText is for a text that no agent gets, opened or not.
+func refusedText(err error) error {
+	switch {
 	case errors.Is(err, chat.ErrEmptyMessage):
 		return &mcp.AgentError{Message: messageBlankText}
 	case errors.Is(err, chat.ErrMessageTooLong):

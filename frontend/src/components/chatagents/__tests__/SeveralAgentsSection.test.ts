@@ -37,6 +37,19 @@ test('turns the experiment on and off', async () => {
   expect(service.calls).toEqual(['setSeveral true', 'setSeveral false'])
 })
 
+test('keeps opening agents to the user, once there can be several', async () => {
+  const service = new FakeChatAgentsService(new FakeChatService(), [chatAgent(1)], false)
+  const { wrapper, choose } = await mountSetting(service)
+  expect(wrapper.find('[name=agents-opening]').exists()).toBe(false)
+  await choose(true)
+  const opening = wrapper.get<HTMLInputElement>('[name=agents-opening]')
+  expect(opening.element.checked).toBe(true)
+  await opening.setValue(false)
+  await flushPromises()
+  expect(opening.element.checked).toBe(false)
+  expect(service.calls).toEqual(['setSeveral true', 'setOpening false'])
+})
+
 test('says what turning it off does to the other agents', async () => {
   const agents = [chatAgent(1), chatAgent(2)]
   const { wrapper } = await mountSetting(new FakeChatAgentsService(new FakeChatService(), agents))

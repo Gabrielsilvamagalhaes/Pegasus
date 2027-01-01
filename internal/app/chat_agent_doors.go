@@ -23,6 +23,7 @@ type chatAgentServer interface {
 type chatAgentDoors struct {
 	server chatAgentServer
 	tabs   chatAgentTabs
+	models *chatModelList
 	folder string
 
 	mutex sync.Mutex
@@ -32,9 +33,9 @@ type chatAgentDoors struct {
 	chosen map[chat.AgentNumber]session.ID
 }
 
-func newChatAgentDoors(server chatAgentServer, tabs chatAgentTabs, folder string) *chatAgentDoors {
+func newChatAgentDoors(server chatAgentServer, tabs chatAgentTabs, models chatModelSource, folder string) *chatAgentDoors {
 	return &chatAgentDoors{
-		server: server, tabs: tabs, folder: folder,
+		server: server, tabs: tabs, folder: folder, models: &chatModelList{source: models},
 		clients: map[chat.AgentNumber]session.OwnerID{}, chosen: map[chat.AgentNumber]session.ID{},
 	}
 }
@@ -78,8 +79,11 @@ func (c *chatAgentDoors) OpenDoor(colleague *chat.Colleague) (chat.Door, error) 
 }
 
 func (c *chatAgentDoors) serve(ctx context.Context, colleague *chat.Colleague, door mcp.Door) {
-	team := chatTeam{colleague}
+	team := chatTeam{colleague: colleague, models: c.models}
 	door.Tools = []mcp.Tool{mcp.NewListAgentsTool(team), mcp.NewMessageAgentTool(team)}
+	if colleague.CanOpen() {
+		door.Tools = append(door.Tools, mcp.NewOpenAgentTool(team))
+	}
 	door.Arrived = func(client mcp.ClientID) { c.arrived(colleague.Number(), session.OwnerID(client)) }
 	if err := c.server.ServeDoor(ctx, door); err != nil {
 		slog.Error("chat_agent_door_failed", "agent", door.Name, "error", err.Error())

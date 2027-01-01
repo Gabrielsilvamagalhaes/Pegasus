@@ -9,13 +9,15 @@ import type { ChatEngine, ChatModel } from '../../types/chat/chatEngine'
 export interface ChatEngineStore {
   /** Empty until Claude Code was asked. The default is the first one. */
   models: Ref<readonly ChatModel[]>
-  /** Null while the chosen model is not among `models`. */
-  model: Ref<ChatModel | null>
   /** What the next message is sent with: the effort only where the model has it. */
   engine: Ref<ChatEngine>
   isLoading: Ref<boolean>
   /** Why the models are not known, or null. */
   failure: Ref<CallFailure | null>
+  /** Null while the model of the engine is not among `models`. */
+  modelOf(engine: ChatEngine): ChatModel | null
+  /** The engine as its model can have it: the effort only where the model has it. */
+  offered(engine: ChatEngine): ChatEngine
   /** Takes the choice of the last run, and keeps the later ones there. */
   keepIn(storage: ChatEngineStorage | null): void
   /** Asks for the models, unless they are known. */
@@ -36,14 +38,13 @@ export const useChatEngineStore = defineStore('chatEngine', (): ChatEngineStore 
   const failure = shallowRef<CallFailure | null>(null)
   let kept: ChatEngineStorage | null = null
 
-  const model = computed(
-    () => models.value.find(({ value }) => value === chosen.value.model) ?? null,
-  )
-  const engine = computed(() => {
-    const { model: value, effort } = chosen.value
-    const isOffered = !models.value.length || model.value?.efforts.includes(effort)
-    return { model: value, effort: isOffered ? effort : '' }
-  })
+  const modelOf = ({ model }: ChatEngine) =>
+    models.value.find(({ value }) => value === model) ?? null
+  function offered(engine: ChatEngine): ChatEngine {
+    const isOffered = !models.value.length || modelOf(engine)?.efforts.includes(engine.effort)
+    return { model: engine.model, effort: isOffered ? engine.effort : '' }
+  }
+  const engine = computed(() => offered(chosen.value))
 
   async function load(service: ChatService): Promise<void> {
     if (isLoading.value || models.value.length) return
@@ -59,10 +60,11 @@ export const useChatEngineStore = defineStore('chatEngine', (): ChatEngineStore 
 
   return {
     models,
-    model,
     engine,
     isLoading,
     failure,
+    modelOf,
+    offered,
     keepIn: (storage) => {
       if (kept || !storage) return
       kept = storage

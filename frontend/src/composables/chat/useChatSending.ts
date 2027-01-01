@@ -1,9 +1,9 @@
-import { nextTick } from 'vue'
+import { nextTick, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChatAttachmentStore } from '../../stores/chat/useChatAttachmentStore'
-import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
 import { useChatStore } from '../../stores/chat/useChatStore'
 import type { ChatAttachment } from '../../types/chat/attachment'
+import type { ChatEngine } from '../../types/chat/chatEngine'
 import type { ChatPlace } from './useChatPlace'
 import type { Conversation } from './useConversation'
 
@@ -19,21 +19,21 @@ export interface ChatSending {
  * Sends messages to the agent in front, with the tab and the engine that are chosen.
  * `onSent` is called when the message shows.
  *
- * @example const { sendDraft, retry } = useChatSending(conversation, place, goToEnd)
+ * @example const { sendDraft, retry } = useChatSending(conversation, place, engine, goToEnd)
  */
 export function useChatSending(
   { chat, send }: Pick<Conversation, 'chat' | 'send'>,
   place: Pick<ChatPlace, 'address'>,
+  engine: Readonly<Ref<ChatEngine>>,
   onSent: () => void,
 ): ChatSending {
   const { t } = useI18n()
   const store = useChatStore()
-  const engines = useChatEngineStore()
   const attached = useChatAttachmentStore()
 
   async function sendAll(text: string, files: readonly ChatAttachment[] = []): Promise<boolean> {
     const attachments = files.map(({ id }) => id)
-    const isSent = await send({ text, attachments, ...place.address(), ...engines.engine })
+    const isSent = await send({ text, attachments, ...place.address(), ...engine.value })
     await nextTick()
     if (isSent) onSent()
     return isSent

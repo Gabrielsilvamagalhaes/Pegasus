@@ -922,7 +922,7 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
   other ones and goes on with `--resume`. `CLAUDE_CODE_EFFORT_LEVEL` outranks `--effort`, so a chosen effort
   is set there too. An account that may not use the model gets `model_unavailable`, not another model.
   With several agents, `Team` gives the choice of the last message to all of them, as one can be woken by
-  another before the user writes to it.
+  another before the user writes to it. An agent with an engine of its own keeps that one.
 - The chat never approves. Its card brings the tab to the front, and the focus stays on the card, so an
   Enter meant for the chat reaches neither the terminal nor a button that approves.
 - The draft is in a store and outlives the panel. It is cleared only once the message was accepted.
@@ -957,10 +957,21 @@ the process is started exactly as before, without the tools and the prompt below
 
 - Each agent has a private socket (`agent-N.sock` beside the one of Pegasus), which the relay gets as its
   one argument. Whoever comes through that door is that agent: no tool takes a sender, so none can write
-  in the name of another. `mcp.Server.ServeDoor` adds the tools of the door, `list_agents` and
-  `message_agent`, and begins the client ID with `agent-N`, so the audit log shows which one ran a
-  command. `internal/mcp` knows doors and not what is behind them.
-- Only the user opens and closes agents. A message begins a turn of an agent that is free, and otherwise
+  in the name of another. `mcp.Server.ServeDoor` adds the tools of the door, `list_agents`,
+  `message_agent` and `open_agent`, and begins the client ID with `agent-N`, so the audit log shows which
+  one ran a command. `internal/mcp` knows doors and not what is behind them.
+- An agent opens others with `open_agent` and gives them work, without asking, as Orca's orchestration
+  does. Four in all is the limit, an agent that was opened by another opens none (its door has no such
+  tool), and the user can keep opening to themselves in Settings. The agent in front stays there.
+- `open_agent` takes a model and an effort among those Claude Code lists, which `list_agents` shows. The
+  new agent then has an engine of its own (`seat.own`), and a choice in its chat counts for it alone.
+  Without one it follows the user. The card in the chat (`opened_agent`) keeps the engine.
+- A call of an agent never takes `Team.serial`: closing an agent holds that and waits for the calls of its
+  door, so it would wait for itself. Opening therefore needs `mu` alone, and starts no process.
+- Only the user closes agents. `Team.closed` keeps the chat, number and engine of each until the number is
+  given away, which happens last. A message to such an agent is refused, the chat says "Not delivered", and
+  `ReopenAgent` brings it back.
+- A message begins a turn of an agent that is free, and otherwise
   waits for the end of its turn. What an agent says last in a turn goes by itself to the one that asked.
 - A message comes as JSON in a block that says it is not of the user. It approves nothing: the policy of
   the host and the approvals count for each agent as for one.
