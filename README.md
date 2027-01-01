@@ -189,6 +189,11 @@ Claude Code reaches Pegasus only while the application runs, with its window ope
 tray. Restart a Claude Code session that
 was already running so that it sees the new server.
 
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) goes from the setup to the pull request, and has what there is to know for the
+Windows version. The sections below are the reference for the tools, commands and tests.
+
 ## Toolchain
 
 | Tool | Version | Install |
