@@ -36,7 +36,7 @@ func (t *Team) Send(ctx context.Context, message Message) error {
 	t.mu.Unlock()
 	defer t.noteSent(s)
 	t.GoOn()
-	return s.chats.Send(ctx, message)
+	return t.sendAsked(s, message.Place.HostName, func() error { return s.chats.Send(ctx, message) })
 }
 
 // noteSent lets letters reach the agent again. Without the wait, those that were held
@@ -83,6 +83,7 @@ func (t *Team) StopAll() {
 		s.inbox = nil
 		clear(s.awaits)
 		clear(s.owes)
+		s.asked = request{}
 	}
 	all := slices.Clone(t.seats)
 	t.mu.Unlock()
@@ -180,7 +181,7 @@ func (s *seat) leaving(t *Team, replace func() Snapshot) Snapshot {
 // showing notes a chat that no change told of.
 func (t *Team) showing(s *seat, snapshot Snapshot) Snapshot {
 	t.mu.Lock()
-	s.shown, s.isStopped, s.isResting = snapshot, false, false
+	s.shown, s.isStopped, s.isResting, s.asked = snapshot, false, false, request{}
 	s.shown.Items = nil
 	t.mu.Unlock()
 	t.noteAgents()

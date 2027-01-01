@@ -24,9 +24,11 @@ export type SentChatItem = Omit<ChatItem, 'kind' | 'state' | 'exitCode' | 'attac
   exitCode?: number | null
   attachments: SentAttachment[] | null
 }
+/** Why an answer ended early, as the backend sends it. */
+export type SentChatFailure = { kind: string; detail: string }
 export type SentChatSnapshot = Omit<ChatSnapshot, 'turn' | 'failure' | 'items'> & {
   turn: string
-  failure: { kind: string; detail: string } | null
+  failure: SentChatFailure | null
   items: SentChatItem[] | null
 }
 /** A list that is empty can come as null. */
@@ -67,7 +69,12 @@ function readItem(sent: SentChatItem): ChatItem {
   }
 }
 
-function readFailure(sent: SentChatSnapshot['failure']): ChatFailure | null {
+/**
+ * Reads why an answer ended early, or null when it did not.
+ *
+ * @example readChatFailure({ kind: 'offline', detail: '' })
+ */
+export function readChatFailure(sent: SentChatFailure | null): ChatFailure | null {
   return sent && { kind: known(chatFailureKinds, sent.kind, 'other'), detail: sent.detail }
 }
 
@@ -80,7 +87,7 @@ export function readChatSnapshot<Sent extends SentChatSnapshot>(sent: Sent) {
   return {
     ...sent,
     turn: known(chatTurns, sent.turn, 'idle'),
-    failure: readFailure(sent.failure),
+    failure: readChatFailure(sent.failure),
     items: (sent.items ?? []).map(readItem),
   }
 }

@@ -146,6 +146,8 @@ function onMenuKey(event: KeyboardEvent): void {
         </span>
         <template v-else>{{ text }}</template>
         <kbd v-if="keys">{{ keys }}</kbd>
+        <!-- What an item has at its end that only its owner knows of. -->
+        <slot name="ending" :item="name" />
         <WindowIcon v-if="isChecked" class="chosen" name="done" :size="16" />
       </button>
     </template>

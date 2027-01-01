@@ -106,6 +106,8 @@ type dependencies struct {
 	panic *PanicService
 	// serverAlerts watches what the connected servers use.
 	serverAlerts *ServerAlertService
+	// chatOutcomes tells that an agent of the chat finished.
+	chatOutcomes *ChatOutcomeService
 }
 
 // composeDependencies builds the core objects, in dependency order. version is
@@ -142,6 +144,7 @@ func composeDesktopTellers(deps *dependencies, database *sqlitedb.Database, wail
 	deps.files.withRoot(composeRootAccess(*deps))
 	deps.closeGuard.followAgents(deps.chats)
 	deps.serverAlerts = composeServerAlerts(deps, database, wails.Event.Emit, focus)
+	deps.chatOutcomes = composeChatOutcomes(deps, database, wails.Event.Emit, focus)
 }
 
 // composeFileDialogs builds what asks the user for files of this computer alone.
@@ -269,7 +272,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
 		application.NewService(NewPolicyService(deps.hosts)), application.NewService(deps.agentsMDService), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases), application.NewService(deps.queryBook),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
-		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
+		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.chatOutcomes), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),
 		application.NewService(NewMonitoringService(sessionServers{deps.registry, deps.hosts})), application.NewService(deps.serverAlerts), application.NewService(deps.dictation), application.NewService(NewWindowEdgeService(&gtkWindowStyler{})),
 		application.NewService(composeSSHKeyService(deps)), application.NewService(deps.systemd), application.NewService(NewUserAgentService(deps.userAgent, deps.signing)), application.NewService(deps.serverPorts), application.NewService(deps.notifier),
@@ -316,6 +319,8 @@ func registerEvents() {
 	application.RegisterEvent[FileCopyChanged](fileCopyChanged)
 	application.RegisterEvent[chat.Change](chatChanged)
 	application.RegisterEvent[string](chatFilesDropped)
+	application.RegisterEvent[ChatOutcome](chatOutcomeTold)
+	application.RegisterEvent[ChatWanted](chatWanted)
 	registerLoginEvents()
 	registerNews()
 }

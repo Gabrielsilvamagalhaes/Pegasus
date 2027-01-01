@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import ActivityMenu from '../components/activity/ActivityMenu.vue'
 import ChatSection from '../components/chat/ChatSection.vue'
+import ChatOutcomeSection from '../components/chatoutcome/ChatOutcomeSection.vue'
 import CredentialLayer from '../components/credentials/CredentialLayer.vue'
 import CredentialNotice from '../components/credentials/CredentialNotice.vue'
 import DatabaseEditorLayer from '../components/database/DatabaseEditorLayer.vue'
@@ -80,6 +81,7 @@ export const shellRegionEntries: readonly ShellRegionEntry[] = [
   { region: 'notices', content: SigningNotice },
   { region: 'notices', content: CredentialNotice },
   { region: 'notices', content: ServerAlertSection },
+  { region: 'notices', content: ChatOutcomeSection },
   { region: 'notices', content: UnsavedTabDialog },
   { region: 'notices', content: UnappliedChangesDialog },
   { region: 'notices', content: QueryBookDialogs },

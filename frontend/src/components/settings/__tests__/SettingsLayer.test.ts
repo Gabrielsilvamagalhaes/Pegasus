@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeApprovalService } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
+import { FakeChatOutcomeService } from '../../../services/chatoutcome/__tests__/FakeChatOutcomeService'
+import { chatOutcomeServiceKey } from '../../../services/chatoutcome/chatOutcomeService'
 import { FakeClaudeCodeService } from '../../../services/claudecode/__tests__/FakeClaudeCodeService'
 import { claudeCodeServiceKey } from '../../../services/claudecode/claudeCodeService'
 import { FakeFileIconStorage } from '../../../services/files/__tests__/FakeFileIcons'
@@ -44,6 +46,7 @@ enableAutoUnmount(afterEach)
 function mountSettings() {
   const approvals = new FakeApprovalService()
   const serverAlerts = new FakeServerAlertService()
+  const chatOutcomes = new FakeChatOutcomeService()
   const updates = new FakeUpdateService()
   const claudeCode = new FakeClaudeCodeService()
   const lastTabs = new FakeLastTabsStorage()
@@ -58,6 +61,7 @@ function mountSettings() {
         provide: {
           [approvalServiceKey as symbol]: approvals,
           [serverAlertServiceKey as symbol]: serverAlerts,
+          [chatOutcomeServiceKey as symbol]: chatOutcomes,
           [updateServiceKey as symbol]: updates,
           [claudeCodeServiceKey as symbol]: claudeCode,
           [terminalClipboardKey as symbol]: new FakeTerminalClipboard(),
@@ -85,6 +89,7 @@ function mountSettings() {
   return {
     approvals,
     serverAlerts,
+    chatOutcomes,
     lastTabs,
     updates,
     claudeCode,
@@ -159,6 +164,14 @@ test('turns the notices of server alerts off, and no others', async () => {
   await wrapper.get('[name=server-alert-notices]').setValue(false)
   await flushPromises()
   expect([serverAlerts.hasNotices, approvals.hasNotices]).toEqual([false, true])
+})
+
+test('turns the notices of a finished agent off, and no others', async () => {
+  const { wrapper, chatOutcomes, serverAlerts, open } = mountSettings()
+  await open('preferences')
+  await wrapper.get('[name=chat-notices]').setValue(false)
+  await flushPromises()
+  expect([chatOutcomes.hasNotices, serverAlerts.hasNotices]).toEqual([false, true])
 })
 
 test('looks for a new version when asked', async () => {

@@ -22,8 +22,12 @@ const asking = computed(() =>
     ? undefined
     : props.team.views.find(({ state, isFront }) => state === 'asking' && !isFront),
 )
+const unread = computed(() =>
+  props.bar.isShown ? undefined : props.team.views.find(({ news }) => news),
+)
 const label = computed(() => {
   if (asking.value) return t('chatagents.showAsking', { name: asking.value.name })
+  if (unread.value) return t('chatoutcome.showAnswer', { name: unread.value.name })
   return t(props.bar.isShown ? 'chatagents.hide' : 'chatagents.show')
 })
 
@@ -44,7 +48,7 @@ function onLookPick(look: AgentsBarLook, close: () => void): void {
     @click="emit('toggle')"
   >
     <WindowIcon name="agents" :size="17" />
-    <span v-if="asking" class="dot" />
+    <span v-if="asking || unread" class="dot" :class="asking ? 'asking' : unread?.news" />
   </button>
   <ChatChipMenu
     name="agents-bar-look"
@@ -86,7 +90,18 @@ function onLookPick(look: AgentsBarLook, close: () => void): void {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+}
+
+.dot.asking {
   background: var(--agent);
+}
+
+.dot.answer {
+  background: var(--success);
+}
+
+.dot.failure {
+  background: var(--danger);
 }
 
 .badge {

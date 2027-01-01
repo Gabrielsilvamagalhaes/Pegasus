@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,6 +16,8 @@ import (
 type FakeNotificationSender struct {
 	Err  error
 	Sent []notifications.NotificationOptions
+	// Respond is what the notifier wants to hear of a click with.
+	Respond func(notifications.NotificationResult)
 }
 
 func (f *FakeNotificationSender) ServiceStartup(context.Context, application.ServiceOptions) error {
@@ -26,6 +29,31 @@ func (f *FakeNotificationSender) ServiceShutdown() error { return f.Err }
 func (f *FakeNotificationSender) SendNotification(options notifications.NotificationOptions) error {
 	f.Sent = append(f.Sent, options)
 	return f.Err
+}
+
+func (f *FakeNotificationSender) OnNotificationResponse(respond func(notifications.NotificationResult)) {
+	f.Respond = respond
+}
+
+func TestAClickOnANotificationOpensWhatItIsAbout(t *testing.T) {
+	sender, opened := &FakeNotificationSender{}, []string{}
+	notifier := NewDesktopNotifier(sender)
+	open := func(what string) func() { return func() { opened = append(opened, what) } }
+	notifier.NotifyOpening(OpeningNotice{ID: "chat-1", Title: "Pegasus", Body: "first", OnClick: open("first")})
+	notifier.NotifyOpening(OpeningNotice{ID: "chat-1", Title: "Pegasus", Body: "second", OnClick: open("second")})
+	click := func(id, action string) {
+		response := notifications.NotificationResponse{ID: id, ActionIdentifier: action}
+		sender.Respond(notifications.NotificationResult{Response: response})
+	}
+	click("other", notifications.DefaultActionIdentifier)
+	click("chat-1", "dismissed")
+	click("chat-1", notifications.DefaultActionIdentifier)
+	if !slices.Equal(opened, []string{"second"}) {
+		t.Errorf("opened %q, want what the last one with the ID is about, once", opened)
+	}
+	if len(sender.Sent) != 2 || sender.Sent[1].ID != "chat-1" || sender.Sent[1].Body != "second" {
+		t.Errorf("sent %+v", sender.Sent)
+	}
 }
 
 func TestDesktopNotifierShowsWhatItIsGiven(t *testing.T) {

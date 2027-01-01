@@ -4,10 +4,12 @@ import { computed, inject, nextTick, shallowRef, useTemplateRef, watch } from 'v
 import { useI18n } from 'vue-i18n'
 import { dockerServiceKey } from '../../services/docker/dockerService'
 import { systemdServiceKey } from '../../services/systemd/systemdService'
+import { useChatOutcomeStore } from '../../stores/chatoutcome/useChatOutcomeStore'
 import { useDockerPanelStore } from '../../stores/docker/useDockerPanelStore'
 import { useSystemdPanelStore } from '../../stores/systemd/useSystemdPanelStore'
 import { useChatPanelStore } from '../../stores/window/useChatPanelStore'
 import { type SidePanel, useSidePanelStore } from '../../stores/window/useSidePanelStore'
+import ChatOutcomeMark from '../chatoutcome/ChatOutcomeMark.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 import PlacedMenu, { type PlacedMenuItem } from '../window/PlacedMenu.vue'
 
@@ -22,14 +24,27 @@ const menuWidth = 292
 
 const { t } = useI18n()
 const { shown } = storeToRefs(useSidePanelStore())
+const outcomes = useChatOutcomeStore()
 const chatPanel = useChatPanelStore()
 const dockerPanel = useDockerPanelStore()
 const systemdPanel = useSystemdPanelStore()
 const button = useTemplateRef<HTMLButtonElement>('button')
 const place = shallowRef<{ x: number; y: number } | null>(null)
 
+const label = computed(() => {
+  const panel = t('panels.title')
+  const count = outcomes.unread.size
+  return count ? t('chatoutcome.unread', { panel, count }, count) : panel
+})
+/** The second line of the chat while an answer waits there. */
+const answer = computed((): Partial<PlacedMenuItem> => {
+  if (!outcomes.unread.size) return {}
+  return outcomes.hasFailed
+    ? { detail: t('chatoutcome.failure'), isAlarming: true }
+    : { detail: t('chatoutcome.answer') }
+})
 const items = computed((): PlacedMenuItem[] => [
-  { ...panelItem('chat', chatPanel.toggle), icon: 'chat' },
+  { ...panelItem('chat', chatPanel.toggle), icon: 'chat', ...answer.value },
   ...(docker ? [{ ...panelItem('docker', dockerPanel.toggle), logo: 'docker' as const }] : []),
   ...(systemd ? [{ ...panelItem('services', systemdPanel.toggle), icon: 'server' as const }] : []),
 ])
@@ -74,12 +89,13 @@ watch(
     data-glass="cap"
     aria-haspopup="menu"
     :aria-expanded="!!place"
-    :aria-label="t('panels.title')"
-    :title="t('panels.title')"
+    :aria-label="label"
+    :title="label"
     @click="onPanelsClick"
   >
     <WindowIcon name="panelRight" :size="17" />
     <span class="word">{{ t('panels.title') }}</span>
+    <ChatOutcomeMark class="on-button" />
     <WindowIcon class="word" name="chevronDown" :size="14" />
   </button>
   <div v-if="place" class="panels-menu">
@@ -90,7 +106,11 @@ watch(
       close-name="close-panels-menu"
       :items="items"
       @close="place = null"
-    />
+    >
+      <template #ending="{ item }">
+        <ChatOutcomeMark v-if="item === 'toggle-chat'" class="in-row" />
+      </template>
+    </PlacedMenu>
   </div>
 </template>
 
@@ -118,6 +138,10 @@ watch(
   width: 292px;
 }
 
+.in-row {
+  margin-left: auto;
+}
+
 /* As in ActivityMenu.vue. */
 @media (max-width: 1000px) {
   .toggle {
@@ -127,6 +151,14 @@ watch(
 
   .word {
     display: none;
+  }
+
+  .on-button {
+    position: absolute;
+    top: -3px;
+    right: -5px;
+    width: 16px;
+    height: 16px;
   }
 }
 </style>

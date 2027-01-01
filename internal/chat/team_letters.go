@@ -138,7 +138,7 @@ func noteWritten(from, target *seat, isAnswer bool) {
 // put runs under mu. What comes after the limit waits for the user, and nothing is lost.
 func (t *Team) put(target *seat, sent letter) {
 	if t.unattended >= MaxUnattendedMessages {
-		t.isPaused = true
+		t.pause()
 	} else {
 		t.unattended++
 	}
