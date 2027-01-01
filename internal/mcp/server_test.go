@@ -37,9 +37,17 @@ func serveAt(t *testing.T, socket string, setup Setup) runningServer {
 	}
 	server := NewServer(setup)
 	ctx, cancel := context.WithCancel(context.Background())
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(ctx, listener) }()
-	t.Cleanup(cancel)
+	served, ended := make(chan error, 1), make(chan struct{})
+	go func() {
+		defer close(ended)
+		served <- server.Serve(ctx, listener)
+	}()
+	// A call that still waits writes its audit entry as it ends, in a folder that the test
+	// removes: f96d789 and others failed in CI with "directory not empty".
+	t.Cleanup(func() {
+		cancel()
+		<-ended
+	})
 	return runningServer{Server: server, socket: socket, stop: func() error {
 		cancel()
 		return receive(t, served)
