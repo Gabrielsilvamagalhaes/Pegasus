@@ -31,6 +31,8 @@ export function useChatSending(
   const store = useChatStore()
   const attached = useChatAttachmentStore()
 
+  let isLeaving = false
+
   async function sendAll(text: string, files: readonly ChatAttachment[] = []): Promise<boolean> {
     const attachments = files.map(({ id }) => id)
     const isSent = await send({ text, attachments, ...place.address(), ...engine.value })
@@ -38,16 +40,23 @@ export function useChatSending(
     if (isSent) onSent()
     return isSent
   }
+  async function sendDraft(): Promise<void> {
+    const text = store.draft
+    const agent = chat.value?.agent ?? 1
+    const { files } = attached.trayOf(agent)
+    if (!(await sendAll(text, files))) return
+    store.clearDraft(agent, text)
+    const sent = files.map(({ id }) => id)
+    attached.takeOff(agent, sent)
+    attached.forgetRefusals(agent)
+  }
   return {
     sendDraft: async () => {
-      const text = store.draft
-      const agent = chat.value?.agent ?? 1
-      const { files } = attached.trayOf(agent)
-      if (!(await sendAll(text, files))) return
-      store.clearDraft(agent, text)
-      const sent = files.map(({ id }) => id)
-      attached.takeOff(agent, sent)
-      attached.forgetRefusals(agent)
+      // An agent that works takes messages too, so a second Enter would send the same again.
+      if (isLeaving) return
+      isLeaving = true
+      await sendDraft()
+      isLeaving = false
     },
     retry: async () => {
       const asked = chat.value?.items.findLast(

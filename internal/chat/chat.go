@@ -65,6 +65,8 @@ const (
 	StateTakenOver ItemState = "taken_over"
 	// StateFailed: Pegasus refused the call or could not carry it out.
 	StateFailed ItemState = "failed"
+	// StateInterrupted: the user cut the call off. What it began can still run.
+	StateInterrupted ItemState = "interrupted"
 	// StateUnfinished: the answer ended before the end of the call was known.
 	StateUnfinished ItemState = "unfinished"
 	// StateRemoved: the rules of KindRules do not count any more, for the user removed them.
@@ -99,12 +101,12 @@ type Item struct {
 
 // Turn is whose turn it is, and what the agent does with its own.
 //
-//	if snapshot.Turn == chat.TurnIdle { letTheUserSend() }
+//	if snapshot.Turn != chat.TurnIdle { letTheUserStop() }
 type Turn string
 
 // The turns.
 const (
-	// TurnIdle: the user can send.
+	// TurnIdle: the agent waits for the user.
 	TurnIdle Turn = "idle"
 	// TurnWorking: the agent answers.
 	TurnWorking Turn = "working"
@@ -174,6 +176,8 @@ type Snapshot struct {
 	// that.
 	IsCutOff bool   `json:"isCutOff"`
 	Items    []Item `json:"items"`
+	// Waiting has what the user sent and the agent did not read yet, the oldest first.
+	Waiting []WaitingMessage `json:"waiting"`
 	// Context is nil until the first answer since the chat was opened.
 	Context *ContextUse `json:"context"`
 	// SessionID is the terminal the user chose for the answer that is given now, and
@@ -199,7 +203,8 @@ type Change struct {
 
 // What Send refuses. Nothing of the message was sent then.
 var (
-	// ErrAnswering means that the agent has not finished its answer.
+	// ErrAnswering means that the agent has not finished an answer that nothing can be
+	// added to.
 	ErrAnswering = errors.New("the agent still answers: expected the end of its turn")
 	// ErrEmptyMessage means that there is nothing to send.
 	ErrEmptyMessage = errors.New("empty message: expected text or a file")

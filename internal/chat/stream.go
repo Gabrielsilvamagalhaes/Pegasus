@@ -35,7 +35,18 @@ const (
 	// EventMeasured has how much of the context is used.
 	EventMeasured  EventKind = "measured"
 	EventTurnEnded EventKind = "turn_ended"
+	// EventQueued: a message waits to be read. EventRead: the agent reads it now.
+	// EventWithdrawn: it is not going to.
+	EventQueued    EventKind = "queued"
+	EventRead      EventKind = "read"
+	EventWithdrawn EventKind = "withdrawn"
 )
+
+// queueKinds are the states of a message that count (not documented, recorded from
+// 2.1.358). "completed" only says that the answer after it ended.
+var queueKinds = map[string]EventKind{
+	"queued": EventQueued, "started": EventRead, "cancelled": EventWithdrawn,
+}
 
 // ToolCall is the agent calling a tool.
 //
@@ -109,7 +120,11 @@ type Event struct {
 	Context ContextUse
 	// IsError is of EventTurnEnded.
 	IsError bool
+	// MessageID is of EventQueued, EventRead and EventWithdrawn.
+	MessageID string
 }
+
+func (e Event) isOfQueue() bool { return e.MessageID != "" }
 
 // ReadStreamLine reads one line of `--output-format stream-json`. Types and fields
 // it does not know are left out, and so is a line that is no JSON: the format grows
@@ -139,11 +154,21 @@ func (l streamLine) events() []Event {
 		return l.answerEvents()
 	case "control_response":
 		return l.Response.events()
+	case "command_lifecycle":
+		return l.queueEvents()
 	case "result":
 		return []Event{{Kind: EventTurnEnded, Text: l.Result, IsError: l.IsError}}
 	default:
 		return nil
 	}
+}
+
+func (l streamLine) queueEvents() []Event {
+	kind, isKnown := queueKinds[l.State]
+	if !isKnown || l.CommandUUID == "" {
+		return nil
+	}
+	return []Event{{Kind: kind, MessageID: l.CommandUUID}}
 }
 
 // forkedEvents are those of a skill that runs apart ("context: fork"). What it calls is
@@ -185,6 +210,10 @@ type streamLine struct {
 	Result          string          `json:"result"`
 	ToolUseResult   json.RawMessage `json:"tool_use_result"`
 	Response        streamResponse  `json:"response"`
+	// CommandUUID and State are of a message in the queue, which Claude Code calls a
+	// command.
+	CommandUUID string `json:"command_uuid"`
+	State       string `json:"state"`
 }
 
 // streamResponse is what Claude Code says to a request of Pegasus.

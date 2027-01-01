@@ -194,9 +194,6 @@ func TestStopEndsTheAnswerAndTheSameProcessGoesOn(t *testing.T) {
 	f := newFixture(t)
 	f.send(t, chattest.AskSlow)
 	f.waitFor(t, "first words", isWriting)
-	if err := f.chats.Send(context.Background(), chat.Message{Text: "me too"}); !errors.Is(err, chat.ErrAnswering) {
-		t.Errorf("Send() during an answer: error = %v", err)
-	}
 	f.chats.Stop()
 	got := f.waitFor(t, "stop", isIdle)
 	if got.Failure == nil || got.Failure.Kind != chat.FailureStopped || got.Items[1].Text != "One, two" {

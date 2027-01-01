@@ -213,3 +213,31 @@ func TestThePanicButtonStopsTheAnswer(t *testing.T) {
 		})
 	}
 }
+
+func TestChatServiceTakesAWaitingMessageBackWithItsFiles(t *testing.T) {
+	f := newChatFixture(t)
+	if err := f.service.SendChatMessage(t.Context(), ChatMessage{Text: chattest.AskSlow}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := attachment.FromBytes("app.log", []byte("full"))
+	if err != nil || f.files.Add(file, nil) != nil {
+		t.Fatal(err)
+	}
+	with := ChatMessage{Text: "look", Attachments: []attachment.ID{file.ID}}
+	if err := errors.Join(f.service.SendChatMessage(t.Context(), with), f.service.SendChatMessage(t.Context(), ChatMessage{Text: "last"})); err != nil {
+		t.Fatal(err)
+	}
+	id := f.service.CurrentChat().Waiting[0].ID
+	if err := f.service.TakeBackChatMessage(t.Context(), id); err != nil {
+		t.Fatalf("TakeBackChatMessage() error = %v", err)
+	}
+	if _, err := f.files.Get(with.Attachments); err != nil {
+		t.Errorf("the file is gone: %v", err)
+	}
+	if err := f.service.TakeBackChatMessage(t.Context(), id); codeOf(err) != codeChatAlreadyRead {
+		t.Errorf("TakeBackChatMessage() again: error = %v", err)
+	}
+	if err := f.service.SendChatMessageNow(id); codeOf(err) != codeChatAlreadyRead {
+		t.Errorf("SendChatMessageNow() of what was taken back: error = %v", err)
+	}
+}

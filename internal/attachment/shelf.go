@@ -34,10 +34,7 @@ func (s *Shelf) Add(content Content, held []ID) error {
 	if total := s.sizeOf(held) + len(content.Data); total > MaxTotalBytes {
 		return fmt.Errorf("%w: %d bytes: expected at most %d", ErrTotalTooLarge, total, MaxTotalBytes)
 	}
-	s.kept = append(s.kept, content)
-	if excess := len(s.kept) - maxKept; excess > 0 {
-		s.kept = slices.Delete(s.kept, 0, excess)
-	}
+	s.keep(content)
 	return nil
 }
 
@@ -89,6 +86,27 @@ func (s *Shelf) NoteSent(contents []Content) {
 	s.sent = contents
 	for _, content := range contents {
 		s.remove(content.ID)
+	}
+}
+
+// PutBack keeps the files of a message that the user took back. They were within the
+// limits before.
+//
+//	shelf.PutBack(message.Attachments)
+func (s *Shelf) PutBack(contents []Content) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	for _, content := range contents {
+		s.remove(content.ID)
+		s.keep(content)
+	}
+}
+
+// keep drops the oldest when there are too many.
+func (s *Shelf) keep(content Content) {
+	s.kept = append(s.kept, content)
+	if excess := len(s.kept) - maxKept; excess > 0 {
+		s.kept = slices.Delete(s.kept, 0, excess)
 	}
 }
 

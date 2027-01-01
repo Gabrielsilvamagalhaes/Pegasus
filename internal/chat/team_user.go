@@ -49,6 +49,31 @@ func (t *Team) noteSent(s *seat) {
 	t.wake()
 }
 
+// TakeBack takes back a message that an agent did not read.
+//
+//	message, err := team.TakeBack(ctx, snapshot.Waiting[0].ID)
+func (t *Team) TakeBack(ctx context.Context, id WaitingID) (Message, error) {
+	return t.awaitedBy(id).chats.TakeBack(ctx, id)
+}
+
+// SendNow interrupts an agent with a message that waits for it.
+//
+//	err := team.SendNow(snapshot.Waiting[0].ID)
+func (t *Team) SendNow(id WaitingID) error { return t.awaitedBy(id).chats.SendNow(id) }
+
+// awaitedBy returns the agent the message waits for, who can have left the front since the
+// user saw it, or the one in front when it waits no more.
+func (t *Team) awaitedBy(id WaitingID) *seat {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.seats {
+		if slices.ContainsFunc(s.shown.Waiting, func(w WaitingMessage) bool { return w.ID == id }) {
+			return s
+		}
+	}
+	return t.front
+}
+
 // GoOn lets agents that sent each other MaxUnattendedMessages send as many again.
 //
 //	team.GoOn()

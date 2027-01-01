@@ -17,6 +17,7 @@ const sentChat: SentChatSnapshot = {
   failure: null,
   context: { used: 48000, window: 200000 },
   items: null,
+  waiting: null,
 }
 
 class FakeChatBindings implements ChatBindings {
@@ -41,6 +42,14 @@ class FakeChatBindings implements ChatBindings {
 
   async SendChatMessage({ text, hostId, directory, model, effort }: ChatMessage) {
     this.calls.push(`send ${text} ${hostId} ${directory} ${model} ${effort}`)
+  }
+
+  async TakeBackChatMessage(id: string) {
+    this.calls.push(`takeBack ${id}`)
+  }
+
+  async SendChatMessageNow(id: string) {
+    this.calls.push(`now ${id}`)
   }
 
   async StopChatAnswer() {
@@ -93,10 +102,22 @@ test('passes every call to the backend', async () => {
     sessionId: '',
     ...engine,
   })
+  await service.takeBack('w1')
+  await service.sendNow('w2')
   await service.stop()
   await service.remove('c9')
-  expect(bindings.calls).toEqual(['send hi h1 /srv haiku low', 'stop', 'delete c9'])
-  expect(await service.current()).toMatchObject({ items: [], context: sentChat.context })
+  expect(bindings.calls).toEqual([
+    'send hi h1 /srv haiku low',
+    'takeBack w1',
+    'now w2',
+    'stop',
+    'delete c9',
+  ])
+  expect(await service.current()).toMatchObject({
+    items: [],
+    waiting: [],
+    context: sentChat.context,
+  })
   expect((await service.startNew()).id).toBe('new')
   expect((await service.open('c2')).id).toBe('c2')
   expect(await service.earlier()).toEqual([])

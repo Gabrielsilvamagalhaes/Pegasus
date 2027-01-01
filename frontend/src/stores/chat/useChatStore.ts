@@ -23,6 +23,8 @@ export interface ChatStore {
   front: Readonly<Ref<ChatAgentNumber>>
   /** Empties the draft of an agent, which may no longer be in front, once it was sent. */
   clearDraft(agent: ChatAgentNumber, sent: string): void
+  /** Puts a text that was not read before what is typed for an agent. */
+  putBackDraft(agent: ChatAgentNumber, text: string): void
   /** Forgets what was typed and chosen for an agent that is closed. */
   forgetAgent(agent: ChatAgentNumber): void
   /** Follows the chat for the first caller. Later ones share it. */
@@ -66,6 +68,10 @@ export const useChatStore = defineStore('chat', (): ChatStore => {
     clearDraft: (agent, sent) => {
       // What was typed since then stays.
       if (drafts.get(agent) === sent) drafts.delete(agent)
+    },
+    putBackDraft: (agent, text) => {
+      const typed = drafts.get(agent) ?? ''
+      drafts.set(agent, [text, typed].filter((part) => part.trim() !== '').join('\n'))
     },
     forgetAgent: (agent) => {
       drafts.delete(agent)

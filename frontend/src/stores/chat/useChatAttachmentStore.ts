@@ -22,6 +22,8 @@ export interface ChatAttachmentStore {
   seen: Ref<ChatAttachment | null>
   trayOf(agent: ChatAgentNumber): ChatTray
   put(agent: ChatAgentNumber, outcome: AttachmentOutcome): void
+  /** Puts the files of a message that was not read before those that wait by now. */
+  putBack(agent: ChatAgentNumber, files: readonly ChatAttachment[]): void
   /** Takes files off, once they are sent or not wanted any more. */
   takeOff(agent: ChatAgentNumber, ids: readonly AttachmentId[]): void
   forgetRefusals(agent: ChatAgentNumber): void
@@ -58,6 +60,11 @@ export const useChatAttachmentStore = defineStore('chatAttachments', (): ChatAtt
     put: (agent, { files, refusals }) => {
       files.forEach(keepPicture)
       trays.set(agent, { files: [...trayOf(agent).files, ...files], refusals })
+    },
+    putBack: (agent, files) => {
+      const { files: held, refusals } = trayOf(agent)
+      const back = files.map((file) => ({ ...file, preview: pictures.get(file.id) ?? '' }))
+      trays.set(agent, { files: [...back, ...held], refusals })
     },
     takeOff: (agent, ids) => {
       const { files, refusals } = trayOf(agent)

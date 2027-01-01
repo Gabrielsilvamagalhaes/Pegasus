@@ -23,6 +23,8 @@ const props = defineProps<{
   /** The agents, when the chat has several. */
   team: AgentTeam | null
   clipboard: TerminalClipboard
+  /** How much of the end is covered, in pixels. The last words stay above it. */
+  covered?: number
 }>()
 const emit = defineEmits<{
   retry: []
@@ -39,6 +41,7 @@ const goToEnd = useStickToEnd(useTemplateRef<HTMLElement>('log'), () => [
   props.chat.revision,
   props.requests.length,
   props.team?.isPaused,
+  props.covered,
 ])
 
 /** A command that waits shows as its request, not twice. */
@@ -66,7 +69,7 @@ defineExpose({ goToEnd })
 <template>
   <!-- What is being written is not read out piece by piece: the status below says it whole. -->
   <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: without it the keyboard cannot scroll the list -->
-  <div ref="log" class="log" role="log" aria-live="off" tabindex="0" :aria-label="t('chat.messages')">
+  <div ref="log" class="log" :style="{ '--covered': `${covered ?? 0}px` }" role="log" aria-live="off" tabindex="0" :aria-label="t('chat.messages')">
     <template v-if="!chat.items.length">
       <EmptyAgentHint v-if="team" :team="team" />
       <p v-else class="hint">{{ t('chat.hint') }}</p>
@@ -111,7 +114,7 @@ defineExpose({ goToEnd })
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  padding: 14px;
+  padding: 14px 14px calc(14px + var(--covered));
   overflow: hidden auto;
 }
 

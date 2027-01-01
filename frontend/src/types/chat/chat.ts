@@ -29,6 +29,7 @@ export const chatItemStates = [
   'unanswered',
   'taken_over',
   'failed',
+  'interrupted',
   'unfinished',
   'removed',
 ] as const
@@ -90,6 +91,22 @@ export interface ChatContextUse {
   window: number
 }
 
+/** Identifies a message as long as it waits. */
+export type ChatWaitingId = string
+
+/** What the user sent while the agent worked, until the agent reads it. */
+export interface ChatWaitingMessage {
+  id: ChatWaitingId
+  text: string
+  attachments: readonly ChatAttachment[]
+  /** The skill it begins with, or empty. One with a skill waits for the end of the answer. */
+  skill: string
+  /** Whether the agent was interrupted to read it. */
+  isUrgent: boolean
+  /** Whether the answer ended without it, so that it goes back to the field. */
+  isReturned: boolean
+}
+
 /** The open chat. `revision` grows with every change. */
 export interface ChatSnapshot {
   /** Whose chat it is. Each agent counts the revisions of its own. */
@@ -101,6 +118,8 @@ export interface ChatSnapshot {
   failure: ChatFailure | null
   /** Null until the first answer since the chat was opened. */
   context: ChatContextUse | null
+  /** The oldest first. */
+  waiting: readonly ChatWaitingMessage[]
   items: readonly ChatItem[]
 }
 

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -54,6 +55,13 @@ type talk struct {
 	place Place
 	// engine is what the process was started with.
 	engine Engine
+	// waiting has what the user sent during the answer, in that order, until it is read.
+	waiting []*waitingMessage
+	// isBetween is set from the end of an answer until the next one, which the messages in
+	// the queue of Claude Code begin. It counts as one turn.
+	isBetween bool
+	// isQueueTold is set once Claude Code said anything of its queue.
+	isQueueTold bool
 }
 
 // Conversations holds the one open chat and the earlier ones. A chat has at most one
@@ -130,16 +138,18 @@ func (c *Conversations) snapshotOf(t *talk) Snapshot {
 	snapshot := Snapshot{
 		Revision: c.revision, Agent: c.agent, ID: t.summary.ID, Title: t.summary.Title,
 		Turn: t.transcript.turn, Failure: t.transcript.failure, Context: t.transcript.contextUse(),
-		IsCutOff: t.isCutOff,
+		IsCutOff: t.isCutOff, Waiting: t.shownWaiting(),
 	}
 	if snapshot.Turn != TurnIdle {
-		snapshot.SessionID = t.place.SessionID
+		// The one of an answer that others follow is no news.
+		snapshot.SessionID, snapshot.Failure = t.place.SessionID, nil
 	}
 	return snapshot
 }
 
-// Send begins a turn. It returns once the message is saved and on its way; what
-// comes of it is heard with OnChanged. After an error nothing was sent.
+// Send begins a turn, or leaves the message in Waiting for an agent that works. It returns
+// once the message is on its way; what comes of it is heard with OnChanged. After an error
+// nothing was sent.
 //
 //	err := chats.Send(ctx, chat.Message{Text: "The disk is full.", Place: place})
 func (c *Conversations) Send(ctx context.Context, message Message) error {
@@ -150,10 +160,14 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 	}
 	c.choose(message.Engine)
 	// Reading the skills can take seconds, which a refused message is not worth.
-	if _, err := c.idleTalk(); err != nil {
+	if _, err := c.idleTalk(); err != nil && !errors.Is(err, ErrAnswering) {
 		return err
 	}
-	first, err := c.openingOf(ctx, message)
+	skill := c.chosenSkill(ctx, message.Text)
+	if isQueued, err := c.queue(message, skill); isQueued || err != nil {
+		return err
+	}
+	first, err := c.openingOf(message, skill)
 	if err != nil {
 		return err
 	}
@@ -161,9 +175,9 @@ func (c *Conversations) Send(ctx context.Context, message Message) error {
 }
 
 // openingOf is what a message of the user begins its turn with.
-func (c *Conversations) openingOf(ctx context.Context, message Message) (opening, error) {
-	skill := c.chosenSkill(ctx, message.Text)
-	line, err := messageLine(message, skill, c.cutOffNotice())
+func (c *Conversations) openingOf(message Message, skill string) (opening, error) {
+	head := messageHead{id: uuid.NewV4().String(), skill: skill, notice: c.cutOffNotice()}
+	line, err := messageLine(message, head)
 	asked := questionItem(message, skill)
 	return opening{written: []Item{asked}, place: &message.Place, line: line}, err
 }
@@ -351,6 +365,9 @@ func (c *Conversations) follow(t *talk, event Event) {
 	case event.Kind == EventTurnEnded:
 		t.process.settle()
 		t.process.send(contextLine())
+		t.goOnWithQueue()
+	case event.isOfQueue():
+		c.followQueue(t, event)
 	}
 }
 
@@ -366,16 +383,19 @@ func (c *Conversations) save(summary Summary, items []Item) {
 	}
 }
 
-// bury ends the turn that the process left open.
+// bury ends the turn that the process left open. What it did not read comes back.
 func (c *Conversations) bury(t *talk, printed string) {
 	c.mu.Lock()
 	t.process, t.isRefused = nil, false
 	t.isKnown = isKnownAfter(printed, t)
-	if t.transcript.turn == TurnIdle {
+	isNews := t.giveBackAll()
+	if t.transcript.turn == TurnIdle && !isNews {
 		c.mu.Unlock()
 		return
 	}
-	t.transcript.endTurn(t.failureOfExit(printed))
+	if t.transcript.turn != TurnIdle {
+		t.transcript.endTurn(t.failureOfExit(printed))
+	}
 	items, summary := c.publish(t), t.summary
 	c.mu.Unlock()
 	c.save(summary, items)
@@ -407,7 +427,8 @@ func (t *talk) failureOfExit(printed string) *Failure {
 	}
 }
 
-// Stop ends the answer and returns at once. The chat can go on after it.
+// Stop ends the answer and returns at once. The chat can go on after it. What the agent
+// did not read yet is returned and begins nothing.
 //
 //	chats.Stop()
 func (c *Conversations) Stop() {
@@ -418,6 +439,7 @@ func (c *Conversations) Stop() {
 		return
 	}
 	t.transcript.turn = TurnStopping
+	t.withdrawAll()
 	t.process.interrupt()
 	c.publish(t)
 }

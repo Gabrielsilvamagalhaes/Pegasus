@@ -25,6 +25,12 @@ func TestReadStreamLine(t *testing.T) {
 				Plugins: map[string]string{"superpowers": "/plugins/superpowers"},
 			}},
 		},
+		"a message waits":   {`{"type":"command_lifecycle","command_uuid":"m1","state":"queued"}`, []Event{{Kind: EventQueued, MessageID: "m1"}}},
+		"a message is read": {`{"type":"command_lifecycle","command_uuid":"m1","state":"started"}`, []Event{{Kind: EventRead, MessageID: "m1"}}},
+		"a message is taken back": {
+			`{"type":"command_lifecycle","command_uuid":"m1","state":"cancelled"}`, []Event{{Kind: EventWithdrawn, MessageID: "m1"}},
+		},
+		"a message is answered":  {`{"type":"command_lifecycle","command_uuid":"m1","state":"completed"}`, nil},
 		"another system message": {`{"type":"system","subtype":"post_turn_summary"}`, nil},
 		"a retry":                {`{"type":"system","subtype":"api_retry","attempt":1,"error":"overloaded"}`, []Event{{Kind: EventRetrying}}},
 		"the chat was summed up": {`{"type":"system","subtype":"compact_boundary"}`, []Event{{Kind: EventCompacted}}},

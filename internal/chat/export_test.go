@@ -14,5 +14,7 @@ func (c *Conversations) WithNow(now func() time.Time) *Conversations {
 	return c
 }
 
-// MessageLine is what Claude Code gets for a message.
-var MessageLine = messageLine
+// MessageLine is what Claude Code gets for a message that begins with the skill, or none.
+func MessageLine(message Message, skill string) ([]byte, error) {
+	return messageLine(message, messageHead{skill: skill})
+}

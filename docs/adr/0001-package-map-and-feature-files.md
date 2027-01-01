@@ -937,7 +937,20 @@ agent" are the same, and `internal/mcp` does not know that there is a chat.
 - Pegasus offers no login, reads no credential and forces no way to sign in, so there is no `--bare` and
   no API key. Of `claude auth status --json` it reads `loggedIn` and nothing else.
 - One chat is open, or one for each agent (below), with one process at most, which starts with the first message and lives until another
-  chat is opened or Pegasus quits. One answer at a time: `Send` refuses a message while one is on its way.
+  chat is opened or Pegasus quits. One answer at a time.
+- A message sent while the agent works waits in the queue of Claude Code, which hands it to the model with
+  the next result of a tool. One with a skill begins an answer of its own after this one. `Snapshot.Waiting`
+  has it until `command_lifecycle`, a line of the stream, says that it was read; only then it becomes an
+  item, at that place, and is saved. Between two answers that follow each other the turn stays `working`,
+  so nothing else of Pegasus writes to the process there. An earlier Claude Code tells nothing of its queue:
+  then the message counts as read when the answer ends. At most ten wait.
+- To take a message back, or before an answer is stopped, Pegasus withdraws it (`cancel_async_message`):
+  after an interruption alone Claude Code would answer what is left in its queue. What an ended answer, or an
+  ended process, did not read is marked as returned, and the window puts it back in the field. "Send now"
+  withdraws the message and sends it again with the priority `now`, which ends the step for that message
+  alone. The command it was at is `interrupted`: its call is over, what runs on the server is not, and the
+  agent is told to look. A request for approval is withdrawn with its call, and the pause before the next
+  request counts as for any other. A message never approves. None of this is documented (seen in 2.1.358).
 - `--tools ""`, `--strict-mcp-config` with the relay alone and `--allowedTools mcp__pegasus` leave the
   agent nothing but the tools of Pegasus. Hooks are off, as they are commands on this computer. The
   folder it runs in is an empty one of Pegasus. Because these switches belong to another program, the

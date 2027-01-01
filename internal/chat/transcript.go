@@ -36,6 +36,9 @@ type transcript struct {
 	isReady bool
 	// refusal is the failure of a request, until the turn ends with it or goes on.
 	refusal *Failure
+	// isCut is set when the user interrupts the calls that are open, until the agent reads
+	// what they wrote instead.
+	isCut   bool
 	context ContextUse
 	changed map[int]bool
 	growth  *Growth
@@ -68,8 +71,21 @@ func (t *transcript) begin(written []Item) {
 	for _, item := range written {
 		t.add(item)
 	}
-	t.turn, t.failure, t.refusal = TurnWorking, nil, nil
+	t.turn, t.failure, t.refusal, t.isCut = TurnWorking, nil, nil, false
 }
+
+// join adds what the agent reads in the middle of its work. A stop that was asked for
+// stays.
+func (t *transcript) join(item Item) {
+	t.settleWriting()
+	t.add(item)
+	if t.turn != TurnStopping {
+		t.begin(nil)
+	}
+}
+
+// wasCut tells whether a call that failed was ended by the user.
+func (t *transcript) wasCut() bool { return t.isCut || t.turn == TurnStopping }
 
 // isAnswered tells whether the agent ever said or did something.
 func (t *transcript) isAnswered() bool {
@@ -280,7 +296,7 @@ func (t *transcript) answer(answer ToolAnswer) {
 	}
 	delete(t.calls, answer.ID)
 	item := &t.items[position]
-	noteAnswer(item, answer)
+	t.noteAnswer(item, answer)
 	t.touch(position)
 	if item.Kind == KindTool {
 		t.finishEarlierCommand(item.SessionID, answer)
@@ -291,11 +307,14 @@ func (t *transcript) answer(answer ToolAnswer) {
 }
 
 // noteAnswer writes in the line of a call how it ended.
-func noteAnswer(item *Item, answer ToolAnswer) {
+func (t *transcript) noteAnswer(item *Item, answer ToolAnswer) {
 	if item.SessionID == "" {
 		item.SessionID = session.ID(answer.SessionID)
 	}
 	item.State = stateOf(answer, item.Kind)
+	if item.State == StateFailed && t.wasCut() {
+		item.State = StateInterrupted
+	}
 	if item.Kind == KindCommand && item.State == StateDone {
 		item.ExitCode = answer.ExitCode
 	}
@@ -361,7 +380,7 @@ func (t *transcript) endTurn(failure *Failure) {
 		t.touch(position)
 		delete(t.calls, id)
 	}
-	t.turn, t.failure, t.refusal = TurnIdle, failure, nil
+	t.turn, t.failure, t.refusal, t.isCut = TurnIdle, failure, nil, false
 }
 
 func (t *transcript) add(item Item) int {
