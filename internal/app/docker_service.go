@@ -89,6 +89,14 @@ func (d *DockerService) DockerImages(ctx context.Context, id session.ID) (docker
 	return readDocker(ctx, d, id, docker.ReadImages)
 }
 
+// DockerUsage measures the CPU and the memory of the running containers, which takes Docker
+// about 2 seconds.
+//
+//	usage, err := service.DockerUsage(ctx, id)
+func (d *DockerService) DockerUsage(ctx context.Context, id session.ID) (docker.Usage, error) {
+	return readDocker(ctx, d, id, docker.ReadUsage)
+}
+
 // DockerVolumes reads the volumes.
 //
 //	volumes, err := service.DockerVolumes(ctx, id)
@@ -142,6 +150,24 @@ func (d *DockerService) RemoveDockerImages(ctx context.Context, id session.ID, i
 		err = docker.RemoveImages(ctx, server, images)
 	}
 	slog.Info("docker_images_removed", "session_id", id, "images", len(images), "ok", err == nil)
+	if err != nil {
+		return codeError(err, dockerFailureCode)
+	}
+	return nil
+}
+
+// RemoveDockerVolumes removes volumes with their files, and returns once Docker did it. It
+// forces nothing.
+//
+//	err := service.RemoveDockerVolumes(ctx, id, []string{volume.Name})
+func (d *DockerService) RemoveDockerVolumes(ctx context.Context, id session.ID, names []string) error {
+	ctx, cancel := context.WithTimeout(ctx, dockerActionLimit)
+	defer cancel()
+	server, err := d.server(ctx, id)
+	if err == nil {
+		err = docker.RemoveVolumes(ctx, server, names)
+	}
+	slog.Info("docker_volumes_removed", "session_id", id, "volumes", len(names), "ok", err == nil)
 	if err != nil {
 		return codeError(err, dockerFailureCode)
 	}

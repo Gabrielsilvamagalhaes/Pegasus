@@ -28,6 +28,8 @@ const (
 	InvalidImage FailureKind = "invalid_image"
 	// ImageChanged means that a tag is on another image than the one the user saw. It stays.
 	ImageChanged FailureKind = "image_changed"
+	// InvalidVolume means that a volume was not named as Docker names one. Nothing ran.
+	InvalidVolume FailureKind = "invalid_volume"
 	// UserRefused means that sudo did not let the logged in user act as the one in Message.
 	UserRefused FailureKind = "user_refused"
 	// InvalidUser means that Message is no name of an account. Nothing ran.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { MeasuredContainer } from '../../composables/docker/measuredContainers'
 import type { ServerPorts } from '../../composables/serverports/useServerPorts'
 import type { Container, ContainerAction, ContainerProgram } from '../../types/docker/docker'
 import ContainerPortNews from '../serverports/ContainerPortNews.vue'
@@ -9,12 +10,18 @@ import ConfirmLine from './ConfirmLine.vue'
 import ContainerDot from './ContainerDot.vue'
 import ContainerFacts from './ContainerFacts.vue'
 import ContainerMenu from './ContainerMenu.vue'
+import ContainerMeters from './ContainerMeters.vue'
 import DockerButton from './DockerButton.vue'
 
-/** One container. `working` is what it is doing because the user asked. `ports` opens its ports. */
+/**
+ * One container. `working` is what it is doing because the user asked, `usage` what it uses now,
+ * and `measuring` tells that this is still to come. `ports` opens its ports.
+ */
 const props = defineProps<{
   container: Container
   working?: ContainerAction
+  usage?: MeasuredContainer
+  measuring?: boolean
   ports?: ServerPorts | null
 }>()
 const emit = defineEmits<{
@@ -42,6 +49,12 @@ const linked = computed(() => {
   const { condition, status, published } = props.container
   const isReady = !props.working && condition === 'running' && !status.endsWith('(Paused)')
   return isReady && published.length ? props.ports : null
+})
+/** One that keeps restarting may never be measured, so it does not wait for it. */
+const hasMeters = computed(() => {
+  const { isUp, condition } = props.container
+  if (props.working || !isUp) return false
+  return !!props.usage || (!!props.measuring && condition === 'running')
 })
 /** Nobody changes a container that is changing already. */
 const buttons = computed(() => {
@@ -118,6 +131,7 @@ function onConfirm(action: ContainerAction): void {
         @remove="asking = 'remove'"
       />
     </div>
+    <ContainerMeters v-if="hasMeters" :usage="usage" />
     <ContainerPortNews v-if="linked" :container="container" :ports="linked" />
     <ConfirmLine
       v-if="asking && !working"
@@ -127,7 +141,12 @@ function onConfirm(action: ContainerAction): void {
       @confirm="onConfirm(asking)"
       @cancel="asking = null"
     />
-    <ContainerFacts v-if="isOpen" :container="container" :state="state" />
+    <ContainerFacts
+      v-if="isOpen"
+      :container="container"
+      :state="state"
+      :usage="hasMeters ? usage : undefined"
+    />
   </div>
 </template>
 

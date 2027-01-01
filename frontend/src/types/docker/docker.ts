@@ -64,11 +64,42 @@ export interface DockerImages {
   size: string
 }
 
+/** What one container uses now. */
+export interface ContainerUsage {
+  id: string
+  /** A share of all the cores of the server, from 0 to 1. */
+  cpu: number
+  /** In bytes. */
+  memory: number
+  /** How much memory it may use, in bytes, and 0 when only the server limits it. */
+  limit: number
+}
+
+/** What the containers of a server share. */
+export interface SharedResources {
+  cores: number
+  /** In bytes. */
+  memory: number
+  /** False on a server that does not count the memory of each container. */
+  countsMemory: boolean
+}
+
+/** What the running containers of a server use now. */
+export interface DockerUsage extends SharedResources {
+  containers: ContainerUsage[]
+}
+
 /** One volume and the names of the containers with it. */
 export interface DockerVolume {
   name: string
   driver: string
   folder: string
+  /** The one of Docker Compose that made it, empty for none. */
+  project: string
+  /** When it was made, as RFC 3339, and empty when Docker did not say. */
+  created: string
+  /** In bytes, and -1 when Docker took too long or cannot tell. */
+  size: number
   usedBy: string[]
 }
 

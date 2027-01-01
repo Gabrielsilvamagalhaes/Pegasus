@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { imageKey, imageTitle } from '../../composables/docker/imageNames'
 import { sizeText } from '../../composables/docker/sizeText'
 import { useDockerRead } from '../../composables/docker/useDockerRead'
-import { useImageRemoval } from '../../composables/docker/useImageRemoval'
+import { useDockerRemoval } from '../../composables/docker/useDockerRemoval'
 import type { DockerService } from '../../services/docker/dockerService'
 import type { DockerImage } from '../../types/docker/docker'
 import DockerFailure from './DockerFailure.vue'
@@ -21,8 +21,9 @@ const {
   failure,
   read,
 } = useDockerRead(() => props.service.images(props.sessionId), [() => props.refreshes])
-const { removing, failed, remove } = useImageRemoval(props.service, {
-  sessionId: () => props.sessionId,
+const { removing, failed, remove } = useDockerRemoval<DockerImage>({
+  keyOf: imageKey,
+  run: (chosen) => props.service.removeImages(props.sessionId, chosen),
   refresh: read,
 })
 const isAsking = ref(false)
@@ -39,7 +40,7 @@ const summary = computed(() => {
   return `${total} ${t('docker.unused', { count: left }, left)}`
 })
 const failedTitle = computed(() => {
-  const [first, ...others] = failed.value?.images ?? []
+  const [first, ...others] = failed.value?.items ?? []
   if (!first || others.length) return t('docker.images.failedSome')
   return t('docker.failed.remove', { name: imageTitle(first) })
 })

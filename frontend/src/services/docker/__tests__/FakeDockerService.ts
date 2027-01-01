@@ -2,10 +2,12 @@ import type {
   Container,
   ContainerAction,
   ContainerProgram,
+  ContainerUsage,
   DockerImages,
   DockerNetwork,
   DockerOverview,
   DockerSwarm,
+  DockerUsage,
   DockerVolume,
   ImageName,
 } from '../../../types/docker/docker'
@@ -31,6 +33,25 @@ export function container(name: string, over: Partial<Container> = {}): Containe
   }
 }
 
+/** A volume that no container has, overridable field by field. */
+export function volume(name: string, over: Partial<DockerVolume> = {}): DockerVolume {
+  return {
+    name,
+    driver: 'local',
+    folder: `/var/lib/docker/volumes/${name}/_data`,
+    project: '',
+    created: '',
+    size: -1,
+    usedBy: [],
+    ...over,
+  }
+}
+
+/** What the container `name` uses, without a limit of its own. */
+export function usageOf(name: string, over: Partial<ContainerUsage> = {}): ContainerUsage {
+  return { id: `id-${name}`, cpu: 0, memory: 0, limit: 0, ...over }
+}
+
 /** An error of the backend, such as "not_running". */
 export function dockerError(kind: string, params: Record<string, string> = {}): Error {
   return new Error(kind, { cause: { code: `docker.${kind}`, detail: kind, params } })
@@ -45,14 +66,19 @@ export const stopped: Partial<Container> = {
 
 /**
  * A Docker engine in memory. Set `error` to make every read reject with it, and
- * `changeError` for the changes. Images whose tag is in `busyTags` are not removed. `hold` keeps a change from settling until its result
- * is called.
+ * `changeError` for the changes. Images whose tag is in `busyTags` and volumes whose name is in
+ * `busyVolumes` are not removed. `hold` keeps a change from settling until its result is called.
  */
 export class FakeDockerService implements DockerService {
   error: Error | null = null
   changeError: Error | null = null
   containers: Container[] = []
   imagesFound: DockerImages = { images: [], size: '' }
+  /** A server with 4 cores and 8 GB, and why it cannot be measured. */
+  usageFound: DockerUsage = { cores: 4, memory: 8 * 1024 ** 3, countsMemory: true, containers: [] }
+  usageError: Error | null = null
+  /** The sessions over which the containers were measured. */
+  readonly measured: TerminalSessionId[] = []
   volumesFound: DockerVolume[] = []
   networksFound: DockerNetwork[] = []
   swarmFound: DockerSwarm = { role: 'none', nodes: [], services: [], managers: [] }
@@ -61,6 +87,9 @@ export class FakeDockerService implements DockerService {
   readonly changes: [ContainerAction, ...string[]][] = []
   /** The images of each removal, as "repository:tag". */
   readonly removals: string[][] = []
+  /** The volumes of each removal. */
+  readonly volumeRemovals: string[][] = []
+  readonly busyVolumes = new Set<string>()
   readonly busyTags = new Set<string>()
   readonly opened: [ContainerProgram, string][] = []
   /** The size of the last program. */
@@ -95,6 +124,12 @@ export class FakeDockerService implements DockerService {
 
   images(id: TerminalSessionId): Promise<DockerImages> {
     return this.answer(id, this.imagesFound)
+  }
+
+  async usage(id: TerminalSessionId): Promise<DockerUsage> {
+    this.measured.push(id)
+    if (this.usageError) throw this.usageError
+    return this.usageFound
   }
 
   volumes(id: TerminalSessionId): Promise<DockerVolume[]> {
@@ -149,6 +184,17 @@ export class FakeDockerService implements DockerService {
     if (images.some(({ tag }) => this.busyTags.has(tag))) {
       throw dockerError('refused', { message: 'conflict: a container is using it' })
     }
+  }
+
+  async removeVolumes(_: TerminalSessionId, names: readonly string[]): Promise<void> {
+    this.volumeRemovals.push([...names])
+    await this.held
+    if (this.changeError) throw this.changeError
+    const isBusy = (name: string) => this.busyVolumes.has(name)
+    this.volumesFound = this.volumesFound.filter(
+      ({ name }) => isBusy(name) || !names.includes(name),
+    )
+    if (names.some(isBusy)) throw dockerError('refused', { message: 'volume is in use - [8928]' })
   }
 
   async open(

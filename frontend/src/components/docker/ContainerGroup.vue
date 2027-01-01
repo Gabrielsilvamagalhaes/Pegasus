@@ -7,8 +7,8 @@ import WindowIcon from '../icons/WindowIcon.vue'
 import ConfirmLine from './ConfirmLine.vue'
 import DockerButton from './DockerButton.vue'
 
-/** The containers of one project, which start and stop together. */
-const props = defineProps<{ group: ContainerGroup; open: boolean }>()
+/** The containers of one project, which start and stop together, and what they use in one line. */
+const props = defineProps<{ group: ContainerGroup; open: boolean; usage?: string }>()
 const emit = defineEmits<{ toggle: []; change: [ContainerAction, readonly Container[]] }>()
 defineSlots<{ default(): unknown }>()
 
@@ -42,6 +42,7 @@ function onStopConfirm(): void {
             <strong>{{ name }}</strong>
             <small>{{ t('docker.containers.running', counts) }}</small>
           </span>
+          <span v-if="usage && group.project" class="usage">{{ usage }}</span>
           <span v-if="group.folder" class="folder">{{ group.folder }}</span>
         </span>
       </button>
@@ -116,6 +117,7 @@ function onStopConfirm(): void {
 }
 
 strong,
+.usage,
 .folder {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -126,6 +128,12 @@ small {
   flex: none;
   color: var(--text-muted);
   font-size: 12px;
+}
+
+.usage {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .folder {

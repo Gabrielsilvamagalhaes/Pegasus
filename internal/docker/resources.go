@@ -74,40 +74,6 @@ func sizeOfImages(usage answer) string {
 	return ""
 }
 
-// Volume is one volume of the server.
-//
-//	show(volume.Name, volume.Folder, volume.UsedBy)
-type Volume struct {
-	Name   string `json:"name"`
-	Driver string `json:"driver"`
-	// Folder is where it is on the server.
-	Folder string `json:"folder"`
-	// UsedBy has the names of the containers with it, stopped ones included.
-	UsedBy []string `json:"usedBy"`
-}
-
-// ReadVolumes reads the volumes and the containers that have them.
-//
-//	volumes, err := docker.ReadVolumes(ctx, tunnel)
-func ReadVolumes(ctx context.Context, server Server) ([]Volume, error) {
-	list := "docker volume ls --format " + rowFormat(".Name", ".Driver", ".Mountpoint")
-	rows, containers, err := readWithContainers(ctx, server, list, 3)
-	if err != nil {
-		return nil, err
-	}
-	volumes := make([]Volume, 0, len(rows))
-	for _, row := range rows {
-		volume := Volume{Name: row[0], Driver: row[1], Folder: row[2], UsedBy: []string{}}
-		for _, container := range containers {
-			if slices.Contains(container.Volumes, volume.Name) {
-				volume.UsedBy = append(volume.UsedBy, container.Name)
-			}
-		}
-		volumes = append(volumes, volume)
-	}
-	return volumes, nil
-}
-
 // Network is one network of the server.
 //
 //	show(network.Name, network.Subnets, network.UsedBy)
