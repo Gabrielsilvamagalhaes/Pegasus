@@ -87,6 +87,11 @@ func TestMarksTellHowEveryLineEnds(t *testing.T) {
 		marks := desk.marksAfter(t, func() {
 			desk.press(t, "sleep 60\r")
 			desk.marksUpTo(t, session.MarkLineStarted, 0)
+			// The mark comes before the program, and a Ctrl+C between the two stops nothing.
+			check(t, WaitFor(t.Context(), "sleep to run", func(ctx context.Context) error {
+				_, err := docker(ctx, "exec", server.container, "pgrep", "--exact", "--euid", user, "sleep")
+				return err
+			}))
 			desk.press(t, "\x03")
 		})
 		desk.expectMarks(t, "Ctrl+C at a command", marks, "line_started 0 ", "prompt 130 /tmp")

@@ -250,7 +250,9 @@ func contextDigest(t testing.TB) string {
 
 func (s *Server) run(ctx context.Context, t testing.TB, image string) {
 	t.Helper()
-	container, err := docker(ctx, "run", "--detach", "--rm", "--init", "--label", imageName,
+	// A fixed name without "pegasus", which tests look for on the screen. The default is the random ID of the
+	// container: the prompt shows it, and one that ends in "cd" reads like the command "cd: ".
+	container, err := docker(ctx, "run", "--detach", "--rm", "--init", "--label", imageName, "--hostname", "box-of-tests",
 		"--publish", "127.0.0.1::22", "--env", "AUTHORIZED_KEY="+s.ClientKey.AuthorizedKey,
 		"--env", fmt.Sprintf("LIFETIME_SECONDS=%.0f", containerLifetime.Seconds()), image)
 	check(t, err)
