@@ -38,6 +38,16 @@ test('a tab is open to the agent until the user keeps it to themself', async () 
   expect(noteOver(mounted)).toBe('')
 })
 
+test('says so over a terminal beside the one in front, which nobody went to yet', async () => {
+  const sharing = new FakeShareService({ other: 'private' })
+  const { wrapper, tabs, mine } = await mountSharing({ sharing })
+  const other = tabs.tabs[0]?.tabId ?? ''
+  expect(wrapper.get(`[data-panel=${other}]`).text()).not.toContain('Only you use this tab.')
+  tabs.splits = [{ way: 'row', share: 0.5, first: other, second: mine }]
+  await flushPromises()
+  expect(wrapper.get(`[data-panel=${other}]`).text()).toContain('Only you use this tab.')
+})
+
 test('the agent that works in the tab leaves with the switch', async () => {
   const takeover = new FakeTakeoverService([userControl({ sessionId: 'mine' })])
   const mounted = await mountSharing({ takeover })

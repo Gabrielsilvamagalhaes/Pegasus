@@ -3,6 +3,7 @@ import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ShareService } from '../../services/share/shareService'
 import { useHostStore } from '../../stores/hosts/useHostStore'
 import { useTabAccessStore } from '../../stores/share/useTabAccessStore'
+import { useSplitStore } from '../../stores/tabs/useSplitStore'
 import { useTabStore } from '../../stores/tabs/useTabStore'
 import type { TabAccess } from '../../types/share/share'
 import type { SessionTab } from '../../types/tabs/tab'
@@ -33,14 +34,24 @@ async function readAccess(service: ShareService, tab: SessionTab): Promise<void>
 export function useTabAccess(service: ShareService, tab: () => SessionTab): TabAccessChoice {
   const store = useTabAccessStore()
   const tabs = useTabStore()
+  const split = useSplitStore()
   const hosts = useHostStore()
+  // Also beside the one in front: the note over a private tab shows there too.
+  const isVisible = computed(() => split.isVisible(tab().tabId))
   const failure = shallowRef<CallFailure | null>(null)
   const isUsers = computed(() => tab().opener === 'user' && !tab().endReason)
   watch(
-    () => [tab().sessionId, isUsers.value, tabs.activeTabId, hosts.hosts, hosts.editing],
+    () => [
+      tab().sessionId,
+      isUsers.value,
+      isVisible.value,
+      tabs.activeTabId,
+      hosts.hosts,
+      hosts.editing,
+    ],
     () => {
       failure.value = null
-      if (isUsers.value && tabs.activeTabId === tab().tabId) void readAccess(service, tab())
+      if (isUsers.value && isVisible.value) void readAccess(service, tab())
     },
     { immediate: true },
   )
