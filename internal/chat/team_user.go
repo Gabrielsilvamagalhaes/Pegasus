@@ -32,9 +32,21 @@ func (t *Team) Send(ctx context.Context, message Message) error {
 	t.mu.Lock()
 	s := t.front
 	s.isStopped, t.isHalted = false, false
+	s.sending++
 	t.mu.Unlock()
+	defer t.noteSent(s)
 	t.GoOn()
 	return s.chats.Send(ctx, message)
+}
+
+// noteSent lets letters reach the agent again. Without the wait, those that were held
+// while it was stopped or paused could begin a turn first, and the message of the user
+// was refused with ErrAnswering (seen in the CI of PR 122).
+func (t *Team) noteSent(s *seat) {
+	t.mu.Lock()
+	s.sending--
+	t.mu.Unlock()
+	t.wake()
 }
 
 // GoOn lets agents that sent each other MaxUnattendedMessages send as many again.
