@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { ServerPorts } from '../../composables/serverports/useServerPorts'
 import type { Container, ContainerAction, ContainerProgram } from '../../types/docker/docker'
+import ContainerPortNews from '../serverports/ContainerPortNews.vue'
+import ContainerPorts from '../serverports/ContainerPorts.vue'
 import ConfirmLine from './ConfirmLine.vue'
 import ContainerDot from './ContainerDot.vue'
 import ContainerFacts from './ContainerFacts.vue'
 import ContainerMenu from './ContainerMenu.vue'
 import DockerButton from './DockerButton.vue'
 
-/** One container. `working` is what it is doing because the user asked. */
-const props = defineProps<{ container: Container; working?: ContainerAction }>()
+/** One container. `working` is what it is doing because the user asked. `ports` opens its ports. */
+const props = defineProps<{
+  container: Container
+  working?: ContainerAction
+  ports?: ServerPorts | null
+}>()
 const emit = defineEmits<{
   change: [action: ContainerAction]
   open: [program: ContainerProgram]
@@ -30,6 +37,12 @@ const line = computed(() => {
   if (props.working || condition !== 'running' || status.endsWith('(Paused)')) return state.value
   return ports.join(', ') || t('docker.containers.noPorts')
 })
+/** The ones of a container that does something else lead nowhere. */
+const linked = computed(() => {
+  const { condition, status, published } = props.container
+  const isReady = !props.working && condition === 'running' && !status.endsWith('(Paused)')
+  return isReady && published.length ? props.ports : null
+})
 /** Nobody changes a container that is changing already. */
 const buttons = computed(() => {
   if (props.working) return 'none'
@@ -46,19 +59,22 @@ function onConfirm(action: ContainerAction): void {
 <template>
   <div class="row" :data-container="name">
     <div class="head">
-      <button
-        type="button"
-        class="quiet about"
-        name="container-details"
-        :aria-expanded="isOpen"
-        @click="isOpen = !isOpen"
-      >
-        <ContainerDot :condition="container.condition" :working="!!working" />
-        <span class="words">
-          <strong>{{ name }}</strong>
-          <span class="line">{{ line }}</span>
-        </span>
-      </button>
+      <div class="main" :class="{ linked }">
+        <button
+          type="button"
+          class="quiet about"
+          name="container-details"
+          :aria-expanded="isOpen"
+          @click="isOpen = !isOpen"
+        >
+          <ContainerDot :condition="container.condition" :working="!!working" />
+          <span class="words">
+            <strong>{{ name }}</strong>
+            <span v-if="!linked" class="line">{{ line }}</span>
+          </span>
+        </button>
+        <ContainerPorts v-if="linked" :container="container" :ports="linked" />
+      </div>
       <DockerButton
         v-if="buttons === 'up'"
         name="open-shell"
@@ -102,6 +118,7 @@ function onConfirm(action: ContainerAction): void {
         @remove="asking = 'remove'"
       />
     </div>
+    <ContainerPortNews v-if="linked" :container="container" :ports="linked" />
     <ConfirmLine
       v-if="asking && !working"
       :question="t(`docker.container.ask.${asking}`, { name })"

@@ -93,6 +93,8 @@ const endedText = computed(() => {
 <style scoped>
 .bar {
   container: session-bar / inline-size;
+  /* The list of ports stands on it. */
+  position: relative;
   display: flex;
   flex: none;
   gap: 4px 6px;

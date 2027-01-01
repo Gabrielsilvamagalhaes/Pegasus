@@ -22,6 +22,8 @@ import {
 import { folderCopyServiceKey } from '../../../services/foldercopy/folderCopyService'
 import { FakeReconnectService } from '../../../services/reconnect/__tests__/FakeReconnectService'
 import { reconnectServiceKey } from '../../../services/reconnect/reconnectService'
+import { FakeServerPortsService } from '../../../services/serverports/__tests__/FakeServerPortsService'
+import { serverPortsServiceKey } from '../../../services/serverports/serverPortsService'
 import { FakeShareService } from '../../../services/share/__tests__/FakeShareService'
 import { shareServiceKey } from '../../../services/share/shareService'
 import { FakeSudoService } from '../../../services/sudo/__tests__/FakeSudoService'
@@ -58,6 +60,7 @@ export function tabExtensionFakes(): Record<symbol, object> {
       folderCopy({ sessionId: 'agent-a-null' }),
     ]),
     [reconnectServiceKey as symbol]: new FakeReconnectService(),
+    [serverPortsServiceKey as symbol]: new FakeServerPortsService(),
     [shareServiceKey as symbol]: new FakeShareService(),
     [sudoServiceKey as symbol]: new FakeSudoService([
       { sessionId: 'agent-a-null', state: 'missing' },

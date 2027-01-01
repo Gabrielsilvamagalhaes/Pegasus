@@ -39,6 +39,8 @@ As an SSH client:
   stored key changes. A key that you already confirmed with `ssh`, in `~/.ssh/known_hosts`, is trusted
   without a question, and a server that presents another key than that file has is blocked.
 - Forwards local ports, on `127.0.0.1`, while a session to the host is connected.
+- Opens a service of a server in your browser with one click, from a container or from the list of
+  ports under the terminal.
 - Shows the files of the server in the sidebar and opens text files of up to 2 MB in an editor over the
   terminal. A right-click on a folder creates files and folders in it. It works over the session you
   have, with the permissions of your login and without `sudo`.

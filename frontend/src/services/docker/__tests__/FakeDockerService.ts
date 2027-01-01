@@ -22,6 +22,7 @@ export function container(name: string, over: Partial<Container> = {}): Containe
     isUp: true,
     status: 'Up 6 days',
     ports: [],
+    published: [],
     networks: ['bridge'],
     volumes: [],
     project: '',

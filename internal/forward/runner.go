@@ -75,6 +75,18 @@ func NewRunner(network Network, sessions Sessions, notify func(Status)) *Runner 
 //
 //	err := runner.Start(ctx, saved)
 func (r *Runner) Start(ctx context.Context, saved Forward) error {
+	return r.start(ctx, saved, func() (Tunnel, error) { return r.sessions.TunnelTo(saved.HostID) })
+}
+
+// StartThrough is Start through a tunnel of the caller, whatever host the forward is of. A
+// Runner that only gets forwards this way needs no Sessions.
+//
+//	err := runner.StartThrough(ctx, opened, tunnel)
+func (r *Runner) StartThrough(ctx context.Context, opened Forward, tunnel Tunnel) error {
+	return r.start(ctx, opened, func() (Tunnel, error) { return tunnel, nil })
+}
+
+func (r *Runner) start(ctx context.Context, saved Forward, find func() (Tunnel, error)) error {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
 	if r.closed {
@@ -83,7 +95,7 @@ func (r *Runner) Start(ctx context.Context, saved Forward) error {
 	if r.listening(saved.ID) {
 		return nil
 	}
-	started, failure := r.listen(ctx, saved)
+	started, failure := r.listen(ctx, saved, find)
 	if failure != nil {
 		r.publish(statusOf(saved, StateFailed, failure))
 		return failure
@@ -110,8 +122,8 @@ func (r *Runner) listening(id ID) bool {
 	return false
 }
 
-func (r *Runner) listen(ctx context.Context, saved Forward) (*activeForward, *Failure) {
-	tunnel, err := r.sessions.TunnelTo(saved.HostID)
+func (r *Runner) listen(ctx context.Context, saved Forward, find func() (Tunnel, error)) (*activeForward, *Failure) {
+	tunnel, err := find()
 	if err != nil {
 		return nil, &Failure{code: "forward.no_session", cause: fmt.Errorf("%w: %w", ErrNoSession, err)}
 	}

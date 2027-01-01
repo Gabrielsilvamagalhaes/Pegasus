@@ -9,14 +9,25 @@
   padding: 0 6px 0 4px;
 }
 
-.about {
+.main {
+  display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.about {
   gap: 10px;
   justify-content: start;
   min-width: 0;
   padding: 6px;
   font-weight: 400;
   text-align: left;
+}
+
+.linked .about {
+  min-height: 28px;
+  padding-bottom: 1px;
 }
 
 .words {

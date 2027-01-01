@@ -191,3 +191,15 @@ func TestAnUnreachableServiceShowsWhileTheForwardStaysActive(t *testing.T) {
 		t.Errorf("target = %q, want db:5432", got)
 	}
 }
+
+func TestStartThroughNeedsNoSessions(t *testing.T) {
+	heard, one, tunnel := &recorder{}, saved(t), forwardtest.NewFakeTunnel()
+	runner := forward.NewRunner(&net.ListenConfig{}, nil, heard.notify)
+	t.Cleanup(runner.Close)
+	if err := runner.StartThrough(t.Context(), one, tunnel); err != nil {
+		t.Fatalf("StartThrough() error = %v", err)
+	}
+	echo(t, one.LocalPort)
+	tunnel.End()
+	heard.await(t, forward.StateStopped, "")
+}
