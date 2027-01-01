@@ -39,10 +39,11 @@ const memory = computed(() => {
 </template>
 
 <style scoped>
+/* One under the other in a narrow panel, where "1.5 GB of 2.0 GB" would be cut off. */
 .meters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(154px, 100%), 1fr));
+  gap: 6px 16px;
   padding: 0 12px 11px 29px;
 }
 </style>
