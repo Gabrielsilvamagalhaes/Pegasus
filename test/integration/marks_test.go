@@ -96,6 +96,8 @@ func TestMarksTellHowEveryLineEnds(t *testing.T) {
 		})
 		desk.expectMarks(t, "Ctrl+C at a command", marks, "line_started 0 ", "prompt 130 /tmp")
 		for _, keys := range []string{"\r", "\x03", "half a line\x03"} {
+			// The mark comes before the shell reads, and a Ctrl+C in between shows no new prompt.
+			desk.awaitLineEditor(t)
 			if marks := desk.marksAfter(t, func() { desk.press(t, keys) }); len(marks) != 1 {
 				t.Errorf("marks of %q = %+v, want the prompt alone", keys, marks)
 			}
