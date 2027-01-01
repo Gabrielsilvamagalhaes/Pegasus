@@ -148,6 +148,8 @@ type Summary struct {
 	Title string `json:"title"`
 	// UpdatedAt is when the user last wrote in it, in milliseconds since 1970.
 	UpdatedAt int64 `json:"updatedAt"`
+	// Agents is how many come back with it when the user has several, itself among them.
+	Agents int `json:"agents"`
 }
 
 // ContextUse is how much of what the agent can keep in mind a chat takes, in tokens.

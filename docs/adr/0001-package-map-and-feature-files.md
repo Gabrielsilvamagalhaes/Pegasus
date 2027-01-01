@@ -1050,6 +1050,13 @@ the process hears nothing of others: it gets neither the prompt nor the two tool
 - Only the user closes agents. `Team.closed` keeps the chat, number and engine of each until the number is
   given away, which happens last. A message to such an agent is refused, the chat says "Not delivered", and
   `ReopenAgent` brings it back.
+- Chats that worked together come back together from Earlier chats. `Repository.Link` notes a pair once one
+  read a letter of the other, in `chat_team_members`. A chat can be in several teams, as the user can begin a
+  new chat with one agent and leave the others, and comes back with its last one. Migration 0140 found the
+  teams of earlier chats by letters with the same text in two chats, so some can be incomplete.
+- `Team.Open` swaps the open agents for those of the chat, or only adds who is missing when one of them is
+  open. It fails with `ErrAgentsWorking` when that ends work, and `OpenInstead` is what the user confirms.
+  Nothing starts until they write, and who came back has no tab until they choose one.
 - A message begins a turn of an agent that is free, and otherwise
   waits for the end of its turn. What an agent says last in a turn goes by itself to the one that asked.
 - A message comes as JSON in a block that says it is not of the user. It approves nothing: the policy of

@@ -204,6 +204,7 @@
     "one_agent": "Turn on several agents in Settings, under Agents, to open another one.",
     "too_many_agents": "There is no room for another agent. Close one first.",
     "unknown_agent": "This agent is no longer open.",
+    "agents_working": "An agent still works. Stop it first, or open the chat and let it end.",
     "last_agent": "The last agent stays open.",
     "unknown_chat": "This chat no longer exists.",
     "not_started": "Claude Code could not be started: {detail}",

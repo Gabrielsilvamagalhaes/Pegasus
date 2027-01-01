@@ -182,6 +182,22 @@ func (t *talk) drop(gone *waitingMessage) bool {
 	return len(t.waiting) < before
 }
 
+// letGoOfUnread returns what the chat still has for the user, who finds it in another one
+// then. Its process has ended.
+func (c *Conversations) letGoOfUnread() []*waitingMessage {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	unread := c.open.waiting
+	c.open.waiting = nil
+	return unread
+}
+
+func (c *Conversations) hold(unread []*waitingMessage) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.open.waiting = append(c.open.waiting, unread...)
+}
+
 // inQueue has the messages that Claude Code still has to read.
 func (t *talk) inQueue() []*waitingMessage {
 	return slices.DeleteFunc(slices.Clone(t.waiting), func(w *waitingMessage) bool { return w.shown.IsReturned })

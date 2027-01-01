@@ -29,6 +29,7 @@ const (
 	codeChatOneAgent       ErrorCode = "chat.one_agent"
 	codeChatTooManyAgents  ErrorCode = "chat.too_many_agents"
 	codeChatUnknownAgent   ErrorCode = "chat.unknown_agent"
+	codeChatAgentsWorking  ErrorCode = "chat.agents_working"
 	codeChatLastAgent      ErrorCode = "chat.last_agent"
 	codeChatModels         ErrorCode = "chat.models_unread"
 	codeChatEngine         ErrorCode = "chat.invalid_engine"
@@ -234,11 +235,23 @@ func (c *ChatService) EarlierChats(ctx context.Context) ([]chat.Summary, error) 
 	return earlier, nil
 }
 
-// OpenEarlierChat goes on with an earlier chat.
+// OpenEarlierChat goes on with an earlier chat and the agents that worked beside it. It
+// fails with "chat.agents_working" when one of the agents of now would be ended in its
+// work.
 //
 //	snapshot, err := service.OpenEarlierChat(ctx, earlier[0].ID)
 func (c *ChatService) OpenEarlierChat(ctx context.Context, id chat.ID) (chat.Snapshot, error) {
-	snapshot, err := c.chats.Open(ctx, id)
+	return codeOpenedChat(c.chats.Open(ctx, id))
+}
+
+// OpenEarlierChatInstead is OpenEarlierChat once the user agreed to end that work.
+//
+//	snapshot, err := service.OpenEarlierChatInstead(ctx, earlier[0].ID)
+func (c *ChatService) OpenEarlierChatInstead(ctx context.Context, id chat.ID) (chat.Snapshot, error) {
+	return codeOpenedChat(c.chats.OpenInstead(ctx, id))
+}
+
+func codeOpenedChat(snapshot chat.Snapshot, err error) (chat.Snapshot, error) {
 	if err != nil {
 		return chat.Snapshot{}, codeError(err, chatFailureCode)
 	}
@@ -280,6 +293,7 @@ var chatCodes = []struct {
 	{chat.ErrOneAgentOnly, codeChatOneAgent},
 	{chat.ErrTooManyAgents, codeChatTooManyAgents},
 	{chat.ErrUnknownAgent, codeChatUnknownAgent},
+	{chat.ErrAgentsWorking, codeChatAgentsWorking},
 	{chat.ErrLastAgent, codeChatLastAgent},
 	{chat.ErrInvalidEngine, codeChatEngine},
 	{chat.ErrSkillsUnread, codeChatSkillsUnread},

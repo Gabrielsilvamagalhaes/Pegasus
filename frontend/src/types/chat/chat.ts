@@ -135,6 +135,8 @@ export interface ChatSummary {
   title: string
   /** When the user last wrote in it, in milliseconds since 1970. */
   updatedAt: number
+  /** How many agents come back with it, itself among them. */
+  agents: number
 }
 
 /** What the user sends, and what answers it. `hostId` is empty when no tab is chosen. */

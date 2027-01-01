@@ -102,6 +102,8 @@ type Team struct {
 	canOpen bool
 	// closed has what the user closed, by its number, until another agent gets that.
 	closed map[AgentNumber]closedSeat
+	// cameBack has who came back beside the last chat the user opened, until they write.
+	cameBack []AgentNumber
 	// unattended counts the messages between agents since the user last wrote.
 	unattended int
 	// isPaused is set when they reached MaxUnattendedMessages.
@@ -316,6 +318,9 @@ type Status struct {
 	Max     int         `json:"max"`
 	// Agents are in the order of their numbers.
 	Agents []Agent `json:"agents"`
+	// CameBack are the agents that came back with the chat the user opened last. It is
+	// empty once the user wrote.
+	CameBack []AgentNumber `json:"cameBack"`
 	// Closed are the agents that ReopenAgent can bring back.
 	Closed []AgentNumber `json:"closed"`
 }
@@ -329,6 +334,7 @@ func (t *Team) Status() Status {
 	status := Status{
 		IsSeveral: t.isSeveral, IsPaused: t.isPaused, CanOpen: t.canOpen, Front: t.front.number,
 		Max: MaxAgents, Agents: []Agent{}, Closed: numbersIn(t.closed),
+		CameBack: append([]AgentNumber{}, t.cameBack...),
 	}
 	for _, s := range t.seats {
 		status.IsResting = status.IsResting || s.isResting

@@ -31,6 +31,7 @@ class FakeChatAgentsBindings implements ChatAgentsBindings {
     max: 4,
     agents: null,
     closed: null,
+    cameBack: null,
   }
   ChatAgents = async () => this.sent
   LetChatAgentsGoOn = async () => void this.asked.push('goOn')
@@ -60,7 +61,7 @@ function serviceOver(bindings: ChatAgentsBindings) {
 test('reads the lists Go leaves out and a state it does not know', async () => {
   const bindings = new FakeChatAgentsBindings()
   const { service } = serviceOver(bindings)
-  expect(await service.status()).toMatchObject({ agents: [], closed: [] })
+  expect(await service.status()).toMatchObject({ agents: [], closed: [], cameBack: [] })
   const kept = { number: 1, title: '', openedBy: 0, ownEngine: null }
   bindings.sent.agents = [{ ...kept, state: 'new', waitsFor: null, sessions: null }]
   expect((await service.status()).agents).toEqual([

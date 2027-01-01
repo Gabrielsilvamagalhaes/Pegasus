@@ -47,6 +47,8 @@ export interface ChatAgentsStatus {
   /** How many there can be. */
   max: number
   agents: readonly ChatAgent[]
+  /** The ones that came back with the chat the user opened last, until they write. */
+  cameBack: readonly ChatAgentNumber[]
   /** The ones the user closed and can bring back. */
   closed: readonly ChatAgentNumber[]
 }

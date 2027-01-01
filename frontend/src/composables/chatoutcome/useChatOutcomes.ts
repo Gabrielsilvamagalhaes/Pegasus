@@ -62,7 +62,10 @@ export function useChatOutcomes({ outcomes, chat, agents }: ChatOutcomeServices)
     },
   )
   watch(status, (now) => {
-    if (now) store.keepOnly(now.agents.map(({ number }) => number))
+    if (!now) return
+    // One that came back with an earlier chat took the number of another agent.
+    const stayed = now.agents.filter(({ number }) => !now.cameBack.includes(number))
+    store.keepOnly(stayed.map(({ number }) => number))
   })
   return { show }
 }

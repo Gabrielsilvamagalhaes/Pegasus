@@ -148,14 +148,24 @@ func (r *Reopening) keep(ctx context.Context, agents []SavedAgent) error {
 	if err := r.write(ctx, upsertOpenAgents, string(encoded)); err != nil {
 		return fmt.Errorf("save the open agents: %w", err)
 	}
+	return r.keepEngines(ctx, agents)
+}
+
+// keepEngines has the agents come back with an earlier chat as they answer now.
+func (r *Reopening) keepEngines(ctx context.Context, agents []SavedAgent) error {
+	for _, each := range agents {
+		if err := r.write(ctx, updateMemberEngine, each.HasOwnEngine, each.Engine.Model, each.Engine.Effort, each.ChatID); err != nil {
+			return fmt.Errorf("save the engine of agent %d: %w", each.Number, err)
+		}
+	}
 	return nil
 }
 
-func (r *Reopening) write(ctx context.Context, statement string, value any) error {
+func (r *Reopening) write(ctx context.Context, statement string, values ...any) error {
 	handle, err := r.database.Handle(ctx)
 	if err != nil {
 		return err
 	}
-	_, err = handle.ExecContext(ctx, statement, value)
+	_, err = handle.ExecContext(ctx, statement, values...)
 	return err
 }

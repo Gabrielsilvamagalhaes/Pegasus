@@ -41,6 +41,8 @@ export interface ChatService {
   /** The latest first. */
   earlier(): Promise<ChatSummary[]>
   open(id: ChatId): Promise<ChatSnapshot>
+  /** Opens it also when that ends the work of an agent, for which `open` fails. */
+  openInstead(id: ChatId): Promise<ChatSnapshot>
   /** Deletes a chat for good and returns the open one. */
   remove(id: ChatId): Promise<ChatSnapshot>
 }

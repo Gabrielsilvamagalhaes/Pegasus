@@ -29,6 +29,9 @@ type Store interface {
 	List(ctx context.Context) ([]Summary, error)
 	Load(ctx context.Context, id ID) (Summary, []Item, error)
 	Delete(ctx context.Context, id ID) error
+	// Link and TeamOf keep which chats worked together.
+	Link(ctx context.Context, from, to SavedAgent) error
+	TeamOf(ctx context.Context, id ID) ([]SavedAgent, error)
 }
 
 // saveLimit bounds one write to the store, which holds up what the agent says next.

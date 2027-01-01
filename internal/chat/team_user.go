@@ -31,7 +31,7 @@ func (t *Team) Send(ctx context.Context, message Message) error {
 	t.choose(message.Engine)
 	t.mu.Lock()
 	s := t.front
-	s.isStopped, t.isHalted = false, false
+	s.isStopped, t.isHalted, t.cameBack = false, false, nil
 	s.sending++
 	t.mu.Unlock()
 	defer t.noteSent(s)
@@ -138,28 +138,6 @@ func (t *Team) New() Snapshot {
 	return t.showing(s, s.leaving(t, func() Snapshot { return s.chats.New() }))
 }
 
-// Open goes on with an earlier chat. One that another agent has open brings that agent
-// to the front: two processes must not go on with the same chat.
-//
-//	snapshot, err := team.Open(ctx, earlier[0].ID)
-func (t *Team) Open(ctx context.Context, id ID) (Snapshot, error) {
-	t.serial.Lock()
-	defer t.serial.Unlock()
-	if holder := t.holderOf(id); holder != nil {
-		return t.bringToFront(holder), nil
-	}
-	s := t.inFront()
-	var err error
-	snapshot := s.leaving(t, func() (opened Snapshot) {
-		if opened, err = s.chats.Open(ctx, id); err != nil {
-			return s.chats.Current()
-		}
-		return opened
-	})
-	t.showing(s, snapshot)
-	return snapshot, err
-}
-
 // Delete forgets a chat, also one that an agent has open, and returns the one in front.
 //
 //	snapshot, err := team.Delete(ctx, id)
@@ -206,7 +184,8 @@ func (s *seat) leaving(t *Team, replace func() Snapshot) Snapshot {
 // showing notes a chat that no change told of.
 func (t *Team) showing(s *seat, snapshot Snapshot) Snapshot {
 	t.mu.Lock()
-	s.shown, s.isStopped, s.isResting, s.asked = snapshot, false, false, request{}
+	s.shown, s.isStopped, s.isResting = snapshot, false, false
+	s.asked, t.cameBack = request{}, nil
 	s.shown.Items = nil
 	t.mu.Unlock()
 	t.noteAgents()

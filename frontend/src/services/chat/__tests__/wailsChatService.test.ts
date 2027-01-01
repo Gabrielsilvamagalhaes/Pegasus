@@ -67,6 +67,9 @@ class FakeChatBindings implements ChatBindings {
   async OpenEarlierChat(id: string) {
     return { ...sentChat, id }
   }
+  async OpenEarlierChatInstead(id: string) {
+    return { ...sentChat, id }
+  }
 
   async DeleteChat(id: string) {
     this.calls.push(`delete ${id}`)

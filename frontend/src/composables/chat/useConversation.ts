@@ -20,7 +20,15 @@ export interface Conversation {
   sendNow(id: ChatWaitingId): Promise<void>
   stop(): Promise<void>
   startNew(): Promise<void>
+  /**
+   * Goes on with an earlier chat. It fails with `chat.agents_working` when that would end
+   * the work of an agent.
+   */
   open(id: ChatId): Promise<boolean>
+  /** Opens it and ends that work. */
+  openInstead(id: ChatId): Promise<boolean>
+  /** Takes back a failure that is shown in another way. */
+  forgetFailure(): void
   /** Says whether the chat is deleted. */
   remove(id: ChatId): Promise<boolean>
   /**
@@ -128,6 +136,10 @@ export function useConversation(service: ChatService): Conversation {
     stop: async () => void (await attempt(() => service.stop())),
     startNew: async () => void (await exclusively(async () => visit(await service.startNew()))),
     open: (id) => exclusively(async () => visit(await service.open(id))),
+    openInstead: (id) => exclusively(async () => visit(await service.openInstead(id))),
+    forgetFailure: () => {
+      failure.value = null
+    },
     remove: (id) => exclusively(async () => visit(await service.remove(id))),
     goTo,
   }

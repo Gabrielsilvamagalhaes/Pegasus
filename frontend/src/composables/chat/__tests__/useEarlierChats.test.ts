@@ -5,7 +5,7 @@ import { useEarlierChats } from '../useEarlierChats'
 
 it('reads the earlier chats and drops a deleted one', async () => {
   const service = new FakeChatService()
-  service.summaries = ['a', 'b'].map((id) => ({ id, title: id, updatedAt: 1 }))
+  service.summaries = ['a', 'b'].map((id) => ({ id, title: id, updatedAt: 1, agents: 1 }))
   const { chats, drop } = useEarlierChats(service)
   expect(chats.value).toBeNull()
   await flushPromises()

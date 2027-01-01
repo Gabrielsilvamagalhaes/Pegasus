@@ -1,4 +1,4 @@
-import { type ComputedRef, type Ref, ref, shallowRef } from 'vue'
+import { type ComputedRef, computed, type Ref, ref, shallowRef } from 'vue'
 import type { ApprovalService } from '../../services/approval/approvalService'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
 import type { ChatAgentsService } from '../../services/chatagents/chatAgentsService'
@@ -23,6 +23,8 @@ export interface AgentTeamActions {
   goOnFailure: Readonly<Ref<CallFailure | null>>
   /** The agent the user is asked about before it is closed, or null. */
   closing: Readonly<Ref<AgentView | null>>
+  /** The agents that would lose what they do now. */
+  working: ComputedRef<readonly ChatAgentNumber[]>
   open(): Promise<void>
   /** Brings back an agent the user closed. */
   reopen(number: ChatAgentNumber): Promise<void>
@@ -80,6 +82,11 @@ export function useAgentTeam(
     resting: useRestingAgents(status),
     goOnFailure,
     closing,
+    working: computed(() =>
+      (team.value?.views ?? [])
+        .filter(({ state }) => busyStates.includes(state))
+        .map(({ number }) => number),
+    ),
     open: () => once(async (agents) => void (await conversation.goTo(() => agents.open()))),
     reopen: (number) =>
       once(async (agents) => void (await conversation.goTo(() => agents.reopen(number)))),
