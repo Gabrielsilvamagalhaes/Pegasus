@@ -226,6 +226,11 @@ func buildImage(ctx context.Context, t testing.TB) string {
 	ctx, cancel := context.WithTimeout(ctx, buildLimit)
 	defer cancel()
 	tag := imageName + ":" + contextDigest(t)
+	// Every build asks Docker Hub for the base image, even when nothing changed, and
+	// one answer of 502 among the builds of all tests is enough to fail a run.
+	if _, err := docker(ctx, "image", "inspect", "--format", "{{.Id}}", tag); err == nil {
+		return tag
+	}
 	_, err := docker(ctx, "build", "--quiet", "--tag", tag,
 		"--build-arg", "TEST_PASSWORD="+string(TestPassword), buildContext)
 	check(t, err)
