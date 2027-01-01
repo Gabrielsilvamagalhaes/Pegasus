@@ -1065,6 +1065,20 @@ What is left: the terminals agents opened, requests that waited for an approval,
 sent do not come back.
 Two agents that open a session on the same host at once: the second is refused and has to try again.
 
+### When an agent finishes
+
+The user can close the chat or look elsewhere while an agent works, and hears of the end.
+
+- `chat.Team.OnOutcome` tells when what the user asked is done, with what the agent asked others for it:
+  not at the end of a turn that waits for another agent, nor for work that only another agent asked for.
+  An answer that ended early and the pause after 20 messages are told too. What the user stopped is not.
+- `app.ChatOutcomeService` passes it on from a goroutine of its own. While the window has the focus, or
+  when the user turned the notifications off, the window tells. Otherwise the desktop does, with the name
+  of the host and nothing of the chat, and a click on that notification (`DesktopNotifier.NotifyOpening`)
+  raises the window with the chat of that agent.
+- `useChatOutcomeStore` keeps what nobody looked at, which marks the "Panels" menu and the list of
+  agents. An open chat with that agent in front counts as seen. The toast is for a closed chat alone.
+
 ### Dictation
 
 The user can speak to the agent of the chat instead of typing (issue #92). Nothing they say leaves the

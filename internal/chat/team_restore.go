@@ -83,7 +83,7 @@ func (t *Team) restoredSeat(ctx context.Context, saved SavedAgent, all []SavedAg
 	t.giveEngine(s, saved)
 	s.shown = s.chats.Current()
 	s.shown.Items = nil
-	s.isStopped = saved.IsStopped
+	s.isStopped, s.asked = saved.IsStopped, requestFrom(saved.Asked)
 	s.takeUp(saved, all)
 	// Its turn had ended, and the answer was not on its way yet.
 	s.hasEnded = !s.shown.IsCutOff && !s.isStopped && len(s.owes) > 0 && len(s.awaits) == 0 && len(s.inbox) == 0
@@ -217,8 +217,8 @@ func (s *seat) saved(isFront bool, engine Engine) SavedAgent {
 	return SavedAgent{
 		Number: s.number, ChatID: s.shown.ID, Title: s.shown.Title, OpenedBy: s.openedBy, Engine: engine, HasOwnEngine: s.own != nil,
 		IsFront: isFront, IsStopped: s.isStopped,
-		IsCutOff: isAnswering || s.shown.IsCutOff,
-		Awaits:   numbersIn(s.awaits), Owes: owes, Letters: letters,
+		IsCutOff: isAnswering || s.shown.IsCutOff, Asked: s.asked.saved(),
+		Awaits: numbersIn(s.awaits), Owes: owes, Letters: letters,
 	}
 }
 

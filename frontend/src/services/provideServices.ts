@@ -8,6 +8,7 @@ import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalha
 import * as attachmentBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/attachmentservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
 import * as chatAgentsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatagentsservice'
+import * as chatOutcomeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatoutcomeservice'
 import * as chatBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/chatservice'
 import * as claudeCodeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/claudecodeservice'
 import * as commandHistoryBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/commandhistoryservice'
@@ -69,6 +70,8 @@ import {
 import { agentsBarStorageKey, createLocalAgentsBarStorage } from './chatagents/agentsBarStorage'
 import { chatAgentsServiceKey } from './chatagents/chatAgentsService'
 import { createWailsChatAgentsService } from './chatagents/wailsChatAgentsService'
+import { chatOutcomeServiceKey } from './chatoutcome/chatOutcomeService'
+import { createWailsChatOutcomeService } from './chatoutcome/wailsChatOutcomeService'
 import { claudeCodeServiceKey } from './claudecode/claudeCodeService'
 import { createWailsClaudeCodeService } from './claudecode/wailsClaudeCodeService'
 import { commandHistoryServiceKey } from './commandhistory/commandHistoryService'
@@ -241,6 +244,7 @@ export function provideServices(app: App): void {
   )
   app.provide(chatAgentsServiceKey, createWailsChatAgentsService(chatAgentsBindings, Events))
   app.provide(agentPlacesStorageKey, createLocalAgentPlacesStorage(window.localStorage))
+  app.provide(chatOutcomeServiceKey, createWailsChatOutcomeService(chatOutcomeBindings, Events))
   app.provide(agentsBarStorageKey, createLocalAgentsBarStorage(window.localStorage))
   app.provide(windowCloseServiceKey, createWailsWindowCloseService(windowCloseBindings, Events))
   app.provide(agentAccessServiceKey, createWailsAgentAccessService(agentBridgeBindings))

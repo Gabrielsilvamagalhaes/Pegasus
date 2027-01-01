@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"log/slog"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -15,6 +16,7 @@ type notificationSender interface {
 	ServiceStartup(ctx context.Context, options application.ServiceOptions) error
 	ServiceShutdown() error
 	SendNotification(options notifications.NotificationOptions) error
+	OnNotificationResponse(callback func(result notifications.NotificationResult))
 }
 
 // DesktopNotifier is the approval.Notifier that talks to the desktop. It is a
@@ -25,13 +27,28 @@ type notificationSender interface {
 //	notifier.Notify("Pegasus", "The agent is waiting for your approval")
 type DesktopNotifier struct {
 	sender notificationSender
+
+	mutex sync.Mutex
+	// clicks has what a click on the last notification of an ID does.
+	clicks map[string]func()
+}
+
+// OpeningNotice is a notification that a click opens something for. It takes the place of
+// an earlier one with its ID, so there are as many IDs as things to open.
+//
+//	OpeningNotice{ID: "chat-agent-1", Title: "Pegasus", Body: "The agent finished.", OnClick: showChat}
+type OpeningNotice struct {
+	ID, Title, Body string
+	OnClick         func()
 }
 
 // NewDesktopNotifier returns a notifier that sends through sender.
 //
 //	deps.notifier = NewDesktopNotifier(notifications.New())
 func NewDesktopNotifier(sender notificationSender) *DesktopNotifier {
-	return &DesktopNotifier{sender: sender}
+	notifier := &DesktopNotifier{sender: sender, clicks: map[string]func(){}}
+	sender.OnNotificationResponse(notifier.onResponse)
+	return notifier
 }
 
 // ServiceStartup connects to the desktop. Wails calls it.
@@ -60,7 +77,36 @@ func (d *DesktopNotifier) ServiceShutdown() error {
 //
 //wails:ignore
 func (d *DesktopNotifier) Notify(title, body string) {
-	options := notifications.NotificationOptions{ID: rand.Text(), Title: title, Body: body}
+	d.show(rand.Text(), title, body)
+}
+
+// NotifyOpening shows a notification that a click opens something for.
+//
+//	notifier.NotifyOpening(OpeningNotice{ID: "chat-agent-1", Title: "Pegasus", Body: text, OnClick: showChat})
+//
+//wails:ignore
+func (d *DesktopNotifier) NotifyOpening(notice OpeningNotice) {
+	d.mutex.Lock()
+	d.clicks[notice.ID] = notice.OnClick
+	d.mutex.Unlock()
+	d.show(notice.ID, notice.Title, notice.Body)
+}
+
+// onResponse runs on a goroutine of the sender.
+func (d *DesktopNotifier) onResponse(result notifications.NotificationResult) {
+	if result.Error != nil || result.Response.ActionIdentifier != notifications.DefaultActionIdentifier {
+		return
+	}
+	d.mutex.Lock()
+	onClick := d.clicks[result.Response.ID]
+	d.mutex.Unlock()
+	if onClick != nil {
+		onClick()
+	}
+}
+
+func (d *DesktopNotifier) show(id, title, body string) {
+	options := notifications.NotificationOptions{ID: id, Title: title, Body: body}
 	if err := d.sender.SendNotification(options); err != nil {
 		slog.Warn("notification_not_shown", "error", err.Error())
 	}

@@ -85,6 +85,8 @@ type Team struct {
 	onAgents func()
 	// onCompact hears of every agent.
 	onCompact func()
+	// onOutcome is set by OnOutcome.
+	onOutcome func(Outcome)
 
 	// serial orders what the user does with the agents. mu guards the state. It is taken
 	// while a Conversations tells of a change, so none is called while it is held.
@@ -149,6 +151,7 @@ type seat struct {
 	reading []letter
 	// awaits has the agents it asked, and owes the ones that asked it.
 	awaits, owes map[AgentNumber]bool
+	asked        request
 }
 
 // NewTeam returns a team of one agent, with nothing started. newChats makes the chats of
@@ -159,7 +162,8 @@ func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
 	ctx, quit := context.WithCancel(context.Background())
 	t := &Team{
 		newChats: newChats, doors: doors, onChange: func(Change) {}, onAgents: func() {}, onCompact: func() {},
-		news: make(chan struct{}, 1), quit: quit, unsaved: make(chan struct{}, 1), ended: ctx.Done(),
+		onOutcome: func(Outcome) {},
+		news:      make(chan struct{}, 1), quit: quit, unsaved: make(chan struct{}, 1), ended: ctx.Done(),
 		canOpen: true, closed: map[AgentNumber]closedSeat{},
 	}
 	t.front = t.newSeat(1)
@@ -228,21 +232,33 @@ func (s *seat) closeDoor() {
 
 // hear takes a change of one chat.
 func (t *Team) hear(s *seat, change Change) {
-	t.mu.Lock()
-	hasEnded := s.shown.Turn != TurnIdle && change.Turn == TurnIdle
-	isNews := s.shown.Turn != change.Turn || s.shown.Title != change.Title
-	s.hasEnded = s.hasEnded || hasEnded
-	s.isResting = s.isResting && change.Turn == TurnIdle
-	s.shown = change.Snapshot
-	s.shown.Items = nil
-	t.mu.Unlock()
+	isNews, hasEnded, outcome := t.note(s, change.Snapshot)
 	t.onChange(change)
 	if isNews {
 		t.noteAgents()
 	}
+	if outcome != nil {
+		t.onOutcome(*outcome)
+	}
 	if hasEnded {
 		t.wake()
 	}
+}
+
+// note keeps what a chat shows now and says what that changes for the agents.
+func (t *Team) note(s *seat, now Snapshot) (isNews, hasEnded bool, outcome *Outcome) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	hasEnded = s.shown.Turn != TurnIdle && now.Turn == TurnIdle
+	isNews = s.shown.Turn != now.Turn || s.shown.Title != now.Title
+	s.hasEnded = s.hasEnded || hasEnded
+	s.isResting = s.isResting && now.Turn == TurnIdle
+	s.shown = now
+	s.shown.Items = nil
+	if hasEnded {
+		outcome = t.settle(s)
+	}
+	return isNews, hasEnded, outcome
 }
 
 // AgentState is what an agent of the chat does.

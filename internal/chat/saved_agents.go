@@ -29,11 +29,21 @@ type SavedAgent struct {
 	IsCutOff bool `json:"isCutOff,omitempty"`
 	// IsStopped is whether the user stopped it, so that only they can wake it.
 	IsStopped bool `json:"isStopped,omitempty"`
+	// Asked is nil unless the user waits for its answer.
+	Asked *SavedRequest `json:"asked,omitempty"`
 	// Awaits has the agents it asked, and Owes the ones that asked it.
 	Awaits []AgentNumber `json:"awaits,omitempty"`
 	Owes   []AgentNumber `json:"owes,omitempty"`
 	// Letters were written to it and not delivered.
 	Letters []SavedLetter `json:"letters,omitempty"`
+}
+
+// SavedRequest is what the user waits for from an agent, to tell them once it is done.
+//
+//	chat.SavedRequest{HostName: "web-prod-1"}
+type SavedRequest struct {
+	// HostName is empty when they asked about no host.
+	HostName string `json:"hostName,omitempty"`
 }
 
 // SavedLetter is a message that did not reach its agent.

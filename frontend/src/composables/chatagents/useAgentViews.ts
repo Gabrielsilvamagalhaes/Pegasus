@@ -1,6 +1,7 @@
 import { type ComputedRef, computed, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useChatEngineStore } from '../../stores/chat/useChatEngineStore'
+import { useChatOutcomeStore } from '../../stores/chatoutcome/useChatOutcomeStore'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { ChatAgent, ChatAgentNumber, ChatAgentsStatus } from '../../types/chatagents/chatAgent'
 import { useEngineText } from '../chat/useEngineText'
@@ -20,6 +21,8 @@ export interface AgentView {
   /** The model and the effort it answers with, or empty while the model is not known. */
   engineText: string
   isFront: boolean
+  /** What it finished and the user has not looked at, or null. */
+  news: 'answer' | 'failure' | null
 }
 
 /** The agents of a chat that has several. */
@@ -44,6 +47,7 @@ export function useAgentViews(
   waiting: Readonly<Ref<readonly ApprovalRequest[]>>,
 ): ComputedRef<AgentTeam | null> {
   const { t } = useI18n()
+  const outcomes = useChatOutcomeStore()
   const engines = useChatEngineStore()
   const engineText = useEngineText()
   const namesOf = useAgentNames()
@@ -52,15 +56,23 @@ export function useAgentViews(
     const isAsking = waiting.value.some(({ sessionId }) => sessions.includes(sessionId))
     return isAsking ? 'asking' : state
   }
+  /** An agent that works again says so, and has news once it is done. */
+  function newsOf({ number, state }: ChatAgent): AgentView['news'] {
+    if (!outcomes.unread.has(number)) return null
+    if (state === 'done') return 'answer'
+    return state === 'failed' ? 'failure' : null
+  }
   function toView(agent: ChatAgent): AgentView {
     const state = stateOf(agent)
+    const news = newsOf(agent)
     const names = namesOf(agent.waitsFor)
     return {
       number: agent.number,
       name: namesOf([agent.number]),
       job: agent.title || t('chatagents.nothingAsked'),
       state,
-      stateText: t(`chatagents.states.${state}`, { names }),
+      stateText: news ? t('chatoutcome.answer') : t(`chatagents.states.${state}`, { names }),
+      news,
       engineText: engineText(engines.offered(agent.ownEngine ?? engines.engine)),
       isFront: agent.number === status.value?.front,
     }

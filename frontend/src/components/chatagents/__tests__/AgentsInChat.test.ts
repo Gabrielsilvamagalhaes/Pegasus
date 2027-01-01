@@ -11,6 +11,8 @@ import {
   chatAgent,
   FakeChatAgentsService,
 } from '../../../services/chatagents/__tests__/FakeChatAgentsService'
+import { chatOutcome } from '../../../services/chatoutcome/__tests__/FakeChatOutcomeService'
+import { useChatOutcomeStore } from '../../../stores/chatoutcome/useChatOutcomeStore'
 import { chatServices, mountChat, openTabs } from '../../chat/__tests__/mountChat'
 
 const three = () => [
@@ -54,6 +56,20 @@ test('lists the agents with their work and state', async () => {
     'Agent 3WorkingTry the fixOpus 5.6',
   ])
   expect(rows()[0]?.get('[name=select-agent]').attributes('aria-current')).toBe('true')
+})
+
+test('an answer nobody looked at stands out until its agent is in front', async () => {
+  const { wrapper, rows, click } = await mountTeam()
+  useChatOutcomeStore().add(chatOutcome({ agent: 2 }))
+  await flushPromises()
+  expect(rows()[1]?.get('.answer').text()).toBe('New answer')
+  await click('toggle-agents-bar')
+  const button = wrapper.get('[name=toggle-agents-bar]')
+  expect(button.attributes('aria-label')).toBe('Show the agents bar: Agent 2 has a new answer')
+  expect(button.find('.dot.answer').exists()).toBe(true)
+  useChatOutcomeStore().read(2)
+  await click('toggle-agents-bar')
+  expect(rows()[1]?.text()).toContain('Done')
 })
 
 describe('going to another agent', () => {

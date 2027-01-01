@@ -19,6 +19,8 @@ export interface ChatStore {
   /** What was chosen for each agent. Without an entry it is the tab in front. */
   choices: ReadonlyMap<ChatAgentNumber, ChatPlaceChoice>
   choose(agent: ChatAgentNumber, choice: ChatPlaceChoice): void
+  /** The agent whose chat is the open one. */
+  front: Readonly<Ref<ChatAgentNumber>>
   /** Empties the draft of an agent, which may no longer be in front, once it was sent. */
   clearDraft(agent: ChatAgentNumber, sent: string): void
   /** Forgets what was typed and chosen for an agent that is closed. */
@@ -50,6 +52,7 @@ export const useChatStore = defineStore('chat', (): ChatStore => {
     return conversation
   }
   return {
+    front,
     draft: computed({
       get: () => drafts.get(front.value) ?? '',
       set: (text) => void drafts.set(front.value, text),

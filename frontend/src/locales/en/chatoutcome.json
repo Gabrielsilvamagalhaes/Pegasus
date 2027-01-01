@@ -1,0 +1,20 @@
+{
+  "one": "The agent",
+  "title": {
+    "finished": "{name} finished on {host}",
+    "finishedNowhere": "{name} finished",
+    "failed": "{name} could not finish on {host}",
+    "failedNowhere": "{name} could not finish",
+    "paused": "The agents wait for you to let them go on"
+  },
+  "open": "Open the chat",
+  "dismiss": "Dismiss",
+  "unread": "{panel}, {count} new answer | {panel}, {count} new answers",
+  "answer": "New answer",
+  "failure": "The agent could not finish",
+  "showAnswer": "Show the agents bar: {name} has a new answer",
+  "notices": "Notify me on the desktop when the agent finishes",
+  "errors": {
+    "not_saved": "The choice could not be saved: {detail}"
+  }
+}
