@@ -1,9 +1,22 @@
-import { type UpdateState, updatePhases } from '../../types/update/update'
+import {
+  changeKinds,
+  type UpdateState,
+  updatePhases,
+  type VersionNews,
+} from '../../types/update/update'
 import type { CallFailure } from '../callFailure'
 import type { UpdateService } from './updateService'
 
+/** What a version brought, as the backend sends it. */
+interface SentVersionNews {
+  version: string
+  published: string
+  changes: { kind: string; title: string; text: string }[] | null
+}
+
 /** As the backend sends it: the generated types are wider than `UpdateState`. */
-export type SentUpdateState = Omit<UpdateState, 'phase' | 'failure'> & {
+export type SentUpdateState = Omit<UpdateState, 'phase' | 'failure' | 'news'> & {
+  news: SentVersionNews[] | null
   phase: string
   failure:
     | (Omit<CallFailure, 'params'> & { params?: Record<string, string | undefined> | null })
@@ -31,6 +44,16 @@ function readFailure(sent: SentUpdateState['failure']): CallFailure | null {
   return { code: sent.code, detail: sent.detail, params: Object.fromEntries(params) }
 }
 
+function readNews(sent: SentUpdateState['news']): VersionNews[] {
+  return (sent ?? []).map(({ changes, ...news }) => ({
+    ...news,
+    changes: (changes ?? []).map((change) => ({
+      ...change,
+      kind: changeKinds.find((known) => known === change.kind) ?? 'improved',
+    })),
+  }))
+}
+
 /**
  * Creates the UpdateService that talks to the Go backend.
  *
@@ -44,7 +67,7 @@ export function createWailsUpdateService(
     state: async () => {
       const sent = await bindings.UpdateState()
       const phase = updatePhases.find((known) => known === sent.phase) ?? 'idle'
-      return { ...sent, phase, failure: readFailure(sent.failure) }
+      return { ...sent, phase, failure: readFailure(sent.failure), news: readNews(sent.news) }
     },
     onChanged: (listener) => events.On('update:changed', () => listener()),
     check: async () => bindings.CheckForUpdate(),

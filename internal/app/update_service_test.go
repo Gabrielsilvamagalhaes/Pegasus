@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -53,7 +54,7 @@ func (f *FakeCheckSetting) SetEnabled(_ context.Context, isEnabled bool) error {
 
 func updateServiceOver(updater *FakeUpdater, sessions int) (*UpdateService, *FakeClosingWindow) {
 	guard, window, _ := guardedWindow(make([]session.Entry, sessions)...)
-	return NewUpdateService(updater, &FakeCheckSetting{On: true}, guard.sessions, guard), window
+	return NewUpdateService(updater, &FakeCheckSetting{On: true}, guard.sessions, guard, runningNews{}), window
 }
 
 func newerRelease(t *testing.T) *update.Release {
@@ -70,9 +71,9 @@ func TestUpdateStateHasAllThatIsShown(t *testing.T) {
 	service, _ := updateServiceOver(updater, 2)
 	want := UpdateState{
 		Current: "0.1.0", Updatable: true, Phase: update.PhaseDownloading, Available: "0.2.0",
-		SizeBytes: 10, ReceivedBytes: 4, Checked: true, Automatic: true, ActiveSessions: 2,
+		SizeBytes: 10, ReceivedBytes: 4, Checked: true, Automatic: true, ActiveSessions: 2, News: []VersionNews{},
 	}
-	if got := service.UpdateState(); got != want {
+	if got := service.UpdateState(); !reflect.DeepEqual(got, want) {
 		t.Errorf("UpdateState() = %+v, want %+v", got, want)
 	}
 	updater.Current.NeedsTerminal = true
@@ -125,7 +126,7 @@ func TestTheUpdaterIsDrivenByTheService(t *testing.T) {
 
 func TestTheAutomaticSwitchTellsWhenItIsNotSaved(t *testing.T) {
 	setting := &FakeCheckSetting{On: true}
-	service := NewUpdateService(&FakeUpdater{}, setting, &FakeSessionLister{}, nil)
+	service := NewUpdateService(&FakeUpdater{}, setting, &FakeSessionLister{}, nil, runningNews{})
 	if err := service.SetAutomaticUpdateChecks(t.Context(), false); err != nil || service.UpdateState().Automatic {
 		t.Errorf("SetAutomaticUpdateChecks() = %v, state %+v", err, service.UpdateState())
 	}
@@ -154,7 +155,7 @@ func TestARestartWaitsForTextThatIsNotSaved(t *testing.T) {
 	guard, window, _ := guardedWindow()
 	guard.NoteUnsavedFiles(3)
 	updater := &FakeUpdater{Current: update.Status{Phase: update.PhaseInstalled}}
-	service := NewUpdateService(updater, &FakeCheckSetting{}, &FakeSessionLister{}, guard)
+	service := NewUpdateService(updater, &FakeCheckSetting{}, &FakeSessionLister{}, guard, runningNews{})
 	coded, isCoded := errors.AsType[*CodedError](service.RestartPegasus(0))
 	if !isCoded || coded.Code != codeUpdateUnsavedFiles || coded.Params["count"] != "3" || window.Closed {
 		t.Errorf("RestartPegasus() error = %v, closed = %t; want it refused", coded, window.Closed)
@@ -165,7 +166,7 @@ func TestARestartWaitsForChangesOfADatabase(t *testing.T) {
 	guard, window, _ := guardedWindow()
 	guard.NoteUnappliedChanges(2)
 	updater := &FakeUpdater{Current: update.Status{Phase: update.PhaseInstalled}}
-	service := NewUpdateService(updater, &FakeCheckSetting{}, &FakeSessionLister{}, guard)
+	service := NewUpdateService(updater, &FakeCheckSetting{}, &FakeSessionLister{}, guard, runningNews{})
 	coded, isCoded := errors.AsType[*CodedError](service.RestartPegasus(0))
 	if !isCoded || coded.Code != codeUpdateUnappliedChanges || coded.Params["count"] != "2" || window.Closed {
 		t.Errorf("RestartPegasus() error = %v, closed = %t; want it refused", coded, window.Closed)
@@ -203,7 +204,7 @@ func TestComposedUpdatesOfADevelopmentBuildAskNothing(t *testing.T) {
 	_ = service.ServiceStartup(t.Context(), application.ServiceOptions{})
 	defer func() { _ = service.ServiceShutdown() }()
 	state := service.UpdateState()
-	if state.Current != "0.1.0" || state.Updatable || !state.Automatic || state.Phase != update.PhaseIdle {
+	if state.Current != "0.1.0" || state.Updatable || !state.Automatic || state.Phase != update.PhaseIdle || state.Updated {
 		t.Errorf("UpdateState() = %+v, want a development build", state)
 	}
 	if coded, isCoded := errors.AsType[*CodedError](service.CheckForUpdate()); !isCoded || coded.Code != codeUpdateNotUpdatable {

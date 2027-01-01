@@ -78,6 +78,26 @@ test('reads the state, a failure without params included', async () => {
   )
 })
 
+test('reads what is new, a kind it does not know included', async () => {
+  const bindings = new FakeUpdateBindings()
+  const service = createWailsUpdateService(bindings, new FakeUpdateEvents())
+  const change = { kind: 'dancing', title: 'A', text: 'a.' }
+  const day = '2027-01-02'
+  bindings.sent = {
+    ...updateState(),
+    news: [
+      { version: '0.3.0', published: day, changes: [change] },
+      { version: '0.2.0', published: day, changes: null },
+    ],
+  }
+  expect((await service.state()).news).toEqual([
+    { version: '0.3.0', published: day, changes: [{ ...change, kind: 'improved' }] },
+    { version: '0.2.0', published: day, changes: [] },
+  ])
+  bindings.sent = { ...updateState(), news: null }
+  expect((await service.state()).news).toEqual([])
+})
+
 test('tells of changes until it is unsubscribed', () => {
   const events = new FakeUpdateEvents()
   let told = 0

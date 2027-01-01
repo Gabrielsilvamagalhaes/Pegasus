@@ -20,6 +20,9 @@ test.each<[Partial<UpdateState>, CallFailure | null, UpdateToastKind | null]>([
   [offered, failed('update.download'), 'failed'],
   [offered, failed('update.check'), 'available'],
   [offered, failed('update.setting_not_saved'), 'available'],
+  [{ updated: true }, null, 'updated'],
+  [{ ...offered, updated: true }, null, 'available'],
+  [{ updated: true, updatable: false }, null, null],
 ])('with %o and the failure %o it says %s', (changes, failure, kind) => {
   expect(updateToastOf(updateState(changes), failure)).toBe(kind)
 })

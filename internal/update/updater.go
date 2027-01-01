@@ -53,6 +53,9 @@ type Status struct {
 	Phase Phase
 	// Available is the newer version, or nil when none is known.
 	Available *Release
+	// News is what Available and the versions skipped on the way to it bring, the newest
+	// first. It is empty when they do not say, or when GitHub did not answer.
+	News []VersionNews
 	// Received is how many bytes of it arrived.
 	Received int64
 	// HasChecked tells whether GitHub answered since Pegasus started.
@@ -69,6 +72,7 @@ type Status struct {
 //	var releases update.Releases = update.NewGitHub(update.NewTransport())
 type Releases interface {
 	Latest(ctx context.Context) (Release, error)
+	News(ctx context.Context) ([]VersionNews, error)
 	Open(ctx context.Context, release Release) (io.ReadCloser, error)
 }
 

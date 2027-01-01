@@ -49,6 +49,17 @@ jobs:
             exit 1
           fi
 
+      # Before the long steps. A final version and its candidates share the text, which the
+      # application has inside and the release shows. That every text can be read is a unit test.
+      - name: Check that the version says what is new
+        run: |
+          notes="internal/releasenotes/notes/${PEGASUS_VERSION%%-rc*}.md"
+          if [ ! -s "$notes" ]; then
+            echo "$notes is missing: expected what this version brings its users, see Releasing in README.md"
+            exit 1
+          fi
+          echo "RELEASE_NOTES=$notes" >> "$GITHUB_ENV"
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.x'
@@ -134,4 +145,4 @@ jobs:
             prerelease=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" "bin/pegasus_${PEGASUS_VERSION}_amd64.deb" \
-            --verify-tag --generate-notes --title "Pegasus $PEGASUS_VERSION" "${prerelease[@]}"
+            --verify-tag --notes-file "$RELEASE_NOTES" --generate-notes --title "Pegasus $PEGASUS_VERSION" "${prerelease[@]}"

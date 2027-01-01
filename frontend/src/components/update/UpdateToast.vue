@@ -6,6 +6,7 @@ import type { UpdateToastKind } from '../../composables/update/updateToast'
 import type { UpdateState } from '../../types/update/update'
 import GlassPlate from '../glass/GlassPlate.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
+import UpdateHighlightList from './UpdateHighlightList.vue'
 
 /** Tells of an update in a corner of the window. It never takes the focus. */
 const props = defineProps<{
@@ -14,7 +15,14 @@ const props = defineProps<{
   state: UpdateState
   failure: string
 }>()
-const emit = defineEmits<{ install: []; cancel: []; restart: []; details: []; later: [] }>()
+const emit = defineEmits<{
+  install: []
+  cancel: []
+  restart: []
+  details: []
+  news: []
+  later: []
+}>()
 
 const { t } = useI18n()
 const titles: Record<UpdateToastKind, string> = {
@@ -24,9 +32,12 @@ const titles: Record<UpdateToastKind, string> = {
   installing: 'update.toast.installing',
   installed: 'update.toast.installed',
   failed: 'update.toast.failed',
+  updated: 'update.toast.updated',
 }
 const title = computed(() =>
-  props.kind ? t(titles[props.kind], { version: props.state.available }) : '',
+  props.kind
+    ? t(titles[props.kind], { version: props.state.available || props.state.current })
+    : '',
 )
 const notes: Record<UpdateToastKind, () => string> = {
   available: () => t('update.toast.availableNote', { current: props.state.current }),
@@ -40,12 +51,20 @@ const notes: Record<UpdateToastKind, () => string> = {
   installed: () =>
     props.failure || t('update.step.restartSessions', props.state.activeSessions),
   failed: () => props.failure,
+  updated: () =>
+    props.state.previous
+      ? t('update.toast.updatedFromNote', { previous: props.state.previous })
+      : t('update.toast.updatedNote'),
 }
 const note = computed(() => (props.kind ? notes[props.kind]() : ''))
 const icon = computed(() => {
   if (props.kind === 'failed') return 'warning'
-  return props.kind === 'installed' ? 'check' : 'download'
+  return props.kind === 'installed' || props.kind === 'updated' ? 'check' : 'download'
 })
+const isOffer = computed(() => props.kind === 'available' || props.kind === 'manual')
+const hasNews = computed(() => props.state.news.length > 0)
+/** Without a text the button leaves Pegasus, and says so. */
+const newsLabel = computed(() => (hasNews.value ? undefined : t('update.toast.newsOnGitHub')))
 const hasLater = computed(() => props.kind !== 'downloading' && props.kind !== 'installing')
 </script>
 
@@ -59,6 +78,7 @@ const hasLater = computed(() => props.kind !== 'downloading' && props.kind !== '
     <div class="content">
       <div class="text">
         <strong aria-hidden="true">{{ title }}</strong>
+        <UpdateHighlightList v-if="isOffer && hasNews" :news="state.news" />
         <p>{{ note }}</p>
       </div>
       <progress
@@ -71,6 +91,20 @@ const hasLater = computed(() => props.kind !== 'downloading' && props.kind !== '
         <!-- Keys keep the buttons apart: a focused one never turns into another. -->
         <button v-if="kind === 'available'" key="install" type="button" class="primary small" name="toast-install" @click="emit('install')">
           {{ t('update.toast.update') }}
+        </button>
+        <button
+          v-if="kind === 'available' || kind === 'updated'"
+          key="news"
+          type="button"
+          class="small"
+          :class="{ primary: kind === 'updated' }"
+          name="toast-news"
+          :aria-label="newsLabel"
+          :title="newsLabel"
+          @click="emit('news')"
+        >
+          {{ t('update.toast.news') }}
+          <WindowIcon v-if="!hasNews" name="link" :size="13" />
         </button>
         <button v-if="kind === 'manual'" key="command" type="button" class="primary small" name="toast-command" @click="emit('details')">
           {{ t('update.toast.command') }}
@@ -90,7 +124,7 @@ const hasLater = computed(() => props.kind !== 'downloading' && props.kind !== '
           </button>
         </template>
         <button v-if="hasLater" key="later" type="button" class="quiet small" name="toast-later" @click="emit('later')">
-          {{ t('update.toast.later') }}
+          {{ t(kind === 'updated' ? 'update.toast.dismiss' : 'update.toast.later') }}
         </button>
       </div>
     </div>

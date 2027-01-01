@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { effectScope } from 'vue'
+import { effectScope, type Ref, ref } from 'vue'
 import { type Update, useUpdate } from '../../composables/update/useUpdate'
 import type { UpdateService } from '../../services/update/updateService'
 
@@ -7,6 +7,8 @@ import type { UpdateService } from '../../services/update/updateService'
 export interface UpdateStore {
   /** Reads the state for the first caller. Later ones share what it follows. */
   updateOf(service: UpdateService): Update
+  /** Whether the dialog with what is new is open. */
+  isReading: Ref<boolean>
 }
 
 /**
@@ -20,6 +22,7 @@ export const useUpdateStore = defineStore('update', (): UpdateStore => {
   const scope = effectScope(true)
   let shared: Update | undefined
   return {
+    isReading: ref(false),
     updateOf: (service) => {
       shared ??= scope.run(() => useUpdate(service))
       if (!shared) throw new Error('update: stopped; expected a live window')

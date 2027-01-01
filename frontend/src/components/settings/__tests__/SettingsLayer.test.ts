@@ -26,9 +26,13 @@ import { terminalClipboardKey } from '../../../services/terminal/terminalClipboa
 import { terminalPreferencesStorageKey } from '../../../services/terminal/terminalPreferencesStorage'
 import { FakeThemeStorage } from '../../../services/themes/__tests__/FakeThemeStorage'
 import { themeStorageKey } from '../../../services/themes/themeStorage'
-import { FakeUpdateService } from '../../../services/update/__tests__/FakeUpdateService'
+import {
+  FakeUpdateService,
+  versionNews,
+} from '../../../services/update/__tests__/FakeUpdateService'
 import { updateServiceKey } from '../../../services/update/updateService'
 import type { SettingsTab } from '../../../stores/settings/useSettingsStore'
+import { useUpdateStore } from '../../../stores/update/useUpdateStore'
 import SettingsLayer from '../SettingsLayer.vue'
 import SettingsRow from '../SettingsRow.vue'
 
@@ -164,6 +168,16 @@ test('looks for a new version when asked', async () => {
   await flushPromises()
   expect(wrapper.get('[role=tabpanel]').text()).toContain('There is no newer version.')
   expect(updates.calls).toEqual(['check'])
+})
+
+test('Updates leads to what is new in the version that runs', async () => {
+  const { wrapper, updates, click, open } = mountSettings()
+  await open('preferences')
+  expect(wrapper.find('[name=read-news]').exists()).toBe(false)
+  updates.become({ news: [versionNews('0.1.0', 'new: Themes')] })
+  await flushPromises()
+  await click('read-news')
+  expect(useUpdateStore().isReading).toBe(true)
 })
 
 test('the switch for updates shows what is saved', async () => {
