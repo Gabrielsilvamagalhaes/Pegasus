@@ -47,7 +47,10 @@ As an SSH client:
   ports under the terminal.
 - Shows the files of the server in the sidebar and opens text files of up to 2 MB in an editor over the
   terminal. A right-click on a folder creates files and folders in it. It works over the session you
-  have, with the permissions of your login and without `sudo`.
+  have, with the permissions of your login. A file or a folder that your login may not open, and a file
+  that it may not write, opens and saves with `sudo` when you choose that: Pegasus asks for the password
+  or uses the one saved for the host. Owner and permissions stay. Renaming, deleting and uploading never
+  use `sudo`.
 - Shows the containers, images, volumes, networks and swarm of the server's Docker in a panel beside
   the terminal, over the same session. There you see the CPU and memory of each container, start, stop,
   restart and remove containers, remove images and volumes that no container uses, and open a shell or

@@ -3,8 +3,10 @@ import type { TreeFolder } from '../../../types/files/folderTree'
 import { checkNewName } from '../newEntryName'
 
 function folder(names: string[], changes: Partial<TreeFolder> = {}): TreeFolder {
-  const entries = names.map((name) => ({ name, kind: 'file' as const, isLink: false, size: 0 }))
-  return { entries, isCut: false, unlisted: 0, isReading: false, failure: null, ...changes }
+  const file = { kind: 'file' as const, isLink: false, isClosed: false, size: 0 }
+  const entries = names.map((name) => ({ name, ...file }))
+  const read = { isCut: false, unlisted: 0, isReading: false, failure: null, isRoots: false }
+  return { entries, ...read, ...changes }
 }
 
 const folders = new Map([

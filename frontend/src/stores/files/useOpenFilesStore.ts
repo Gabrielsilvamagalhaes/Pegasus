@@ -42,8 +42,9 @@ function fileAdder(files: Files, shown: Shown): OpenFilesStore['add'] {
 
 /** Reactive in its own fields alone: the buffer is the business of the editor. */
 function blankFile(id: string, tabId: TabId, path: string): OpenFile {
-  const none = { buffer: null, version: noFile, isChanged: false, isBusy: false, trouble: null }
-  return shallowReactive({ id, tabId, path, ...none })
+  const unread = { buffer: null, version: noFile, isChanged: false, isBusy: false, trouble: null }
+  const ofUser = { lockedBy: '', isRoots: false, creation: null, question: null, done: null }
+  return shallowReactive({ id, tabId, path, ...unread, ...ofUser })
 }
 
 /** The file next to the closed one takes its place. */

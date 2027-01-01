@@ -1,24 +1,29 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useEditorKit } from '../../composables/files/useEditorKit'
 import { useFileTexts } from '../../composables/files/useFileTexts'
+import { useSudoAnswer } from '../../composables/files/useSudoAnswer'
 import { useTroubleActions } from '../../composables/files/useTroubleActions'
+import { useFailureText } from '../../composables/useFailureText'
 import type { LoadEditorKit } from '../../services/files/editorKit'
 import { nameOf } from '../../services/files/filePath'
 import type { FilesService } from '../../services/files/filesService'
 import { shownText } from '../../services/files/shownText'
 import { injectRequired } from '../../services/injectRequired'
+import { sudoServiceKey } from '../../services/sudo/sudoService'
 import { terminalClipboardKey } from '../../services/terminal/terminalClipboard'
 import { useOpenFilesStore } from '../../stores/files/useOpenFilesStore'
 import type { OpenFile } from '../../types/files/openFile'
 import type { SessionTab } from '../../types/tabs/tab'
 import DifferenceDialog from './DifferenceDialog.vue'
 import EditorFrame from './EditorFrame.vue'
+import EditorPath from './EditorPath.vue'
 import EditorTabs from './EditorTabs.vue'
 import EditorText from './EditorText.vue'
 import FileTroubleCard from './FileTroubleCard.vue'
 import SaveCopyDialog from './SaveCopyDialog.vue'
+import SudoQuestionCard from './SudoQuestionCard.vue'
 import UnsavedFileDialog from './UnsavedFileDialog.vue'
 
 /** The open files of a tab. */
@@ -34,6 +39,7 @@ const { t } = useI18n()
 const store = useOpenFilesStore()
 const { service } = props
 const loadKit = useEditorKit(props.loadKit)
+const editor = useTemplateRef<InstanceType<typeof EditorText>>('editor')
 const texts = useFileTexts(service, loadKit)
 const clipboard = injectRequired(terminalClipboardKey)
 const { difference, copied, troubleOfAction, run } = useTroubleActions({
@@ -41,10 +47,25 @@ const { difference, copied, troubleOfAction, run } = useTroubleActions({
   clipboard,
   texts,
   tab: () => props.tab,
+  goToLine: (line) => editor.value?.goToLine(line),
 })
+const { answer, canKeep, keyringFailure } = useSudoAnswer(
+  inject(sudoServiceKey, null),
+  () => props.tab.hostId,
+)
+const textOf = useFailureText()
 const shown = computed(() => store.shownIn(props.tab.tabId))
 const name = computed(() => shownText(nameOf(shown.value?.path ?? '')))
 const closing = ref<OpenFile | null>(null)
+
+// The field for the password had the focus, which goes nowhere with it.
+watch(
+  () => shown.value?.question,
+  (asked) => {
+    if (!asked && document.activeElement === document.body) editor.value?.focus()
+  },
+  { flush: 'post' },
+)
 
 function onSave(): void {
   if (shown.value?.isChanged) void texts.save(shown.value)
@@ -71,16 +92,31 @@ function onDiscard(file: OpenFile): void {
   <EditorFrame>
     <EditorTabs :files="files" :shown="shown" @show="store.show" @close="onClose" @save="onSave" />
     <template v-if="shown">
-      <p class="path" :title="shownText(shown.path)">{{ shownText(shown.path) }}</p>
+      <EditorPath :file="shown" :user="tab.user" />
+      <p v-if="keyringFailure" class="failure keyring" role="alert">
+        {{ textOf(keyringFailure) }}
+      </p>
+      <SudoQuestionCard
+        v-if="shown.question"
+        :key="shown.id"
+        :holder="shown"
+        :name="name"
+        :user="tab.user"
+        :can-keep="canKeep()"
+        @answer="(typed) => shown && answer(shown, typed)"
+        @cancel="shown.question = null"
+      />
       <FileTroubleCard
-        v-if="shown.trouble"
+        v-else-if="shown.trouble"
         :file="shown"
+        :user="tab.user"
         :action-failure="troubleOfAction"
         @act="(action) => shown && run(shown, action)"
       />
       <p v-else-if="!shown.buffer" class="reading" role="status">{{ t('files.editor.reading') }}</p>
       <EditorText
         v-if="shown.buffer"
+        ref="editor"
         :buffer="shown.buffer"
         :label="t('files.editor.text', { name })"
         :active="active"
@@ -95,14 +131,8 @@ function onDiscard(file: OpenFile): void {
 </template>
 
 <style scoped>
-.path {
-  flex: none;
-  padding: 6px 14px;
-  overflow: hidden;
-  color: var(--text-muted);
-  font: 12px / 1.4 var(--font-terminal);
-  text-overflow: ellipsis;
-  white-space: pre;
+.keyring {
+  padding: 0 14px 6px;
 }
 
 .reading {

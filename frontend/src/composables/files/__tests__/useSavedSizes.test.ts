@@ -33,3 +33,13 @@ test('a saved file reads its folder again', async () => {
   await flushPromises()
   expect(listed().at(-1)).toBe('listFolder a /srv/app')
 })
+
+test('a file that sudo created shows in the tree', async () => {
+  const { texts, tab, listed } = await openInTree()
+  const creation = { folder: '/srv/app', owner: 'root' }
+  await texts.startNew(tab().tabId, '/srv/app/new.conf', creation)
+  const file = useOpenFilesStore().shownIn(tab().tabId)
+  if (file) await texts.save(file)
+  await flushPromises()
+  expect(listed()).toContain('listFolder a /srv/app')
+})

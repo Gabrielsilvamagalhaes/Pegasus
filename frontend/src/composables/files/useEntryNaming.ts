@@ -1,6 +1,6 @@
 import { type ComputedRef, computed, type Ref, ref, type ShallowRef, shallowRef } from 'vue'
 import { type CallFailure, readCallFailure } from '../../services/callFailure'
-import { folderOf, nameOf } from '../../services/files/filePath'
+import { childPath, folderOf, nameOf } from '../../services/files/filePath'
 import type { FilesService } from '../../services/files/filesService'
 import { useOpenFilesStore } from '../../stores/files/useOpenFilesStore'
 import { useSidebarStore } from '../../stores/window/useSidebarStore'
@@ -51,6 +51,18 @@ function entryNamer({ service, texts, reader, tab }: EntryNamingReach) {
     await reader.refreshFolder(folder)
     reader.tree.value.current = path
   }
+  /** Resolves to null for a file that only sudo can create, which its first save does. */
+  const createFile = async (folder: string, name: string): Promise<string | null> => {
+    const { sessionId, tabId } = tab()
+    try {
+      return await service.createFile(sessionId, folder, name)
+    } catch (error) {
+      const { code, params } = readCallFailure(error)
+      if (code !== 'files.no_permission') throw error
+      await texts.startNew(tabId, childPath(folder, name), { folder, owner: params.owner ?? '' })
+      return null
+    }
+  }
   return async ({ kind, folder, path }: NamingQuestion, name: string): Promise<void> => {
     const { sessionId, tabId } = tab()
     if (kind === 'rename') {
@@ -59,11 +71,13 @@ function entryNamer({ service, texts, reader, tab }: EntryNamingReach) {
       files.move(tabId, path, renamed)
       return showEntry(renamed, folderOf(renamed))
     }
-    const create = kind === 'file' ? service.createFile : service.createFolder
-    const created = await create.call(service, sessionId, folder, name)
-    await showEntry(created, folder)
-    if (kind === 'folder') return
+    if (kind === 'folder') {
+      return showEntry(await service.createFolder(sessionId, folder, name), folder)
+    }
+    const created = await createFile(folder, name)
     sidebar.uncover()
+    if (!created) return
+    await showEntry(created, folder)
     await texts.open(tabId, created)
   }
 }

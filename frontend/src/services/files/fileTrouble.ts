@@ -5,7 +5,14 @@ import type { OpenFile } from '../../types/files/openFile'
 export type FileTroubleKind =
   | 'changed'
   | 'deleted'
+  /** The user may not write it, and maybe root may. */
   | 'notWritable'
+  /** The user may not read it, and maybe root may. */
+  | 'closed'
+  /** The user may not use sudo. The first is without a text. */
+  | 'sudoOpensNothing'
+  | 'sudoSavesNothing'
+  | 'sudoersMistake'
   | 'notText'
   | 'tooLarge'
   /** Without a text, for any other reason. */
@@ -26,6 +33,9 @@ export type FileTroubleAction =
   | 'download'
   | 'retry'
   | 'retrySave'
+  | 'openAsRoot'
+  | 'saveAsRoot'
+  | 'goToLine'
 
 /**
  * The buttons of each kind.
@@ -35,13 +45,20 @@ export type FileTroubleAction =
 export const troubleActions: Record<FileTroubleKind, readonly FileTroubleAction[]> = {
   changed: ['difference', 'theirs', 'mine'],
   deleted: ['again', 'copyElsewhere', 'copyText'],
-  notWritable: ['copyElsewhere', 'copyText'],
+  notWritable: ['saveAsRoot', 'copyElsewhere', 'copyText'],
+  closed: ['openAsRoot'],
+  sudoOpensNothing: [],
+  sudoSavesNothing: ['copyElsewhere', 'copyText'],
+  sudoersMistake: ['goToLine'],
   notText: ['download'],
   tooLarge: ['download'],
   notOpened: ['retry'],
   notRead: ['retry'],
   notSaved: ['retrySave', 'copyElsewhere', 'copyText'],
 }
+
+/** The buttons for the way that the user most likely wants to go. */
+export const mainActions: readonly FileTroubleAction[] = ['openAsRoot', 'saveAsRoot', 'goToLine']
 
 /**
  * Sorts the trouble of a file. Null without one.
@@ -54,11 +71,18 @@ export function troubleKindOf({ buffer, isChanged, trouble }: OpenFile): FileTro
   if (trouble.code === 'files.changed') {
     return trouble.params.version === noFile ? 'deleted' : 'changed'
   }
-  if (trouble.code === 'files.not_writable') return 'notWritable'
-  return isChanged ? 'notSaved' : 'notRead'
+  return unsavedKinds[trouble.code] ?? (isChanged ? 'notSaved' : 'notRead')
 }
 
 const unreadKinds: Partial<Record<string, FileTroubleKind>> = {
   'files.not_text': 'notText',
   'files.too_large': 'tooLarge',
+  'files.no_permission': 'closed',
+  'files.sudo_not_allowed': 'sudoOpensNothing',
+}
+
+const unsavedKinds: Partial<Record<string, FileTroubleKind>> = {
+  'files.not_writable': 'notWritable',
+  'files.sudo_not_allowed': 'sudoSavesNothing',
+  'files.sudoers_mistake': 'sudoersMistake',
 }

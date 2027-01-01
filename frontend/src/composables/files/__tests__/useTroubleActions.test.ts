@@ -8,14 +8,16 @@ import { withFiles } from './withSetup'
 const path = '/srv/a.conf'
 
 async function openChanged() {
-  const reach = withFiles({ [path]: 'old' }, useTroubleActions)
+  const lines: number[] = []
+  const goToLine = (line: number) => lines.push(line)
+  const reach = withFiles({ [path]: 'old' }, (files) => useTroubleActions({ ...files, goToLine }))
   const { tabId } = reach.tab()
   await reach.texts.open(tabId, path)
   const file = useOpenFilesStore().shownIn(tabId) as OpenFile
   reach.kit.write(path, 'mine')
   reach.service.put(path, 'theirs')
   await reach.texts.save(file)
-  return { ...reach, ...reach.tested, file }
+  return { ...reach, ...reach.tested, file, lines }
 }
 
 test('the difference is with what is on the server now, and that is what mine replaces', async () => {
@@ -59,4 +61,16 @@ test('tries again to open what did not open', async () => {
   service.put('/srv/late', 'here')
   await run(late, 'retry')
   expect([late.trouble, late.buffer !== null]).toEqual([null, true])
+})
+
+test('goes on with sudo, and goes to the line of a mistake', async () => {
+  const { run, file, service, lines } = await openChanged()
+  service.put(path, 'old', { lockedBy: 'root' })
+  await run(file, 'saveAsRoot')
+  expect([service.textOf(path), service.calls.at(-1)]).toEqual(['mine', `saveFileAsRoot a ${path}`])
+  await run(file, 'openAsRoot')
+  expect(file.isRoots).toBe(true)
+  file.trouble = { code: 'files.sudoers_mistake', detail: '', params: { line: '9' } }
+  await run(file, 'goToLine')
+  expect(lines).toEqual([9])
 })

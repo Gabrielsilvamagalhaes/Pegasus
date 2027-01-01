@@ -97,7 +97,7 @@ func recreate(ctx context.Context, server *sftpchannel.Client, target string, co
 	}
 	err := server.Chmod(target, mode.Perm())
 	if err == nil {
-		err = save(ctx, server, target, content, versionOf(nil))
+		err = save(ctx, server, target, content, versionOf(nil), manner{})
 	}
 	if err != nil && isUntouched(err) {
 		_ = server.Remove(target)

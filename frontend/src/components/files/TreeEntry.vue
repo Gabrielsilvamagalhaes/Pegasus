@@ -8,7 +8,7 @@ import WindowIcon from '../icons/WindowIcon.vue'
 import FileKindIcon from './FileKindIcon.vue'
 
 /** One entry of the tree. `here` says that the terminal is in this folder. */
-const props = defineProps<{ row: EntryRow; current: boolean; here: boolean }>()
+const props = defineProps<{ row: EntryRow; current: boolean; here: boolean; user: string }>()
 const emit = defineEmits<{ open: []; menu: [x: number, y: number] }>()
 
 const { t } = useI18n()
@@ -45,6 +45,13 @@ function onMoreClick(event: MouseEvent): void {
     <FileKindIcon :name="entry.name" :kind="entry.kind" :is-unfolded="row.isUnfolded" />
     <span class="name">{{ name }}</span>
     <WindowIcon v-if="entry.isLink" class="mark" name="link" :size="13" :label="t('files.tree.link')" />
+    <WindowIcon
+      v-if="entry.isClosed"
+      class="mark"
+      name="lock"
+      :size="13"
+      :label="t('files.tree.closed', { user })"
+    />
     <span class="space" />
     <WindowIcon v-if="here" class="here" name="promptLine" :size="15" :label="t('files.tree.here')" />
     <span v-if="entry.kind === 'file'" class="size">{{ shortSize(entry.size) }}</span>

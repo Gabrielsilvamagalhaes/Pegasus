@@ -74,6 +74,8 @@ type FakeConnection struct {
 	Programs []string
 	// Subsystem answers OpenSubsystem, which fails without it.
 	Subsystem func(ctx context.Context, name string) (io.ReadWriteCloser, error)
+	// Stream answers OpenCommand, which fails without it.
+	Stream func(ctx context.Context, command string) (io.ReadWriteCloser, error)
 	// Address is what RemoteAddress returns.
 	Address netip.Addr
 }

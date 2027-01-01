@@ -118,11 +118,11 @@ test('says what is wrong with a name, and creates nothing with it', async () => 
 
 test('keeps the name when the server refuses, until it is given up', async () => {
   const { click, field, press, isAsking, service, wrapper, created } = await mountTree()
-  service.failures.createFile = filesError('no_permission', { path: '/srv/x' })
+  service.failures.createFile = filesError('not_a_folder', { path: '/srv/x' })
   await click('[name=files-newFile]')
   await field().setValue('x')
   await press('Enter')
-  expect(wrapper.get('[role=tree]').text()).toContain('You have no permission for /srv/x.')
+  expect(wrapper.get('[role=tree]').text()).toContain('/srv/x is not a folder.')
   expect(field().element.value).toBe('x')
   field().element.blur()
   await flushPromises()

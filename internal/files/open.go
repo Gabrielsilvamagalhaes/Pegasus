@@ -50,6 +50,9 @@ type OpenedFile struct {
 	Path    string  `json:"path"`
 	Text    string  `json:"text"`
 	Version Version `json:"version"`
+	// LockedBy names the owner of a file that the user of the session surely cannot
+	// write. It is empty for any other, and when nobody can tell.
+	LockedBy string `json:"lockedBy"`
 }
 
 // Open reads a text file. It fails with ErrNotAFile, ErrTooLarge or ErrNotText.
@@ -59,19 +62,21 @@ func (b *Browser) Open(ctx context.Context, id session.ID, target string) (Opene
 	if err := checkPath(target); err != nil {
 		return OpenedFile{}, err
 	}
-	var content []byte
+	opened := OpenedFile{Path: target}
 	err := b.work(ctx, id, lookLimit, target, func(ctx context.Context, server *sftpchannel.Client) error {
 		info, err := server.Stat(target)
 		if err != nil {
 			return err
 		}
-		content, err = readText(ctx, server, target, info)
+		content, err := readText(ctx, server, target, info)
+		opened.Text, opened.Version = string(content), versionOf(content)
+		opened.LockedBy = b.lockedBy(id, server, info)
 		return err
 	})
 	if err != nil {
 		return OpenedFile{}, err
 	}
-	return OpenedFile{Path: target, Text: string(content), Version: versionOf(content)}, nil
+	return opened, nil
 }
 
 func readText(ctx context.Context, server *sftpchannel.Client, target string, info fs.FileInfo) ([]byte, error) {

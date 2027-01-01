@@ -71,3 +71,15 @@ test('a name with folders in it shows all that is new', async () => {
   expect(folders.get('/srv/conf.d')?.entries.map(({ name }) => name)).toEqual(['ssl'])
   expect(current).toBe('/srv/conf.d/ssl')
 })
+
+test('a file in a folder of root is a text that is not saved yet', async () => {
+  const { naming, service, files, tab } = await openNaming()
+  service.put('/srv/app/', '', { lockedBy: 'root' })
+  naming.ask({ kind: 'file', folder: '/srv/app', path: '' })
+  await naming.answer('b.conf')
+  const file = files.shownIn(tab().tabId)
+  expect([naming.question.value, naming.failure.value]).toEqual([null, null])
+  expect([file?.path, file?.isChanged]).toEqual(['/srv/app/b.conf', true])
+  expect(file?.creation).toEqual({ folder: '/srv/app', owner: 'root' })
+  expect(service.textOf('/srv/app/b.conf')).toBeUndefined()
+})

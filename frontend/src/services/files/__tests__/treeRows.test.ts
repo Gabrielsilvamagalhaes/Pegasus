@@ -4,11 +4,12 @@ import type { FolderTree, NewEntry, TreeFolder } from '../../../types/files/fold
 import { treeRows } from '../treeRows'
 
 function folder(entries: FileEntry[], changes: Partial<TreeFolder> = {}): TreeFolder {
-  return { entries, isCut: false, unlisted: 0, isReading: false, failure: null, ...changes }
+  const read = { isCut: false, unlisted: 0, isReading: false, failure: null, isRoots: false }
+  return { entries, ...read, ...changes }
 }
 
 function entry(name: string, kind: FileEntry['kind'] = 'file'): FileEntry {
-  return { name, kind, isLink: false, size: 1 }
+  return { name, kind, isLink: false, isClosed: false, size: 1 }
 }
 
 function tree(folders: Record<string, TreeFolder>, ...unfolded: string[]): FolderTree {
@@ -27,6 +28,12 @@ const briefly = (read: FolderTree, newEntry: NewEntry | null = null) =>
     return `${row.level} ${row.kind === 'entry' ? row.path : row.note}`
   })
 
+test('a folder that is closed to the user has a line with the way in', () => {
+  const closed = { code: 'files.no_permission', detail: '', params: {} }
+  const read = tree({ '/srv': folder([], { failure: closed }) })
+  expect(briefly(read)).toEqual(['1 closed', '1 unlock'])
+})
+
 test('lists what is unfolded under its folder, and nothing of the rest', () => {
   const folders = {
     '/srv': folder([entry('app', 'folder'), entry('old', 'folder'), entry('a.txt')]),
@@ -39,7 +46,7 @@ test('lists what is unfolded under its folder, and nothing of the rest', () => {
 })
 
 test('says what there is to say about a folder', () => {
-  const failure = { code: 'files.no_permission', detail: '', params: {} }
+  const failure = { code: 'files.no_answer', detail: '', params: {} }
   const folders = {
     '/srv': folder([entry('a', 'folder'), entry('b', 'folder'), entry('c', 'folder')], {
       isCut: true,

@@ -47,7 +47,7 @@ test('a root that cannot be read leaves the tree as it is', async () => {
 
 test('a folder that cannot be read says so in its place, until it can', async () => {
   const { reader, service, rows } = await openTree()
-  service.failures.listFolder = filesError('no_permission')
+  service.failures.listFolder = filesError('no_answer')
   await reader.unfold('/srv/app')
   expect(rows().slice(0, 2)).toEqual(['/srv/app', 'failed'])
   service.failures = {}
@@ -93,10 +93,28 @@ test('of two readings of a folder the last one counts', async () => {
   const readings = [reader.refreshFolder('/srv'), reader.refreshFolder('/srv')]
   const listing = (name: string): FolderListing => ({
     ...{ path: '/srv', isCut: false, unlisted: 0 },
-    entries: [{ name, kind: 'file', isLink: false, size: 0 }],
+    entries: [{ name, kind: 'file', isLink: false, isClosed: false, size: 0 }],
   })
   answers[1]?.(listing('new'))
   answers[0]?.(listing('old'))
   await Promise.all(readings)
   expect(rows()).toEqual(['/srv/new'])
+})
+
+test('a folder that sudo opened stays as it was when sudo wants a password again', async () => {
+  const { reader, service, rows } = await openTree()
+  service.put('/srv/app/', '', { isClosed: true, lockedBy: 'root' })
+  await reader.unfold('/srv/app')
+  expect(rows()).toEqual(['/srv/app', 'closed', 'unlock', '/srv/b9', '/srv/b10'])
+  service.sudoPassword = 'right'
+  await expect(reader.unfoldAsRoot('/srv/app', 'wrong')).rejects.toThrow('sudo_refused')
+  await reader.unfoldAsRoot('/srv/app', 'right')
+  const open = ['/srv/app', '/srv/app/config', '/srv/app/run.sh', '/srv/b9', '/srv/b10']
+  expect(rows()).toEqual(open)
+  await reader.refresh()
+  expect(rows()).toEqual(open)
+  service.sudoPassword = ''
+  service.remove('/srv/app/run.sh')
+  await reader.refresh()
+  expect(rows()).toEqual(['/srv/app', '/srv/app/config', '/srv/b9', '/srv/b10'])
 })

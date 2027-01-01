@@ -2,6 +2,7 @@ import { watch } from 'vue'
 import { folderOf } from '../../services/files/filePath'
 import { useOpenFilesStore } from '../../stores/files/useOpenFilesStore'
 import { type FileVersion, noFile } from '../../types/files/files'
+import type { OpenFile } from '../../types/files/openFile'
 import type { SessionTab } from '../../types/tabs/tab'
 import type { FolderTreeReader } from './useFolderTree'
 
@@ -29,4 +30,13 @@ export function useSavedSizes(
     }
   }
   watch(versions, refreshChanged)
+
+  /** A file that sudo created, with the folders that came with it. */
+  async function showCreated(now: OpenFile[], before: OpenFile[]): Promise<void> {
+    for (const file of now.filter((created) => !before.includes(created))) {
+      await reader.refreshFolder(file.done?.creation?.folder ?? '')
+      await reader.refreshFolder(folderOf(file.path))
+    }
+  }
+  watch(() => files.filesOf(tab().tabId).filter((file) => file.done?.creation), showCreated)
 }

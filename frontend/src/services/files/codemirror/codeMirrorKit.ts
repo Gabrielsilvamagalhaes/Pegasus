@@ -28,6 +28,12 @@ function openScreen(host: HTMLElement, { isSaveKey, onSave }: ScreenOptions): Ed
       view.contentDOM.setAttribute('aria-label', label)
     },
     focus: () => view.focus(),
+    goToLine: (line) => {
+      const { lines } = view.state.doc
+      const { from } = view.state.doc.line(Math.min(Math.max(line, 1), lines))
+      view.dispatch({ selection: { anchor: from }, scrollIntoView: true })
+      view.focus()
+    },
     // CodeMirror draws both from what it measured, and measures again for a new selection.
     followFont: () => view.dispatch({ selection: view.state.selection }),
     dispose: () => {

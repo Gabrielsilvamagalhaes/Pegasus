@@ -38,6 +38,16 @@ export interface FilesBindings {
   OpenFile(id: string, path: string): PromiseLike<OpenedText>
   SaveFile(id: string, path: string, text: string, expected: string): PromiseLike<string>
   SaveNewFile(id: string, path: string, text: string): PromiseLike<string>
+  ListFolderAsRoot(id: string, path: string, password: string): PromiseLike<SentListing>
+  OpenFileAsRoot(id: string, path: string, password: string): PromiseLike<OpenedText>
+  SaveFileAsRoot(
+    id: string,
+    path: string,
+    text: string,
+    expected: string,
+    password: string,
+  ): PromiseLike<string>
+  SaveNewFileAsRoot(id: string, path: string, text: string, password: string): PromiseLike<string>
   CreateFile(id: string, folder: string, name: string): PromiseLike<string>
   CreateFolder(id: string, folder: string, name: string): PromiseLike<string>
   RenameEntry(id: string, path: string, name: string): PromiseLike<string>
@@ -98,6 +108,13 @@ export function createWailsFilesService(
     openFile: async (id, path) => bindings.OpenFile(id, path),
     saveFile: async (id, path, text, expected) => bindings.SaveFile(id, path, text, expected),
     saveNewFile: async (id, path, text) => bindings.SaveNewFile(id, path, text),
+    listFolderAsRoot: async (id, path, password) =>
+      readListing(await bindings.ListFolderAsRoot(id, path, password)),
+    openFileAsRoot: async (id, path, password) => bindings.OpenFileAsRoot(id, path, password),
+    saveFileAsRoot: async (id, path, text, expected, password) =>
+      bindings.SaveFileAsRoot(id, path, text, expected, password),
+    saveNewFileAsRoot: async (id, path, text, password) =>
+      bindings.SaveNewFileAsRoot(id, path, text, password),
     createFile: async (id, folder, name) => bindings.CreateFile(id, folder, name),
     createFolder: async (id, folder, name) => bindings.CreateFolder(id, folder, name),
     renameEntry: async (id, path, name) => bindings.RenameEntry(id, path, name),

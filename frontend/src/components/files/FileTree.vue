@@ -14,6 +14,8 @@ import TreeNote from './TreeNote.vue'
 const props = defineProps<{
   tree: FolderTree
   host: string
+  /** Who the session is logged in as. */
+  user: string
   terminalFolder: string
   naming: EntryNaming
 }>()
@@ -24,6 +26,7 @@ const emit = defineEmits<{
   rename: [row: EntryRow]
   remove: [row: EntryRow]
   menu: [row: EntryRow, x: number, y: number]
+  unlock: [folder: string]
   folderMenu: [folder: string, x: number, y: number]
 }>()
 
@@ -101,6 +104,7 @@ const onTreeKey = useTreeKeys({
           :row="row"
           :current="row.path === tree.current"
           :here="row.path === terminalFolder"
+          :user="user"
           @open="emit('open', row)"
           @menu="(x, y) => openMenu(row, x, y)"
         />
@@ -108,6 +112,8 @@ const onTreeKey = useTreeKeys({
         <TreeNote
           v-else
           :row="row"
+          :user="user"
+          @unlock="emit('unlock', row.path)"
           @contextmenu.prevent.stop="emit('folderMenu', row.path, $event.clientX, $event.clientY)"
         />
       </template>

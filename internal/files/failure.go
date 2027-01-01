@@ -40,6 +40,10 @@ var (
 	// ErrHalfWritten means that writing into the file stopped midway.
 	ErrHalfWritten = errors.New("the file may be written in part")
 
+	// ErrSudoersMistake means that sudo would not work anymore with the text. Nothing was
+	// written.
+	ErrSudoersMistake = errors.New("the sudoers file has a mistake")
+
 	errNoAnswer = errors.New("the server did not answer in time")
 )
 
@@ -93,8 +97,26 @@ func changed(path string, now Version) error {
 	return failed("changed", path, ErrChanged).with("version", string(now))
 }
 
+// sudoAnswers are the codes of a sudo that did not run.
+var sudoAnswers = []struct {
+	condition error
+	code      string
+}{
+	{sftpchannel.ErrSudoPasswordNeeded, "sudo_password_needed"},
+	{sftpchannel.ErrSudoRefused, "sudo_refused"},
+	{sftpchannel.ErrSudoNotAllowed, "sudo_not_allowed"},
+}
+
 // explainChannel is for a channel that did not open.
 func explainChannel(err error) error {
+	for _, answer := range sudoAnswers {
+		if errors.Is(err, answer.condition) {
+			return failed(answer.code, "", err)
+		}
+	}
+	if failure, is := errors.AsType[*sftpchannel.SudoFailure](err); is {
+		return failed("sudo_unavailable", "", err).with("reason", failure.Reason)
+	}
 	switch {
 	case errors.Is(err, session.ErrUnknownSession):
 		return failed("session_over", "", err)
@@ -119,7 +141,11 @@ func explain(ctx context.Context, server *sftpchannel.Client, path string, err e
 	case server.IsOver() && ctx.Err() == nil:
 		return failed("connection_lost", path, err)
 	default:
-		return explainAnswer(path, err)
+		explained := explainAnswer(path, err)
+		if errors.As(explained, &known) && known.code == codeNoPermission {
+			return known.with("owner", nearestOwner(server, path))
+		}
+		return explained
 	}
 }
 
@@ -136,9 +162,11 @@ var answers = []struct {
 	{transfer.ErrDirectory, "not_a_file"},
 	{transfer.ErrSymlink, "not_a_file"},
 	{fs.ErrNotExist, "not_found"},
-	{fs.ErrPermission, "no_permission"},
+	{fs.ErrPermission, "no_permission"}, // as in codeNoPermission
 	{fs.ErrExist, "exists"},
 }
+
+const codeNoPermission = "files.no_permission"
 
 func explainAnswer(path string, err error) error {
 	for _, answer := range answers {

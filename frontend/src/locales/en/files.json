@@ -39,11 +39,14 @@
     "title": "Files on {host}",
     "folder": "Folder",
     "link": "Link",
+    "closed": "Closed to {user}",
     "here": "The terminal is in this folder",
     "more": "Actions for {name}",
     "note": {
       "reading": "Reading the folder…",
       "empty": "This folder is empty",
+      "closed": "{owner} keeps this folder closed.",
+      "unlock": "Open with sudo",
       "cut": "Only the first {count} entries show",
       "unlisted": "{count} name cannot be shown | {count} names cannot be shown"
     }
@@ -120,7 +123,7 @@
     "unsaved": "Not saved",
     "close": "Close {name}",
     "save": "Save",
-    "saveKeys": "Save ({keys})",
+    "withKeys": "{action} ({keys})",
     "reading": "Opening the file…",
     "height": "Change the height of the editor",
     "phrases": {
@@ -152,9 +155,26 @@
     },
     "notWritable": {
       "title": "You cannot write {name}",
-      "root": "It belongs to root. Pegasus does not use sudo for files. Your text is still here.",
-      "other": "It belongs to user number {owner}. Pegasus does not use sudo for files. Your text is still here.",
-      "unknown": "It belongs to another user. Pegasus does not use sudo for files. Your text is still here."
+      "owned": "It belongs to {owner}. Your text is still here.",
+      "unknown": "It belongs to another user. Your text is still here."
+    },
+    "closed": {
+      "title": "{user} cannot read {name}",
+      "owned": "{owner} owns it and keeps it closed to other users.",
+      "unknown": "It is closed to this user."
+    },
+    "sudoOpensNothing": {
+      "title": "{user} may not use sudo for files here",
+      "text": "{name} was not opened."
+    },
+    "sudoSavesNothing": {
+      "title": "{user} may not use sudo for files here",
+      "text": "{name} was not saved. Your text is still here."
+    },
+    "sudoersMistake": {
+      "title": "{name} has a mistake",
+      "inLine": "{name} has a mistake in line {line}",
+      "text": "It was not saved, because nobody could use sudo with it. Your text is still here."
     },
     "notText": {
       "title": "{name} is not text",
@@ -175,7 +195,54 @@
     "copyText": "Copy the text",
     "download": "Download",
     "retry": "Try again",
-    "retrySave": "Save again"
+    "retrySave": "Save again",
+    "openAsRoot": "Open with sudo",
+    "saveAsRoot": "Save with sudo",
+    "goToLine": "Go to line {line}"
+  },
+  "sudo": {
+    "button": "Save with sudo",
+    "hint": "The password does not go through the terminal, and the agent does not get it.",
+    "password": "sudo password of {user}",
+    "keep": "Save it in the keyring of this computer",
+    "cancel": "Cancel",
+    "save": {
+      "title": "Saving {name} uses sudo",
+      "refused": "sudo refused this password. The file is as it was, and your text is still here.",
+      "submit": "Save file",
+      "busy": "Saving…"
+    },
+    "create": {
+      "title": "Creating {name} uses sudo",
+      "refused": "sudo refused this password. Your text is still here.",
+      "submit": "Create file",
+      "busy": "Creating…"
+    },
+    "open": {
+      "title": "Opening {name} uses sudo",
+      "refused": "sudo refused this password.",
+      "submit": "Open file",
+      "busy": "Opening…"
+    },
+    "folder": {
+      "title": "Opening {name} uses sudo",
+      "refused": "sudo refused this password.",
+      "submit": "Open folder",
+      "busy": "Opening…"
+    },
+    "locked": {
+      "owned": "{owner} owns this file, so saving uses sudo.",
+      "closed": "This file is closed to {user}, so saving uses sudo."
+    },
+    "creation": {
+      "owned": "New file. {owner} owns {name}, so creating it uses sudo.",
+      "closed": "New file. Its folder is closed to {user}, so creating it uses sudo."
+    },
+    "done": {
+      "saved": "Saved with sudo. Its owner and permissions are the same.",
+      "created": "Created with sudo. root owns it.",
+      "createdLikeFolder": "Created with sudo. root owns it, as it owns {name}."
+    }
   },
   "difference": {
     "title": "What changed in {name}",
@@ -217,6 +284,11 @@
     "too_large": "The text has {size}. Pegasus saves up to 2 MB.",
     "changed": "{path} changed on the server.",
     "not_writable": "You have no permission to write {path}.",
+    "sudo_password_needed": "sudo asks for a password.",
+    "sudo_refused": "sudo refused this password.",
+    "sudo_not_allowed": "This user may not use sudo for files here.",
+    "sudo_unavailable": "sudo did not start on the server: {reason}",
+    "sudoers_mistake": "{path} has a mistake, so it was not saved.",
     "part_left": "This stopped before {path} was replaced, and a file with a name that starts with .pegasus- is left beside it.",
     "uncertain": "The connection was lost at the last step, so {path} may have the new content or the old one.",
     "half_written": "Writing stopped in the middle, so {path} on the server may have only a part of the text.",

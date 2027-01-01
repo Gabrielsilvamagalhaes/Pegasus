@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"strconv"
+	"strings"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel"
@@ -39,7 +39,7 @@ func (b *Browser) Save(
 		return "", err
 	}
 	err := b.work(ctx, id, saveLimit, target, func(ctx context.Context, server *sftpchannel.Client) error {
-		return save(ctx, server, target, []byte(text), expected)
+		return save(ctx, server, target, []byte(text), expected, b.manner)
 	})
 	return versionOf([]byte(text)), err
 }
@@ -53,7 +53,12 @@ func (b *Browser) SaveNew(ctx context.Context, id session.ID, target, text strin
 		return "", err
 	}
 	err := b.work(ctx, id, saveLimit, target, func(ctx context.Context, server *sftpchannel.Client) error {
-		return saveNew(ctx, server, target, []byte(text))
+		if b.manner.isRoot {
+			if err := prepareFolders(server, "/", strings.TrimPrefix(target, "/")); err != nil {
+				return err
+			}
+		}
+		return saveNew(ctx, server, target, []byte(text), b.manner)
 	})
 	return versionOf([]byte(text)), err
 }
@@ -65,31 +70,35 @@ func checkText(target, text string) error {
 	return checkPath(target)
 }
 
-func save(ctx context.Context, server *sftpchannel.Client, target string, text []byte, expected Version) error {
+func save(
+	ctx context.Context, server *sftpchannel.Client, target string, text []byte, expected Version, how manner,
+) error {
 	real, info, err := follow(server, target)
 	if err != nil {
 		return err
 	}
-	replacing := &replacement{server: server, asked: target, path: real, info: info, text: text, expected: expected}
+	replacing := &replacement{
+		server: server, asked: target, path: real, info: info, text: text, expected: expected, how: how,
+	}
 	if err := replacing.checkVersion(ctx); err != nil {
 		return replacing.unlessItIsThere(ctx, err)
 	}
 	if info == nil {
-		return saveNew(ctx, server, target, text)
+		return saveNew(ctx, server, target, text, how)
 	}
 	return replacing.run(ctx)
 }
 
 // saveNew creates the file empty, for the mode that the server gives to new files, and
 // then replaces it.
-func saveNew(ctx context.Context, server *sftpchannel.Client, target string, text []byte) error {
+func saveNew(ctx context.Context, server *sftpchannel.Client, target string, text []byte, how manner) error {
 	if err := checkFree(server, target); err != nil {
 		return err
 	}
 	if err := server.CreateEmpty(target); err != nil {
 		return err
 	}
-	err := save(ctx, server, target, text, versionOf(nil))
+	err := save(ctx, server, target, text, versionOf(nil), how)
 	if err != nil && isUntouched(err) {
 		_ = server.Remove(target)
 	}
@@ -108,11 +117,18 @@ type replacement struct {
 	info        fs.FileInfo
 	text        []byte
 	expected    Version
+	how         manner
 }
 
 func (r *replacement) run(ctx context.Context) error {
 	if err := r.checkWritable(); err != nil {
 		return err
+	}
+	if err := r.how.checkText(ctx, r); err != nil {
+		return err
+	}
+	if r.how.writesInside(r.path) {
+		return r.writeInPlace(ctx)
 	}
 	part, err := r.writePart(ctx)
 	if errors.Is(err, errInPlace) {
@@ -171,7 +187,7 @@ func (r *replacement) currentVersion(ctx context.Context) (Version, error) {
 // replace a file that is closed to them.
 func (r *replacement) checkWritable() error {
 	file, err := r.server.OpenFile(r.path, os.O_WRONLY)
-	if errors.Is(err, fs.ErrPermission) {
+	if errors.Is(err, fs.ErrPermission) && !r.how.isRoot {
 		return failed("not_writable", r.asked, errors.Join(ErrNotWritable, err)).with("owner", r.owner())
 	}
 	if err != nil {
@@ -180,13 +196,7 @@ func (r *replacement) checkWritable() error {
 	return file.Close()
 }
 
-// owner is the number of the owner: SFTP tells no names. The interface has a name for 0.
-func (r *replacement) owner() string {
-	if owner, isKnown := sftpchannel.OwnerOf(r.info); isKnown {
-		return strconv.FormatUint(uint64(owner.User), 10)
-	}
-	return ""
-}
+func (r *replacement) owner() string { return readAccounts(r.server).ownerOf(r.info) }
 
 func (r *replacement) canReplace() bool {
 	_, isOffered := r.server.HasExtension(renameExtension)

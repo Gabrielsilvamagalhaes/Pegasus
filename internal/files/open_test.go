@@ -2,13 +2,16 @@ package files_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/files"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/sftpchannel/sftpchanneltest"
 )
 
 func TestATextIsOpenedAsItIs(t *testing.T) {
@@ -28,6 +31,30 @@ func TestAFileThatSaysItIsEmptyIsReadToTheEnd(t *testing.T) {
 	opened, err := browse(t, nil).Open(t.Context(), sessionID, "/proc/self/status")
 	if err != nil || !strings.Contains(opened.Text, "Pid:") {
 		t.Errorf("Open() = %q, %v; want the status", opened.Text, err)
+	}
+}
+
+func TestAClosedFileComesWithItsOwner(t *testing.T) {
+	folder := t.TempDir()
+	path := write(t, filepath.Join(folder, "a"), "x")
+	browser := browse(t, func(kind sftpchanneltest.Request, _ string) error {
+		if kind == sftpchanneltest.Open || kind == sftpchanneltest.Mkdir {
+			return fs.ErrPermission
+		}
+		return nil
+	})
+	// The fake server also closes /etc/passwd, so the owner has a number and no name.
+	want := strconv.Itoa(os.Getuid())
+	if want == "0" {
+		want = "root"
+	}
+	_, err := browser.Open(t.Context(), sessionID, path)
+	if params := expectCode(t, err, "no_permission"); params["owner"] != want {
+		t.Errorf("params = %v, want the owner %s", params, want)
+	}
+	_, err = browser.CreateFile(t.Context(), sessionID, folder, "conf.d/new")
+	if params := expectCode(t, err, "no_permission"); params["owner"] != want {
+		t.Errorf("params = %v, want the owner %s of the folder", params, want)
 	}
 }
 

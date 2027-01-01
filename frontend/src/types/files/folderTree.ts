@@ -10,6 +10,8 @@ export interface TreeFolder {
   isReading: boolean
   /** Why it was not read the last time. */
   failure: CallFailure | null
+  /** It was read by sudo, because it is closed to the user. */
+  isRoots: boolean
 }
 
 /** What a tab shows of the files of its server. */
@@ -27,7 +29,15 @@ export interface FolderTree {
 }
 
 /** What a line under a folder says instead of an entry. */
-export type FolderNote = 'reading' | 'failed' | 'empty' | 'cut' | 'unlisted'
+export type FolderNote =
+  | 'reading'
+  | 'failed'
+  | 'empty'
+  | 'cut'
+  | 'unlisted'
+  /** The user may not read it. The second has the button that opens it with sudo. */
+  | 'closed'
+  | 'unlock'
 
 interface TreeRowPlace {
   /** Unique in the tree. */

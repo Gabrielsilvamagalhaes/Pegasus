@@ -25,22 +25,24 @@ export interface TroubleActionsReach {
   clipboard: TerminalClipboard
   texts: FileTexts
   tab: () => SessionTab
+  /** Puts the cursor on a line of the text in front. */
+  goToLine: (line: number) => void
 }
 
 type TroubleSteps = Record<FileTroubleAction, (file: OpenFile) => Promise<void>>
 
 function troubleSteps(
-  { service, clipboard, texts, tab }: TroubleActionsReach,
+  { service, clipboard, texts, tab, goToLine }: TroubleActionsReach,
   { difference, copied }: Pick<TroubleActions, 'difference' | 'copied'>,
 ): TroubleSteps {
   const textOf = (file: OpenFile) => file.buffer?.toSave().text ?? ''
-  const showDifference = async (file: OpenFile) => {
-    const { path, text, version } = await service.openFile(tab().sessionId, file.path)
-    // Saving over it now means over what the user is about to see.
-    if (file.trouble)
-      file.trouble = { ...file.trouble, params: { ...file.trouble.params, version } }
-    difference.value = { path, theirs: text, mine: textOf(file) }
-  }
+  const showDifference = (file: OpenFile) =>
+    texts.readTheirs(file, ({ path, text, version }) => {
+      // Saving over it now means over what the user is about to see.
+      if (file.trouble)
+        file.trouble = { ...file.trouble, params: { ...file.trouble.params, version } }
+      difference.value = { path, theirs: text, mine: textOf(file) }
+    })
   return {
     difference: showDifference,
     theirs: texts.loadTheirs,
@@ -53,13 +55,16 @@ function troubleSteps(
     download: (file) => service.downloadFile(tab().sessionId, file.path),
     retry: (file) => texts.open(file.tabId, file.path),
     retrySave: texts.save,
+    openAsRoot: texts.openAsRoot,
+    saveAsRoot: (file) => texts.saveAsRoot(file, file.version),
+    goToLine: async (file) => goToLine(Number(file.trouble?.params.line)),
   }
 }
 
 /**
  * Lets the user go on after a file was not opened or saved.
  *
- * @example const { run } = useTroubleActions({ service, clipboard, texts, tab }); await run(file, 'mine')
+ * @example const { run } = useTroubleActions({ service, clipboard, texts, tab, goToLine }); await run(file, 'mine')
  */
 export function useTroubleActions(reach: TroubleActionsReach): TroubleActions {
   const difference = shallowRef<TextDifference | null>(null)

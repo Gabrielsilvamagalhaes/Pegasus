@@ -26,6 +26,8 @@ export interface EditorScreen {
   /** `label` names the text for a screen reader. */
   show(buffer: EditorBuffer, label: string): void
   focus(): void
+  /** Puts the cursor at the start of a line, counted from 1, and shows it. */
+  goToLine(line: number): void
   /** Puts the cursor and the selection where the letters are now that their font is another. */
   followFont(): void
   dispose(): void

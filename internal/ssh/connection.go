@@ -42,6 +42,10 @@ type Connection interface {
 	// returns its standard input and output. It returns when ctx ends, and the
 	// stream ends with this connection (issue #24).
 	OpenSubsystem(ctx context.Context, name string) (io.ReadWriteCloser, error)
+	// OpenCommand starts a command of Pegasus without a PTY and returns its standard
+	// input and output, as OpenSubsystem does. Unlike Exec it is for one that is
+	// talked to, such as sudo.
+	OpenCommand(ctx context.Context, command string) (io.ReadWriteCloser, error)
 	// RemoteAddress is the IP address this connection reached. It is the zero Addr
 	// where the network under it has none.
 	RemoteAddress() netip.Addr

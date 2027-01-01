@@ -99,8 +99,8 @@ test('a change on the server can be looked at before mine goes over it', async (
 })
 
 test.each([
-  ['0', 'It belongs to root.'],
-  ['1001', 'It belongs to user number 1001.'],
+  ['root', 'It belongs to root.'],
+  ['postgres', 'It belongs to postgres.'],
   ['', 'It belongs to another user.'],
 ])('without permission for a file of user %j the text can go elsewhere', async (owner, text) => {
   const { wrapper, write, click, service, card, clipboard } = await openFile()
