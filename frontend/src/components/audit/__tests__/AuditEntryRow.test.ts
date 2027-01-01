@@ -60,3 +60,26 @@ test('an exit code tells a failure by its color', () => {
   })
   expect(wrapper.get('[data-field=exit-code]').classes()).toContain('failed')
 })
+
+test.each([
+  ['db-primary', 'db-primary'],
+  ['', 'storefront'],
+])('names the database of a query on the host "%s"', (hostName, shown) => {
+  const entry = auditEntry({ isQuery: true, databaseName: 'storefront', hostName, exitCode: null })
+  const wrapper = mount(AuditEntryRow, {
+    props: { entry },
+    global: { plugins: [createTranslations()] },
+  })
+  expect(wrapper.get('.host').text()).toBe(shown)
+  expect(wrapper.get('[data-field=query]').text()).toBe('Query on storefront')
+  expect(wrapper.get('[data-field=decision]').text()).toBe('Approved')
+})
+
+test('says so when the database of a query is not known', () => {
+  const entry = auditEntry({ isQuery: true, hostName: '' })
+  const wrapper = mount(AuditEntryRow, {
+    props: { entry },
+    global: { plugins: [createTranslations()] },
+  })
+  expect(wrapper.get('[data-field=query]').text()).toBe('Query on an unknown database')
+})

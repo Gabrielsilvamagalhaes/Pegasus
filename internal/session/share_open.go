@@ -110,6 +110,25 @@ func (a *AgentSessions) NoteChatTab(owner OwnerID, id ID) {
 	a.sharing.ofChat[owner] = id
 }
 
+// ChatTab returns the session that NoteChatTab told of for a client, and otherwise the one of
+// the only agent of the chat, which is not told from other clients. It is empty when there
+// is none, or when it ended.
+//
+//	id := agentSessions.ChatTab(owner)
+func (a *AgentSessions) ChatTab(owner OwnerID) ID {
+	a.mutex.Lock()
+	id, isChosen := a.sharing.ofChat[owner]
+	if !isChosen {
+		id = a.sharing.ofChat[""]
+	}
+	a.mutex.Unlock()
+	isLive := slices.ContainsFunc(a.registry.List(), func(entry Entry) bool { return entry.SessionID == id })
+	if !isLive {
+		return ""
+	}
+	return id
+}
+
 // TabAccess is whether agents can use a tab of the user.
 //
 //	if access == session.TabOpen { drawSwitchOn() }

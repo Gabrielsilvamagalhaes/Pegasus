@@ -26,6 +26,10 @@ export interface DatabaseDetails {
   /** Empty for all that the user can see. */
   database: string
   readOnly: boolean
+  /** Whether agents know the connection and can read its rows. */
+  agentAllowed: boolean
+  /** Whether they read from a direct connection without asking. */
+  agentReadsFreely: boolean
 }
 
 /** A saved connection. */

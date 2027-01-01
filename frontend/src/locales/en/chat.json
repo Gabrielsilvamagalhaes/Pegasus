@@ -89,11 +89,15 @@
     "upload_file": "Copies a file to {file}",
     "edit_file": "Edits {file}",
     "download_file": "Copies {file} to this computer",
+    "list_databases": "Looks up the databases",
+    "list_tables": "Looks up the tables of {name}",
+    "describe_table": "Looks up the columns of {file} in {name}",
     "other": "Uses {tool}"
   },
   "approval": {
     "title": "Waits for your approval",
-    "show": "Show the request"
+    "show": "Show the request",
+    "query": "A query on {name}"
   },
   "failures": {
     "stopped": "You stopped this answer.",
@@ -214,5 +218,9 @@
     "skills_unread": "Claude Code did not list your skills: {detail}",
     "attachment_gone": "A file of this message is no longer here. Attach it again.",
     "attach_dialog": "The dialog to choose files did not open: {detail}"
+  },
+  "query": {
+    "open": "Open {query} in Databases. {note}",
+    "rows": "{count} row | {count} rows"
   }
 }

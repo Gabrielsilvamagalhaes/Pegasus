@@ -47,6 +47,27 @@ describe('useDatabaseDocuments', () => {
     expect(openQuery()).toMatchObject({ number: 2, database: 'shop' })
   })
 
+  it('shows the tab that has a query, and opens one where there is none', async () => {
+    const { link, documents } = await openedDatabase([connection()])
+    const given = { text: 'SELECT 2', database: 'shop', savedId: null }
+
+    documents.showQuery(link, given)
+    documents.showQuery(link, { ...given, text: 'SELECT 3' })
+    documents.showQuery(link, given)
+
+    expect(link.documents).toHaveLength(2)
+    expect(link.shownId).toBe(link.documents[0]?.id)
+  })
+
+  it('keeps the database of a query while the connection still opens', async () => {
+    const { link, documents } = await openedDatabase([connection()])
+    link.databases = []
+
+    documents.openQuery(link, { text: 'SELECT 2', database: 'archive', savedId: null })
+
+    expect(link.documents).toMatchObject([{ database: 'archive' }])
+  })
+
   it('shows the neighbour of what is closed, and frees a query in the backend', async () => {
     const { link, documents, openOrders, openQuery, service } = await openedDatabase([connection()])
     const table = await openOrders()

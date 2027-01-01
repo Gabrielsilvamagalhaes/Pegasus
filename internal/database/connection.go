@@ -80,6 +80,11 @@ type Details struct {
 	// Database is empty for all that the user can see.
 	Database string `json:"database"`
 	ReadOnly bool   `json:"readOnly"`
+	// AgentAllowed lets agents see the connection and read from it. They never write.
+	AgentAllowed bool `json:"agentAllowed"`
+	// AgentReadsFreely lets them read without a question, for a direct connection alone: one
+	// through a server follows the policy of that server.
+	AgentReadsFreely bool `json:"agentReadsFreely"`
 }
 
 // Connection is one saved connection. It holds no secret.
@@ -105,6 +110,7 @@ func (d Details) normalized() Details {
 	if d.Encryption != OwnCertificate {
 		d.Certificate = ""
 	}
+	d.AgentReadsFreely = d.AgentReadsFreely && d.AgentAllowed && d.Reach == Directly
 	return d
 }
 
@@ -115,5 +121,6 @@ func (d Details) normalized() Details {
 func (d Details) SameLogin(other Details) bool {
 	d, other = d.normalized(), other.normalized()
 	d.Name, d.Database, d.ReadOnly = other.Name, other.Database, other.ReadOnly
+	d.AgentAllowed, d.AgentReadsFreely = other.AgentAllowed, other.AgentReadsFreely
 	return d == other
 }

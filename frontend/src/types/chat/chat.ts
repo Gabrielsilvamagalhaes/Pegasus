@@ -1,4 +1,5 @@
 import type { ChatAgentNumber } from '../chatagents/chatAgent'
+import type { ConnectionId } from '../database/connection'
 import type { HostId } from '../hosts/host'
 import type { TerminalSessionId } from '../terminal/terminal'
 import type { AttachmentId, ChatAttachment } from './attachment'
@@ -12,6 +13,7 @@ export const chatItemKinds = [
   'user',
   'agent',
   'command',
+  'query',
   'tool',
   'to_agent',
   'from_agent',
@@ -60,7 +62,7 @@ export interface ChatItem {
   position: number
   kind: ChatItemKind
   state: ChatItemState
-  /** What was said, the command, the file of a transfer, or the host of an AGENTS.md. */
+  /** What was said, the command, the query, the host of an AGENTS.md, or the file or table it is about. */
   text: string
   /** The files the user sent with it. */
   attachments: readonly ChatAttachment[]
@@ -77,6 +79,12 @@ export interface ChatItem {
   sessionId: TerminalSessionId
   /** Null until the command completed. */
   exitCode: number | null
+  /** The connection to a database it is about, or empty. */
+  connectionId: ConnectionId
+  /** The database the agent named there, or empty. */
+  database: string
+  /** Null until the query returned its rows. */
+  rowCount: number | null
 }
 
 /** `detail` is what Claude Code said about it, or empty. */

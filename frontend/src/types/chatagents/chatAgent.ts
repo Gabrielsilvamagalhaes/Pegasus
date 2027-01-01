@@ -31,6 +31,8 @@ export interface ChatAgent {
   ownEngine: ChatEngine | null
   /** The terminals it works in. */
   sessions: readonly TerminalSessionId[]
+  /** How its requests name it, or empty before it came. */
+  client: string
 }
 
 /** The agents of the chat. Without the experiment there is one, and nothing shows it. */

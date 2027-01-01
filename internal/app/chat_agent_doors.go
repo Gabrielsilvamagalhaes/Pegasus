@@ -26,6 +26,8 @@ type chatAgentDoors struct {
 	tabs   chatAgentTabs
 	models *chatModelList
 	folder string
+	// tell is called after an agent came, with no lock held.
+	tell   func()
 	skills skillfiles.Library
 
 	mutex sync.Mutex
@@ -36,10 +38,10 @@ type chatAgentDoors struct {
 }
 
 func newChatAgentDoors(
-	server chatAgentServer, tabs chatAgentTabs, models chatModelSource, folder string, skills skillfiles.Library,
+	server chatAgentServer, tabs chatAgentTabs, models chatModelSource, folder string, skills skillfiles.Library, tell func(),
 ) *chatAgentDoors {
 	return &chatAgentDoors{
-		server: server, tabs: tabs, folder: folder, models: &chatModelList{source: models}, skills: skills,
+		server: server, tabs: tabs, folder: folder, tell: tell, models: &chatModelList{source: models}, skills: skills,
 		clients: map[chat.AgentNumber]session.OwnerID{}, chosen: map[chat.AgentNumber]session.ID{},
 	}
 }
@@ -110,6 +112,11 @@ func (c *chatAgentDoors) expect(number chat.AgentNumber) {
 }
 
 func (c *chatAgentDoors) arrived(number chat.AgentNumber, client session.OwnerID) {
+	c.noteClient(number, client)
+	c.tell()
+}
+
+func (c *chatAgentDoors) noteClient(number chat.AgentNumber, client session.OwnerID) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	c.noteTabOf(c.clients[number], "")
@@ -139,11 +146,16 @@ func (c *chatAgentDoors) noteTabOf(client session.OwnerID, id session.ID) {
 }
 
 func (c *chatAgentDoors) sessionsOf(number chat.AgentNumber) []session.ID {
-	c.mutex.Lock()
-	client := c.clients[number]
-	c.mutex.Unlock()
+	client := c.clientOf(number)
 	if client == "" {
 		return []session.ID{}
 	}
 	return c.tabs.OwnedIDs(client)
+}
+
+// clientOf is empty for an agent that did not come yet.
+func (c *chatAgentDoors) clientOf(number chat.AgentNumber) session.OwnerID {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	return c.clients[number]
 }

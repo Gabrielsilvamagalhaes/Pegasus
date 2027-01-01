@@ -8,6 +8,7 @@ import AgentsMdLine from '../agentsmd/AgentsMdLine.vue'
 import AgentLetter from '../chatagents/AgentLetter.vue'
 import AgentOpenedCard from '../chatagents/AgentOpenedCard.vue'
 import ChatCommandRow from './ChatCommandRow.vue'
+import ChatQueryRow from './ChatQueryRow.vue'
 import ChatToolLine from './ChatToolLine.vue'
 import MarkdownText from './MarkdownText.vue'
 import SentAttachments from './SentAttachments.vue'
@@ -16,6 +17,8 @@ import SentAttachments from './SentAttachments.vue'
 const props = defineProps<{
   item: ChatItem
   canShow: boolean
+  /** What the connection of a line about a database is called. */
+  databaseName: string
   /** The agents, when the chat has several. */
   team: AgentTeam | null
   clipboard: TerminalClipboard
@@ -48,6 +51,12 @@ const said = computed(() => {
     :can-show="canShow"
     @show="emit('show')"
   />
+  <ChatQueryRow
+    v-else-if="item.kind === 'query'"
+    :item="item"
+    :can-show="canShow"
+    @show="emit('show')"
+  />
   <AgentLetter
     v-else-if="item.kind === 'to_agent' || item.kind === 'from_agent'"
     :item="item"
@@ -62,7 +71,7 @@ const said = computed(() => {
     @select="emit('selectAgent', $event)"
   />
   <AgentsMdLine v-else-if="item.kind === 'rules'" :item="item" />
-  <ChatToolLine v-else :item="item" />
+  <ChatToolLine v-else :item="item" :database-name="databaseName" />
 </template>
 
 <style scoped>

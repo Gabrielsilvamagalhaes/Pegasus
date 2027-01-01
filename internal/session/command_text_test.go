@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,5 +65,13 @@ func TestValidateCommand(t *testing.T) {
 		if err := validateCommand(command); (err == nil) != valid {
 			t.Errorf("validateCommand(%.10q, %d bytes) error = %v, want valid = %t", command, len(command), err, valid)
 		}
+	}
+}
+
+func TestVisibleQueryKeepsTheLinesOfSQL(t *testing.T) {
+	got := VisibleQuery("SELECT 1\n\tFROM a\r\u202e")
+	want := []CommandPart{{Text: "SELECT 1\n\tFROM a"}, {Text: `\r\u202e`, Escaped: true}}
+	if !slices.Equal(got, want) {
+		t.Errorf("VisibleQuery() = %+v, want %+v", got, want)
 	}
 }

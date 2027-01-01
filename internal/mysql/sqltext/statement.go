@@ -18,6 +18,8 @@ type Statement struct {
 	Text string
 	// tokens start at the verb: a WITH before it is left out.
 	tokens []token
+	// whole are all of them.
+	whole []token
 }
 
 // Split returns the statements of script, without those that are empty. The body of a
@@ -43,14 +45,15 @@ func appendStatement(statements []Statement, text string, tokens []token) []Stat
 	if len(tokens) == 0 {
 		return statements
 	}
-	return append(statements, Statement{Text: strings.TrimSpace(text), tokens: fromVerb(tokens)})
+	return append(statements, Statement{Text: strings.TrimSpace(text), tokens: fromVerb(tokens), whole: tokens})
 }
 
 // Parse reads script as one statement.
 //
 //	reads := sqltext.Parse(typed, sqltext.BackslashEscapes).Reads()
 func Parse(script string, backslashes Backslashes) Statement {
-	return Statement{Text: script, tokens: fromVerb(scan(script, backslashes))}
+	whole := scan(script, backslashes)
+	return Statement{Text: script, tokens: fromVerb(whole), whole: whole}
 }
 
 // Verb is the word that says what the statement does, in capitals, or empty.
@@ -77,6 +80,16 @@ func (s Statement) Reads() bool {
 		return !slices.ContainsFunc(s.tokens, isChangingVerb)
 	}
 	return !s.has("OUTFILE") && !s.has("DUMPFILE")
+}
+
+// ReadsServerFile tells whether the statement reads a file of the computer that MySQL runs
+// on, which is no row of a table.
+//
+//	sqltext.Parse("SELECT LOAD_FILE('/etc/passwd')", sqltext.BackslashEscapes).ReadsServerFile() // true
+func (s Statement) ReadsServerFile() bool {
+	return slices.ContainsFunc(s.whole, func(one token) bool {
+		return one.is("LOAD_FILE") || strings.EqualFold(one.text, "`LOAD_FILE`")
+	})
 }
 
 func isChangingVerb(one token) bool {

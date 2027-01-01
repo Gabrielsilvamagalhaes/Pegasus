@@ -50,12 +50,24 @@ type CommandPart struct {
 //
 //	for _, part := range session.VisibleCommand(command) { draw(part) }
 func VisibleCommand(command string) []CommandPart {
+	return visibleParts(command, isVisible)
+}
+
+// VisibleQuery is VisibleCommand for SQL, where a line end and a tab are only space: they
+// stay as they are.
+//
+//	for _, part := range session.VisibleQuery(query) { draw(part) }
+func VisibleQuery(query string) []CommandPart {
+	return visibleParts(query, func(char rune) bool { return char == '\n' || char == '\t' || isVisible(char) })
+}
+
+func visibleParts(text string, isPlain func(char rune) bool) []CommandPart {
 	parts := commandParts{}
-	for index := 0; index < len(command); {
-		char, size := utf8.DecodeRuneInString(command[index:])
-		raw := command[index : index+size]
+	for index := 0; index < len(text); {
+		char, size := utf8.DecodeRuneInString(text[index:])
+		raw := text[index : index+size]
 		index += size
-		if isVisible(char) && (size > 1 || char != utf8.RuneError) {
+		if isPlain(char) && (size > 1 || char != utf8.RuneError) {
 			parts.add(raw, false)
 			continue
 		}

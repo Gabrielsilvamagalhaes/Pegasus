@@ -43,6 +43,18 @@ func TestSaveAddsAndReplacesItems(t *testing.T) {
 	}
 }
 
+func TestSaveKeepsTheDatabaseOfAQueryAndHowManyRowsItReturned(t *testing.T) {
+	chats, rows := newRepository(t), 3
+	query := chat.Item{
+		Kind: chat.KindQuery, State: chat.StateDone, Text: "SELECT 1", Tool: "query_database",
+		ConnectionID: "d1", Database: "shop", RowCount: &rows,
+	}
+	save(t, chats, chat.Summary{ID: "c1"}, query)
+	if _, items, err := chats.Load(context.Background(), "c1"); err != nil || !reflect.DeepEqual(items, []chat.Item{query}) {
+		t.Errorf("Load() = %+v, %v", items, err)
+	}
+}
+
 func TestListHasTheLatestFirstAndDeleteForgetsAll(t *testing.T) {
 	ctx, chats := context.Background(), newRepository(t)
 	save(t, chats, chat.Summary{ID: "old", Title: "a", UpdatedAt: 1}, chat.Item{Text: "x"})

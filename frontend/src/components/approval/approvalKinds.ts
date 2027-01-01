@@ -1,6 +1,7 @@
 import type { Component } from 'vue'
 import type { ApprovalKind, ApprovalRequest } from '../../types/approval/approval'
 import { commandApproval } from './kinds/commandApproval'
+import { databaseApproval } from './kinds/databaseApproval'
 import { editApproval } from './kinds/editApproval'
 import { folderApproval } from './kinds/folderApproval'
 import { inputApproval } from './kinds/inputApproval'
@@ -38,6 +39,7 @@ export const approvalKindViews: Readonly<Partial<Record<ApprovalKind, ApprovalKi
   edit: editApproval,
   sudo: sudoApproval,
   input: inputApproval,
+  database: databaseApproval,
 }
 
 /**

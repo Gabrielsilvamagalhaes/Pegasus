@@ -66,8 +66,8 @@ As an SSH client:
   and then runs in one transaction. A new connection opens read only, and a query that would change or
   delete every row asks first. You can save queries under a name, for one connection or for all, and
   find what you ran before in the history of a connection. Both stay on this computer, and the
-  history leaves out statements that set a password. An agent has no access to your databases
-  through Pegasus tools.
+  history leaves out statements that set a password. An agent sees a connection only where you turn
+  on **Allow agent** in its settings, and can only read.
 - Shows the CPU, memory and storage of a connected Linux server in a tab, updated every 5 seconds over
   the session you have. It also shows the region where the server is hosted, when its provider tells it,
   or the country estimated from its IP address. That comes from a table inside Pegasus, made of
@@ -80,9 +80,13 @@ As an SSH client:
 
 For Claude Code, on the hosts where you turn on **Allow agent** (off by default):
 
-- Eleven MCP tools: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
+- Eleven MCP tools for servers: `list_hosts`, `open_session`, `list_sessions`, `close_session`, `run_command`,
   `run_command_output`, `read_screen`, `send_input`, `upload_file`, `download_file` and `edit_file`.
   `run_command` needs bash or zsh, version 5.1 or later, as the login shell.
+- Four MCP tools for the MySQL connections you allow: `list_databases`, `list_tables`, `describe_table` and
+  `query_database`. They only read. You approve each query, except through a host in auto mode or on a direct
+  connection that you let agents read freely. The rows an agent reads go to Claude; the audit log keeps the
+  query and never the rows.
 - The agent sees full-screen programs such as vim, htop and top as they are drawn, and presses their
   keys. The request to type shows you the same screen, and goes on with it while the program redraws.
 - Each host has a policy for commands: you approve every one, those on an allowlist run without a

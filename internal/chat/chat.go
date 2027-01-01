@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/attachment"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/database"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
@@ -30,6 +31,8 @@ const (
 	KindAgent ItemKind = "agent"
 	// KindCommand is a command the agent asked for with run_command.
 	KindCommand ItemKind = "command"
+	// KindQuery is a query of a database the agent asked for with query_database.
+	KindQuery ItemKind = "query"
 	// KindTool is a call of any other tool of Pegasus.
 	KindTool ItemKind = "tool"
 	// KindToAgent is a message to another agent of the chat, whose number is in Tool.
@@ -94,6 +97,12 @@ type Item struct {
 	SessionID session.ID `json:"sessionId"`
 	// ExitCode is nil until the command completed.
 	ExitCode *int `json:"exitCode"`
+	// ConnectionID is the database the call was for, or empty, and Database what the agent
+	// named there.
+	ConnectionID database.ID `json:"connectionId"`
+	Database     string      `json:"database"`
+	// RowCount is nil until the query returned its rows.
+	RowCount *int `json:"rowCount"`
 	// Engine is what an opened agent began with. It is empty for the one of the user, and
 	// for every other kind.
 	Engine Engine `json:"engine"`

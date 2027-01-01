@@ -11,7 +11,7 @@ import type { ChatAgentsService } from '../chatAgentsService'
 
 /** An agent with nothing to do, overridable field by field. */
 export function chatAgent(number: ChatAgentNumber, over: Partial<ChatAgent> = {}): ChatAgent {
-  const nothing = { title: '', state: 'ready', waitsFor: [], sessions: [] } as const
+  const nothing = { title: '', state: 'ready', waitsFor: [], sessions: [], client: '' } as const
   return { number, ...nothing, openedBy: 0, ownEngine: null, ...over }
 }
 

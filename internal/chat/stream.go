@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/database"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 )
 
@@ -71,6 +72,11 @@ type ToolInput struct {
 	// Agent and Message are of message_agent, and Message of open_agent too.
 	Agent   AgentNumber `json:"agent"`
 	Message string      `json:"message"`
+	// ConnectionID, Database, Table and Query are of the tools for databases.
+	ConnectionID database.ID `json:"connection_id"`
+	Database     string      `json:"database"`
+	Table        string      `json:"table"`
+	Query        string      `json:"query"`
 }
 
 // ToolAnswer is what a tool of Pegasus returned.
@@ -82,6 +88,7 @@ type ToolAnswer struct {
 	Status    string `json:"status"`
 	ExitCode  *int   `json:"exit_code"`
 	SessionID string `json:"session_id"`
+	RowCount  *int   `json:"row_count"`
 	// Rules are nil unless the answer has the AGENTS.md of a host.
 	Rules *ToolRules `json:"agents_md"`
 	// Agent, Model and Effort are of open_agent.

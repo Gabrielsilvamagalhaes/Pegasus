@@ -5,6 +5,7 @@ import { useChatOutcomeStore } from '../../stores/chatoutcome/useChatOutcomeStor
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { ChatAgent, ChatAgentNumber, ChatAgentsStatus } from '../../types/chatagents/chatAgent'
 import { useEngineText } from '../chat/useEngineText'
+import { isRequestOfAgent } from './isRequestOfAgent'
 import { useAgentNames } from './useAgentNames'
 
 /** What the agents bar tells apart: what the agent does, or that it waits for the user. */
@@ -40,7 +41,7 @@ export interface AgentTeam {
 
 /**
  * The agents of the chat as the panel shows them, or null when the user did not turn on
- * several. An agent that waits for an approval in one of its terminals says so first.
+ * several. An agent that waits for an approval says so first.
  *
  * @example const team = useAgentViews(status, waiting)
  */
@@ -54,9 +55,9 @@ export function useAgentViews(
   const engineText = useEngineText()
   const namesOf = useAgentNames()
 
-  function stateOf({ state, sessions }: ChatAgent): AgentViewState {
-    const isAsking = waiting.value.some(({ sessionId }) => sessions.includes(sessionId))
-    return isAsking ? 'asking' : state
+  function stateOf(agent: ChatAgent): AgentViewState {
+    const isAsking = waiting.value.some((request) => isRequestOfAgent(request, agent))
+    return isAsking ? 'asking' : agent.state
   }
   /** An agent that works again says so, and has news once it is done. */
   function newsOf({ number, state }: ChatAgent): AgentView['news'] {

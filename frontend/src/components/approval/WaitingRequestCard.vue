@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useSessionAgentName } from '../../composables/chatagents/useSessionAgentName'
+import { useRequestTitle } from '../../composables/approval/useRequestTitle'
 import type { ApprovalRequest } from '../../types/approval/approval'
 import type { SessionTab } from '../../types/tabs/tab'
 import ApprovalText from './ApprovalText.vue'
@@ -13,12 +13,7 @@ const emit = defineEmits<{ show: [] }>()
 
 const { t } = useI18n()
 const view = computed(() => viewOfKind(props.request.kind))
-const agentName = useSessionAgentName(() => props.request.sessionId)
-const title = computed(() =>
-  t(view.value?.title ?? 'approval.unknownKind', {
-    agent: agentName.value || t('approval.agent'),
-  }),
-)
+const title = useRequestTitle(() => props.request)
 const name = computed(() => props.tab.label || t('tabs.bar.target', { ...props.tab }))
 </script>
 

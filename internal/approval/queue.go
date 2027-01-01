@@ -8,8 +8,6 @@ import (
 	"slices"
 	"sync"
 	"time"
-
-	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
 // Queue holds the requests that wait for the user. It is safe for concurrent
@@ -28,10 +26,10 @@ type Queue struct {
 	mutex   sync.Mutex
 	timeout time.Duration
 	waiting []waitingRequest
-	// refused and paused hold until when a request, and a whole session, has to
-	// wait before it asks again.
+	// refused and paused hold until when a request, and a whole session or a client
+	// without one, has to wait before it asks again.
 	refused   map[Request]time.Time
-	paused    map[session.ID]time.Time
+	paused    map[lane]time.Time
 	onAsked   []func(Pending)
 	onSettled []func(ID)
 	// onApproved hear of requests that were approved and wait for their terminal.
@@ -53,7 +51,7 @@ func NewQueue() *Queue {
 	return &Queue{
 		clock: systemClock{}, timeout: DefaultTimeout, closed: make(chan struct{}),
 		standing: map[Kind]StandingAnswers{},
-		refused:  map[Request]time.Time{}, paused: map[session.ID]time.Time{},
+		refused:  map[Request]time.Time{}, paused: map[lane]time.Time{},
 	}
 }
 
@@ -256,19 +254,19 @@ func (q *Queue) add(request Request, noAlways error) (waitingRequest, error) {
 func (q *Queue) limitReached(request Request) error {
 	now := q.clock.Now()
 	maps.DeleteFunc(q.refused, func(_ Request, until time.Time) bool { return !now.Before(until) })
-	maps.DeleteFunc(q.paused, func(_ session.ID, until time.Time) bool { return !now.Before(until) })
+	maps.DeleteFunc(q.paused, func(_ lane, until time.Time) bool { return !now.Before(until) })
 	_, isRefused := q.refused[request.identity()]
-	_, isPaused := q.paused[request.SessionID]
+	_, isPaused := q.paused[request.lane()]
 	if isRefused || isPaused {
 		return ErrAskedAgain
 	}
-	inSession := 0
+	inLane := 0
 	for _, waiting := range q.waiting {
-		if waiting.SessionID == request.SessionID {
-			inSession++
+		if waiting.lane() == request.lane() {
+			inLane++
 		}
 	}
-	if inSession >= MaxPendingPerSession || len(q.waiting) >= MaxPending {
+	if inLane >= MaxPendingPerSession || len(q.waiting) >= MaxPending {
 		return ErrTooManyPending
 	}
 	return nil
@@ -288,7 +286,7 @@ func (q *Queue) settle(id ID, decision Decision) error {
 	switch decision.Verdict {
 	case Denied:
 		if decision.Message == "" {
-			q.paused[taken.SessionID] = q.clock.Now().Add(RepeatCooldown)
+			q.paused[taken.lane()] = q.clock.Now().Add(RepeatCooldown)
 		}
 	case Expired:
 		q.refused[taken.identity()] = q.clock.Now().Add(RepeatCooldown)
@@ -308,7 +306,7 @@ func (q *Queue) drop(pending Pending) {
 		taken.forgetEarly()
 	}
 	q.refused[pending.identity()] = q.clock.Now().Add(RepeatCooldown)
-	q.paused[pending.SessionID] = q.clock.Now().Add(AbandonCooldown)
+	q.paused[pending.lane()] = q.clock.Now().Add(AbandonCooldown)
 }
 
 // take runs under the mutex.

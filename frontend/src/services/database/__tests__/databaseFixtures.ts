@@ -16,6 +16,8 @@ export function connection(over: Partial<DatabaseConnection> = {}): DatabaseConn
     user: 'app',
     database: '',
     readOnly: false,
+    agentAllowed: false,
+    agentReadsFreely: false,
     hasPassword: true,
     ...over,
   }

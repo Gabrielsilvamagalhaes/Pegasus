@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/mcp"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 )
 
 // FakeAuditLog returns what it holds, or fails with Err.
@@ -120,5 +122,13 @@ func TestAnAuditEntrySaysThatItIsAnInput(t *testing.T) {
 				t.Errorf("IsInput = %t and Shared = %t, want %t and %t", shown.IsInput, shown.Shared, isInput, isShared)
 			}
 		}
+	}
+}
+
+func TestTheAuditLogShowsTheLinesOfAQuery(t *testing.T) {
+	shown := shownEntry(audit.Entry{Command: "SELECT 1\nFROM a", IsQuery: true, DatabaseName: "storefront"})
+	want := []session.CommandPart{{Text: "SELECT 1\nFROM a"}}
+	if !shown.IsQuery || shown.DatabaseName != "storefront" || !slices.Equal(shown.Parts, want) {
+		t.Errorf("shownEntry() = %+v, want the query of storefront as it is", shown)
 	}
 }

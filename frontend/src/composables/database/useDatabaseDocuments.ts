@@ -21,6 +21,8 @@ export interface DatabaseDocuments {
   addQuery(link: DatabaseLink): void
   /** Opens a text in a tab of its own, in place of a blank one in front. Nothing runs. */
   openQuery(link: DatabaseLink, given: GivenQuery): void
+  /** Shows the tab that has this text, or opens it as `openQuery` does. Nothing runs. */
+  showQuery(link: DatabaseLink, given: GivenQuery): void
   /** Closes it with what waits to be applied. */
   close(link: DatabaseLink, document: DatabaseDocument): void
 }
@@ -82,8 +84,20 @@ function remove(link: DatabaseLink, { id }: DatabaseDocument): void {
   link.shownId = (link.documents[index] ?? link.documents[index - 1])?.id ?? ''
 }
 
+const isQuery =
+  ({ text, database }: GivenQuery) =>
+  (open: DatabaseDocument) =>
+    open.kind === 'query' && open.text === text && open.database === database
+
 const isTable = (ref: TableRef) => (open: DatabaseDocument) =>
   open.kind === 'table' && open.ref.database === ref.database && open.ref.name === ref.name
+
+/**
+ * Whether a query can run there. A database that was dropped since then is no place for it. A
+ * connection that is still opening has not told its databases yet.
+ */
+const isPlace = ({ databases }: DatabaseLink, database: string) =>
+  !!database && (!databases.length || databases.includes(database))
 
 /** The query in front, while nothing is written in it. */
 function blankQuery({ documents, shownId }: DatabaseLink): QueryDocument | null {
@@ -107,6 +121,12 @@ export function useDatabaseDocuments(service: DatabaseService): DatabaseDocument
     // It fails only when the connection is gone, and its tabs with it.
     if (document.kind === 'query') service.closeTab(link.id, document.id).catch(() => {})
   }
+  const openQuery = (link: DatabaseLink, given: GivenQuery) => {
+    const database = isPlace(link, given.database) ? given.database : inUse(link)
+    const blank = blankQuery(link)
+    if (blank) close(link, blank)
+    add(link, newQuery(link, { ...given, database }))
+  }
   return {
     showTable: (link, ref, choice) => {
       const known = link.documents.find(isTable(ref)) as TableDocument | undefined
@@ -119,13 +139,11 @@ export function useDatabaseDocuments(service: DatabaseService): DatabaseDocument
     },
     addQuery: (link) =>
       add(link, newQuery(link, { text: '', database: inUse(link), savedId: null })),
-    openQuery: (link, given) => {
-      // One that was dropped since then is no place to run anything.
-      const isThere = link.databases.includes(given.database)
-      const database = isThere ? given.database : inUse(link)
-      const blank = blankQuery(link)
-      if (blank) close(link, blank)
-      add(link, newQuery(link, { ...given, database }))
+    openQuery,
+    showQuery: (link, given) => {
+      const known = link.documents.find(isQuery(given))
+      if (known) link.shownId = known.id
+      else openQuery(link, given)
     },
     close,
   }

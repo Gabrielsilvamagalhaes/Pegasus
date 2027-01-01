@@ -11,14 +11,16 @@ import (
 )
 
 const (
-	columns = `id, name, engine, reach, host_id, address, port, encryption, certificate, login, database, read_only`
+	columns = `id, name, engine, reach, host_id, address, port, encryption, certificate, login, database, read_only,
+		agent_allowed, agent_reads_freely`
 	// selectAll ends in the reference as a yes or no: only Passwords reads it.
 	selectAll        = `SELECT ` + columns + `, password_ref IS NOT NULL FROM database_connections`
 	selectSorted     = selectAll + ` ORDER BY name COLLATE NOCASE, id`
 	selectOne        = selectAll + ` WHERE id = ?`
-	insertConnection = `INSERT INTO database_connections (` + columns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	insertConnection = `INSERT INTO database_connections (` + columns + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	updateConnection = `UPDATE database_connections SET name = ?, engine = ?, reach = ?, host_id = ?, address = ?,
-		port = ?, encryption = ?, certificate = ?, login = ?, database = ?, read_only = ? WHERE id = ?`
+		port = ?, encryption = ?, certificate = ?, login = ?, database = ?, read_only = ?,
+		agent_allowed = ?, agent_reads_freely = ? WHERE id = ?`
 	updateReadOnly   = `UPDATE database_connections SET read_only = ? WHERE id = ?`
 	deleteConnection = `DELETE FROM database_connections WHERE id = ?`
 	selectRef        = `SELECT password_ref FROM database_connections WHERE id = ?`
@@ -177,7 +179,7 @@ func (r *Repository) change(ctx context.Context, id ID, statement string, argume
 func (d Details) bound() []any {
 	return []any{
 		d.Name, d.Engine, d.Reach, sql.NullString{String: string(d.HostID), Valid: d.HostID != ""}, d.Address,
-		d.Port, d.Encryption, d.Certificate, d.User, d.Database, d.ReadOnly,
+		d.Port, d.Encryption, d.Certificate, d.User, d.Database, d.ReadOnly, d.AgentAllowed, d.AgentReadsFreely,
 	}
 }
 
@@ -190,7 +192,8 @@ func scan(row scanner) (Connection, error) {
 	var next Connection
 	var hostID sql.NullString
 	err := row.Scan(&next.ID, &next.Name, &next.Engine, &next.Reach, &hostID, &next.Address, &next.Port,
-		&next.Encryption, &next.Certificate, &next.User, &next.Database, &next.ReadOnly, &next.HasPassword)
+		&next.Encryption, &next.Certificate, &next.User, &next.Database, &next.ReadOnly, &next.AgentAllowed, &next.AgentReadsFreely,
+		&next.HasPassword)
 	next.HostID = host.ID(hostID.String)
 	return next, err
 }

@@ -295,7 +295,7 @@ func TestTheSudoGateComesRightAfterThePolicy(t *testing.T) {
 	for _, gate := range agentGates(dependencies{}) {
 		names = append(names, fmt.Sprintf("%T", gate))
 	}
-	if got := strings.Join(names[len(names)-5:], " "); got != "mcp.policyGate mcp.sudoGate *mcp.transferGate mcp.inputGate mcp.approvalGate" {
+	if got := strings.Join(names[len(names)-6:], " "); got != "mcp.policyGate mcp.sudoGate *mcp.transferGate mcp.inputGate mcp.databaseGate mcp.approvalGate" {
 		t.Errorf("the last gates are %s", got)
 	}
 }

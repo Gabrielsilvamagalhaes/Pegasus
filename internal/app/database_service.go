@@ -48,8 +48,8 @@ type DatabaseOpened struct {
 	PasswordProblem *CodedError `json:"passwordProblem"`
 }
 
-// DatabaseService is the user's access to databases. It has no MCP counterpart: no agent
-// reaches a database through Pegasus.
+// DatabaseService is the user's access to databases. What agents get of it is in
+// agentDatabases.
 //
 //	service := NewDatabaseService(connections, passwords, opener, dialogs, emit)
 type DatabaseService struct {
@@ -58,6 +58,8 @@ type DatabaseService struct {
 	opener      databaseOpener
 	dialogs     databaseDialogs
 	open        *openDatabases
+	// agents hears of changes that end what agents do. It is nil without agents.
+	agents *agentDatabases
 	// history is nil where what runs is not remembered.
 	history queryHistory
 }
@@ -106,7 +108,14 @@ func (d *DatabaseService) SaveDatabaseConnection(
 		}
 	}
 	d.open.end(id)
+	defer d.tellAgents(id)
 	return databaseCoded(d.connections.Update(ctx, id, details))
+}
+
+func (d *DatabaseService) tellAgents(id database.ID) {
+	if d.agents != nil {
+		d.agents.connectionChanged(id)
+	}
 }
 
 // DeleteDatabaseConnection ends a connection, and removes it with its password.
@@ -117,7 +126,9 @@ func (d *DatabaseService) DeleteDatabaseConnection(ctx context.Context, id datab
 	if err := d.passwords.Forget(ctx, id); err != nil {
 		return codeError(err, databaseFailureCode)
 	}
-	if err := d.connections.Delete(ctx, id); err != nil {
+	err := d.connections.Delete(ctx, id)
+	d.tellAgents(id)
+	if err != nil {
 		return codeError(err, databaseFailureCode)
 	}
 	return nil
@@ -224,6 +235,9 @@ func (d *DatabaseService) DisconnectDatabase(id database.ID) { d.open.end(id) }
 //
 //	err := service.ServiceShutdown()
 func (d *DatabaseService) ServiceShutdown() error {
+	if d.agents != nil {
+		d.agents.links.endAll()
+	}
 	d.open.endAll()
 	return nil
 }

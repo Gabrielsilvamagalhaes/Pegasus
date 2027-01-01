@@ -15,6 +15,11 @@ const timeText = computed(() => {
   const isToday = time.value.toDateString() === new Date().toDateString()
   return isToday ? time.value.toLocaleTimeString() : time.value.toLocaleString()
 })
+/** A direct connection to a database has no host. */
+const hostText = computed(() => {
+  const { hostName, isQuery, databaseName } = props.entry
+  return hostName || (isQuery && databaseName) || t('audit.noHost')
+})
 /** An input is typed and not run, and only Ctrl+C is without asking (issue #21). */
 const decisionKey = computed(() => {
   const { isInput, decision } = props.entry
@@ -30,10 +35,13 @@ const outcomeKey = computed(() => {
 <template>
   <tr :data-entry="entry.id">
     <td class="time"><time :datetime="time.toISOString()">{{ timeText }}</time></td>
-    <td class="host">{{ entry.hostName || t('audit.noHost') }}</td>
+    <td class="host">{{ hostText }}</td>
     <td class="command">
       <p v-if="entry.invalidInput">{{ t('audit.invalidInput') }}</p>
       <p v-else-if="entry.isInput" data-field="input">{{ t('inputapproval.audit.into') }}</p>
+      <p v-else-if="entry.isQuery" data-field="query">
+        {{ t('audit.query', { name: entry.databaseName || t('audit.unknownDatabase') }) }}
+      </p>
       <button
         type="button"
         class="quiet"

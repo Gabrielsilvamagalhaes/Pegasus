@@ -45,6 +45,9 @@ export interface AuditEntry {
   shared: boolean
   /** Whether `parts` were typed into a command that ran, and are none (issue #21). */
   isInput: boolean
+  /** Whether `parts` are a query of the connection `databaseName`. */
+  isQuery: boolean
+  databaseName: string
   decision: AuditDecision
   outcome: AuditOutcome
   /** Null unless the end of the command was seen. */

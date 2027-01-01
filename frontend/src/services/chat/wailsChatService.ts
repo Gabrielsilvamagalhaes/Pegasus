@@ -20,10 +20,14 @@ import type { ChatService } from './chatService'
 import { readAttachment, type SentAttachment } from './wailsAttachmentService'
 
 /** As the backend sends them: the generated types are wider than ours. */
-export type SentChatItem = Omit<ChatItem, 'kind' | 'state' | 'exitCode' | 'attachments'> & {
+export type SentChatItem = Omit<
+  ChatItem,
+  'kind' | 'state' | 'exitCode' | 'rowCount' | 'attachments'
+> & {
   kind: string
   state: string
   exitCode?: number | null
+  rowCount?: number | null
   attachments: SentAttachment[] | null
 }
 export type SentChatWaiting = Omit<ChatWaitingMessage, 'attachments'> & {
@@ -74,6 +78,7 @@ function readItem(sent: SentChatItem): ChatItem {
     kind: known(chatItemKinds, sent.kind, 'tool'),
     state: known(chatItemStates, sent.state, 'unfinished'),
     exitCode: sent.exitCode ?? null,
+    rowCount: sent.rowCount ?? null,
     attachments: (sent.attachments ?? []).map(readAttachment),
   }
 }
