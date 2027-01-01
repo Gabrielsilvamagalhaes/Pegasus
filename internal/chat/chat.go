@@ -37,6 +37,9 @@ const (
 	// KindFromAgent is a message of another agent, whose number is in Tool, or of
 	// Pegasus itself, with no number.
 	KindFromAgent ItemKind = "from_agent"
+	// KindRules is the agent reading the AGENTS.md of the user for a host, whose name is in
+	// Text and whose ID is in Tool.
+	KindRules ItemKind = "rules"
 	// KindOpenedAgent is an agent that this one opened, whose number is in Tool once it
 	// is known. Text is its first work.
 	KindOpenedAgent ItemKind = "opened_agent"
@@ -64,6 +67,8 @@ const (
 	StateFailed ItemState = "failed"
 	// StateUnfinished: the answer ended before the end of the call was known.
 	StateUnfinished ItemState = "unfinished"
+	// StateRemoved: the rules of KindRules do not count any more, for the user removed them.
+	StateRemoved ItemState = "removed"
 )
 
 // Item is one line of a chat, in the order of Position.
@@ -81,7 +86,7 @@ type Item struct {
 	Attachments Attachments `json:"attachments"`
 	// Tool is the name of the tool, without the one of the server. For what the user
 	// said it is the skill they chose, or empty, and for KindToAgent and KindFromAgent
-	// the number of the other agent.
+	// the number of the other agent. For KindRules it is the ID of the host.
 	Tool string `json:"tool"`
 	// SessionID is the terminal the call was for, or empty.
 	SessionID session.ID `json:"sessionId"`

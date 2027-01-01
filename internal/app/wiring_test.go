@@ -9,6 +9,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentsmd"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
@@ -50,6 +51,7 @@ func composedBridge(t *testing.T, emit func(string, ...any) bool) (dependencies,
 	t.Cleanup(deps.registry.Sessions().CloseAll)
 	deps.hostSessions = session.NewHostSessions(deps.hosts, deps.registry, FakeHostSources{}).WithShellIntegration(deps.hosts)
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, deps.hostSessions, deps.registry)
+	deps.agentsMD = agentsmd.NewStore(t.TempDir(), deps.hosts)
 	composeAgentBridge(&deps, database, emit, &windowFocus{})
 	t.Cleanup(func() {
 		_ = NewApprovalService(deps.approvals, deps.approvalTimeout, deps.approvalNotices).ServiceShutdown()

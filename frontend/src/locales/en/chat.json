@@ -55,7 +55,8 @@
     "unanswered": "Not answered in time",
     "taken_over": "You took over",
     "failed": "Did not run",
-    "unfinished": "Outcome unknown"
+    "unfinished": "Outcome unknown",
+    "removed": "Removed"
   },
   "tools": {
     "open_session": "Uses a terminal on the server",

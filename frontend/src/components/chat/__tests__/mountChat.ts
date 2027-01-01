@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { createTranslations } from '../../../locales/createTranslations'
 import { FakeAgentAccessService } from '../../../services/agentaccess/__tests__/FakeAgentAccessService'
 import { agentAccessServiceKey } from '../../../services/agentaccess/agentAccessService'
+import { FakeAgentsMdService } from '../../../services/agentsmd/__tests__/FakeAgentsMdService'
+import { agentsMdServiceKey } from '../../../services/agentsmd/agentsMdService'
 import { FakeApprovalService } from '../../../services/approval/__tests__/FakeApprovalService'
 import { approvalServiceKey } from '../../../services/approval/approvalService'
 import type { FakeAttachmentService } from '../../../services/chat/__tests__/FakeAttachmentService'
@@ -49,6 +51,7 @@ export function chatServices() {
     approvals: new FakeApprovalService(),
     access: new FakeAgentAccessService(['b']),
     policies: new FakePolicyService(),
+    agentsMd: new FakeAgentsMdService(),
     takeover: new FakeTakeoverService(),
     clipboard: new FakeTerminalClipboard(),
     links: new FakeLinkOpener(),
@@ -84,6 +87,7 @@ export async function mountChat(services = chatServices()) {
         [approvalServiceKey as symbol]: services.approvals,
         [agentAccessServiceKey as symbol]: services.access,
         [policyServiceKey as symbol]: services.policies,
+        [agentsMdServiceKey as symbol]: services.agentsMd,
         [takeoverServiceKey as symbol]: services.takeover,
         [terminalClipboardKey as symbol]: services.clipboard,
         [linkOpenerKey as symbol]: services.links,

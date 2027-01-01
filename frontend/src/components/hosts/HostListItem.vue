@@ -5,6 +5,7 @@ import { targetText } from '../../composables/hosts/hostSearch'
 import type { ShownHostIcon } from '../../types/hosticons/hostIcon'
 import type { Host } from '../../types/hosts/host'
 import AllowedHostMark from '../agentaccess/AllowedHostMark.vue'
+import AgentsMdDeletionNote from '../agentsmd/AgentsMdDeletionNote.vue'
 import HostIconMark from '../hosticons/HostIconMark.vue'
 import WindowIcon from '../icons/WindowIcon.vue'
 
@@ -65,6 +66,7 @@ function onConfirmDeleteClick(): void {
     </div>
     <div v-if="confirming" class="question" role="alertdialog">
       <span>{{ t('hosts.delete.question', { name: host.name }) }}</span>
+      <AgentsMdDeletionNote :host-id="host.id" />
       <button type="button" name="confirm-delete" class="danger small" @click="onConfirmDeleteClick">
         {{ t('hosts.delete.confirm') }}
       </button>

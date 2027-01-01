@@ -3,6 +3,8 @@ package chat
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 )
 
 // EventKind is what a line of the stream of `claude` says.
@@ -27,6 +29,9 @@ const (
 	EventRetrying EventKind = "retrying"
 	// EventFailed: a request failed for good.
 	EventFailed EventKind = "failed"
+	// EventCompacted: Claude Code summed up what was said so far, and the model has only
+	// the summary of it.
+	EventCompacted EventKind = "compacted"
 	// EventMeasured has how much of the context is used.
 	EventMeasured  EventKind = "measured"
 	EventTurnEnded EventKind = "turn_ended"
@@ -63,10 +68,22 @@ type ToolAnswer struct {
 	Status    string `json:"status"`
 	ExitCode  *int   `json:"exit_code"`
 	SessionID string `json:"session_id"`
+	// Rules are nil unless the answer has the AGENTS.md of a host.
+	Rules *ToolRules `json:"agents_md"`
 	// Agent, Model and Effort are of open_agent.
 	Agent  AgentNumber `json:"agent"`
 	Model  string      `json:"model"`
 	Effort string      `json:"effort"`
+}
+
+// ToolRules is the AGENTS.md of a host in an answer.
+//
+//	chat.ToolRules{HostID: saved.ID, HostName: saved.Name, Text: "- Do not restart the database."}
+type ToolRules struct {
+	HostID   host.ID `json:"host_id"`
+	HostName string  `json:"host_name"`
+	// Text is empty when the user removed the file.
+	Text string `json:"text"`
 }
 
 // Event is one thing the stream says. Which fields it has depends on Kind.
@@ -221,6 +238,8 @@ func (l streamLine) systemEvents() []Event {
 		return []Event{{Kind: EventReady, Tools: l.Tools, Servers: servers}}
 	case "api_retry":
 		return []Event{{Kind: EventRetrying}}
+	case "compact_boundary":
+		return []Event{{Kind: EventCompacted}}
 	default:
 		return nil
 	}

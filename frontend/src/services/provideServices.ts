@@ -3,6 +3,7 @@ import type { App } from 'vue'
 import * as agentBridgeBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentbridgeservice'
 import * as agentChangesBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentchangesservice'
 import * as agentClientsBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentclientsservice'
+import * as agentsMdBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/agentsmdservice'
 import * as approvalBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/approvalservice'
 import * as attachmentBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/attachmentservice'
 import * as auditBindings from '../../bindings/github.com/Gabrielsilvamagalhaes/Pegasus/internal/app/auditservice'
@@ -47,6 +48,8 @@ import { agentChangesServiceKey } from './agentchanges/agentChangesService'
 import { createWailsAgentChangesService } from './agentchanges/wailsAgentChangesService'
 import { agentClientsServiceKey } from './agentclients/agentClientsService'
 import { createWailsAgentClientsService } from './agentclients/wailsAgentClientsService'
+import { agentsMdServiceKey } from './agentsmd/agentsMdService'
+import { createWailsAgentsMdService } from './agentsmd/wailsAgentsMdService'
 import { agentTabServiceKey, createWailsAgentTabService } from './agenttab/agentTabService'
 import { approvalServiceKey } from './approval/approvalService'
 import { createWailsApprovalService } from './approval/wailsApprovalService'
@@ -247,6 +250,7 @@ export function provideServices(app: App): void {
   app.provide(monitoringServiceKey, createWailsMonitoringService(monitoringBindings))
   app.provide(serverAlertServiceKey, createWailsServerAlertService(serverAlertBindings, Events))
   app.provide(panicServiceKey, createWailsPanicService(panicBindings, Events))
+  app.provide(agentsMdServiceKey, createWailsAgentsMdService(agentsMdBindings))
   app.provide(policyServiceKey, createWailsPolicyService(policyBindings))
   app.provide(claudeCodeServiceKey, createWailsClaudeCodeService(claudeCodeBindings, window))
   app.provide(reconnectServiceKey, createWailsReconnectService(Events))

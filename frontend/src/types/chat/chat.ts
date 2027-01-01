@@ -15,6 +15,7 @@ export const chatItemKinds = [
   'tool',
   'to_agent',
   'from_agent',
+  'rules',
   'opened_agent',
 ] as const
 export type ChatItemKind = (typeof chatItemKinds)[number]
@@ -29,6 +30,7 @@ export const chatItemStates = [
   'taken_over',
   'failed',
   'unfinished',
+  'removed',
 ] as const
 export type ChatItemState = (typeof chatItemStates)[number]
 
@@ -57,14 +59,15 @@ export interface ChatItem {
   position: number
   kind: ChatItemKind
   state: ChatItemState
-  /** What was said, the command, or the file of a transfer. */
+  /** What was said, the command, the file of a transfer, or the host of an AGENTS.md. */
   text: string
   /** The files the user sent with it. */
   attachments: readonly ChatAttachment[]
   /**
    * The name of the tool, such as `run_command`, or the skill a message of the user begins
    * with. Of a message between agents, the number of the other one, or empty when Pegasus
-   * wrote it. Of an agent that was opened, its number, or empty until it has one.
+   * wrote it. Of an AGENTS.md that the agent read, the ID of its host. Of an agent
+   * that was opened, its number, or empty until it has one.
    */
   tool: string
   /** What an agent that was opened answers with. Empty in any other line. */

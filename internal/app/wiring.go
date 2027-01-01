@@ -12,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentchange"
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentsmd"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/approval"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/attachment"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/audit"
@@ -70,6 +71,10 @@ type dependencies struct {
 	journal         *audit.Repository
 	panicGate       *mcp.PanicGate
 	sudo            *SudoService
+	// agentsMD has the AGENTS.md of each host, and agentRules gives them to the agents.
+	agentsMD        *agentsmd.Store
+	agentsMDService *AgentsMDService
+	agentRules      *mcp.RulesGate
 	clientNews      mcp.ClientObserver
 	updates         *UpdateService
 	dictation       *DictationService
@@ -116,11 +121,11 @@ func composeDependencies(wails *application.App, raiser *mainWindowRaiser, versi
 	deps.tray, deps.files = composeTray(&deps, database), composeWailsFiles(wails, deps.registry)
 	deps.closeGuard = guardWindowClose(wails, deps.registry, deps.tray, raiser)
 	composeCredentials(&deps, dialer, database, wails.Event.Emit)
+	composeAgentsMD(&deps, wailsFileManager{wails})
 	composeDesktopTellers(&deps, database, wails)
 	deps.forwards, deps.dictation = composeForwards(database, deps.registry, wails.Event.Emit), composeDictation(deps.hosts, database, executablePath(), wails.Event.Emit)
 	deps.serverPorts, deps.updates = composeServerPorts(sessionServers{deps.registry, deps.hosts}, wails.Event.Emit), composeUpdates(deps, database, installedBuild(version), wails.Event.Emit)
-	composeTrayPanel(&deps, wails.Event.Emit)
-	offerTrayIcon(wails, deps.panel)
+	offerTrayPanel(&deps, wails)
 	return deps
 }
 
@@ -139,6 +144,12 @@ func composeFileDialogs(deps *dependencies, wails *application.App) {
 	deps.databaseDialogs = wailsDatabaseDialogs{dialogs}
 	deps.attachments = &attachment.Shelf{}
 	deps.fileAttachment = NewAttachmentService(deps.attachments, dialogs, wails.Clipboard, wails.Event.Emit)
+}
+
+// offerTrayPanel builds the panel of the tray and puts its icon there.
+func offerTrayPanel(deps *dependencies, wails *application.App) {
+	composeTrayPanel(deps, wails.Event.Emit)
+	offerTrayIcon(wails, deps.panel)
 }
 
 // composeTrayPanel needs the sessions, the approvals, the panic gate and the chats.
@@ -215,6 +226,7 @@ func composeAgentBridge(
 		deps.approvals, deps.notifier, deps.registry, focus, approval.NewNoticeSetting(context.Background(), database),
 	)
 	deps.panicGate = mcp.NewPanicGate(context.Background(), mcp.NewAgentBlockStore(database), deps.approvals)
+	deps.agentRules = mcp.NewRulesGate(deps.agentSessions, deps.agentsMD)
 	deps.sudo = newSudoService(*deps, emit)
 	deps.clientNews = announceAgentClients(deps.agentSessions, emit)
 	deps.agentServer = newAgentServer(*deps)
@@ -236,7 +248,7 @@ func boundServices(deps dependencies) []application.Service {
 		application.NewService(NewControlService(deps.agentSessions)), application.NewService(composeAgentClients(deps)),
 		application.NewService(NewShareService(deps.agentSessions)),
 		application.NewService(NewCommandStatusService(deps.agentSessions)), application.NewService(NewShellIntegrationService(deps.hosts)),
-		application.NewService(NewPolicyService(deps.hosts)), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases), application.NewService(deps.queryBook),
+		application.NewService(NewPolicyService(deps.hosts)), application.NewService(deps.agentsMDService), application.NewService(NewAuditService(deps.journal)), application.NewService(deps.agentChanges), application.NewService(NewFolderCopyService(deps.folderCopies)), application.NewService(NewCommandHistoryService(deps.usedCommands)), application.NewService(deps.databases), application.NewService(deps.queryBook),
 		application.NewService(NewChatService(deps.chats, deps.hosts, deps.panicGate, newClaudeCodeClient(), deps.attachments)), application.NewService(deps.fileAttachment),
 		application.NewService(deps.panic), application.NewService(deps.tray), application.NewService(deps.chatAgents), application.NewService(deps.updates),
 		application.NewService(deps.sudo), application.NewService(NewDockerService(sessionServers{deps.registry, deps.hosts}, deps.registry, deps.agentSessions)),

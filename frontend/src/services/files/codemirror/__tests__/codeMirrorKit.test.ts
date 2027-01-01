@@ -104,3 +104,12 @@ test('measures the cursor again for another font, and keeps the selection', asyn
   expect(measured).toHaveBeenCalled()
   expect(view.state.selection.main).toMatchObject({ anchor: 1, head: 3 })
 })
+
+test('puts in a text that is not saved yet', async () => {
+  const { buffer, view } = await openEditor('/AGENTS.md', '')
+  let told = 0
+  buffer.onChanged(() => told++)
+  buffer.write('# web-1\n')
+  expect([view.state.doc.toString(), buffer.isChanged()]).toEqual(['# web-1\n', true])
+  expect(told).toBeGreaterThan(0)
+})

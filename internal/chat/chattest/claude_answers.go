@@ -29,11 +29,12 @@ const (
 		`{"name":"superpowers:brainstorming","description":"(superpowers) Think first","argumentHint":""},` +
 		`{"name":"clear","description":"Clear the context","argumentHint":"[name]","builtin":true},` +
 		`{"name":"apart","description":"Work apart (user)","argumentHint":"","source":"user","descriptionEnding":" (user)"}]}}}`
-	limitLine = `{"type":"assistant","message":{"content":[{"type":"text","text":"You've hit your session limit"}]},"error":"rate_limit"}`
-	endLine   = `{"type":"result","subtype":"success","is_error":false,"result":""}`
-	failLine  = `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit"}`
-	stopLine  = `{"type":"result","subtype":"error_during_execution","is_error":true}`
-	sizeLine  = `{"type":"control_response","response":{"subtype":"success","request_id":"pegasus-context",` +
+	limitLine   = `{"type":"assistant","message":{"content":[{"type":"text","text":"You've hit your session limit"}]},"error":"rate_limit"}`
+	endLine     = `{"type":"result","subtype":"success","is_error":false,"result":""}`
+	failLine    = `{"type":"result","subtype":"success","is_error":true,"result":"You've hit your session limit"}`
+	stopLine    = `{"type":"result","subtype":"error_during_execution","is_error":true}`
+	compactLine = `{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto","pre_tokens":390000}}`
+	sizeLine    = `{"type":"control_response","response":{"subtype":"success","request_id":"pegasus-context",` +
 		`"response":{"totalTokens":%d,"maxTokens":%d}}}`
 	crashCode = 3
 	// signalCode is what a program ended by SIGINT exits with.
@@ -79,12 +80,12 @@ func answerRequest(line string) {
 func (c *fakeClaude) answerText(opening, text string) int {
 	switch text {
 	case AskForkedSkill:
-		say(forkedCallLine + "\n" + forkedAnswerLine)
-		sayText("It is web-prod-1.")
+		sayHostAfter(forkedCallLine + "\n" + forkedAnswerLine)
 	case AskCommand:
-		say(callLine + "\n" + answerLine)
-		say(startOf)
-		sayText("It is web-prod-1.")
+		sayHostAfter(callLine + "\n" + answerLine + "\n" + startOf)
+	case AskLong:
+		say(compactLine)
+		sayText("I go on.")
 	case AskSlow, AskDeaf, AskStone:
 		return c.answerSlowly(text)
 	case AskLimit:
@@ -97,6 +98,12 @@ func (c *fakeClaude) answerText(opening, text string) int {
 	}
 	say(endLine)
 	return 0
+}
+
+// sayHostAfter answers with the name of the host after the lines of a call.
+func sayHostAfter(lines string) {
+	say(lines)
+	sayText("It is web-prod-1.")
 }
 
 func crash() int {

@@ -230,6 +230,41 @@ func TestTranscriptKnowsTheContextOnceItsWindowIsKnown(t *testing.T) {
 	}
 }
 
+func answeredWithRules(id, status, text string) Event {
+	event := answered(id, status, nil)
+	event.Answer.Rules = &ToolRules{HostID: "h1", HostName: "web-1", Text: text}
+	return event
+}
+
+func TestTranscriptShowsTheRulesAfterTheSessionThatBroughtThem(t *testing.T) {
+	talk := asked(t, called("o", "open_session", ToolInput{}), answeredWithRules("o", "", "- No restarts."))
+	if len(talk.items) != 3 || talk.items[1].Kind != KindTool || talk.items[1].State != StateDone {
+		t.Fatalf("items = %+v, want the session and the rules", talk.items)
+	}
+	want := Item{Position: 2, Kind: KindRules, State: StateDone, Text: "web-1", Tool: "h1"}
+	if got := talk.items[2]; !reflect.DeepEqual(got, want) {
+		t.Errorf("rules = %+v, want %+v", got, want)
+	}
+}
+
+func TestTranscriptShowsTheRulesInPlaceOfTheCallTheyStopped(t *testing.T) {
+	for text, state := range map[string]ItemState{"- Ask first.": StateDone, "": StateRemoved} {
+		call := called("c", "run_command", ToolInput{SessionID: "s1", Command: "df -h"})
+		talk := asked(t, call, answeredWithRules("c", "rules_changed", text))
+		want := Item{Position: 1, Kind: KindRules, State: state, Text: "web-1", Tool: "h1"}
+		if len(talk.items) != 2 || !reflect.DeepEqual(talk.items[1], want) {
+			t.Errorf("with %q items = %+v, want %+v", text, talk.items, want)
+		}
+	}
+}
+
+func TestTranscriptShowsThatUnreadableRulesStoppedACommand(t *testing.T) {
+	call := called("c", "run_command", ToolInput{SessionID: "s1", Command: "df -h"})
+	if item := asked(t, call, answered("c", "rules_unreadable", nil)).items[1]; item.Kind != KindCommand || item.State != StateFailed {
+		t.Errorf("command = %+v, want it failed", item)
+	}
+}
+
 func TestTranscriptNotesTheAgentThatWasOpenedAndALetterThatReachedNobody(t *testing.T) {
 	talk := asked(
 		t,

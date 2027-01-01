@@ -276,6 +276,18 @@ func (t *transcript) answer(answer ToolAnswer) {
 	}
 	delete(t.calls, answer.ID)
 	item := &t.items[position]
+	noteAnswer(item, answer)
+	t.touch(position)
+	if item.Kind == KindTool {
+		t.finishEarlierCommand(item.SessionID, answer)
+	}
+	if answer.Rules != nil {
+		t.showRules(position, answer)
+	}
+}
+
+// noteAnswer writes in the line of a call how it ended.
+func noteAnswer(item *Item, answer ToolAnswer) {
 	if item.SessionID == "" {
 		item.SessionID = session.ID(answer.SessionID)
 	}
@@ -286,10 +298,21 @@ func (t *transcript) answer(answer ToolAnswer) {
 	if item.Kind == KindOpenedAgent && !answer.IsError {
 		item.Tool, item.Engine = answer.Agent.String(), Engine{Model: answer.Model, Effort: answer.Effort}
 	}
-	t.touch(position)
-	if item.Kind == KindTool {
-		t.finishEarlierCommand(item.SessionID, answer)
+}
+
+// showRules tells the user that the agent got their AGENTS.md: after the session that
+// brought it, or in place of a call that was refused because of it and did nothing.
+func (t *transcript) showRules(position int, answer ToolAnswer) {
+	rules := Item{Kind: KindRules, State: StateDone, Text: answer.Rules.HostName, Tool: string(answer.Rules.HostID)}
+	if answer.Rules.Text == "" {
+		rules.State = StateRemoved
 	}
+	if answer.Status != statusRulesChanged {
+		t.add(rules)
+		return
+	}
+	rules.Position = position
+	t.items[position] = rules
 }
 
 // finishEarlierCommand takes the end of a command that outlasted its call from a

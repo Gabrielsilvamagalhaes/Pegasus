@@ -39,9 +39,11 @@ func (UploadFileInput) toolInput() {}
 //
 //	mcp.TransferOutput{Status: mcp.StatusCompleted, Bytes: 12}
 type TransferOutput struct {
-	Status CommandStatus `json:"status" jsonschema:"completed, denied, approval_timed_out, user_in_control or handed_back"`
+	Status CommandStatus `json:"status" jsonschema:"completed, denied, approval_timed_out, user_in_control, handed_back, rules_changed or rules_unreadable"`
 	Bytes  int64         `json:"bytes" jsonschema:"how many bytes were transferred"`
 	Notice string        `json:"notice,omitempty" jsonschema:"what to know or do about this result"`
+	// AgentsMD is only set by the rules gate.
+	AgentsMD *AgentsMD `json:"agents_md,omitempty" jsonschema:"only for rules_changed: the rules of the user for this host, which you follow"`
 	// The rest is for folders (issue #36).
 	Files     int           `json:"files,omitempty" jsonschema:"of a folder: how many files were copied"`
 	Unchanged int           `json:"unchanged,omitempty" jsonschema:"of a folder: how many files were not copied, as the host has the same already"`

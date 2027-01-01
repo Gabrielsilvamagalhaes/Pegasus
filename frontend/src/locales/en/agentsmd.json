@@ -1,0 +1,54 @@
+{
+  "title": "AGENTS.md",
+  "about": "Your rules for this host. Every agent reads them before it works here.",
+  "edit": "Edit",
+  "editLabel": "Edit AGENTS.md",
+  "write": "Write",
+  "writeLabel": "Write AGENTS.md",
+  "saved": "Saved. The agent reads it before its next command.",
+  "file": "AGENTS.md, {size}",
+  "editor": {
+    "title": "AGENTS.md for {name}",
+    "about": "Every agent reads these rules before its first command on this host, and again when you change them. They go to the model, so leave passwords out.",
+    "text": "AGENTS.md for {name}, in Markdown",
+    "reading": "Reading the file…",
+    "cancel": "Cancel",
+    "save": "Save",
+    "place": "On this computer:",
+    "size": "{size} of 16 KB",
+    "blank": "Do not restart the database during the day.",
+    "useExample": "Start from an example",
+    "example": "# {name}\n\nWhat runs on this server, and who uses it.\n\n## Never\n- What the agent must not touch.\n\n## How we work here\n- How a service is restarted, and where the backups go.\n"
+  },
+  "conflict": {
+    "title": "AGENTS.md changed on your computer.",
+    "text": "You have changes here that are not saved.",
+    "mine": "Keep mine",
+    "theirs": "Load the file"
+  },
+  "unread": {
+    "title": "The agent can do nothing on this host.",
+    "text": "It waits until Pegasus can read your AGENTS.md. {reason}",
+    "show": "Show in folder",
+    "retry": "Try again"
+  },
+  "menu": {
+    "open": "Your AGENTS.md for {name}",
+    "empty": "Nothing written yet",
+    "unread": "It cannot be read"
+  },
+  "chat": {
+    "read": "Read your AGENTS.md for {name}",
+    "open": "Open your AGENTS.md for {name}",
+    "removed": "Your AGENTS.md for {name} is gone, so its rules do not count any more"
+  },
+  "deleted": "Your AGENTS.md for it is deleted too.",
+  "errors": {
+    "storage": "The file could not be read or written: {detail}",
+    "too_long": "The file is longer than 16 KB. Shorten it.",
+    "not_text": "The file is not plain text in UTF-8.",
+    "changed": "The file changed on your computer since it was opened here.",
+    "no_host": "This host no longer exists.",
+    "folder": "The file manager did not open: {detail}"
+  }
+}

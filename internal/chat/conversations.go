@@ -67,6 +67,7 @@ type Conversations struct {
 	patience  patience
 	now       func() time.Time
 	onChange  func(Change)
+	onCompact func()
 	// agent and join are set by the Team these are part of. join tells how the next
 	// process is one of several.
 	agent AgentNumber
@@ -91,7 +92,7 @@ type Conversations struct {
 func NewConversations(programs ProgramFinder, store Store, directory string) *Conversations {
 	return &Conversations{
 		programs: programs, store: store, directory: directory, patience: defaultPatience,
-		now: time.Now, onChange: func(Change) {}, open: newTalk(),
+		now: time.Now, onChange: func(Change) {}, onCompact: func() {}, open: newTalk(),
 		agent: 1, join: func() (membership, error) { return membership{}, nil },
 	}
 }
@@ -105,6 +106,12 @@ func newTalk() *talk {
 //
 //	chats.OnChanged(func(change chat.Change) { emit("chat:changed", change) })
 func (c *Conversations) OnChanged(listener func(Change)) { c.onChange = listener }
+
+// OnCompacted sets who hears that Claude Code summed up a chat, so that the model has no
+// exact words of before any more. The same rules count as for OnChanged.
+//
+//	chats.OnCompacted(rules.Repeat)
+func (c *Conversations) OnCompacted(listener func()) { c.onCompact = listener }
 
 // Current returns the open chat.
 //
@@ -335,6 +342,8 @@ func (c *Conversations) follow(t *talk, event Event) {
 	case !t.transcript.take(event):
 		t.isRefused = true
 		t.process.kill()
+	case event.Kind == EventCompacted:
+		c.onCompact()
 	case event.Kind == EventTurnEnded:
 		t.process.settle()
 		t.process.send(contextLine())

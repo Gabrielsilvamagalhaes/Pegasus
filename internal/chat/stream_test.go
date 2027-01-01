@@ -23,6 +23,7 @@ func TestReadStreamLine(t *testing.T) {
 		},
 		"another system message": {`{"type":"system","subtype":"post_turn_summary"}`, nil},
 		"a retry":                {`{"type":"system","subtype":"api_retry","attempt":1,"error":"overloaded"}`, []Event{{Kind: EventRetrying}}},
+		"the chat was summed up": {`{"type":"system","subtype":"compact_boundary"}`, []Event{{Kind: EventCompacted}}},
 		"a message begins": {
 			`{"type":"stream_event","event":{"type":"message_start"},"parent_tool_use_id":null}`, []Event{{Kind: EventRestarted}},
 		},

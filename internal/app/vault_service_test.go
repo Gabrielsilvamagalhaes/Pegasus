@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/agentsmd"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/host"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session"
 	"github.com/Gabrielsilvamagalhaes/Pegasus/internal/session/sessiontest"
@@ -95,6 +96,7 @@ func newSavedHostApp(t *testing.T, rejections int) *savedHostApp {
 	t.Cleanup(deps.registry.Sessions().CloseAll)
 	opener := session.NewHostSessions(deps.hosts, deps.registry, session.NewHostPasswords(deps.hostSecrets, deps.prompts))
 	deps.agentSessions = session.NewAgentSessions(deps.hosts, opener, deps.registry)
+	deps.agentsMD = agentsmd.NewStore(t.TempDir(), deps.hosts)
 	app.vault = NewVaultService(deps.hostSecrets, deps.prompts)
 	app.hosts = NewHostService(deps.hosts).withDeletionHooks(hostDeletionHooks(deps))
 	app.terminal = NewTerminalService(deps.registry.Sessions(), nil).withRegistry(deps.registry).withSavedHosts(opener)

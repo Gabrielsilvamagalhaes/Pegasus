@@ -40,6 +40,7 @@ watch(
   () => fonts.drawn,
   () => screen?.followFont(),
 )
+defineExpose({ focus: () => screen?.focus() })
 onBeforeUnmount(() => {
   isGone = true
   screen?.dispose()

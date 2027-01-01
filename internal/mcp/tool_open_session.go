@@ -76,6 +76,7 @@ type OpenSessionOutput struct {
 	SessionID session.ID `json:"session_id" jsonschema:"identifies the session in other tools"`
 	Shared    bool       `json:"shared,omitempty" jsonschema:"set for the tab that the user has open, which you work in together"`
 	Notice    string     `json:"notice,omitempty" jsonschema:"what to know about this session"`
+	AgentsMD  *AgentsMD  `json:"agents_md,omitempty" jsonschema:"the rules of the user for this host, which you follow"`
 }
 
 func (OpenSessionOutput) toolOutput() {}
@@ -92,7 +93,8 @@ func NewOpenSessionTool(sessions AgentSessionOpener) Tool {
 			"you work in the same shell, unless they keep it to themselves, or are busy in it on a host in auto mode. Otherwise, or when you call it again on the same " +
 			"host, it opens one of your own, in a tab the user can watch. " +
 			"Pegasus logs in and never tells you the credentials. The call can take minutes, " +
-			"because Pegasus may have to ask the user for a password or to confirm the host key. " + ownSessionsOnlyText,
+			"because Pegasus may have to ask the user for a password or to confirm the host key. " +
+			"The user may have written an AGENTS.md with rules for the host, which comes as agents_md: follow it. " + ownSessionsOnlyText,
 	}
 	return newTool(text, func(ctx context.Context, client ClientID, input OpenSessionInput) (OpenSessionOutput, error) {
 		opened, err := sessions.Open(ctx, session.OwnerID(client), input.HostID)

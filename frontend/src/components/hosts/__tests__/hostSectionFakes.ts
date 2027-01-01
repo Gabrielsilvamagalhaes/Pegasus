@@ -1,5 +1,7 @@
 import { FakeAgentAccessService } from '../../../services/agentaccess/__tests__/FakeAgentAccessService'
 import { agentAccessServiceKey } from '../../../services/agentaccess/agentAccessService'
+import { FakeAgentsMdService } from '../../../services/agentsmd/__tests__/FakeAgentsMdService'
+import { agentsMdServiceKey } from '../../../services/agentsmd/agentsMdService'
 import { FakeCommandHistoryService } from '../../../services/commandhistory/__tests__/FakeCommandHistoryService'
 import { commandHistoryServiceKey } from '../../../services/commandhistory/commandHistoryService'
 import { FakeCredentialService } from '../../../services/credentials/__tests__/FakeCredentialService'
@@ -36,6 +38,7 @@ import { sudoServiceKey } from '../../../services/sudo/sudoService'
 export function hostSectionFakes(): Record<symbol, object> {
   return {
     [agentAccessServiceKey as symbol]: new FakeAgentAccessService(),
+    [agentsMdServiceKey as symbol]: new FakeAgentsMdService(),
     [commandHistoryServiceKey as symbol]: new FakeCommandHistoryService(),
     [credentialServiceKey as symbol]: new FakeCredentialService(),
     [forwardServiceKey as symbol]: new FakeForwardService(),

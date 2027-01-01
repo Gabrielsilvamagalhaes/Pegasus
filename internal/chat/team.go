@@ -84,6 +84,8 @@ type Team struct {
 	doors    DoorKeeper
 	onChange func(Change)
 	onAgents func()
+	// onCompact hears of every agent.
+	onCompact func()
 
 	// serial orders what the user does with the agents. mu guards the state. It is taken
 	// while a Conversations tells of a change, so none is called while it is held.
@@ -153,7 +155,7 @@ type seat struct {
 func NewTeam(newChats func() *Conversations, doors DoorKeeper) *Team {
 	ctx, quit := context.WithCancel(context.Background())
 	t := &Team{
-		newChats: newChats, doors: doors, onChange: func(Change) {}, onAgents: func() {},
+		newChats: newChats, doors: doors, onChange: func(Change) {}, onAgents: func() {}, onCompact: func() {},
 		news: make(chan struct{}, 1), quit: quit, unsaved: make(chan struct{}, 1), ended: ctx.Done(),
 		canOpen: true, closed: map[AgentNumber]closedSeat{},
 	}
@@ -170,6 +172,7 @@ func (t *Team) newSeat(number AgentNumber) *seat {
 	s.chats.agent = number
 	s.chats.join = func() (membership, error) { return t.join(s) }
 	s.chats.OnChanged(func(change Change) { t.hear(s, change) })
+	s.chats.OnCompacted(func() { t.onCompact() })
 	s.shown = s.chats.Current()
 	return s
 }
@@ -185,6 +188,12 @@ func (t *Team) OnChanged(listener func(Change)) { t.onChange = listener }
 //
 //	team.OnAgentsChanged(func() { emit("chat:agents-changed") })
 func (t *Team) OnAgentsChanged(listener func()) { t.onAgents = listener }
+
+// OnCompacted sets who hears that the chat of an agent was summed up. The same rules
+// count as for OnChanged.
+//
+//	team.OnCompacted(rules.Repeat)
+func (t *Team) OnCompacted(listener func()) { t.onCompact = listener }
 
 // join opens the door of an agent before its first process that needs one, and closes it
 // before the first that does not.
